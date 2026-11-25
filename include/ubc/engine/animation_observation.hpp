@@ -27,6 +27,25 @@ bool string(const ReadOnlyMemory& memory, Address base, unsigned offset, char (&
   return memory.copy(header[2], out, length + 1) && !out[length] && !std::memchr(out, 0, length);
 }
 
+inline const char* scheme(const char* name) noexcept {
+  for (auto known : {"PAN", "STOVE", "BSFIRE"})
+    if (std::strcmp(name, known) == 0)
+      return known;
+  return nullptr;
+}
+
+inline const char* anchor_slot(const HandsSnapshot& h, const HandObjectSnapshot& anchor) noexcept {
+  if (anchor.state < 0 || h.left.state < 0 || h.right.state < 0)
+    return "unknown";
+  if (!anchor.object)
+    return "none";
+  if (anchor.object == h.left.object)
+    return "left";
+  if (anchor.object == h.right.object)
+    return "right";
+  return "separate";
+}
+
 inline constexpr std::array<const char*, 6> tags{"DEF_INSERT_ITEM", "DEF_REMOVE_ITEM",
                                                  "DEF_CREATE_ITEM", "DEF_DESTROY_ITEM",
                                                  "DEF_PLACE_ITEM",  "DEF_EXCHANGE_ITEM"};
@@ -74,4 +93,28 @@ inline Animation current(const ReadOnlyMemory& m, Address model, const char* sta
   return result;
 }
 
+// oCNpc::DoDoAniEvents copies this array at 0x742AD4 before consuming its tags.
+// Preserve order and duplicates, even when two events fall in one rendered frame.
+template <class Visitor>
+bool visit_tags(const ReadOnlyMemory& m, Address model, Visitor visit) noexcept {
+  std::array<Address, 3> header{};
+  std::array<Address, 64> events{};
+  if (!field(m, model, 0xcc, header) || header[2] > header[1] || header[2] > events.size() ||
+      (header[2] && !m.copy(header[0], events.data(), header[2] * sizeof(Address))))
+    return false;
+  for (unsigned i = 0; i < header[2]; ++i) {
+    int type{}, frame{};
+    char name[64]{};
+    if (!field(m, events[i], 0, type))
+      return false;
+    if (type != 0)
+      continue;
+    if (!field(m, events[i], 4, frame) || !string(m, events[i], 8, name))
+      return false;
+    for (auto tag : tags)
+      if (!std::strcmp(name, tag))
+        visit(tag, frame);
+  }
+  return true;
+}
 } // namespace ubc::animation_observation
