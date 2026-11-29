@@ -291,7 +291,7 @@ public:
   }
   bool seal() noexcept {
     replayed = grind_counter();
-    const bool ok = ReadSet::seal();
+    const bool ok = ReadSet::seal(PreviewRecording::active ? &grind_display_memory : nullptr);
     sealed = grind_counter();
     return ok;
   }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "ubc/engine/read_group.hpp"
 #include "ubc/engine/script_addresses.hpp"
 
 #include "ubc/catalogs/lhiver_recipe_profile.hpp"
@@ -292,6 +293,7 @@ inline Issue lookup_live(const ReadOnlyMemory& memory, const Layout& layout, std
   const bool precise =
       fields != SymbolFields::all && memory.precise_parser_reads && memory.precise_parser_reads();
   if (precise) {
+    ReadGroup group(symbol.address + 8, fields == SymbolFields::name ? 8 : 0x34);
     if (!memory.copy(symbol.address + 8, bytes.data() + 8, 8))
       return Issue::symbol_unreadable;
     if (fields != SymbolFields::name &&

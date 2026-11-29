@@ -317,9 +317,8 @@ private:
         }
       shared::hash_word(hash, row.address);
       hash.update(row.node.data(), row.node.size());
-      for (const auto value :
-           {f.object, f.vptr, f.refcount, f.mainflag, f.flags, f.amount, f.symbol})
-        shared::hash_word(hash, value);
+      hash.update_words(
+          std::array{f.object, f.vptr, f.refcount, f.mainflag, f.flags, f.amount, f.symbol});
       hash.update(f.damages.data(), f.damages.size());
     }
     if (!found) {
