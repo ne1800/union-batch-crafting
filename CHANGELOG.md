@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.70** When Marcello L’Hiver is selected with an untested script file, `TolerantScripts=1` (default) checks each recipe individually, shows how many of the 98 recipes matched, enables quantity selection for the unchanged recipes and leaves changed recipes to the original dialogue. Set `TolerantScripts=0` in `Gothic.INI` to require the exact tested `GOTHIC.DAT`. At the grindstone, the preview now simulates one sharpening pass per recipe instead of every piece in the stack, cutting the initial calculation time to about 30 ms.
+
 - **0.0.69** In Marcello L’Hiver, the grindstone now offers the available quantity of rough swords directly after loading a save, including swords still packed in a large inventory. The preview reads long inventories in chunks and logs identical consecutive rejections once.
 
 - **0.0.68** The player DLL now supports German Gothic II: Night of the Raven 2.6 from Steam alongside Marcello L’Hiver DE 2.0.4. Choose quantities for 23 alchemy recipes, 13 anvil weapons, heating steel and roasting meat at the pan or stove. Each piece at the forge, pan and stove uses its original animation. A hard interruption after reservation can cost one raw meat at the stove, and Marvin F8 can cost one cold steel at the forge, as in the original game. Selecting Marcello L’Hiver with an unsupported script version still shows the compatibility notice. With other campaigns, unknown script files leave the plugin idle. The Workshop addon requires Union. Marcello is optional.
@@ -41,6 +43,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.70** Ist Marcello L’Hiver mit einer ungetesteten Skriptdatei gewählt, prüft das Plugin mit `TolerantScripts=1` (Standard) jedes Rezept einzeln, zeigt beim Start die Anzahl der passenden von 98 Rezepten, schaltet die Mengenwahl für unveränderte Rezepte frei und belässt geänderte Rezepte im Originaldialog. Mit `TolerantScripts=0` in der `Gothic.INI` bleibt die Mengenwahl auf die exakt geprüfte `GOTHIC.DAT` beschränkt. Am Schleifstein simuliert die Vorschau pro Rezept nur noch einen Schleifdurchgang statt des gesamten Stapels; die Erstberechnung sinkt damit auf rund 30 ms.
 
 - **0.0.69** In Marcello L’Hiver bietet der Schleifstein direkt nach dem Laden eines Spielstands die verfügbare Menge grober Schwerter an, auch wenn sie noch in einem großen Inventar gepackt sind. Die Vorschau liest lange Inventarlisten abschnittsweise und protokolliert gleichartige aufeinanderfolgende Ablehnungen einmal.
 
