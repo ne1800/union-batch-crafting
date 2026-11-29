@@ -140,11 +140,14 @@ Outcome Executor::run() {
       tracker_.quarantine(debit::Issue::restore);
       __leave;
     }
+    const auto instance = ubc::script_addresses::live(call.instance);
+    if (instance == UINT32_MAX)
+      __leave;
     attempted = true;
     __try {
       SetLastError(error);
       (void)config_.remove(reinterpret_cast<void*>(call.job.context.hero),
-                           static_cast<int>(call.instance), static_cast<int>(call.quantity));
+                           static_cast<int>(instance), static_cast<int>(call.quantity));
       error = GetLastError();
       normal = true;
     } __finally {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "ubc/engine/script_addresses.hpp"
 
 #include "ubc/engine/read_only_memory.hpp"
 
@@ -60,8 +61,8 @@ inline InfoRecord read_record(const ReadOnlyMemory& memory, std::uint32_t addres
   std::array<std::uint8_t, info_size> bytes{};
   if (!memory.copy(address, bytes.data(), bytes.size()) || u32(bytes.data()) != info_vtable)
     return {};
-  const auto function = u32(bytes.data() + 0x2c);
-  const auto instance = u32(bytes.data() + 0x50);
+  const auto function = script_addresses::reference(u32(bytes.data() + 0x2c));
+  const auto instance = script_addresses::reference(u32(bytes.data() + 0x50));
   if (!symbol_index(function) || !symbol_index(instance))
     return {};
   return {{true, static_cast<std::int32_t>(instance), static_cast<std::int32_t>(function)},
@@ -127,7 +128,7 @@ inline ChoiceSnapshot read_choice(const ReadOnlyMemory& memory, std::uint32_t ma
     std::array<std::uint8_t, info_detail::choice_size> fields{};
     if (!memory.copy(data, fields.data(), fields.size()))
       return {};
-    const auto function = info_detail::u32(fields.data() + 0x14);
+    const auto function = script_addresses::reference(info_detail::u32(fields.data() + 0x14));
     if (!info_detail::symbol_index(function))
       return {};
     if (data == choice) {

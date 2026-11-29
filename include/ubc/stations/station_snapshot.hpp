@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "ubc/engine/script_addresses.hpp"
 
 #include "ubc/engine/read_only_memory.hpp"
 #include "ubc/stations/station_abi.hpp"
@@ -105,7 +106,7 @@ inline InventorySnapshot read_inventory(const ReadOnlyMemory& memory, std::uint3
                                    item_fields.size()))
       return result;
     const auto amount = little_i32(item_fields.data());
-    const auto symbol = little_i32(item_fields.data() + 4);
+    const auto symbol = script_addresses::reference(little_i32(item_fields.data() + 4));
     if (amount < 0)
       return result;
     for (std::size_t i = 0; i < sums.size(); ++i) {

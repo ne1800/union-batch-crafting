@@ -16,6 +16,7 @@ it too, unless every mutated symbol is such an exemption of that recipe.
 
 from collections import defaultdict
 from pathlib import Path
+import hashlib
 import json
 import os
 import subprocess
@@ -159,11 +160,17 @@ class Campaign:
                 )
         return gaps
 
-    def relocate(self, dat: DatFile, label: str) -> dict:
+    def relocate(self, dat: DatFile, label: str, player: bool = False) -> dict:
         image = self.work / f"{self.name}-{label}.img"
         parser_image.write(image, parser_image.build(dat))
         output = subprocess.run(
-            [str(self.probe), self.name, str(image), "5"],
+            [
+                str(self.probe),
+                self.name,
+                str(image),
+                "1" if player else "5",
+                "player" if player else "scan",
+            ],
             capture_output=True,
             text=True,
         ).stdout
@@ -351,6 +358,53 @@ class LocalRelocationTest(unittest.TestCase):
             if path:
                 with self.subTest(campaign=name):
                     yield Campaign(name, path, self.work, self.recorder, self.probe)
+
+    def test_player_integration(self):
+        for campaign in self.campaigns():
+            total = len(campaign.recipes)
+            if campaign.name == "marcello":
+                # Golden output from the released exact verifier on all 98 recipes:
+                # decisions, symbol slots, byte ranges and text payload references.
+                trace = json.dumps(
+                    campaign.recipes, sort_keys=True, separators=(",", ":")
+                )
+                self.assertEqual(
+                    hashlib.sha256(trace.encode()).hexdigest(),
+                    "a17d81edc03492a6094c3dfdc0671283fa32344047b947df5aac4f8e6c781552",
+                )
+            original = campaign.relocate(campaign.dat, "player-original", player=True)
+            self.assertTrue(original["player_ok"], original)
+            self.assertEqual(original["checked"], total)
+            self.assertEqual(original["callbacks"], original["all_callbacks"])
+            self.assertEqual(original["programs"], 3)
+
+            changed, rejected, _ = campaign.amount_mutation()
+            if campaign.name == "marcello":
+                changed, _ = campaign.call_amount_mutation(
+                    "PC_FRYINGMEAT_ADDON_INFO", "CREATEINVITEMS", 2
+                )
+                rejected = {campaign.recipes[0]["id"]}
+            mutant = campaign.relocate(changed, "player-amount", player=True)
+            self.assertTrue(mutant["player_ok"], mutant)
+            self.assertEqual(campaign.recipe_ids(mutant["rejected"]), rejected)
+            self.assertEqual(mutant["checked"], total - 1)
+            shifted = os.environ.get(f"UBC_LOCAL_{campaign.name.upper()}_SHIFTED_DAT")
+            if shifted:
+                moved = campaign.relocate(
+                    DatFile.load(shifted), "player-shift", player=True
+                )
+                self.assertTrue(moved["player_ok"], moved)
+                expected = total if campaign.name == "marcello" else 0
+                self.assertEqual(moved["checked"], expected)
+                self.assertEqual(
+                    moved["callbacks"], original["callbacks"] if expected else 0
+                )
+                self.assertEqual(moved["programs"], 3 if expected else 0)
+            print(
+                f"{campaign.name} player: {original['checked']}/{total} recipes, "
+                f"{original['callbacks']} callbacks, one amount change: {mutant['checked']}/{total}",
+                file=sys.stderr,
+            )
 
     def test_relocation(self):
         for campaign in self.campaigns():

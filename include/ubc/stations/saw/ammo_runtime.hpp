@@ -384,7 +384,8 @@ inline Issue capture_fields_once(const ReadOnlyMemory& memory, const CaptureSite
   if (!memory.copy(cursor - 5, value.instruction.data(), value.instruction.size()))
     return Issue::unreadable;
   // Daedalus BE is decimal 62 (0x3e), not the hex value 0xbe.
-  if (value.instruction[0] != 0x3e || u32(value.instruction.data() + 1) != external_symbol)
+  if (value.instruction[0] != 0x3e ||
+      u32(value.instruction.data() + 1) != script_addresses::live(external_symbol))
     return Issue::pc;
   return Issue::none;
 }
@@ -519,7 +520,7 @@ inline Read<presentation::Capture> read_capture_data(const ReadOnlyMemory& memor
     out.issue = Issue::changed;
     return out;
   }
-  if (first.pc != profile->success_pc) {
+  if (first.pc != script_addresses::pc(profile->success_pc)) {
     out.issue = Issue::pc;
     return out;
   }

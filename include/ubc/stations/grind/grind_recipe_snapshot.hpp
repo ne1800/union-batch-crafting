@@ -209,7 +209,7 @@ public:
           for (std::size_t j = 0; j < hands_.count; ++j)
             if (runtime_script::detail::u32(hands_.records[j].fields.data() + 0x30) == field.object)
               slot_alias = true;
-        const auto symbol = station_detail::little_i32(record.item_fields.data() + 4);
+        const auto symbol = record.symbol();
         const auto index = target_index(symbol);
         if (index != targets_.size()) {
           auto& item = out.items[index];

@@ -20,15 +20,18 @@ int main() {
       pc::dat_path("C:\\Gothic", "C:\\Gothic2\\Scripts", "Other.src", path) ||
       pc::dat_path("C:\\Gothic", "C:\\Gothic\\Scripts", "Other.src", too_short))
     return 5;
-  if (pc::mode(pc::Campaign::dndr, false) != pc::Mode::crafting ||
-      pc::mode(pc::Campaign::dndr, true) != pc::Mode::crafting)
+  if (pc::mode(pc::Campaign::dndr, false, true) != pc::Mode::crafting ||
+      pc::mode(pc::Campaign::dndr, true, false) != pc::Mode::crafting)
     return 7;
   const auto wrong_dat = pc::identify(ubc::dndr::dat_size, [](void* buffer, long size) {
     std::memset(buffer, 0, static_cast<std::size_t>(size));
     return size;
   });
-  if (wrong_dat != pc::Campaign::unknown || pc::mode(wrong_dat, false) != pc::Mode::idle ||
-      pc::mode(wrong_dat, true) != pc::Mode::notice)
+  if (wrong_dat != pc::Campaign::unknown || pc::mode(wrong_dat, false, true) != pc::Mode::idle ||
+      pc::mode(wrong_dat, true, false) != pc::Mode::notice ||
+      pc::mode(wrong_dat, true, true) != pc::Mode::tolerant ||
+      pc::mode(pc::Campaign::unavailable, true, true) != pc::Mode::notice ||
+      pc::mode(pc::Campaign::marcello, true, true) != pc::Mode::crafting)
     return 8;
   constexpr std::string_view dat = "abc";
   const auto expected = ubc::lhiver::digest_literal(
@@ -41,7 +44,8 @@ int main() {
           return size;
         },
         3, expected);
-    return pc::mode(match ? pc::Campaign::marcello : pc::Campaign::unknown, pc::marcello_ini(ini));
+    return pc::mode(match ? pc::Campaign::marcello : pc::Campaign::unknown, pc::marcello_ini(ini),
+                    false);
   };
   if (check("abd", L"GothicGame.ini") != pc::Mode::idle ||
       check("abd", L"Other_Lhiver_marcello_de.ini") != pc::Mode::idle ||

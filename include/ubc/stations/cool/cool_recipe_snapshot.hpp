@@ -248,7 +248,7 @@ public:
         f.known = alchemy_flask_runtime::detail::word(m, f.object, 0, f.type) &&
                   alchemy_flask_runtime::detail::word(m, f.object, 0x154, f.mainflag) &&
                   alchemy_flask_runtime::detail::word(m, f.object, 0x158, f.flags);
-        if (station_detail::little_i32(r.item_fields.data() + 4) != 16612)
+        if (r.symbol() != 16612)
           continue;
         bool alias = false;
         for (std::size_t j = 0; j < hands_.count; ++j)

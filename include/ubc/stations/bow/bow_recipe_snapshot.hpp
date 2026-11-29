@@ -323,7 +323,7 @@ public:
             alchemy_flask_runtime::detail::word(memory, field.object, 0, field.type) &&
             alchemy_flask_runtime::detail::word(memory, field.object, 0x154, field.mainflag) &&
             alchemy_flask_runtime::detail::word(memory, field.object, 0x158, field.flags);
-        const auto symbol = station_detail::little_i32(record.item_fields.data() + 4);
+        const auto symbol = record.symbol();
         bool alias = false;
         for (std::size_t j = 0; j < hands_.count; ++j)
           if (runtime_script::detail::u32(hands_.records[j].fields.data() + 0x30) == field.object)

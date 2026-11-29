@@ -305,11 +305,11 @@ inline void info(const ReadOnlyMemory& m, const Input& q, check::Checks& checks)
     checks.equal(field, want, value, known);
   };
   compare("info.vtable", at, 0, info_detail::info_vtable);
-  compare("info.instance", at, 0x50, single.instance);
-  compare("info.condition", at, 0x28, single.condition->symbol);
-  compare("info.callback", at, 0x2c, single.information->symbol);
+  compare("info.instance", at, 0x50, script_addresses::live(single.instance));
+  compare("info.condition", at, 0x28, script_addresses::live(single.condition->symbol));
+  compare("info.callback", at, 0x2c, script_addresses::live(single.information->symbol));
   compare("info.choice", at, 0x58, 0);
-  compare("info.owner_npc", at, 0x1c, single.npc);
+  compare("info.owner_npc", at, 0x1c, script_addresses::live(single.npc));
   compare("info.number", at, 0x20, single.number);
   compare("info.important", at, 0x24, single.important);
   compare("info.trade", at, 0x44, single.trade);
@@ -513,7 +513,7 @@ inline void constructor(const ReadOnlyMemory& m, const Input& q, const rs::detai
   std::uint32_t flags = 0, cached = 0;
   const bool have_flags = word(m, 0xab1168, 0x48, flags), have_class = word(m, 0x8b7464, 0, cached);
   checks.test("constructor.flags", "Bit 0 frei", flags, !(flags & 1u), have_flags);
-  checks.equal("constructor.item_class", 1584, cached, have_class);
+  checks.equal("constructor.item_class", script_addresses::live(1584), cached, have_class);
   std::array<std::uint8_t, 256> upper{};
   Sha256 h;
   if (m.copy(0x82fdb8, upper.data(), upper.size())) {
@@ -634,7 +634,7 @@ public:
     const auto& f = *cool_recipe_catalog::single.information;
     const std::array<AmountOperand, 1> ops{{{62, 1, 1, 0, false}}};
     const AmountBody body{f.byte_length, f.body_sha256, ops.data(), ops.size()};
-    const auto address = layout.code + f.byte_offset;
+    const auto address = script_addresses::address(layout.code, f.byte_offset);
     const bool original = q.phase == Phase::admission || q.phase == Phase::after_original;
     const auto amount_matches = [&]() {
       return q.amount_patch && (original ? !q.amount_patch->active()
@@ -651,7 +651,7 @@ public:
         return current;
       const auto digest = trace.hash.finish();
       const auto current_address =
-          std::uint64_t{current.observation.parser.code_base} + f.byte_offset;
+          script_addresses::address(current.observation.parser.code_base, f.byte_offset);
       checks.flag("changed.readable", trace.ok);
       checks.flag("reader.reentry", !reentered_);
       if (pass)

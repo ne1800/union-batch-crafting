@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <intrin.h>
 #include <atomic>
+#include "ubc/engine/script_addresses.hpp"
 #include "ubc/engine/batch_call_bridge.hpp"
 
 #if !defined(_WIN32) || !defined(_M_IX86)
@@ -26,6 +27,14 @@ int target_index(std::int32_t symbol) noexcept {
     if (config.symbols[i] == symbol)
       return static_cast<int>(i);
   return -1;
+}
+bool quarantine_live(std::int32_t symbol) noexcept {
+  const auto index = target_index(symbol);
+  if (index < 0)
+    return false;
+  InterlockedExchange(&blocked[index], 1);
+  b::disable_writes();
+  return true;
 }
 void denied_by_writer(int index) noexcept {
   auto& counter = rejected[index];
@@ -83,20 +92,15 @@ bool writer_undisturbed(const WriterScope& scope) noexcept {
       atomic_read(gate) != writer_bit || !scope.token || scope.token != writer_sequence ||
       scope.rejection_floor == UINT32_MAX)
     return false;
-  const int index = target_index(scope.call.symbol);
+  const int index = target_index(scope.live_symbol >= 0 ? scope.live_symbol : scope.call.symbol);
   return index >= 0 && rejected[index].load() == scope.rejection_floor;
 }
 void disable_writes() noexcept { InterlockedExchange(&disabled, 1); }
 bool quarantine(std::int32_t symbol) noexcept {
-  const auto index = target_index(symbol);
-  if (index < 0)
-    return false;
-  InterlockedExchange(&blocked[index], 1);
-  disable_writes();
-  return true;
+  return quarantine_live(script_addresses::live(symbol));
 }
 bool quarantined(std::int32_t symbol) noexcept {
-  const auto index = target_index(symbol);
+  const auto index = target_index(script_addresses::live(symbol));
   return index >= 0 && atomic_read(blocked[index]) != 0;
 }
 }
@@ -117,7 +121,8 @@ __declspec(noinline) unsigned __cdecl UbcBatchPrepare(void* parser, int symbol,
   __try {
     if (!atomic_read(ready) || parser != config.parser)
       __leave;
-    const b::Call call{parser, symbol, caller, GetCurrentThreadId()};
+    const b::Call call{parser, ubc::script_addresses::reference(symbol), caller,
+                       GetCurrentThreadId()};
     if (config.reject_unexpected && config.reject_unexpected(call)) {
       route = 3;
       __leave;
@@ -203,8 +208,9 @@ __declspec(noinline) void* __cdecl UbcBatchWriter(void* parser, int symbol) {
   DWORD error = GetLastError();
   void* result = nullptr;
   b::WriterScope scope;
-  scope.call = {parser, symbol, reinterpret_cast<std::uintptr_t>(_ReturnAddress()),
-                GetCurrentThreadId()};
+  scope.call = {parser, ubc::script_addresses::reference(symbol),
+                reinterpret_cast<std::uintptr_t>(_ReturnAddress()), GetCurrentThreadId()};
+  scope.live_symbol = symbol;
   scope.original = reinterpret_cast<b::Original>(UbcBatchCallOriginal);
   __try {
     if (writer_sequence == UINT64_MAX) {
@@ -221,7 +227,7 @@ __declspec(noinline) void* __cdecl UbcBatchWriter(void* parser, int symbol) {
     if (AbnormalTermination())
       error = GetLastError();
     if (!scope.restore_verified)
-      b::quarantine(symbol);
+      quarantine_live(symbol);
     release_writer();
     SetLastError(error);
   }

@@ -57,6 +57,8 @@ std::uint64_t submit_success(Frame& frame, const NativeCraftingSuccess& notice, 
                              unsigned height, const ui_text::Table& text, Submit submit) noexcept {
   return compose_success(frame, notice, width, height, text) && submit(frame) ? notice.receipt : 0;
 }
+bool compose_script_notice(Frame&, unsigned width, unsigned height, const ui_text::Table& text,
+                           unsigned active, unsigned total) noexcept;
 bool compose_failure(Frame&, unsigned width, unsigned height, const ui_text::Table& text) noexcept;
 } // namespace crafting_ui
 
@@ -73,7 +75,7 @@ public:
   bool has_valid_view() noexcept { return menu_view().get() != nullptr; }
   bool text_view_rejected() const noexcept { return text_view_rejected_; }
   const char* text_rejection() const noexcept { return text_rejection_; }
-  bool open_failure() noexcept;
+  bool open_failure(unsigned active = 0, unsigned total = 0) noexcept;
   bool open_success(const NativeCraftingSuccess&) noexcept;
   void close() noexcept;
   bool render(const CraftingSession&, bool execution_enabled) noexcept;
@@ -138,6 +140,7 @@ private:
   std::uint64_t last_receipt_ = 0, submitted_receipt_ = 0;
   unsigned width_ = 0, height_ = 0;
   Mode mode_ = Mode::selection;
+  unsigned active_recipes_ = 0, script_total_ = 0;
   bool dismiss_ = false;
   bool text_view_rejected_ = false;
   const char* text_rejection_ = nullptr;

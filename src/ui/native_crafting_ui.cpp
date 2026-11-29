@@ -450,6 +450,20 @@ bool compose_failure(Frame& frame, unsigned width, unsigned height, const Table&
   frame.valid = true;
   return true;
 }
+bool compose_script_notice(Frame& frame, unsigned width, unsigned height, const Table& text,
+                           unsigned active, unsigned total) noexcept {
+  frame = {};
+  if (!dimensions(width, height) || !total || active > total)
+    return false;
+  char count[128]{};
+  std::snprintf(count, sizeof(count), text[L::active_recipes], active, total);
+  const std::size_t limit = width < 1000 ? 40u : 68u;
+  frame.valid = wrapped(frame, 300, 800, text[L::untested_scripts], limit) &&
+                wrapped(frame, 300, 2050, count, limit) &&
+                (active == total || wrapped(frame, 300, 3300, text[L::original_dialog], limit)) &&
+                wrapped(frame, 300, 6600, text[L::dismiss], limit);
+  return frame.valid;
+}
 } // namespace ubc::crafting_ui
 
 #if defined(_WIN32) && defined(_M_IX86)
@@ -632,13 +646,15 @@ bool NativeCraftingUi::update_size() noexcept {
 bool NativeCraftingUi::notice_window() noexcept {
   return update_size() && (opened() ? owns_input() : window_.open());
 }
-bool NativeCraftingUi::open_failure() noexcept {
+bool NativeCraftingUi::open_failure(unsigned active, unsigned total) noexcept {
   window_.clear_open_rejection();
   if (mode_ == Mode::failure && opened())
     return owns_input();
   if (!notice_window())
     return false;
   mode_ = Mode::failure;
+  active_recipes_ = active;
+  script_total_ = total;
   dismiss_ = false;
   text_view_rejected_ = false;
   text_rejection_ = nullptr;
@@ -775,7 +791,11 @@ void NativeCraftingUi::show_station_progress(unsigned completed, unsigned select
 #endif
 bool NativeCraftingUi::render_failure() noexcept {
   return mode_ == Mode::failure && update_size() &&
-         crafting_ui::compose_failure(frame_, width_, height_, window_.texts()) && submit();
+         (script_total_
+              ? crafting_ui::compose_script_notice(frame_, width_, height_, window_.texts(),
+                                                   active_recipes_, script_total_)
+              : crafting_ui::compose_failure(frame_, width_, height_, window_.texts())) &&
+         submit();
 }
 bool NativeCraftingUi::render_success() noexcept {
   if (mode_ != Mode::success || !update_size())

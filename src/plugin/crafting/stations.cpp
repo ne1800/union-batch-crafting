@@ -315,16 +315,19 @@ ubc::CraftingPage page(const Context& c, ubc::BowMenuTrace* trace) noexcept {
   if (c.kind == cat::Station::grind)
     return ubc::crafting_page(grind_page(c));
   if (c.kind == cat::Station::bow)
-    return ubc::crafting_page(ubc::bow_menu::page(memory, s::game_parser, c.dialog.mode, trace));
+    return ubc::crafting_page(
+        ubc::bow_menu::page(memory, s::game_parser, c.dialog.mode, trace, player_group_active));
   if (c.kind == cat::Station::anvil) {
     // Use the entire source graph, including other sources' own BACK owners,
     // beyond the target recipe. Rebind every original category continuation.
     const auto primary = art::assemble(acat::recipes[0]);
     for (const auto& recipe : acat::recipes)
-      if (!art::verify(memory, s::game_parser, art::assemble(recipe)).matches)
+      if (player_group_active(static_cast<unsigned>(recipe.id)) &&
+          !art::verify(memory, s::game_parser, art::assemble(recipe)).matches)
         return {};
     for (const auto& recipe : ocat::recipes)
-      if (!ort::verify(memory, s::game_parser, ort::assemble(recipe)).matches)
+      if (player_group_active(static_cast<unsigned>(recipe.id)) &&
+          !ort::verify(memory, s::game_parser, ort::assemble(recipe)).matches)
         return {};
     const auto before = art::context(memory, s::game_parser, primary);
     if (!before.station_matches())
@@ -351,7 +354,7 @@ ubc::CraftingPage page(const Context& c, ubc::BowMenuTrace* trace) noexcept {
   // All possible owner and BACK functions for the current station
   // remain bound to their original bodies, even when the source changes.
   for (const auto& recipe : scat::recipes)
-    if (recipe.station == kind) {
+    if (recipe.station == kind && player_group_active(static_cast<unsigned>(recipe.id))) {
       const auto profile = ubc::station_recipe_runtime::assemble(recipe);
       if (!ubc::station_recipe_runtime::verify(memory, s::game_parser, profile).matches)
         return {};
@@ -526,10 +529,12 @@ Capture capture(const Context& c, const GrindPreviewLease* shared_grind,
     if (c.kind == cat::Station::alchemy && boundary && c.valid &&
         ubc::valid_crafting_snapshot(captured.snapshot)) {
       ubc::GrindCheck script_check;
-      const bool script = tobacco::verify_script(memory, script_check);
+      const bool exact = !ubc::script_addresses::active;
+      const bool block = exact && tobacco::verify_script(memory, script_check);
       for (std::size_t i = 0; i < tobacco::recipes.size(); ++i) {
         auto& state = captured.snapshot.recipes[cat::tobacco_begin + i];
         ubc::GrindCheck check = script_check;
+        const bool script = exact ? block : tobacco_recipe_script(tobacco::recipes[i], check);
         tobacco::Capture sample;
         if (!read_tobacco_state(c, tobacco::recipes[i], script, state, sample, check) ||
             !check.equal("preview.hands", true,
@@ -611,7 +616,7 @@ Capture capture(const Context& c, const GrindPreviewLease* shared_grind,
   }
 #ifdef UBC_PLAYER_RELEASE
   for (std::size_t i = 0; i < player_recipes.size(); ++i)
-    if (!dndr_active && !player_recipes[i]) {
+    if (!player_recipes[i]) {
       captured.snapshot.recipes[i].contract = false;
       captured.snapshot.recipes[i].known = false;
     }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "ubc/engine/script_addresses.hpp"
 
 #include "ubc/engine/read_only_memory.hpp"
 #include "ubc/core/sha256.hpp"
@@ -83,11 +84,12 @@ public:
       issue_ = AmountIssue::unreadable;
       return false;
     }
-    digest_ = body.digest;
-    if (hash(original_.data(), length_) != digest_) {
+    const auto* expected = script_addresses::digest(address_, length_, body.digest);
+    if (!expected || hash(original_.data(), length_) != *expected) {
       issue_ = AmountIssue::body_hash;
       return false;
     }
+    digest_ = *expected;
     original_verified_ = true;
     changed_ = original_;
     for (std::size_t i = 0; i < body.count; ++i) {
@@ -200,9 +202,10 @@ public:
   // to normalize an operand. The owner still holds the actual lease.
   bool matches_active(std::uint32_t address, const AmountBody& body,
                       std::uint32_t quantity) const noexcept {
+    const auto* expected = script_addresses::digest(address, body.length, body.digest);
     if (!active_ || issue_ != AmountIssue::none || !original_verified_ || !quantity ||
         quantity > INT32_MAX || address != address_ || body.length != length_ ||
-        body.digest != digest_ || body.count != count_ || attempted_ != count_ ||
+        (!expected || *expected != digest_) || body.count != count_ || attempted_ != count_ ||
         (count_ && !body.operands))
       return false;
     for (std::size_t i = 0; i < count_; ++i) {

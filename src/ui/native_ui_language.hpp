@@ -42,7 +42,7 @@ inline bool german_script(bool main_menu) noexcept {
     if (layout.count > 16384)
       return false;
     for (std::uint32_t i = 0; i < layout.count && !(load && save); ++i) {
-      if (vm::lookup(memory, layout, i, symbol) != runtime_script::Issue::none)
+      if (vm::lookup_live(memory, layout, i, symbol) != runtime_script::Issue::none)
         return false;
       load = load || string_equals(symbol, "Spiel laden");
       save = save || string_equals(symbol, "Spiel speichern");
@@ -62,7 +62,7 @@ inline bool german_script(bool main_menu) noexcept {
       reinterpret_cast<void*>(parser), key.bytes.data());
   reinterpret_cast<native_menu::ObjectFunction>(native_menu::string_dtor)(key.bytes.data());
   return index >= 0 &&
-         vm::lookup(memory, layout, static_cast<std::uint32_t>(index), symbol) ==
+         vm::lookup_live(memory, layout, static_cast<std::uint32_t>(index), symbol) ==
              runtime_script::Issue::none &&
          vm::name_matches(memory, symbol, name) == runtime_script::Issue::none &&
          string_equals(symbol, "Zu wenig Gold.");

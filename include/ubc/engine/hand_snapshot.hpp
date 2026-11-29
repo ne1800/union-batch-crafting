@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "ubc/engine/script_addresses.hpp"
 
 #include "ubc/engine/read_only_memory.hpp"
 
@@ -91,7 +92,7 @@ inline HandObjectSnapshot read_object(const ReadOnlyMemory& memory, std::uint32_
   if (!at_offset(memory, object, 0x32c, fields.data(), fields.size()))
     return {};
   const auto amount = i32(fields.data());
-  const auto symbol = i32(fields.data() + 4);
+  const auto symbol = script_addresses::reference(i32(fields.data() + 4));
   if (amount < 0 || symbol < 0)
     return {};
   return {1, symbol, amount, object};

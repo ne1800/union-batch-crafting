@@ -73,8 +73,26 @@ extern std::uint64_t bow_measured_frame;
 extern std::size_t bow_sample_count;
 #ifdef UBC_PLAYER_RELEASE
 extern ubc::player_engine::Result player_image;
+extern unsigned script_active, script_total;
+bool install_script_groups(bool exact_dndr) noexcept;
+bool bind_script_callbacks(bc::Config& config) noexcept;
+bool player_group_active(std::uint32_t id) noexcept;
+bool verify_player_group(std::uint32_t id) noexcept;
 extern std::array<bool, cat::recipe_count> player_recipes;
+#else
+inline bool player_group_active(std::uint32_t) noexcept { return true; }
 #endif
+
+template <class Check>
+bool tobacco_recipe_script(const tobacco::Descriptor& recipe, Check& check) noexcept {
+#ifdef UBC_PLAYER_RELEASE
+  if (dndr_active || ubc::script_addresses::active)
+    return check.equal("script.contract", true, verify_player_group(recipe.id));
+#else
+  (void)recipe;
+#endif
+  return tobacco::verify_script(memory, check, dndr_active);
+}
 
 // Context
 std::int32_t integer(std::uint32_t object, std::uint32_t offset) noexcept;

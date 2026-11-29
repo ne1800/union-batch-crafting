@@ -91,7 +91,7 @@ inline Stock stock_from(const PackedInventorySnapshotT<N>& inv,
         return out;
     }
     const auto& fields = work.records[i].item_fields;
-    const int symbol = packed_detail::little_i32(fields.data() + 4);
+    const int symbol = script_addresses::reference(packed_detail::little_i32(fields.data() + 4));
     if (symbol != profile.items[0].symbol && symbol != profile.items[1].symbol)
       digest.update(fields.data(), fields.size());
   }

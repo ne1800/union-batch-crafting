@@ -301,7 +301,7 @@ public:
           out.issue = Issue::alias;
           return out;
         }
-      if (hand_detail::i32(record.item_fields.data() + 4) == symbol) {
+      if (record.symbol() == symbol) {
         out.object = object;
         out.mainflag = hand_detail::u32(fields.data() + 4);
         out.flags = hand_detail::u32(fields.data() + 8);

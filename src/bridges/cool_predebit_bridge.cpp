@@ -169,11 +169,14 @@ bool Executor::extra() {
       tracker_.fail(debit::Issue::restore);
       __leave;
     }
+    const auto instance = ubc::script_addresses::live(call.instance);
+    if (instance == UINT32_MAX)
+      __leave;
     __try {
       SetLastError(after);
       extra_entered_ = true;
       (void)config_.remove(reinterpret_cast<void*>(call.job.context.hero),
-                           static_cast<int>(call.instance), static_cast<int>(call.amount));
+                           static_cast<int>(instance), static_cast<int>(call.amount));
       after = GetLastError();
       normal = true;
     } __finally {
@@ -228,7 +231,7 @@ void* __cdecl Executor::effect(void* raw) {
     }
     auto& scope = *self.writer_;
     self.original_entered_ = true;
-    value = scope.original(scope.call.parser, scope.call.symbol);
+    value = scope.call_original();
     self.original_returned_ = true;
   } __finally {
     // Before the outer amount finally block, even when unwinding the original call.

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include "../helpers/parser_image.hpp"
-#include "ubc/engine/script_relocation.hpp"
+#include "ubc/core/selection_snapshot.hpp"
+#include "ubc/engine/packed_inventory.hpp"
+#include "ubc/engine/player_script_groups.hpp"
+#include "ubc/engine/script_window.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -204,6 +207,144 @@ void test_shifted() {
           "reference index translates to the shifted index");
   run = relocate(live, profile);
   require(run.result.valid && run.result.active == 3, "relocation can run again");
+}
+
+// Drive the same address map used by the installed plugin through real
+// readers and reversible writers. The oracle compares the entire fake process.
+void test_player_boundaries(bool moved) {
+  namespace addr = ubc::script_addresses;
+  namespace rt = ubc::runtime_script;
+  World world;
+  const auto profile = world.reference.profile();
+  auto live = moved ? t::build(script(), shifted) : t::build(script());
+  auto run = relocate(live, profile);
+  ubc::player_scripts::AddressStorage<64, 16> storage;
+  ubc::player_scripts::Groups groups{&profile, run.storage.workspace(), run.result};
+  require(storage.bind(live.memory(), profile, run.result, groups.workspace),
+          "bind player addresses");
+  if (moved)
+    addr::active = &storage.map;
+
+  const auto& ref = world.reference_build;
+  const auto index = ref.index.at("RECIPE_POTION");
+  const auto item = ref.index.at("ITPO_HEALTH");
+  const auto pc = ref.start.at("RECIPE_POTION");
+  const auto& record = profile.functions[world.reference.function_id("RECIPE_POTION")];
+  const auto address = addr::address(live.code, pc);
+  const auto fn = ubc::lhiver::Function{"RECIPE_POTION", index, pc, record.byte_length,
+                                        record.reference_raw_sha256};
+  require(address == live.code_address("RECIPE_POTION") &&
+              addr::pc(pc + 6) == live.start.at("RECIPE_POTION") + 6,
+          "code start and interior VM cursor use the live function");
+  require(addr::live(item) == live.index.at("ITPO_HEALTH") &&
+              addr::reference(addr::live(item)) == item,
+          "native item arguments round trip from live inventory");
+  if (moved) {
+    const auto extra = addr::reference(1u);
+    require(extra >= addr::unprofiled && addr::observed_live(extra) == 1 &&
+                addr::live(extra) == addr::missing,
+            "unprofiled inventory remains distinct from catalog operands");
+  }
+  struct Callbacks {
+    std::array<std::int32_t, 3> symbols;
+    std::size_t symbol_count;
+  };
+  Callbacks callbacks{{static_cast<int>(index), static_cast<int>(item), 123456}, 3};
+  require(groups.bind_callbacks(callbacks) && callbacks.symbol_count == 2 &&
+              callbacks.symbols[0] == static_cast<int>(live.index.at("RECIPE_POTION")) &&
+              addr::reference(callbacks.symbols[1]) == static_cast<int>(item),
+          "CallFunc only registers live, active function entries");
+  require(groups.verify(live.memory(), potion), "group and station verified before a writer");
+  rt::detail::Layout layout{};
+  rt::detail::Symbol slot{};
+  const ubc::lhiver::Profile layout_profile{t::Built::parser, 0, 0, {}, nullptr, 0, nullptr, 0};
+  require(rt::detail::read_layout(live.memory(), t::Built::parser, layout_profile, layout) ==
+                  rt::Issue::none &&
+              rt::detail::lookup(live.memory(), layout, item, slot) == rt::Issue::none &&
+              slot.address == live.symbol_address(live.index.at("ITPO_HEALTH")),
+          "catalog lookup resolves the live slot and object");
+
+  const auto text = std::find_if(live.texts.begin(), live.texts.end(),
+                                 [](const auto& entry) { return entry.second == "Trank fertig"; });
+  const auto string_object = live.image.get(live.symbol_address(text->first) + 0x18);
+  const auto characters = live.image.get(string_object + 8);
+  live.image.bytes[characters] ^= 1;
+  require(!groups.verify(live.memory(), potion) && groups.verify(live.memory(), apple),
+          "late group check binds the current text even with unchanged bytecode");
+  live.image.bytes[characters] ^= 1;
+  constexpr std::uint32_t info = 0x200;
+  live.image.put(info, ubc::info_detail::info_vtable);
+  live.image.put(info + 0x1c, addr::live(item));
+  live.image.put(info + 0x28, addr::live(index));
+  live.image.put(info + 0x2c, addr::live(index));
+  live.image.put(info + 0x50, addr::live(item));
+  const auto selected = ubc::read_selection_info(live.memory(), info);
+  require(selected.valid && selected.npc == static_cast<int>(item) &&
+              selected.instance == selected.npc && selected.function == static_cast<int>(index) &&
+              selected.condition == selected.function &&
+              ubc::info_detail::read_record(live.memory(), info).metadata.valid,
+          "dialog metadata reaches selectors in reference coordinates");
+  constexpr std::uint32_t manager = 0x340, node = 0x400, choice = 0x450;
+  live.image.put(manager + 0x28, info);
+  live.image.put(info + 0x58, node);
+  live.image.put(node, choice);
+  live.image.put(choice + 0x14, addr::live(index));
+  const auto choice_row = ubc::read_choice(live.memory(), manager, choice);
+  require(choice_row.valid && choice_row.function == static_cast<int>(index) &&
+              choice_row.info.instance == static_cast<int>(item),
+          "choice traversal translates the callback and owner independently");
+  ubc::packed_detail::ListRecord object{};
+  const auto live_item = addr::live(item);
+  std::memcpy(object.item_fields.data() + 4, &live_item, sizeof(live_item));
+  require(object.symbol() == static_cast<int>(item),
+          "inventory item keeps raw bytes and compares by reference");
+
+  const auto within = [](void* context, std::uint32_t a, std::size_t n) noexcept {
+    const auto& bytes = static_cast<t::Memory*>(context)->bytes;
+    return a <= bytes.size() && n <= bytes.size() - a;
+  };
+  const auto replace = [](void* context, std::uint32_t a, const void* before, const void* after,
+                          std::size_t n) noexcept {
+    auto& bytes = static_cast<t::Memory*>(context)->bytes;
+    if (a > bytes.size() || n > bytes.size() - a || std::memcmp(bytes.data() + a, before, n))
+      return false;
+    std::memcpy(bytes.data() + a, after, n);
+    return true;
+  };
+  ubc::AmountMemory memory{live.memory(), &live.image, within, within, replace};
+  ubc::AmountOperand operand{6, 1, 1};
+  ubc::AmountBody body{record.byte_length, record.reference_raw_sha256, &operand, 1};
+  const auto original = live.image.bytes;
+  auto expected = original;
+  expected.at(address + 6) = 3;
+  ubc::AmountPatch patch;
+  require(patch.begin(memory, address, body, 3) && patch.matches_active(address, body, 3) &&
+              live.image.bytes == expected,
+          "amount writer changes only the intended literal");
+  require(!groups.verify(live.memory(), potion) && groups.verify(live.memory(), apple),
+          "late recheck detects changed live bytes only for its recipe");
+  require(patch.finish() && live.image.bytes == original, "amount rollback restores every byte");
+  ubc::ScriptWindow<128> window;
+  require(window.capture(memory, address, fn, fn.byte_length),
+          "window accepts the bound raw digest");
+  window.prefix = 10;
+  window.prepared[6] = 3;
+  require(window.install() && live.image.bytes == expected && window.restore() &&
+              live.image.bytes == original,
+          "script window writes and restores the same live prefix");
+  body.digest[0] ^= 1;
+  require(!patch.begin(memory, address, body, 3) && live.image.bytes == original,
+          "a digest for another body cannot authorize a write");
+  if (moved) {
+    live.image.put(t::Built::parser + 0x50, live.code + live.code_length - 1);
+    require(!groups.verify(live.memory(), potion) && addr::invalidated.load(),
+            "parser generation change retires the map");
+    live.image.bytes = original;
+    require(addr::live(item) == addr::missing && !groups.active(potion),
+            "retired map cannot revive");
+    addr::active = nullptr;
+    addr::invalidated.store(false);
+  }
 }
 
 void test_recipe_changes() {
@@ -845,6 +986,8 @@ void test_float_constants() {
 
 int main() {
   test_identity();
+  test_player_boundaries(false);
+  test_player_boundaries(true);
   test_shifted();
   test_recipe_changes();
   test_invalid_code();

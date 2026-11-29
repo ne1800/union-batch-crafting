@@ -31,7 +31,7 @@ ubc::CraftingHandoffObservation observation(const Context& c, bool outer, bool m
     if (d && d->tobacco && handoff.active()) {
       ubc::GrindCheck check;
       tobacco::Capture sample;
-      const bool script = tobacco::verify_script(memory, check, dndr_active);
+      const bool script = tobacco_recipe_script(*d->tobacco, check);
       bool fresh = read_tobacco_state(c, *d->tobacco, script, out.materials, sample, check);
       if (fresh && tobacco_owner.ticket && tobacco_owner.key == out.key) {
         fresh = tobacco::match_stock(*d->tobacco, tobacco::stocks(request.material_snapshot),

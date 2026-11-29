@@ -189,15 +189,20 @@ bool late_gate(ubc::GrindCheck* diagnostic, tobacco::Checks* trace) noexcept {
   const auto c = context();
   const auto current = observation(c, false);
   if (dndr_active) {
+#ifdef UBC_PLAYER_RELEASE
+    const bool script = verify_player_group(handoff.request().id);
+#else
+    const bool script =
+        rt::verify_local_contract(memory, s::game_parser,
+                                  c.kind == cat::Station::anvil ? ubc::dndr::anvil::profile
+                                                                : ubc::dndr::profile)
+            .matches;
+#endif
     const auto actor = rt::read_symbol_address(memory, s::game_parser, ubc::dndr::self);
     std::uint32_t bound = 0;
     if (!actor.valid || !field(actor.address, 0x1c, bound) || bound != c.hero ||
         (ticket->offer.mode == basecat::Invocation::info && !current_info_effect(c)) ||
-        !ubc::bow_item_code::verify_externals(memory, s::game_parser).verified ||
-        !rt::verify_local_contract(memory, s::game_parser,
-                                   c.kind == cat::Station::anvil ? ubc::dndr::anvil::profile
-                                                                 : ubc::dndr::profile)
-             .matches)
+        !ubc::bow_item_code::verify_externals(memory, s::game_parser).verified || !script)
       return false;
   }
   if (c.kind == cat::Station::saw) {
@@ -374,7 +379,7 @@ bool __cdecl spirit_boundary(void*, gwriter::Phase phase, const gdebit::Job& job
 bool amount_identity(void* raw, std::uint32_t address, std::size_t length) noexcept {
   const auto& ctx = *static_cast<NativeAmountContext*>(raw);
   if (!own_thread() || !ctx.function || length != ctx.function->byte_length ||
-      address != ctx.layout.code + ctx.function->byte_offset)
+      address != ubc::script_addresses::address(ctx.layout.code, ctx.function->byte_offset))
     return false;
   rt::detail::Layout fresh{};
   rt::detail::Symbol symbol{};
@@ -382,8 +387,8 @@ bool amount_identity(void* raw, std::uint32_t address, std::size_t length) noexc
              rt::Issue::none &&
          rt::detail::same_layout(ctx.layout, fresh) &&
          rt::detail::lookup(memory, fresh, ctx.function->symbol, symbol) == rt::Issue::none &&
-         symbol.data == ctx.function->byte_offset && symbol.type == 5 && symbol.flags == 1 &&
-         symbol.elements == 0 && symbol.offset == 0 &&
+         symbol.data == ubc::script_addresses::start(ctx.function->byte_offset) &&
+         symbol.type == 5 && symbol.flags == 1 && symbol.elements == 0 && symbol.offset == 0 &&
          rt::detail::name_matches(memory, symbol, ctx.function->name) == rt::Issue::none;
 }
 bool amount_writable(void*, std::uint32_t address, std::size_t size) noexcept {
@@ -410,7 +415,8 @@ bool amount_replace(void* raw, std::uint32_t address, const void* before, const 
                     std::size_t size) noexcept {
   auto* ctx = static_cast<NativeAmountContext*>(raw);
   if (!ctx->function ||
-      !amount_identity(raw, ctx->layout.code + ctx->function->byte_offset,
+      !amount_identity(raw,
+                       ubc::script_addresses::address(ctx->layout.code, ctx->function->byte_offset),
                        ctx->function->byte_length) ||
       !amount_writable(raw, address, size))
     return false;
@@ -467,7 +473,7 @@ void* __cdecl execute_original_amount(void* raw) {
   DWORD original_error = incoming_error;
   SetLastError(incoming_error);
   __try {
-    value = scope.original(scope.call.parser, scope.call.symbol);
+    value = scope.call_original();
     original_error = GetLastError();
     if (grind_job)
       grind_original_returned = true;
@@ -707,6 +713,14 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
   scope.restore_verified = true;
   const auto& request = handoff.request();
   const auto* recipe = cat::find(request.id);
+#ifdef UBC_PLAYER_RELEASE
+  if (ubc::script_addresses::active && !verify_player_group(request.id)) {
+    handoff.cancel(ubc::CraftingHandoffIssue::resources);
+    event("script_contract_rejected", static_cast<int>(request.id));
+    SetLastError(incoming_error);
+    return nullptr;
+  }
+#endif
   if (recipe && recipe->tobacco)
     return execute_tobacco_amount(scope, *recipe->tobacco);
   amount_diagnostic = {
@@ -775,8 +789,9 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
   ctx.function = function;
   ctx.predebit = predebit;
   const auto layout = rt::detail::read_layout(memory, s::game_parser, layout_profile, ctx.layout);
-  const bool fits = function && function->byte_offset <= ctx.layout.code_length &&
-                    function->byte_length <= ctx.layout.code_length - function->byte_offset;
+  const auto start = function ? ubc::script_addresses::start(function->byte_offset) : UINT32_MAX;
+  const bool fits = function && start <= ctx.layout.code_length &&
+                    function->byte_length <= ctx.layout.code_length - start;
   if (inspect) {
     cpre::check::Checks rows(&cool_check_reports.at(cpre::reader::Phase::admission));
     rows.equal("call.layout", 0, static_cast<int>(layout));
@@ -789,7 +804,7 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
                            static_cast<int>(layout));
       else
         grind_check->equal_unsigned("call.minimum_code_length",
-                                    std::uint64_t{function->byte_offset} + function->byte_length,
+                                    std::uint64_t{start} + function->byte_length,
                                     ctx.layout.code_length);
     }
     handoff.cancel(ubc::CraftingHandoffIssue::context);
@@ -869,18 +884,21 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
   } else if (dndr_recipe) {
     result = run_dndr_amount(scope, writable, ctx, *dndr_recipe, outcome);
   } else if (cool_job)
-    result =
-        ubc::run_amount_call(amount_patch, writable, ctx.layout.code + ctx.function->byte_offset,
-                             cool_active_entry.body(), request.quantity, execute_original_amount,
-                             &scope, scope.restore_verified, outcome);
+    result = ubc::run_amount_call(
+        amount_patch, writable,
+        ubc::script_addresses::address(ctx.layout.code, ctx.function->byte_offset),
+        cool_active_entry.body(), request.quantity, execute_original_amount, &scope,
+        scope.restore_verified, outcome);
   else if (grind_job)
-    result =
-        ubc::run_amount_call(amount_patch, writable, ctx.layout.code + ctx.function->byte_offset,
-                             grind_prepared.amount.body(), request.quantity,
-                             execute_original_amount, &scope, scope.restore_verified, outcome);
+    result = ubc::run_amount_call(
+        amount_patch, writable,
+        ubc::script_addresses::address(ctx.layout.code, ctx.function->byte_offset),
+        grind_prepared.amount.body(), request.quantity, execute_original_amount, &scope,
+        scope.restore_verified, outcome);
   else
     result = ubc::run_amount_call(
-        amount_patch, writable, ctx.layout.code + ctx.function->byte_offset, entry->amount,
+        amount_patch, writable,
+        ubc::script_addresses::address(ctx.layout.code, ctx.function->byte_offset), entry->amount,
         request.quantity, execute_original_amount, &scope, scope.restore_verified, outcome);
   const auto saved = GetLastError();
   if (!predebit) {

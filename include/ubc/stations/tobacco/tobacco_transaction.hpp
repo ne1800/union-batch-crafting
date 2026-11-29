@@ -13,7 +13,8 @@ struct Transaction {
   ScriptWindow<189> owner_body;
   ScriptWindow<36> child_body;
   explicit Transaction(const Profile& profile = marcello_profile) noexcept
-      : profile(profile), owner_offset(profile.owner.information->byte_offset) {}
+      : profile(profile),
+        owner_offset(script_addresses::start(profile.owner.information->byte_offset)) {}
   const Profile& profile;
   const std::uint32_t owner_offset;
   static void operand(std::uint8_t* bytes, std::uint32_t n) noexcept {
@@ -48,7 +49,8 @@ struct Transaction {
     pay.owner = owner_body.prepared;
     pay.child = child_body.original;
     jump(pay.child.data(), 75, owner_offset + 1);
-    const auto stop = recipe.callback.function->byte_offset + 35; // checked RETURN
+    const auto stop =
+        script_addresses::start(recipe.callback.function->byte_offset) + 35; // checked RETURN
     unsigned at = 1;
     const auto charge = [&](unsigned item, unsigned quantity, unsigned initial) {
       auto* out = pay.owner.data() + at;
@@ -64,9 +66,9 @@ struct Transaction {
       jump(out + 46, 76, stop);
       at += 51;
     };
-    charge(static_cast<unsigned>(recipe.targets[0].symbol), n, static_cast<unsigned>(before[0]));
+    charge(script_addresses::live(recipe.targets[0].symbol), n, static_cast<unsigned>(before[0]));
     if (n > 1)
-      charge(static_cast<unsigned>(recipe.targets[1].symbol), n - 1,
+      charge(script_addresses::live(recipe.targets[1].symbol), n - 1,
              static_cast<unsigned>(before[1]));
     pay.owner[at] = 60;
     static_assert(1 + 2 * 51 + 1 <= std::tuple_size<decltype(pay.owner)>::value);
@@ -122,13 +124,14 @@ struct Transaction {
     code.owner[0] = 60;
     // Immediately before the single fixed settlement amount, the VM must see
     // exactly the stored inventory from which settle() derived that amount.
-    const auto item = static_cast<unsigned>(d.targets[i].symbol);
+    const auto item = script_addresses::live(d.targets[i].symbol);
     jump(code.child.data(), 64, static_cast<unsigned>(observed[i]));
-    jump(code.child.data() + 5, 67, profile.hero);
+    jump(code.child.data() + 5, 67, script_addresses::live(profile.hero));
     jump(code.child.data() + 10, 64, item);
-    jump(code.child.data() + 15, 62, 160);
+    jump(code.child.data() + 15, 62, script_addresses::live(160));
     code.child[20] = 16;
-    jump(code.child.data() + 21, 76, d.callback.function->byte_offset + 35);
+    jump(code.child.data() + 21, 76,
+         script_addresses::start(d.callback.function->byte_offset) + 35);
     jump(code.child.data() + 26, 75, owner_offset + 1);
     auto* body = code.owner.data() + 1;
     std::copy_n(child_body.original.data(), 20, body);

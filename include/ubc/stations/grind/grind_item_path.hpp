@@ -278,7 +278,7 @@ private:
         return out;
       }
       if (f.amount != hand_detail::u32(row.item_fields.data()) ||
-          f.symbol != hand_detail::u32(row.item_fields.data() + 4)) {
+          f.symbol != static_cast<unsigned>(row.symbol())) {
         out.issue = Issue::changed;
         return out;
       }

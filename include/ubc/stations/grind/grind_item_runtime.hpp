@@ -153,7 +153,8 @@ inline native::ConstructorEvidence constructors(const ReadOnlyMemory& memory,
     }
     std::array<std::uint32_t, 2> globals{};
     std::array<std::uint8_t, 5> needle{};
-    if (!native::detail::word(memory, 0x8b7464, 0, globals[0]) || globals[0] != 1584 ||
+    if (!native::detail::word(memory, 0x8b7464, 0, globals[0]) ||
+        globals[0] != script_addresses::live(1584) ||
         !native::detail::word(memory, 0xab11e4, 0, globals[1]) || globals[1] != 1) {
       out.issue = native::Issue::constructor;
       return out;

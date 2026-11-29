@@ -325,7 +325,7 @@ private:
     for (std::size_t i = 0; i < stock.listed_nodes; ++i) {
       const auto& node = inventory_.records[i];
       const auto object = script::detail::u32(node.node.data() + 4);
-      const auto symbol = station_detail::little_i32(node.item_fields.data() + 4);
+      const auto symbol = node.symbol();
       if (object == v.hand.right) {
         out.issue = Issue::alias;
         return out;

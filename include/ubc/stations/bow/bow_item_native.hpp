@@ -342,7 +342,7 @@ inline ConstructorEvidence verify_constructor_values(const ReadOnlyMemory& memor
       detail::word_hash(hash,s.address);detail::word_hash(hash,s.data);detail::word_hash(hash,s.offset);
     }
     std::array<std::uint32_t,2> globals{};
-    if(!detail::word(memory,0x8b7464,0,globals[0])||globals[0]!=1584||
+    if(!detail::word(memory,0x8b7464,0,globals[0])||globals[0]!=script_addresses::live(1584)||
        !detail::word(memory,0xab11e4,0,globals[1])||globals[1]!=1){out.issue=Issue::constructor;return out;}
     for(const auto v:globals)detail::word_hash(hash,v);
     std::array<std::uint8_t,5> needle{};
@@ -433,7 +433,7 @@ struct SortEvidence {bool stable=false;Issue issue=Issue::none;std::uint32_t nod
 namespace detail {
 inline bool symbol_name(const ReadOnlyMemory& m,const rs::detail::Layout& layout,std::uint32_t index,
     std::array<std::uint8_t,128>& bytes,std::uint32_t& length,Sha256& hash) noexcept {
-  rs::detail::Symbol s{};if(rs::detail::lookup(m,layout,index,s,rs::detail::SymbolFields::name)!=rs::Issue::none||!s.name_length||s.name_length>=bytes.size())return false;
+  rs::detail::Symbol s{};if(rs::detail::lookup_live(m,layout,index,s,rs::detail::SymbolFields::name)!=rs::Issue::none||!s.name_length||s.name_length>=bytes.size())return false;
   length=s.name_length;if(!read_hash(m,s.name_data,bytes.data(),length+1,hash)||bytes[length]||std::memchr(bytes.data(),0,length))return false;
   // No output of original names. The native comparison needs only a
   // positive, finite buffer; also non-recipe-related instances are read.
@@ -449,7 +449,7 @@ inline bool resolves(const ReadOnlyMemory& m,const rs::detail::Layout& layout,st
     std::array<std::uint8_t,128> name{};std::uint32_t size=0;if(!symbol_name(m,layout,index,name,size,hash))return false;
     const auto common=length<size?length:size;int comparison=std::memcmp(wanted.name,name.data(),common);
     if(!comparison)comparison=length<size?-1:length>size?1:0;
-    if(!comparison)return index==static_cast<std::uint32_t>(wanted.symbol);
+    if(!comparison)return index==script_addresses::live(wanted.symbol);
     if(comparison<0)high=static_cast<std::int64_t>(middle)-1;else low=static_cast<std::int64_t>(middle)+1;
   }
   return false;
@@ -481,10 +481,10 @@ inline SortEvidence read_sort_values(const ReadOnlyMemory& memory,const lhiver::
       if(count==max_packed_inventory_nodes){out.issue=Issue::list;return out;}
       std::array<std::uint8_t,12> node{};if(!detail::read_hash(memory,head,node.data(),node.size(),hash)){out.issue=Issue::unreadable;return out;}
       const auto object=rs::detail::u32(node.data()+4);path::detail::Fields fields{};
-      if(!path::detail::fields(memory,object,fields)||fields.vptr!=hand_detail::item_vtable||fields.symbol>=layout.count){out.issue=Issue::sorter;return out;}
+      if(!path::detail::fields(memory,object,fields)||fields.vptr!=hand_detail::item_vtable||script_addresses::observed_live(fields.symbol)>=layout.count){out.issue=Issue::sorter;return out;}
       for(const auto v:{fields.object,fields.vptr,fields.refcount,fields.mainflag,fields.flags,fields.amount,fields.symbol})detail::word_hash(hash,v);
       hash.update(fields.damages.data(),fields.damages.size());
-      std::array<std::uint8_t,128> name{};std::uint32_t length=0;if(!detail::symbol_name(memory,layout,fields.symbol,name,length,hash)){out.issue=Issue::lookup;return out;}
+      std::array<std::uint8_t,128> name{};std::uint32_t length=0;if(!detail::symbol_name(memory,layout,script_addresses::observed_live(fields.symbol),name,length,hash)){out.issue=Issue::lookup;return out;}
       head=rs::detail::u32(node.data()+8);++count;
     }
     if(count!=listed_nodes){out.issue=Issue::changed;return out;}out.nodes=count;
@@ -548,7 +548,7 @@ inline WorldListEvidence read_world_values(const ReadOnlyMemory& memory,const Wo
       if(step.object&&step.source==path::Source::listed&&step.path==path::Removal::whole){
         std::uint32_t ref=0,instance=0;
         if(!detail::word(memory,step.object,4,ref)||!detail::word(memory,step.object,0x330,instance)||
-           ref!=step.refcount||instance!=static_cast<std::uint32_t>(step.operation.symbol)){out.issue=Issue::changed;return out;}
+           ref!=step.refcount||instance!=script_addresses::live(step.operation.symbol)){out.issue=Issue::changed;return out;}
         const auto added=unsigned{!present[0][i]}+unsigned{!present[1][i]};
         safe=ref&&ref<=INT32_MAX-added&&ref+added>1;detail::word_hash(hash,ref);detail::word_hash(hash,instance);
       }

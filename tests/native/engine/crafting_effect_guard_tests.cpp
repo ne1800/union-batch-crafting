@@ -207,7 +207,7 @@ public:
   bool has_valid_view() noexcept { return crafting_guard_test::ui_view_valid; }
   bool text_view_rejected() const noexcept { return crafting_guard_test::ui_text_view_rejected; }
   const char* text_rejection() const noexcept { return crafting_guard_test::ui_text_rejection; }
-  bool open_failure() noexcept {
+  bool open_failure(unsigned = 0, unsigned = 0) noexcept {
     if (!crafting_guard_test::ui_open_ok)
       return false;
     crafting_guard_test::ui_created = crafting_guard_test::ui_owned = true;
@@ -1558,7 +1558,7 @@ void install_gate_cases(Fixture& f) {
 }
 void registry_tests() {
   bc::Config config;
-  check(configure_batch_symbols(config),
+  check(cat::configure_batch_symbols(config, dndr_active),
         "production registry helper collects every allowed template");
   for (const auto& recipe : cat::recipes)
     for (const auto quantity : {1u, 2u}) {
@@ -1587,7 +1587,7 @@ void registry_tests() {
     check(!amount_callback(static_cast<std::int32_t>(recipe.original_three.function->symbol)),
           "native original three-choice is not an own patchable body");
   }
-  check(!configure_batch_symbols(config),
+  check(!cat::configure_batch_symbols(config, dndr_active),
         "production registry helper refuses populated caller buffer");
 }
 void original_three_cases(Fixture& f) {
@@ -1609,7 +1609,7 @@ void original_three_cases(Fixture& f) {
       config.signature = batch_signature;
       config.select = select_batch_call;
       config.writer = execute_amount;
-      check(configure_batch_symbols(config) && bc::configure(config),
+      check(cat::configure_batch_symbols(config, dndr_active) && bc::configure(config),
             "real registry includes canonical original three-choice signature");
       original_choice = original_three_choice;
       SetLastError(incoming_error);
@@ -2214,7 +2214,7 @@ void extra_admission_cases(Fixture& f) {
           config.signature = batch_signature;
           config.select = select_batch_call;
           config.writer = extra_admission_writer;
-          check(configure_batch_symbols(config) && bc::configure(config),
+          check(cat::configure_batch_symbols(config, dndr_active) && bc::configure(config),
                 "Extra regression enters actual registered CallFunc writer");
           original_info = original_info_writer;
           SetLastError(incoming_error);
@@ -2404,7 +2404,7 @@ void spirit_admission_cases(Fixture& f) {
     config.signature = batch_signature;
     config.select = select_batch_call;
     config.writer = spirit_admission_writer;
-    check(configure_batch_symbols(config) && bc::configure(config),
+    check(cat::configure_batch_symbols(config, dndr_active) && bc::configure(config),
           "spirit is admitted through actual registered CallFunc writer");
     original_info = original_info_writer;
     observe_info(f.info.data(), nullptr);
@@ -2428,7 +2428,7 @@ void info_lease_lifetime_cases(Fixture& f) {
     config.signature = batch_signature;
     config.select = select_batch_call;
     config.writer = info_lease_lifetime_writer;
-    check(configure_batch_symbols(config) && bc::configure(config),
+    check(cat::configure_batch_symbols(config, dndr_active) && bc::configure(config),
           "lease lifetime configures original bridge writer");
     original_info = original_info_lease_writer;
     SetLastError(incoming_error);
@@ -2481,7 +2481,7 @@ void saw_actor_cases(Fixture& f) {
         config.signature = batch_signature;
         config.select = select_batch_call;
         config.writer = execute_amount;
-        check(configure_batch_symbols(config) && bc::configure(config),
+        check(cat::configure_batch_symbols(config, dndr_active) && bc::configure(config),
               "saw actor case uses real registered writer");
         original_choice = original_choice_writer;
         SetLastError(incoming_error);
@@ -2531,7 +2531,7 @@ void saw_actor_cases(Fixture& f) {
     config.signature = batch_signature;
     config.select = select_batch_call;
     config.writer = execute_amount;
-    check(configure_batch_symbols(config) && bc::configure(config),
+    check(cat::configure_batch_symbols(config, dndr_active) && bc::configure(config),
           "late SELF rejection uses real writer registry");
     original_choice = original_choice_writer;
     SetLastError(incoming_error);
@@ -2576,7 +2576,7 @@ void anvil_actor_cases(Fixture& f) {
         config.signature = batch_signature;
         config.select = select_batch_call;
         config.writer = execute_amount;
-        check(configure_batch_symbols(config) && bc::configure(config),
+        check(cat::configure_batch_symbols(config, dndr_active) && bc::configure(config),
               "anvil actor transition uses actual registered CallFunc writer");
         original_info = original_info_writer;
         original_choice = original_choice_writer;
@@ -2637,7 +2637,7 @@ void writer_cases(Fixture& f) {
       config.signature = batch_signature;
       config.select = select_batch_call;
       config.writer = execute_amount;
-      check(configure_batch_symbols(config) && bc::configure(config),
+      check(cat::configure_batch_symbols(config, dndr_active) && bc::configure(config),
             "real production symbol set configures exclusive writer registry");
       original_info = original_info_writer;
       original_choice = original_choice_writer;
@@ -2743,7 +2743,7 @@ void rejection_cases(Fixture& f) {
     config.signature = batch_signature;
     config.select = select_batch_call;
     config.writer = execute_amount;
-    check(configure_batch_symbols(config) && bc::configure(config),
+    check(cat::configure_batch_symbols(config, dndr_active) && bc::configure(config),
           "negative case uses real registry and writer");
     original_choice = original_choice_writer;
     observe_choice(f.manager(), f.choice.data());
@@ -2794,7 +2794,7 @@ void native_fault_cases(Fixture& f) {
     config.signature = batch_signature;
     config.select = select_batch_call;
     config.writer = execute_amount;
-    check(configure_batch_symbols(config) && bc::configure(config),
+    check(cat::configure_batch_symbols(config, dndr_active) && bc::configure(config),
           "fault case enters actual writer registry");
     original_choice = original_choice_writer;
     SetLastError(incoming_error);
@@ -3689,7 +3689,7 @@ void ammo_diagnostic_cases(Fixture& f) {
     config.signature = batch_signature;
     config.select = select_batch_call;
     config.writer = execute_amount;
-    check(configure_batch_symbols(config) && bc::configure(config),
+    check(cat::configure_batch_symbols(config, dndr_active) && bc::configure(config),
           "diagnostic case uses actual amount restore finally");
     diagnostic_probe = true;
     log_file = reinterpret_cast<HANDLE>(1);

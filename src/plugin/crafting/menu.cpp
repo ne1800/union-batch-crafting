@@ -346,8 +346,8 @@ bool open_success_notice(const Context& c) noexcept {
   return false;
 }
 
-bool open_failure_notice(const Context& c) noexcept {
-  if (ui.open_failure() && notice_view_valid(c)) {
+bool open_failure_notice(const Context& c, unsigned active = 0, unsigned total = 0) noexcept {
+  if (ui.open_failure(active, total) && notice_view_valid(c)) {
     event("failure_notice_opened", 0, 0, menu_open_fields());
     return true;
   }
@@ -434,20 +434,30 @@ void observe_result_notice(const Context& c) noexcept {
 }
 #ifdef UBC_PLAYER_RELEASE
 bool script_notice_only = false;
-static void observe_script_notice(std::uint32_t game) noexcept {
-  if (frame != UINT64_MAX)
-    ++frame;
+static bool observe_script_notice(std::uint32_t game, bool& pending) noexcept {
+  static bool opened = false;
+  if (opened && !ui.opened()) {
+    pending = false;
+    return false;
+  }
   Context c;
   c.game = game;
   c.identity_known = integer(game, 0) == static_cast<std::int32_t>(a::game_vtable) &&
                      field(game, a::game_world, c.world) && read(s::hero_pointer, c.hero);
-  if (ui.opened())
+  if (opened) {
+    if (frame != UINT64_MAX)
+      ++frame;
     observe_result_notice(c);
-  else if (!failure_notified && c.identity_known && c.world && c.hero &&
-           integer(0x8d1e38, 8) == 0 && open_failure_notice(c)) {
-    failure_notified = true;
-    ui.render_failure();
+    return true;
   }
+  if (ui.opened() || !c.identity_known || !c.world || !c.hero || integer(0x8d1e38, 8) != 0 ||
+      !open_failure_notice(c, script_active, script_total))
+    return false;
+  opened = true;
+  if (!script_total)
+    failure_notified = true;
+  ui.render_failure();
+  return true;
 }
 #endif
 void __fastcall after_frame(void* game, void* manager) {
@@ -466,8 +476,9 @@ void __fastcall after_frame(void* game, void* manager) {
     return;
   }
 #ifdef UBC_PLAYER_RELEASE
-  if (script_notice_only) {
-    observe_script_notice(current);
+  static bool initial_notice = !dndr_active && script_total != 0;
+  if ((initial_notice || script_notice_only) &&
+      (observe_script_notice(current, initial_notice) || script_notice_only)) {
     SetLastError(error);
     return;
   }

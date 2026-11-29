@@ -946,7 +946,7 @@ void* __cdecl execute_original_amount(void* raw) {
     return nullptr;
   }
   effect_executed = true;
-  return scope.original(scope.call.parser, scope.call.symbol);
+  return scope.call_original();
 }
 void* __cdecl execute_amount(bc::WriterScope& scope) {
   const auto incoming_error = GetLastError();

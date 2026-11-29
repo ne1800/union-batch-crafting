@@ -166,7 +166,7 @@ public:
       // positive zero; an unknown field is never treated as empty.
       constexpr std::array<std::uint32_t,6> offsets{{0,4,0xb8,0xc8,0x330,0x340}};
       for(std::size_t i=0;i<offsets.size();++i)if(!detail::word(memory,request.object,offsets[i],item[i])){out.issue=Issue::unreadable;return out;}
-      if(item[0]!=hand_detail::item_vtable||!item[1]||item[1]>INT32_MAX||item[2]||item[3]||item[4]!=static_cast<std::uint32_t>(request.symbol)||item[5]){
+      if(item[0]!=hand_detail::item_vtable||!item[1]||item[1]>INT32_MAX||item[2]||item[3]||item[4]!=script_addresses::live(request.symbol)||item[5]){
         out.issue=Issue::constructor;return out;}
       for(const auto v:item)detail::word_hash(hash,v);
       std::uint32_t world=0,device=0,vptr=0,slot=0;

@@ -156,6 +156,9 @@ struct ListRecord {
   std::uint32_t address;
   std::array<std::uint8_t, 12> node;
   std::array<std::uint8_t, 8> item_fields;
+  std::int32_t symbol() const noexcept {
+    return script_addresses::reference(station_detail::little_i32(item_fields.data() + 4));
+  }
 };
 } // namespace packed_detail
 
@@ -259,7 +262,7 @@ inline Part<Capacity> read_list(const ReadOnlyMemory& memory, std::uint32_t curr
       return result;
     }
     const auto amount = little_i32(record.item_fields.data());
-    const auto symbol = little_i32(record.item_fields.data() + 4);
+    const auto symbol = record.symbol();
     if (amount < 0 || symbol < 0) {
       result.issue = Issue::invalid_item_fields;
       return result;
