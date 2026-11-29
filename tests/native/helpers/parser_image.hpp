@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-#include "ubc/engine/read_only_memory.hpp"
+#include "ubc/engine/amount_patch.hpp"
 #include "ubc/engine/script_fingerprint.hpp"
 #include "ubc/engine/script_relocation.hpp"
 #include <algorithm>
@@ -200,6 +200,7 @@ struct Layout {
   std::uint32_t code_shift = 0; // filler bytes before the first function
   std::uint32_t base = 0x10000; // first byte of table, symbols, names and code
   std::uint32_t gap = 0;        // extra distance between the regions
+  std::uint32_t parser_address = 0x1000;
 };
 
 constexpr std::uint32_t metadata(std::uint32_t elements, std::uint32_t type, std::uint32_t flags) {
@@ -228,6 +229,22 @@ struct Built {
   }
   ReadOnlyMemory memory() noexcept { return image.memory(); }
 };
+
+inline AmountMemory writable_image(Built& live) {
+  const auto within = [](void* context, std::uint32_t a, std::size_t n) noexcept {
+    const auto& bytes = static_cast<Memory*>(context)->bytes;
+    return a <= bytes.size() && n <= bytes.size() - a;
+  };
+  const auto replace = [](void* context, std::uint32_t a, const void* before, const void* after,
+                          std::size_t n) noexcept {
+    auto& bytes = static_cast<Memory*>(context)->bytes;
+    if (a > bytes.size() || n > bytes.size() - a || std::memcmp(bytes.data() + a, before, n))
+      return false;
+    std::memcpy(bytes.data() + a, after, n);
+    return true;
+  };
+  return {live.memory(), &live.image, within, within, replace};
+}
 
 inline std::uint32_t align(std::uint32_t value, std::uint32_t unit) {
   return (value + unit - 1u) / unit * unit;
@@ -330,16 +347,16 @@ inline Built build(const Script& script, const Layout& layout = {}) {
   const auto string_data = strings + built.count * 0x20u;
   built.code = align(string_data + text_bytes + layout.gap, 0x10);
   auto& image = built.image;
-  image.bytes.assign(built.code + built.code_length + 0x100u, 0);
-  image.header = Built::parser;
+  image.header = layout.parser_address;
+  image.bytes.assign(std::max(built.code + built.code_length + 0x100u, image.header + 0x58u), 0);
   std::copy(code.begin(), code.end(), image.bytes.begin() + built.code);
-  image.put(Built::parser + 0x18, built.table);
-  image.put(Built::parser + 0x1c, capacity);
-  image.put(Built::parser + 0x20, built.count);
-  image.put(Built::parser + 0x48, built.code);
-  image.put(Built::parser + 0x4c, built.code + 3u); // The current PC is not a filter.
-  image.put(Built::parser + 0x50, built.code + built.code_length);
-  image.put(Built::parser + 0x54, built.code_length + 64u);
+  image.put(image.header + 0x18, built.table);
+  image.put(image.header + 0x1c, capacity);
+  image.put(image.header + 0x20, built.count);
+  image.put(image.header + 0x48, built.code);
+  image.put(image.header + 0x4c, built.code + 3u); // The current PC is not a filter.
+  image.put(image.header + 0x50, built.code + built.code_length);
+  image.put(image.header + 0x54, built.code_length + 64u);
 
   auto text_cursor = string_data;
   for (std::uint32_t i = 0; i < built.count; ++i) {

@@ -130,10 +130,16 @@ void capture_dndr(Capture& captured, const Context& c, bool boundary) noexcept {
       row.maximum = (std::min)(row.maximum, 1u);
   }
   if (!at_anvil) {
+    ubc::GrindCheck script_check;
+    const bool block = tobacco::verify_script(memory, script_check, true);
     for (std::size_t i = 0; i < tobacco::dndr_recipes.size(); ++i) {
       auto& state = captured.snapshot.recipes[d::recipes.size() + i];
-      ubc::GrindCheck check;
-      const bool script = tobacco_recipe_script(tobacco::dndr_recipes[i], check);
+      auto check = script_check;
+      bool script = block;
+#ifdef UBC_PLAYER_RELEASE
+      script = block && check.equal("script.contract", true,
+                                    verify_player_group(tobacco::dndr_recipes[i].id));
+#endif
       tobacco::Capture sample;
       if (!read_tobacco_state(c, tobacco::dndr_recipes[i], script, state, sample, check) ||
           !ubc::same_crafting_hands(captured.snapshot.hands, sample.hands))

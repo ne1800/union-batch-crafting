@@ -415,11 +415,11 @@ int main() {
   check(!b::configure(registry), "negative registered symbol rejected");
   check(!b::diagnostics().readers && !b::diagnostics().writer,
         "registry rejection leaves no lease");
-  check(reset(), "reset relocated writer fixture");
   namespace addr = ubc::script_addresses;
   const addr::Symbol relocated[]{{3, 11, 0}, {7, 22, 0}};
   const addr::Map map{0, 0, 32, 0, 0, 32, 0, relocated, relocated, 2, nullptr, nullptr, 0};
   addr::active = &map;
+  check(reset(), "reset relocated writer fixture");
   request = 1;
   invoke()(&parser_storage, 11);
   check(selected_symbol == 3 && original_symbol == 11 && writers == 1 && originals == 1,
@@ -430,7 +430,14 @@ int main() {
         "ordinary callback forwards the live index");
   check(b::quarantine(3) && b::quarantined(3) && !b::quarantined(7),
         "reference quarantine selects the live registry entry");
+  check(!addr::current(0, 1, 32, 0, 0, 32, 0) && addr::reference(22) == -1,
+        "a changed parser retires normal callback translation");
+  check(b::quarantine(7) && b::quarantined(7) && b::diagnostics().writes_disabled,
+        "quarantine still resolves a registered reference after retirement");
+  check(is_denied(invoke()(&parser_storage, 22)) && originals == 2,
+        "the retired child never reaches the original callback");
   addr::active = nullptr;
+  addr::invalidated.store(false);
   std::printf("BatchCallBridge: %u checks, %u failures\n", checks, failures);
   return failures ? 1 : 0;
 }

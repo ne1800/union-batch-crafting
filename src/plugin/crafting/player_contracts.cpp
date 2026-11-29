@@ -33,15 +33,12 @@ bool install_script_groups(bool exact_dndr) noexcept {
   groups.workspace = storage.workspace();
   const auto started = GetTickCount();
   groups.result = sr::relocate(memory, s::game_parser, profile, groups.workspace, exact_dndr);
-  script_total = static_cast<unsigned>(profile.group_count);
-  if (!groups.result.valid || !addresses.bind(memory, profile, groups.result, groups.workspace)) {
+  const bool ready = groups.bind_for_install(memory, addresses, exact_dndr);
+  if (!groups.result.valid) {
     event("script_relocation_failed", static_cast<int>(groups.result.issue));
     return false;
   }
-  // The exact DNdR adapters use identity operands. Their animation routes
-  // do not use the Marcello map.
-  if (!exact_dndr)
-    ubc::script_addresses::active = &addresses.map;
+  script_total = static_cast<unsigned>(profile.group_count);
   script_active = groups.result.active;
   char detail[100]{};
   std::snprintf(detail, sizeof(detail), ",\"relocation_ms\":%lu",
@@ -53,7 +50,9 @@ bool install_script_groups(bool exact_dndr) noexcept {
       event("recipe_relocation_rejected", static_cast<int>(state.recipe),
             static_cast<int>(state.reason));
   }
-  return true;
+  if (ready && exact_dndr)
+    event("dndr_campaign_verified");
+  return ready;
 }
 
 bool bind_script_callbacks(bc::Config& config) noexcept { return groups.bind_callbacks(config); }
@@ -67,6 +66,21 @@ bool player_recipe_matches(const cat::Descriptor& recipe) noexcept {
   if (groups.profile)
     return player_group_active(recipe.id);
   return ubc::verify_marcello_recipe(memory, recipe);
+}
+bool exact_player_scripts_match() noexcept {
+  if (dndr_active) {
+    const auto contract = ubc::verify_dndr_contracts(memory);
+    if (!contract.matches)
+      event("dndr_contract_rejected", static_cast<int>(contract.failed_symbol),
+            static_cast<int>(contract.issue));
+    return contract.matches;
+  }
+  for (const auto& recipe : cat::recipes)
+    if (!player_image.failure[static_cast<unsigned>(recipe.station)] &&
+        ubc::verify_marcello_recipe(memory, recipe))
+      return true;
+  event("script_contract_rejected");
+  return false;
 }
 bool player_scripts_match(cat::Station station) noexcept {
   const auto index = static_cast<unsigned>(station);

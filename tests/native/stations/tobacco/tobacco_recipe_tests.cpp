@@ -258,7 +258,7 @@ void transaction(const Ram& sources, t::Descriptor const& d, unsigned n) {
       if (choice)
         ready = tx.prepare_child(d, n, before, pay) && ready;
       else
-        tx.defer_owner();
+        ready = tx.defer_owner() && ready;
       ready = ready && tx.install(choice, checks) && tx.at_call(checks);
       if (!fault)
         last = f.calls;
@@ -302,7 +302,8 @@ void transaction(const Ram& sources, t::Descriptor const& d, unsigned n) {
     REQUIRE(tx.prepare_child(d, n, before, pay) && tx.install(true, checks));
     auto observed = before;
     --observed[0];
-    const auto code = tx.adjustment(d, 0, 1, observed);
+    t::Transaction::PaymentCode code;
+    REQUIRE(tx.adjustment(d, 0, 1, observed, code));
     REQUIRE(tx.payment_program(code, checks) && tx.at_call(checks));
     Vm vm{d, before};
     vm.run(f);
@@ -326,7 +327,8 @@ void transaction(const Ram& sources, t::Descriptor const& d, unsigned n) {
       return true;
     };
     const auto adjust = [&](unsigned i, unsigned count, const t::Stock& observed) {
-      const auto code = tx.adjustment(d, i, count, observed);
+      t::Transaction::PaymentCode code;
+      REQUIRE(tx.adjustment(d, i, count, observed, code));
       REQUIRE(tx.payment_program(code, checks) && tx.at_call(checks));
       vm.run(f);
       return true;

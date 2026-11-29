@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "runtime.hpp"
+#include "ubc/stations/player_recipe_contract.hpp"
 
 namespace ubc_native {
 std::int32_t integer(std::uint32_t object, std::uint32_t offset) noexcept {
@@ -458,16 +459,8 @@ bool matches_station_profile(std::uint32_t mob, cat::Station kind) noexcept {
   return false;
 }
 bool common_bindings_verified() noexcept {
-  if (dndr_active) {
-    // End observations consume the hero binding and production scalar.
-    auto profile = ubc::dndr::layout_profile;
-    constexpr auto& bindings = ubc::dndr_tobacco::bindings;
-    constexpr std::array<ubc::lhiver::SymbolBinding, 3> actors{bindings[3], bindings[4],
-                                                               bindings[7]};
-    profile.bindings = actors.data();
-    profile.binding_count = actors.size();
-    return rt::verify_local_contract(memory, s::game_parser, profile).matches;
-  }
+  if (dndr_active)
+    return ubc::verify_dndr_contracts(memory).matches;
   const ubc::lhiver::Profile profile{layout_profile.parser_address,
                                      layout_profile.symbol_count,
                                      layout_profile.code_length,

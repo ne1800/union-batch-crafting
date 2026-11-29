@@ -75,6 +75,7 @@ extern std::size_t bow_sample_count;
 extern ubc::player_engine::Result player_image;
 extern unsigned script_active, script_total;
 bool install_script_groups(bool exact_dndr) noexcept;
+bool exact_player_scripts_match() noexcept;
 bool bind_script_callbacks(bc::Config& config) noexcept;
 bool player_group_active(std::uint32_t id) noexcept;
 bool verify_player_group(std::uint32_t id) noexcept;
@@ -86,6 +87,8 @@ inline bool player_group_active(std::uint32_t) noexcept { return true; }
 template <class Check>
 bool tobacco_recipe_script(const tobacco::Descriptor& recipe, Check& check) noexcept {
 #ifdef UBC_PLAYER_RELEASE
+  if (dndr_active && !tobacco::verify_script(memory, check, true))
+    return false;
   if (dndr_active || ubc::script_addresses::active)
     return check.equal("script.contract", true, verify_player_group(recipe.id));
 #else

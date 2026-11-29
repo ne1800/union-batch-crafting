@@ -74,6 +74,45 @@ inline Mode mode(Campaign campaign, bool marcello_selected, bool tolerant_script
   return marcello_selected ? Mode::notice : Mode::idle;
 }
 
+template <class ReadInteger>
+bool read_tolerant_scripts(const wchar_t* ini, ReadInteger read) noexcept {
+  return read(L"UNIONBATCHCRAFTING", L"TolerantScripts", 1, ini) != 0;
+}
+
+// Notice-only is the explicit compatibility mode. A failed script check must
+// stop before any hook, including frame, menu and animation callbacks.
+template <class Exact, class Groups, class Notice, class Crafting>
+void install_hooks(Mode mode, bool dndr, Exact exact, Groups groups, Notice notice,
+                   Crafting crafting) noexcept {
+  switch (mode) {
+  case Mode::notice:
+    notice();
+    return;
+  case Mode::crafting:
+    if (exact() && (!dndr || groups(true)))
+      crafting();
+    return;
+  case Mode::tolerant:
+    if (groups(false))
+      crafting();
+    return;
+  case Mode::idle:
+    return;
+  }
+}
+
+class FrameNotice {
+public:
+  explicit FrameNotice(Mode mode = Mode::idle) noexcept
+      : pending_(mode == Mode::tolerant), only_(mode == Mode::notice) {}
+  template <class Observe> bool handle(Observe observe) noexcept {
+    return (pending_ || only_) && (observe(pending_) || only_);
+  }
+
+private:
+  bool pending_, only_;
+};
+
 // Hash the compiled DAT independently of changes made to the running VM.
 template <class Read>
 bool matches(long size, Read read, long expected_size, const lhiver::Digest& expected) noexcept {

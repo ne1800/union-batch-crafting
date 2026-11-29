@@ -13,6 +13,15 @@
 #include "ubc/stations/tobacco/tobacco_runtime.hpp"
 
 namespace ubc {
+inline runtime_script::RuntimeContract
+verify_dndr_contracts(const ReadOnlyMemory& memory) noexcept {
+  const auto alchemy =
+      runtime_script::verify_local_contract(memory, dndr::profile.parser_address, dndr::profile);
+  return alchemy.matches ? runtime_script::verify_local_contract(
+                               memory, dndr::anvil::profile.parser_address, dndr::anvil::profile)
+                         : alchemy;
+}
+
 inline bool verify_marcello_recipe(const ubc::ReadOnlyMemory& memory,
                                    const crafting_catalog::Descriptor& recipe) {
   const auto parser = ubc::lhiver::game_parser;

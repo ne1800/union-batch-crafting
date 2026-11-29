@@ -189,14 +189,14 @@ bool late_gate(ubc::GrindCheck* diagnostic, tobacco::Checks* trace) noexcept {
   const auto c = context();
   const auto current = observation(c, false);
   if (dndr_active) {
-#ifdef UBC_PLAYER_RELEASE
-    const bool script = verify_player_group(handoff.request().id);
-#else
     const bool script =
         rt::verify_local_contract(memory, s::game_parser,
                                   c.kind == cat::Station::anvil ? ubc::dndr::anvil::profile
                                                                 : ubc::dndr::profile)
             .matches;
+#ifdef UBC_PLAYER_RELEASE
+    if (!verify_player_group(handoff.request().id))
+      return false;
 #endif
     const auto actor = rt::read_symbol_address(memory, s::game_parser, ubc::dndr::self);
     std::uint32_t bound = 0;

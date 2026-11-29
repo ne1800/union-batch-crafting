@@ -67,7 +67,7 @@ struct Callbacks {
 
 // Exercise the player adapters directly on the serialized game parser.
 template <std::size_t Symbols, std::size_t Functions>
-bool check_player(const ubc::ReadOnlyMemory& memory, const ubc::player_scripts::Groups& groups,
+bool check_player(const ubc::ReadOnlyMemory& memory, ubc::player_scripts::Groups groups,
                   bool dndr) {
   namespace addr = ubc::script_addresses;
   namespace cat = ubc::crafting_catalog;
@@ -76,6 +76,8 @@ bool check_player(const ubc::ReadOnlyMemory& memory, const ubc::player_scripts::
     return false;
   if (!dndr)
     addr::active = &storage->map;
+  const bool legacy = !dndr || ubc::verify_dndr_contracts(memory).matches;
+  std::printf("\"legacy_contracts\":%s,", legacy ? "true" : "false");
   bool valid = true;
   unsigned checked = 0;
   const auto verify = [&](const auto& recipes) {
@@ -118,7 +120,11 @@ bool check_player(const ubc::ReadOnlyMemory& memory, const ubc::player_scripts::
     if (!groups.active(recipe.id))
       continue;
     ubc::tobacco::Transaction tx(tobacco);
-    const auto code = tx.adjustment(recipe, 0, 2, {4, 4, 4, 4});
+    ubc::tobacco::Transaction::PaymentCode code;
+    if (!tx.adjustment(recipe, 0, 2, {4, 4, 4, 4}, code)) {
+      valid = false;
+      continue;
+    }
     const auto word = [&](unsigned offset) {
       std::uint32_t value = 0;
       std::memcpy(&value, code.child.data() + offset, sizeof(value));
