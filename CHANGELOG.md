@@ -4,7 +4,7 @@
 
 ## English
 
-- **0.0.70** When Marcello L’Hiver is selected with an untested script file, `TolerantScripts=1` (default) checks each recipe individually, shows how many of the 98 recipes matched, enables quantity selection for the unchanged recipes and leaves changed recipes to the original dialogue. Set `TolerantScripts=0` in `Gothic.INI` to require the exact tested `GOTHIC.DAT`. At the grindstone, the preview now simulates one sharpening pass per recipe instead of every piece in the stack, cutting the initial calculation time to about 30 ms.
+- **0.0.70** If Marcello L’Hiver is selected with an untested script file, the plugin now checks each recipe on its own (`TolerantScripts=1`, default). A notice at the start shows how many of the 98 recipes match. Matching recipes offer quantity selection, and changed ones keep the original dialogue. `TolerantScripts=0` in `Gothic.INI` keeps batch crafting limited to the exactly tested `GOTHIC.DAT`. The grindstone menu bundles its protected memory reads, so the first calculation after loading takes about 30 ms instead of up to 50 ms.
 
 - **0.0.69** In Marcello L’Hiver, the grindstone now offers the available quantity of rough swords directly after loading a save, including swords still packed in a large inventory. The preview reads long inventories in chunks and logs identical consecutive rejections once.
 
@@ -44,7 +44,7 @@
 
 ## Deutsch
 
-- **0.0.70** Ist Marcello L’Hiver mit einer ungetesteten Skriptdatei gewählt, prüft das Plugin mit `TolerantScripts=1` (Standard) jedes Rezept einzeln, zeigt beim Start die Anzahl der passenden von 98 Rezepten, schaltet die Mengenwahl für unveränderte Rezepte frei und belässt geänderte Rezepte im Originaldialog. Mit `TolerantScripts=0` in der `Gothic.INI` bleibt die Mengenwahl auf die exakt geprüfte `GOTHIC.DAT` beschränkt. Am Schleifstein simuliert die Vorschau pro Rezept nur noch einen Schleifdurchgang statt des gesamten Stapels; die Erstberechnung sinkt damit auf rund 30 ms.
+- **0.0.70** Ist Marcello L’Hiver mit einer ungetesteten Skriptdatei gewählt, prüft das Plugin jetzt jedes Rezept einzeln (`TolerantScripts=1`, Standard). Ein Hinweis beim Start zeigt, wie viele der 98 Rezepte passen. Passende Rezepte bieten die Mengenwahl, geänderte bleiben im Originaldialog. Mit `TolerantScripts=0` in der `Gothic.INI` bleibt die Mengenwahl auf die exakt geprüfte `GOTHIC.DAT` beschränkt. Das Schleifsteinmenü bündelt seine geschützten Lesezugriffe. Die erste Berechnung nach dem Laden dauert dadurch rund 30 ms statt bis zu 50 ms.
 
 - **0.0.69** In Marcello L’Hiver bietet der Schleifstein direkt nach dem Laden eines Spielstands die verfügbare Menge grober Schwerter an, auch wenn sie noch in einem großen Inventar gepackt sind. Die Vorschau liest lange Inventarlisten abschnittsweise und protokolliert gleichartige aufeinanderfolgende Ablehnungen einmal.
 
