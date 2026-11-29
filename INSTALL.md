@@ -29,7 +29,7 @@ TolerantScripts=1
 
 `Enabled=0` turns the plugin off. Removing the key or setting it to 1 enables it. For the quantity menu, `auto` detects German game text and otherwise uses English. Choose `de` or `en` to force a language.
 
-With `TolerantScripts=1` (default), selecting Marcello L’Hiver enables a per-recipe check on an untested script version. The notice shows how many recipes match. Each needs matching recipe and station functions, including their script text. Other recipes use the original dialog. Station objects and animations must still match the supported game setup. Set `TolerantScripts=0` to enable batch crafting only with an exactly tested DAT.
+With `TolerantScripts=1` (default), selecting Marcello L’Hiver enables a per-recipe check on an untested script version. When at least one recipe matches, a notice shows the count. If none match or the parser check fails, all recipes use the original dialog. Each needs matching recipe and station functions, including their script text. Other recipes use the original dialog. Station objects and animations must still match the supported game setup. Set `TolerantScripts=0` to enable batch crafting only with an exactly tested DAT.
 
 <a id="compatibility"></a>
 
