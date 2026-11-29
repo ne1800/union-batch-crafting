@@ -274,9 +274,9 @@ namespace crafting_guard_station_runtime {
 using station_recipe_runtime::actor;
 using station_recipe_runtime::assemble;
 using station_recipe_runtime::same_actor_evidence;
-inline runtime_script::RuntimeContract
-verify(const ReadOnlyMemory& memory, std::uint32_t parser,
-       const station_recipe_runtime::ProfileAssembly& profile) noexcept {
+template <typename Contract>
+inline runtime_script::RuntimeContract verify(const ReadOnlyMemory& memory, std::uint32_t parser,
+                                              const Contract& profile) noexcept {
   if (crafting_guard_test::inject_contracts)
     return {parser == lhiver::game_parser, runtime_script::Issue::none, 0};
   return station_recipe_runtime::verify(memory, parser, profile);
@@ -287,9 +287,9 @@ using anvil_recipe_runtime::actor;
 using anvil_recipe_runtime::assemble;
 using anvil_recipe_runtime::context;
 using anvil_recipe_runtime::same_context_evidence;
-inline runtime_script::RuntimeContract
-verify(const ReadOnlyMemory& memory, std::uint32_t parser,
-       const anvil_recipe_runtime::ProfileAssembly& profile) noexcept {
+template <typename Contract>
+inline runtime_script::RuntimeContract verify(const ReadOnlyMemory& memory, std::uint32_t parser,
+                                              const Contract& profile) noexcept {
   if (crafting_guard_test::inject_contracts)
     return {parser == lhiver::game_parser, runtime_script::Issue::none, 0};
   return anvil_recipe_runtime::verify(memory, parser, profile);
@@ -298,9 +298,9 @@ verify(const ReadOnlyMemory& memory, std::uint32_t parser,
 namespace crafting_guard_ore_runtime {
 using ore_recipe_runtime::actor;
 using ore_recipe_runtime::assemble;
-inline runtime_script::RuntimeContract
-verify(const ReadOnlyMemory& memory, std::uint32_t parser,
-       const ore_recipe_runtime::ProfileAssembly& profile) noexcept {
+template <typename Contract>
+inline runtime_script::RuntimeContract verify(const ReadOnlyMemory& memory, std::uint32_t parser,
+                                              const Contract& profile) noexcept {
   if (crafting_guard_test::inject_contracts)
     return {parser == lhiver::game_parser, runtime_script::Issue::none, 0};
   return ore_recipe_runtime::verify(memory, parser, profile);
