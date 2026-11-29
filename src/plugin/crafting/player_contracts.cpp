@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: MIT
 #include "runtime.hpp"
+#ifdef UBC_PLAYER_RELEASE
+#include "ubc/catalogs/generated/dndr_26_fingerprints.hpp"
+#include "ubc/catalogs/generated/marcello_204_fingerprints.hpp"
+#include "ubc/engine/player_script_groups.hpp"
+#include "ubc/stations/player_recipe_contract.hpp"
+#endif
 
 namespace ubc_native {
 #ifdef UBC_PLAYER_RELEASE
@@ -9,39 +15,58 @@ static_assert(static_cast<unsigned>(cat::Station::saw) == 3 &&
 std::array<bool, cat::recipe_count> player_recipes{};
 std::array<bool, 9> checked_stations{}, available_stations{};
 
+namespace sr = ubc::script_relocation;
+namespace marcello = ubc::script_profiles::marcello_204;
+namespace dndr = ubc::script_profiles::dndr_26;
+static ubc::player_scripts::Groups groups;
+unsigned script_active = 0, script_total = 0;
+
+bool install_script_groups(bool exact_dndr) noexcept {
+  static sr::Storage<marcello::names.size(), marcello::functions.size(), marcello::data.size(),
+                     marcello::groups.size()>
+      storage;
+  static ubc::player_scripts::AddressStorage<
+      marcello::names.size() + marcello::anonymous_texts.size(), marcello::functions.size()>
+      addresses;
+  const auto& profile = exact_dndr ? dndr::profile : marcello::profile;
+  groups.profile = &profile;
+  groups.workspace = storage.workspace();
+  const auto started = GetTickCount();
+  groups.result = sr::relocate(memory, s::game_parser, profile, groups.workspace, exact_dndr);
+  script_total = static_cast<unsigned>(profile.group_count);
+  if (!groups.result.valid || !addresses.bind(memory, profile, groups.result, groups.workspace)) {
+    event("script_relocation_failed", static_cast<int>(groups.result.issue));
+    return false;
+  }
+  // The exact DNdR adapters use identity operands. Their animation routes
+  // do not use the Marcello map.
+  if (!exact_dndr)
+    ubc::script_addresses::active = &addresses.map;
+  script_active = groups.result.active;
+  char detail[100]{};
+  std::snprintf(detail, sizeof(detail), ",\"relocation_ms\":%lu",
+                static_cast<unsigned long>(GetTickCount() - started));
+  event("script_relocation", script_active, script_total, detail);
+  for (std::size_t i = 0; i < profile.group_count; ++i) {
+    const auto& state = groups.workspace.recipes[i];
+    if (!state.active)
+      event("recipe_relocation_rejected", static_cast<int>(state.recipe),
+            static_cast<int>(state.reason));
+  }
+  return true;
+}
+
+bool bind_script_callbacks(bc::Config& config) noexcept { return groups.bind_callbacks(config); }
+bool player_group_active(std::uint32_t id) noexcept {
+  return !groups.profile || groups.active(id) != nullptr;
+}
+bool verify_player_group(std::uint32_t id) noexcept {
+  return !groups.profile || groups.verify(memory, id);
+}
 bool player_recipe_matches(const cat::Descriptor& recipe) noexcept {
-  const auto parser = s::game_parser;
-  switch (recipe.route) {
-  case cat::Route::dndr:
-    return dndr_active && rt::verify_local_contract(memory, parser,
-                                                    recipe.station == cat::Station::anvil
-                                                        ? ubc::dndr::anvil::profile
-                                                        : ubc::dndr::profile)
-                              .matches;
-  case cat::Route::base:
-    return ubc::recipe_runtime::verify(memory, parser, *recipe.base).matches;
-  case cat::Route::station:
-    return ubc::station_recipe_runtime::verify(memory, parser, *recipe.station_descriptor).matches;
-  case cat::Route::alchemy_extra:
-    return ubc::alchemy_extra_execution::verify_recipe(memory, *recipe.alchemy_extra).valid;
-  case cat::Route::anvil:
-    return art::verify(memory, parser, *recipe.anvil).matches;
-  case cat::Route::ore:
-    return ort::verify(memory, parser, *recipe.ore).matches;
-  case cat::Route::spirit:
-    return grt::verify_recipe(memory, parser, grt::assemble(*recipe.spirit)).valid;
-  case cat::Route::bow:
-    return brt::verify_recipe(memory, parser, *recipe.bow, brt::assemble(*recipe.bow)).valid;
-  case cat::Route::cool:
-    return crt::verify_recipe(memory, parser, *recipe.cool).valid;
-  case cat::Route::grind:
-    return shrt::verify_recipe(memory, parser, *recipe.grind).valid;
-  case cat::Route::tobacco: {
-    ubc::GrindCheck check;
-    return tobacco::verify_script(memory, check);
-  }
-  }
-  return false;
+  if (groups.profile)
+    return player_group_active(recipe.id);
+  return ubc::verify_marcello_recipe(memory, recipe);
 }
 bool player_scripts_match(cat::Station station) noexcept {
   const auto index = static_cast<unsigned>(station);
@@ -51,8 +76,9 @@ bool player_scripts_match(cat::Station station) noexcept {
     if (frame_depth != 1 || update_depth || info_depth || choice_depth || station_depth ||
         collection_depth || handoff.active() || amount_patch.active())
       return false;
-    for (std::size_t i = 0; i < cat::recipes.size(); ++i) {
-      const auto& recipe = cat::recipes[i];
+    for (std::size_t i = 0; i < (dndr_active ? cat::dndr_recipes.size() : cat::recipes.size());
+         ++i) {
+      const auto& recipe = dndr_active ? cat::dndr_recipes[i] : cat::recipes[i];
       if (recipe.station != station)
         continue;
       player_recipes[i] = player_recipe_matches(recipe);

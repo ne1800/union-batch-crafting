@@ -458,6 +458,18 @@ void test_translations() {
   }
   const auto& en = t::en::table;
   const auto& de = t::de::table;
+  for (const auto* text : {&en, &de}) {
+    for (unsigned active : {0u, 97u, 98u}) {
+      ui::Frame frame{};
+      char count[96]{};
+      std::snprintf(count, sizeof(count), (*text)[L::active_recipes], active, 98u);
+      check(
+          ui::compose_script_notice(frame, 1280, 720, *text, active, 98) &&
+              contains(frame, (*text)[L::untested_scripts]) && contains(frame, count) &&
+              (active == 98 || contains_wrapped(frame, (*text)[L::original_dialog])),
+          "untested scripts show the active count and appropriate fallback in the chosen language");
+    }
+  }
   for (const auto& locale : t::locales) {
     check(t::choose(locale.option, [] { return false; }) == locale.texts,
           "INI selects every registered table");

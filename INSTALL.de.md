@@ -24,15 +24,18 @@ Beende Gothic. Die optionalen Einstellungen gehören in `system/Gothic.INI` nebe
 [UNIONBATCHCRAFTING]
 Enabled=1
 Language=auto
+TolerantScripts=1
 ```
 
 `Enabled=0` schaltet das Plugin ab. Fehlt der Schlüssel oder steht er auf 1, ist es aktiv. Für das Mengenmenü erkennt `auto` deutsche Spieltexte und wählt sonst Englisch. Mit `de` oder `en` legst du die Sprache fest.
+
+Mit `TolerantScripts=1` (Standard) prüft das Plugin bei ausgewähltem Marcello L’Hiver auch eine ungetestete Skriptfassung. Der Hinweis zeigt, wie viele Rezepte passen. Für jedes Rezept müssen die Rezept- und Stationsfunktionen einschließlich ihrer Skripttexte übereinstimmen. Die übrigen Rezepte nutzen den Originaldialog. Stationsobjekte und Animationen müssen weiterhin zur unterstützten Spielumgebung passen. Mit `TolerantScripts=0` ist die Mengenwahl nur bei einer exakt geprüften DAT aktiv.
 
 <a id="compatibility"></a>
 
 ## Unterstützte Fassungen und Stationen
 
-Geprüft ist die deutsche Version 2.6 mit der mitgelieferten losen `_work/Data/Scripts/_compiled/GOTHIC.DAT` aus Gothic II: Gold Classic auf Steam (Workshop-Zweig, Build 9820952). Bei einer unbekannten DAT erscheint ein Kompatibilitätshinweis, wenn du Marcello L’Hiver gewählt hast. Andernfalls bleibt das Plugin untätig, auch bei anderen Sprach- und Patchständen von Die Nacht des Raben.
+Geprüft ist die deutsche Version 2.6 mit der mitgelieferten losen `_work/Data/Scripts/_compiled/GOTHIC.DAT` aus Gothic II: Gold Classic auf Steam (Workshop-Zweig, Build 9820952). Bei anderen Skriptfassungen von Die Nacht des Raben bleibt das Plugin untätig.
 
 - **Die Nacht des Raben ohne Kampagnenmod** – Alchemietisch (20 Trank- und Sonderrezepte, drei Tabaksorten), Amboss (fünf normale und acht Erzwaffen), Esse, Pfanne und Herd.
 - **Marcello L’Hiver DE 2.0.4** – 98 Rezeptprofile an Herd, Alchemietisch, Lederbank, Säge, Esse, Amboss, Bogenbank, Kühlbecken und Schleifstein.

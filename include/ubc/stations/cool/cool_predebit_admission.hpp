@@ -77,7 +77,8 @@ public:
   std::uint64_t frame() const noexcept { return before_.frame; }
   std::uint64_t serial() const noexcept { return before_.serial; }
   std::uint32_t body_address() const noexcept {
-    return before_.parser.code_base + cool_recipe_catalog::single.information->byte_offset;
+    return script_addresses::address(before_.parser.code_base,
+                                     cool_recipe_catalog::single.information->byte_offset);
   }
   const Plan& amount() const noexcept { return amount_; }
   const StationRecipeHands& hands() const noexcept { return hands_; }

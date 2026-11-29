@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "ubc/engine/script_addresses.hpp"
 #if !defined(_WIN32) || !defined(_M_IX86)
 #error Dieser Adapter verlangt Windows x86 und die MSVC-thiscall-ABI.
 #endif
@@ -290,7 +291,7 @@ private:
                                      reinterpret_cast<std::uint32_t>(original),
                                      reinterpret_cast<std::uint32_t>(_ReturnAddress()),
                                      GetCurrentThreadId(),
-                                     instance,
+                                     script_addresses::reference(instance),
                                      amount};
     Adapter* const self = active_; // Process lifetime/idle Unpatch are mandatory.
     const LONG depth = self ? InterlockedIncrement(&self->in_flight_) : 0;

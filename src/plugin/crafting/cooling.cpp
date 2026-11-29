@@ -530,7 +530,7 @@ void inspect_cool_transaction(const bc::WriterScope& scope,
                                             writer, nullptr, &entry, &captured);
   const auto& baseline = captured.observation;
   const auto& f = *ccat::single.information;
-  const auto address = baseline.parser.code_base + f.byte_offset;
+  const auto address = ubc::script_addresses::address(baseline.parser.code_base, f.byte_offset);
   e.flag("call.prepared", prepared.current(info_lease_owner));
   e.flag("call.closing_gate", late_gate());
   cpre::reader::Input closing;

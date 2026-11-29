@@ -205,10 +205,13 @@ struct Fields {
 inline bool fields(const ReadOnlyMemory& m, std::uint32_t object, Fields& f) noexcept {
   f = {};
   f.object = object;
-  return object && word(m, object, 0, f.vptr) && word(m, object, 4, f.refcount) &&
-         word(m, object, 0x154, f.mainflag) && word(m, object, 0x158, f.flags) &&
-         word(m, object, 0x32c, f.amount) && word(m, object, 0x330, f.symbol) &&
-         hand_detail::at_offset(m, object, 0x16c, f.damages.data(), f.damages.size());
+  const bool read = object && word(m, object, 0, f.vptr) && word(m, object, 4, f.refcount) &&
+                    word(m, object, 0x154, f.mainflag) && word(m, object, 0x158, f.flags) &&
+                    word(m, object, 0x32c, f.amount) && word(m, object, 0x330, f.symbol) &&
+                    hand_detail::at_offset(m, object, 0x16c, f.damages.data(), f.damages.size());
+  if (read)
+    f.symbol = script_addresses::reference(f.symbol);
+  return read;
 }
 inline void hash_word(Sha256& hash, std::uint32_t value) noexcept {
   std::array<std::uint8_t, 4> b{};
@@ -346,7 +349,7 @@ public:
         return out;
       }
       if (f.amount != hand_detail::u32(record.item_fields.data()) ||
-          f.symbol != hand_detail::u32(record.item_fields.data() + 4)) {
+          f.symbol != static_cast<unsigned>(record.symbol())) {
         out.issue = Issue::changed;
         return out;
       }

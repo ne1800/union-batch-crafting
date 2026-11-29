@@ -92,7 +92,8 @@ inline bool valid_item(const ItemBinding& b, const ParserState& p) noexcept {
   return b.known && b.metadata_verified && b.parser == lhiver::game_parser &&
          b.parser == p.current_parser && b.symbol_object && b.symbol_object % 4 == 0 &&
          b.symbol_object <= UINT32_MAX - 0x20u && b.table &&
-         b.symbol_count >= lhiver::symbol_count &&
+         b.symbol_count >=
+             (script_addresses::active ? script_addresses::active->count : lhiver::symbol_count) &&
          std::uint64_t{b.table} + std::uint64_t{b.symbol_count} * 4 <= UINT32_MAX &&
          b.code == p.code_base && b.code_size == p.code_size && b.code && b.code_size &&
          std::uint64_t{b.code} + b.code_size <= UINT32_MAX && b.index == 1682 && b.type == 7 &&

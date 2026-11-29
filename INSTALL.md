@@ -24,15 +24,18 @@ Close Gothic. To override the defaults, edit `system/Gothic.INI` beside `Gothic2
 [UNIONBATCHCRAFTING]
 Enabled=1
 Language=auto
+TolerantScripts=1
 ```
 
 `Enabled=0` turns the plugin off. Removing the key or setting it to 1 enables it. For the quantity menu, `auto` detects German game text and otherwise uses English. Choose `de` or `en` to force a language.
+
+With `TolerantScripts=1` (default), selecting Marcello L’Hiver enables a per-recipe check on an untested script version. The notice shows how many recipes match. Each needs matching recipe and station functions, including their script text. Other recipes use the original dialog. Station objects and animations must still match the supported game setup. Set `TolerantScripts=0` to enable batch crafting only with an exactly tested DAT.
 
 <a id="compatibility"></a>
 
 ## Supported editions and stations
 
-The supported unmodded edition is German 2.6, using the loose `_work/Data/Scripts/_compiled/GOTHIC.DAT` shipped with Gothic II: Gold Classic on Steam (Workshop branch, build 9820952). With an unrecognized DAT, the plugin shows a compatibility notice if you selected Marcello L’Hiver. Otherwise it stays idle, including in other language and patch versions of Night of the Raven.
+The supported unmodded edition is German 2.6, using the loose `_work/Data/Scripts/_compiled/GOTHIC.DAT` shipped with Gothic II: Gold Classic on Steam (Workshop branch, build 9820952). Other script versions of Night of the Raven stay idle.
 
 - **Night of the Raven without a campaign mod** – alchemy table (20 potion and specialty recipes, three tobacco blends), anvil (five regular and eight ore weapons), forge, frying pan and stove.
 - **Marcello L’Hiver DE 2.0.4** – 98 recipe profiles across the stove, alchemy table, leather bench, saw, forge, anvil, bow bench, cooling tub and grindstone.

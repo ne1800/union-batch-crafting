@@ -280,7 +280,7 @@ public:
         fields.known =
             alchemy_flask_runtime::detail::word(memory, fields.object, 0, fields.type) &&
             alchemy_flask_runtime::detail::word(memory, fields.object, 0x158, fields.flags);
-        const auto symbol = station_detail::little_i32(record.item_fields.data() + 4);
+        const auto symbol = record.symbol();
         if (recipe_material_detail::units(cat::view(cat::costs), symbol)) {
           bool alias = false;
           for (std::size_t j = 0; j < hands_.count; ++j)

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "crafting/runtime.hpp"
+#include "ubc/catalogs/player_callbacks.hpp"
 #ifdef UBC_PLAYER_RELEASE
 #include "player_campaign_windows.hpp"
 #endif
@@ -13,73 +14,8 @@ bool bow_diagnosis = false, bow_comparison = false;
 bool cool_context_mode = false;
 #endif
 
-bool configure_batch_symbols(bc::Config& config) noexcept {
-  if (config.symbol_count)
-    return false;
-  if (dndr_active) {
-    static_assert(ubc::dndr::recipes.size() + tobacco::dndr_recipes.size() + 1 <=
-                  std::tuple_size<decltype(config.symbols)>::value);
-    for (const auto& recipe : ubc::dndr::recipes)
-      config.symbols[config.symbol_count++] = static_cast<int>(recipe.effect->information->symbol);
-    config.symbols[config.symbol_count++] = active_tobacco().info();
-    for (const auto& recipe : tobacco::dndr_recipes)
-      config.symbols[config.symbol_count++] = static_cast<int>(recipe.callback.function->symbol);
-    return true;
-  }
-  for (const auto& recipe : basecat::recipes)
-    for (const auto& callback : recipe.callbacks)
-      if (callback.minimum_quantity) {
-        if (config.symbol_count == config.symbols.size()) {
-          return false;
-        }
-        config.symbols[config.symbol_count++] =
-            static_cast<std::int32_t>(callback.function->symbol);
-      }
-  for (const auto& recipe : scat::recipes) {
-    if (config.symbol_count == config.symbols.size()) {
-      return false;
-    }
-    config.symbols[config.symbol_count++] =
-        static_cast<std::int32_t>(recipe.callback.function->symbol);
-  }
-  const auto add = [&](const ubc::lhiver::Function* f) noexcept {
-    if (!f || config.symbol_count == config.symbols.size())
-      return false;
-    config.symbols[config.symbol_count++] = static_cast<std::int32_t>(f->symbol);
-    return true;
-  };
-  if (!add(tobacco::owner.information))
-    return false;
-  for (const auto& recipe : tobacco::recipes)
-    if (!add(recipe.callback.function))
-      return false;
-  for (const auto& recipe : xcat::recipes)
-    if (!add(recipe.callback.function))
-      return false;
-  for (const auto& recipe : acat::recipes)
-    if (!add(recipe.callback.function) || !add(recipe.original_three.function))
-      return false;
-  for (const auto& recipe : ocat::recipes)
-    if (!add(recipe.callback.function))
-      return false;
-  for (const auto& recipe : gcat::recipes)
-    if (!add(recipe.callback))
-      return false;
-  for (const auto& recipe : bcat::recipes)
-    if (!add(recipe.callback.function))
-      return false;
-  if (!add(ccat::single.information) || !add(ccat::triple.information))
-    return false;
-  for (const auto& recipe : shcat::recipes)
-    if (!add(&recipe.function))
-      return false;
-  for (std::size_t i = 0; i < config.symbol_count; ++i)
-    for (std::size_t j = 0; j < i; ++j)
-      if (config.symbols[i] == config.symbols[j])
-        return false;
-  return true;
-}
 #ifdef UBC_PLAYER_RELEASE
+static bool tolerant_scripts = true;
 static bool install_notice() noexcept {
   static constexpr std::array<s::HookSite, 2> notice_sites{
       {a::frame_hook, ubc::crafting_hook_sites::menu_event_hook}};
@@ -109,7 +45,7 @@ static void install(bool execute) noexcept {
 #ifdef UBC_PLAYER_RELEASE
   const auto scripts = ubc::player_campaign::active_dat();
   const auto selected = ubc::player_campaign::marcello_selected();
-  const auto campaign = ubc::player_campaign::mode(scripts, selected);
+  const auto campaign = ubc::player_campaign::mode(scripts, selected, tolerant_scripts);
   if (campaign == ubc::player_campaign::Mode::idle) {
     event("plugin_idle", 0, 0,
           selected ? ",\"reason\":\"unsupported_scripts\""
@@ -143,7 +79,10 @@ static void install(bool execute) noexcept {
     return;
   }
 #ifdef UBC_PLAYER_RELEASE
-  if (campaign == ubc::player_campaign::Mode::notice) {
+  const bool tolerant = campaign == ubc::player_campaign::Mode::tolerant;
+  if (tolerant)
+    install_script_groups(false);
+  if (campaign == ubc::player_campaign::Mode::notice || (tolerant && !script_active)) {
     script_notice_only = true;
     if (install_notice()) {
       InterlockedExchange(&installed, 1);
@@ -156,14 +95,8 @@ static void install(bool execute) noexcept {
 #ifdef UBC_ENABLE_DNDR
   dndr_active = scripts == ubc::player_campaign::Campaign::dndr;
   if (dndr_active) {
-    const auto contract = rt::verify_local_contract(memory, s::game_parser, ubc::dndr::profile);
-    const auto anvil = rt::verify_local_contract(memory, s::game_parser, ubc::dndr::anvil::profile);
-    if (!contract.matches || !anvil.matches) {
-      const auto& failed = contract.matches ? anvil : contract;
-      event("dndr_contract_rejected", static_cast<int>(failed.failed_symbol),
-            static_cast<int>(failed.issue));
+    if (!install_script_groups(true))
       return;
-    }
     event("dndr_campaign_verified");
   }
 #endif
@@ -203,12 +136,21 @@ static void install(bool execute) noexcept {
   config.select = select_batch_call;
   config.writer = execute_amount;
   config.reject_unexpected = reject_unexpected_cool_info;
-  if (!configure_batch_symbols(config)) {
+  if (!cat::configure_batch_symbols(config, dndr_active)) {
     event("hooks_rejected");
     return;
   }
-  if (!bc::configure(config) ||
-      (!dndr_active && !ammo::configure({nullptr, read_ammo_context, read_ammo_scope}))) {
+#ifdef UBC_PLAYER_RELEASE
+  if (!bind_script_callbacks(config)) {
+    event("hooks_rejected");
+    return;
+  }
+#endif
+  if ((!dndr_active || config.symbol_count) && !bc::configure(config)) {
+    event("hooks_rejected");
+    return;
+  }
+  if ((!dndr_active && !ammo::configure({nullptr, read_ammo_context, read_ammo_scope}))) {
     event("hooks_rejected");
     return;
   }
@@ -248,6 +190,8 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     if (w::sibling_path(nullptr, ini, L"Gothic.INI") &&
         GetPrivateProfileIntW(L"UNIONBATCHCRAFTING", L"Enabled", 1, ini) != 0 &&
         ubc::player_engine::game_process()) {
+      tolerant_scripts =
+          GetPrivateProfileIntW(L"UNIONBATCHCRAFTING", L"TolerantScripts", 1, ini) != 0;
       execution_enabled = true;
     }
 #else

@@ -249,7 +249,7 @@ void* __cdecl Executor::original(void* raw) {
   self.original_active_ = true;
   void* result = nullptr;
   __try {
-    result = self.scope_->original(self.scope_->call.parser, self.scope_->call.symbol);
+    result = self.scope_->call_original();
     self.outcome_.original_returned = true;
   } __finally {
     const auto error = GetLastError();

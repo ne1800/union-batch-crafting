@@ -565,6 +565,11 @@ class Builder:
         station_functions: dict[int, set[int]] = defaultdict(set)
         station_data: dict[int, set[int]] = defaultdict(set)
         anonymous_refs: list[tuple[int, int, int]] = []  # text, function, offset
+        saw = STATIONS.index("saw")
+        if self.campaign == "marcello" and any(r["station"] == saw for r in recipes):
+            external = dat["AI_PRINTSCREEN"]
+            for i in range(external.elements):
+                station_data[saw].add(dat[f"AI_PRINTSCREEN.PAR{i}"].index)
         text_functions: set[int] = set()
         unplaced: set[str] = set()
         for literal in literal_functions:

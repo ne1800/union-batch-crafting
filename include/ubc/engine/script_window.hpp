@@ -27,7 +27,8 @@ template <std::size_t Size> struct ScriptWindow {
       return false;
     Sha256 hash;
     hash.update(original.data(), body_length);
-    if (hash.finish() != f.body_sha256)
+    const auto* expected = script_addresses::digest(start, f.byte_length, f.body_sha256);
+    if (!expected || hash.finish() != *expected)
       return false;
     length = body_length;
     prepared = original;

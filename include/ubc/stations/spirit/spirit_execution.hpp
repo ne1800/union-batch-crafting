@@ -49,9 +49,9 @@ inline Entry verify_entry(const ReadOnlyMemory& memory, std::uint32_t actual_inf
   runtime_script::detail::Layout layout{};
   if (runtime_script::detail::read_layout(memory, lhiver::game_parser, profile.profile(), layout) !=
           runtime_script::Issue::none ||
-      recipe.callback->byte_offset > UINT32_MAX - layout.code)
+      script_addresses::start(recipe.callback->byte_offset) > UINT32_MAX - layout.code)
     return out;
-  out.code_address = layout.code + recipe.callback->byte_offset;
+  out.code_address = script_addresses::address(layout.code, recipe.callback->byte_offset);
   out.valid = true;
   return out;
 }

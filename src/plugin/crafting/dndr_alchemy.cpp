@@ -55,8 +55,7 @@ void capture_dndr(Capture& captured, const Context& c, bool boundary) noexcept {
     if (object == hands.before.interact_item ||
         (at_anvil && object == hands.before.hands.right.object))
       return;
-    const auto symbol =
-        ubc::station_detail::little_i32(inventory.records[i].item_fields.data() + 4);
+    const auto symbol = inventory.records[i].symbol();
     const auto index = d::item_index(symbol);
     if (index == d::items.size())
       continue;
@@ -131,11 +130,10 @@ void capture_dndr(Capture& captured, const Context& c, bool boundary) noexcept {
       row.maximum = (std::min)(row.maximum, 1u);
   }
   if (!at_anvil) {
-    ubc::GrindCheck script_check;
-    const bool script = tobacco::verify_script(memory, script_check, true);
     for (std::size_t i = 0; i < tobacco::dndr_recipes.size(); ++i) {
       auto& state = captured.snapshot.recipes[d::recipes.size() + i];
-      auto check = script_check;
+      ubc::GrindCheck check;
+      const bool script = tobacco_recipe_script(tobacco::dndr_recipes[i], check);
       tobacco::Capture sample;
       if (!read_tobacco_state(c, tobacco::dndr_recipes[i], script, state, sample, check) ||
           !ubc::same_crafting_hands(captured.snapshot.hands, sample.hands))

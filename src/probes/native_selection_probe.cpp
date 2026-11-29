@@ -887,7 +887,7 @@ void* __cdecl execute_original_amount(void* raw) {
   batch_end_witness = false;
   ++effect_calls;
   executed = true;
-  return scope.original(scope.call.parser, scope.call.symbol);
+  return scope.call_original();
 }
 void* __cdecl execute_amount(bc::WriterScope& scope) {
   // The gate remains exclusive. Write diagnostics only after returning

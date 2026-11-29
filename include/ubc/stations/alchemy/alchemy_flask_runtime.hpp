@@ -473,7 +473,7 @@ private:
     v.flask.known=true;v.flask.packed=stock.packed[flask_index];v.flask.listed_stacks=stock.listed_occurrences[flask_index];
     for(std::size_t i=0;i<stock.listed_nodes;++i) {
       const auto& node=inventory_.records[i];const auto object=script::detail::u32(node.node.data()+4);
-      const auto symbol=station_detail::little_i32(node.item_fields.data()+4);
+      const auto symbol=node.symbol();
       if(object==v.hand.right) {out.issue=Issue::alias;return out;}
       if(!catalog::units(recipe.costs,symbol)) continue;
       std::uint32_t type=0,flags=0;

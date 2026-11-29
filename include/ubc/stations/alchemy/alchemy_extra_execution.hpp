@@ -254,9 +254,10 @@ inline Entry verify_entry(const ReadOnlyMemory& memory, const catalog::Descripto
   const auto assembled = recipe_profile(recipe);
   if (script::detail::read_layout(memory, lhiver::game_parser, assembled.view(), layout) !=
           script::Issue::none ||
-      recipe.callback.function->byte_offset > UINT32_MAX - layout.code)
+      script_addresses::start(recipe.callback.function->byte_offset) > UINT32_MAX - layout.code)
     return result;
-  result.code_address = layout.code + recipe.callback.function->byte_offset;
+  result.code_address =
+      script_addresses::address(layout.code, recipe.callback.function->byte_offset);
   result.valid = true;
   return result;
 }

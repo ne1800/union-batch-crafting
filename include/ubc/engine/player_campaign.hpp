@@ -8,9 +8,9 @@
 #include <string_view>
 
 namespace ubc::player_campaign {
-enum class Mode { idle, notice, crafting };
+enum class Mode { idle, notice, crafting, tolerant };
 
-enum class Campaign { unknown, marcello, dndr };
+enum class Campaign { unknown, marcello, dndr, unavailable };
 
 template <class Char> constexpr Char folded(Char c) noexcept {
   if (c == '/')
@@ -66,9 +66,11 @@ inline bool marcello_ini(std::wstring_view ini) noexcept {
          equal_name(name, L"2847787799_Lhiver_marcello_de");
 }
 
-inline Mode mode(Campaign campaign, bool marcello_selected) noexcept {
+inline Mode mode(Campaign campaign, bool marcello_selected, bool tolerant_scripts) noexcept {
   if (campaign == Campaign::marcello || campaign == Campaign::dndr)
     return Mode::crafting;
+  if (marcello_selected && tolerant_scripts && campaign == Campaign::unknown)
+    return Mode::tolerant;
   return marcello_selected ? Mode::notice : Mode::idle;
 }
 

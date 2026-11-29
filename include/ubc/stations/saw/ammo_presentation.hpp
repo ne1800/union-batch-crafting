@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "ubc/engine/script_addresses.hpp"
 
 #include "ubc/catalogs/lhiver_recipe_profile.hpp"
 #include <array>
@@ -225,7 +226,7 @@ public:
       return fail(Issue::duplicate_capture);
     // Foreign/error PCs are ordinary original messages, even in own
     // callback. Only the concrete success point can create a receipt.
-    if (value.vm_pc != profile_->success_pc)
+    if (value.vm_pc != script_addresses::pc(profile_->success_pc))
       return false;
     if (!same(job_.context, value.context))
       return fail(Issue::context);

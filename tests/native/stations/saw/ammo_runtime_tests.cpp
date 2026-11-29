@@ -366,6 +366,51 @@ void external_tests() {
           "second external pass binds layout and live symbol values");
   }
 }
+void relocated_capture_tests() {
+  namespace addr = ubc::script_addresses;
+  for (std::size_t i = 0; i < p::templates.size(); ++i) {
+    Example e;
+    e.set_callback(i);
+    std::array<addr::Symbol, 6> symbols{};
+    // Place the six registrations in unrelated slots, including the arguments.
+    for (unsigned j = 0; j < symbols.size(); ++j) {
+      const auto object = e.symbols + 0x40 * j;
+      symbols[j] = {22 + j, 2 + 3 * j, object};
+      e.memory.put(e.table + 4 * (22 + j), 0);
+      e.memory.put(e.table + 4 * symbols[j].live, object);
+    }
+    const auto pc = p::templates[i].success_pc;
+    const addr::Body body{pc - 5, pc + 123, 12, nullptr, nullptr};
+    const addr::Map map{e.context.parser,
+                        e.table,
+                        28,
+                        e.code,
+                        e.code_size,
+                        32,
+                        e.code_size,
+                        symbols.data(),
+                        symbols.data(),
+                        symbols.size(),
+                        &body,
+                        &body,
+                        1};
+    addr::active = &map;
+    const auto cursor = e.code + pc + 128;
+    e.memory.put(e.context.parser + 0x4c, cursor);
+    *e.memory.at(cursor - 5) = 0x3e;
+    e.memory.put(cursor - 4, symbols[0].live);
+    check(a::verify_external(e.memory.reader(), e.context.parser).valid,
+          "saw verifies all six relocated external registrations");
+    const auto capture = [&] {
+      return a::read_capture_data(e.memory.reader(), e.context, e.scope, e.capture);
+    };
+    const auto found = capture();
+    check(found.valid && found.value.vm_pc == pc + 128, "saw binds the relocated success PC");
+    e.memory.put(cursor - 4, 22);
+    check(!capture().valid, "saw rejects stale reference operand at the correct live PC");
+    addr::active = nullptr;
+  }
+}
 void capture_tests() {
   for (std::size_t i = 0; i < p::templates.size(); ++i) {
     Example e;
@@ -834,6 +879,7 @@ void engine_tests(const char* path) {
 int main(int argc, char** argv) {
   payload_tests();
   external_tests();
+  relocated_capture_tests();
   capture_tests();
   hook_tests();
   if (argc == 3 && std::strcmp(argv[1], "--engine-READONLY") == 0)

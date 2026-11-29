@@ -28,8 +28,7 @@ verify_cool_listed_input(const ReadOnlyMemory& memory, const CoolRecipeCatalogue
   std::size_t targets = 0;
   for (std::size_t i = 0; i < inv.listed_nodes; ++i) {
     const auto& record = inventory.records[i];
-    const bool target =
-        station_detail::little_i32(record.item_fields.data() + 4) == cat::targets[0].symbol;
+    const bool target = record.symbol() == cat::targets[0].symbol;
     if (target && ++targets != 1)
       return false;
     const auto object = station_detail::little_u32(record.node.data() + 4);

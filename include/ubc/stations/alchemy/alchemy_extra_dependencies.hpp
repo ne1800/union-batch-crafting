@@ -367,7 +367,7 @@ inline Check ikarus_targets(const ReadOnlyMemory& m, std::uint32_t handler,
           script::detail::lookup(m, layout, binding.symbol, symbol) != script::Issue::none ||
           !range(symbol.address, 0x1c))
         return fail(Issue::parser, binding.symbol);
-      if ((i == 2 && symbol.data != ikarus_functions[0].byte_offset) ||
+      if ((i == 2 && symbol.data != script_addresses::start(ikarus_functions[0].byte_offset)) ||
           (i == 4 && symbol.data != handler))
         return fail(Issue::patch, binding.symbol);
       if (pass && (symbol.address != first[i].address || symbol.data != first[i].data ||
@@ -548,7 +548,9 @@ struct ItemBinding {
 };
 inline bool same_item_target(const ItemBinding& a, const ItemBinding& b) noexcept {
   return a.known && b.known && a.parser == lhiver::game_parser && a.symbol && a.symbol % 4u == 0 &&
-         a.table && a.code && a.code_size && a.symbol_count >= lhiver::symbol_count &&
+         a.table && a.code && a.code_size &&
+         a.symbol_count >=
+             (script_addresses::active ? script_addresses::active->count : lhiver::symbol_count) &&
          a.parser == b.parser && a.symbol == b.symbol && a.table == b.table && a.code == b.code &&
          a.code_size == b.code_size && a.symbol_count == b.symbol_count;
 }
@@ -1017,7 +1019,7 @@ public:
           return out;
         }
         records_[count] = r;
-        if (r.symbol == q.item_symbol) {
+        if (r.symbol == script_addresses::live(q.item_symbol)) {
           ++matches;
           if (r.object != q.flask_object || r.amount < q.extra_quantity || !r.refcount ||
               r.refcount > INT32_MAX || !(r.flags & 0x200000u) || (r.flags & 0x40000000u)) {

@@ -239,6 +239,17 @@ void broken_items_and_guards(MemoryImage& image) {
 int main() {
   MemoryImage image;
   ordinary_cases(image);
+  populate(image);
+  namespace addr = ubc::script_addresses;
+  const addr::Symbol symbols[]{{1000, 1007, 0}, {1001, 1008, 0}};
+  const addr::Map map{0, 0, 1100, 0, 0, 1100, 0, symbols, symbols, 2, nullptr, nullptr, 0};
+  image.put(item(0) + 0x330, 1007);
+  image.put(item(1) + 0x330, 1008);
+  addr::active = &map;
+  const auto hands = ubc::read_hands(image.memory(), hero);
+  check(hands.left.symbol == 1000 && hands.right.symbol == 1001 && hands.right.object == item(1),
+        "hand instances are canonical and native object pointers retain their identity");
+  addr::active = nullptr;
   broken_slots(image);
   broken_items_and_guards(image);
   std::printf("HandSnapshot: %u checks, %u failures\n", checks, failures);

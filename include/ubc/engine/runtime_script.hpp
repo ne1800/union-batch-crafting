@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "ubc/engine/script_addresses.hpp"
 
 #include "ubc/catalogs/lhiver_recipe_profile.hpp"
 #include "ubc/engine/read_only_memory.hpp"
@@ -235,6 +236,10 @@ inline Issue read_layout(const ReadOnlyMemory& memory, std::uint32_t parser,
   layout.code = u32(bytes.data() + 0x48);
   layout.code_end = u32(bytes.data() + 0x50);
   layout.code_capacity = u32(bytes.data() + 0x54);
+  layout.code_length = layout.code_end - layout.code;
+  if (!script_addresses::current(parser, layout.table, layout.count, layout.code,
+                                 layout.code_length, layout.table_capacity, layout.code_capacity))
+    return Issue::changed_during_read;
   if (layout.table % 4u != 0 || layout.count == 0 || layout.count > layout.table_capacity ||
       layout.table_capacity > max_symbols ||
       !range(layout.table, static_cast<std::uint64_t>(layout.table_capacity) * 4u))
@@ -242,7 +247,6 @@ inline Issue read_layout(const ReadOnlyMemory& memory, std::uint32_t parser,
   if (layout.code_end <= layout.code || layout.code_capacity == 0 ||
       layout.code_capacity > max_code_capacity || !range(layout.code, layout.code_capacity))
     return Issue::code_range;
-  layout.code_length = layout.code_end - layout.code;
   if (layout.code_length > layout.code_capacity)
     return Issue::code_range;
   return Issue::none;
@@ -270,8 +274,8 @@ struct Symbol {
 
 enum class SymbolFields { all, signature_without_offset, name };
 
-inline Issue lookup(const ReadOnlyMemory& memory, const Layout& layout, std::uint32_t index,
-                    Symbol& symbol, SymbolFields fields = SymbolFields::all) noexcept {
+inline Issue lookup_live(const ReadOnlyMemory& memory, const Layout& layout, std::uint32_t index,
+                         Symbol& symbol, SymbolFields fields = SymbolFields::all) noexcept {
   if (index >= layout.count)
     return Issue::symbol_index;
   const auto slot =
@@ -307,6 +311,18 @@ inline Issue lookup(const ReadOnlyMemory& memory, const Layout& layout, std::uin
   symbol.flags = (metadata >> 16u) & 0x3fu;
   symbol.parent = u32(bytes.data() + 0x38);
   return Issue::none;
+}
+
+inline Issue lookup(const ReadOnlyMemory& memory, const Layout& layout, std::uint32_t index,
+                    Symbol& symbol, SymbolFields fields = SymbolFields::all) noexcept {
+  if (!script_addresses::active)
+    return lookup_live(memory, layout, index, symbol, fields);
+  const auto* bound = script_addresses::symbol(index);
+  if (!bound)
+    return Issue::symbol_index;
+  const auto issue = lookup_live(memory, layout, bound->live, symbol, fields);
+  return issue == Issue::none && symbol.address != bound->object ? Issue::changed_during_read
+                                                                 : issue;
 }
 
 inline Issue name_matches(const ReadOnlyMemory& memory, const Symbol& symbol,
@@ -383,17 +399,19 @@ inline Issue check_function(const ReadOnlyMemory& memory, const Layout& layout,
   issue = parent_matches(memory, layout, symbol, function.parent_index);
   if (issue != Issue::none)
     return issue;
-  if (symbol.data != function.byte_offset)
+  const auto start = script_addresses::start(function.byte_offset);
+  if (symbol.data != start)
     return Issue::symbol_entry;
-  if (function.byte_offset > layout.code_length ||
-      function.byte_length > layout.code_length - function.byte_offset)
+  if (start > layout.code_length || function.byte_length > layout.code_length - start)
     return Issue::function_range;
-  const auto address = static_cast<std::uint64_t>(layout.code) + function.byte_offset;
+  const auto address = static_cast<std::uint64_t>(layout.code) + start;
   lhiver::Digest hash{};
   if (!range(address, function.byte_length) ||
       !hash_range(memory, static_cast<std::uint32_t>(address), function.byte_length, hash))
     return Issue::code_unreadable;
-  return hash == function.body_sha256 ? Issue::none : Issue::function_hash;
+  const auto* expected = script_addresses::digest(static_cast<std::uint32_t>(address),
+                                                  function.byte_length, function.body_sha256);
+  return expected && hash == *expected ? Issue::none : Issue::function_hash;
 }
 
 inline Issue check_binding(const ReadOnlyMemory& memory, const Layout& layout,
@@ -402,7 +420,14 @@ inline Issue check_binding(const ReadOnlyMemory& memory, const Layout& layout,
   auto issue = lookup(memory, layout, binding.symbol, symbol);
   if (issue != Issue::none)
     return issue;
-  issue = name_matches(memory, symbol, binding.name);
+  if (script_addresses::active && static_cast<unsigned char>(binding.name[0]) == 0xff) {
+    // Union renumbers anonymous text symbols. The owning instruction and
+    // string digest were bound during relocation; check its live slot again.
+    std::uint8_t marker = 0;
+    if (!symbol.name_length || !memory.copy(symbol.name_data, &marker, 1) || marker != 0xff)
+      return Issue::symbol_name;
+  } else
+    issue = name_matches(memory, symbol, binding.name);
   if (issue != Issue::none)
     return issue;
   if (symbol.type != binding.type || symbol.flags != binding.flags ||

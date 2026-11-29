@@ -388,7 +388,7 @@ public:
         const auto& node = inventory_.records[i];
         const auto object = runtime_script::detail::u32(node.node.data() + 4);
         objects_[i] = object;
-        const auto symbol = station_detail::little_i32(node.item_fields.data() + 4);
+        const auto symbol = node.symbol();
         item_fields_[i] = {};
         auto& fields = item_fields_[i];
         fields.object = object;

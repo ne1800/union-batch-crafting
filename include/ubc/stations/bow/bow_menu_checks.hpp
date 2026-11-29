@@ -52,13 +52,16 @@ inline void contract_detail(BowMenuTrace& trace, const ReadOnlyMemory& memory, s
   if (result.issue == rs::Issue::function_hash && fn) {
     lhiver::Digest digest{};
     char expected[65]{}, observed[65]{};
-    digest_text(fn->body_sha256, expected);
-    const auto address = std::uint64_t{layout.code} + fn->byte_offset;
+    const auto address = script_addresses::address(layout.code, fn->byte_offset);
+    const auto* bound = script_addresses::digest(address, fn->byte_length, fn->body_sha256);
+    if (!bound)
+      return;
+    digest_text(*bound, expected);
     if (rs::detail::range(address, fn->byte_length) &&
         rs::detail::hash_range(memory, static_cast<std::uint32_t>(address), fn->byte_length,
                                digest)) {
       digest_text(digest, observed);
-      trace.check("profile.body_sha", expected, observed, digest == fn->body_sha256, id, symbol);
+      trace.check("profile.body_sha", expected, observed, digest == *bound, id, symbol);
     } else
       trace.check("profile.body_sha", expected, "unlesbar", false, id, symbol);
   } else if (result.issue == rs::Issue::symbol_signature) {
@@ -70,7 +73,8 @@ inline void contract_detail(BowMenuTrace& trace, const ReadOnlyMemory& memory, s
     if (binding && binding->check_offset)
       trace.equal("profile.member_offset", binding->offset, actual.offset, id, symbol);
   } else if (result.issue == rs::Issue::symbol_entry && fn) {
-    trace.equal("profile.byte_offset", fn->byte_offset, actual.data, id, symbol);
+    trace.equal("profile.byte_offset", script_addresses::start(fn->byte_offset), actual.data, id,
+                symbol);
   } else if (result.issue == rs::Issue::symbol_value && binding) {
     trace.equal("profile.value", binding->value, static_cast<std::int32_t>(actual.data), id,
                 symbol);
@@ -100,7 +104,8 @@ inline void contract_detail(BowMenuTrace& trace, const ReadOnlyMemory& memory, s
 // In the normal path the page check ends at the first invalid contract. In
 // measurement mode the same comparison runs over all 20 profiles up to M_BOWS.
 inline nav::Page page(const ReadOnlyMemory& memory, std::uint32_t parser, int mode,
-                      BowMenuTrace* trace) noexcept {
+                      BowMenuTrace* trace,
+                      bool (*enabled)(std::uint32_t) noexcept = nullptr) noexcept {
   const bool full = trace && trace->full;
   bool accepted = mode == 1;
   if (trace)
@@ -108,6 +113,8 @@ inline nav::Page page(const ReadOnlyMemory& memory, std::uint32_t parser, int mo
   if (!accepted && !full)
     return nav::Page::unknown;
   for (const auto& recipe : cat::recipes) {
+    if (enabled && !enabled(static_cast<std::uint32_t>(recipe.id)))
+      continue;
     const auto assembly = rt::assemble(recipe);
     const auto result = rt::verify(memory, parser, assembly);
     if (trace)

@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include "ubc/engine/batch_call_bridge.hpp"
+#include "ubc/engine/script_addresses.hpp"
 
 namespace b = ubc::batch_call;
 namespace {
@@ -26,6 +27,7 @@ bool is_denied(void* pointer) {
          bytes == sizeof(value) && value == 0;
 }
 int parser_storage = 0;
+int original_symbol = -1, selected_symbol = -1;
 DWORD owner = 0;
 volatile LONG originals = 0, writers = 0, signatures = 0, selections = 0;
 volatile LONG request = 0, mode = 0, depth = 0, largest_readers = 0;
@@ -46,6 +48,7 @@ bool __cdecl signature(const b::Call& call) noexcept {
   return valid_signature && call.parser == &parser_storage;
 }
 b::Decision __cdecl select(const b::Call& call) noexcept {
+  selected_symbol = call.symbol;
   InterlockedIncrement(&selections);
   SetLastError(7002);
   if (call.thread == owner)
@@ -58,6 +61,7 @@ DWORD WINAPI foreign_call(void*) {
   return 0;
 }
 void* __cdecl original(void* parser, int symbol, ...) {
+  original_symbol = symbol;
   original_error = GetLastError();
   InterlockedIncrement(&originals);
   const auto current = InterlockedIncrement(&depth);
@@ -118,7 +122,7 @@ void* __cdecl writer(b::WriterScope& scope) {
     }
     check(b::writer_undisturbed(scope) == (mode != 5 && mode != 6),
           "nested or concurrent rejected target is visible to its actual writer");
-    result = scope.original(scope.call.parser, scope.call.symbol);
+    result = scope.call_original();
   } __finally {
     // The synthetic callback writes no bytecode. Only this explicit evidence
     // authorizes the writer. Production integration must actually read the data.
@@ -411,6 +415,22 @@ int main() {
   check(!b::configure(registry), "negative registered symbol rejected");
   check(!b::diagnostics().readers && !b::diagnostics().writer,
         "registry rejection leaves no lease");
+  check(reset(), "reset relocated writer fixture");
+  namespace addr = ubc::script_addresses;
+  const addr::Symbol relocated[]{{3, 11, 0}, {7, 22, 0}};
+  const addr::Map map{0, 0, 32, 0, 0, 32, 0, relocated, relocated, 2, nullptr, nullptr, 0};
+  addr::active = &map;
+  request = 1;
+  invoke()(&parser_storage, 11);
+  check(selected_symbol == 3 && original_symbol == 11 && writers == 1 && originals == 1,
+        "writer sees the reference callback and invokes the original with its live index");
+  request = 0;
+  invoke()(&parser_storage, 22);
+  check(selected_symbol == 7 && original_symbol == 22 && originals == 2,
+        "ordinary callback forwards the live index");
+  check(b::quarantine(3) && b::quarantined(3) && !b::quarantined(7),
+        "reference quarantine selects the live registry entry");
+  addr::active = nullptr;
   std::printf("BatchCallBridge: %u checks, %u failures\n", checks, failures);
   return failures ? 1 : 0;
 }

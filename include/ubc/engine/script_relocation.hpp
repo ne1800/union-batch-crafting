@@ -201,6 +201,8 @@ struct Relocation {
   std::uint32_t symbol_table = 0;
   std::uint32_t code_base = 0;
   std::uint32_t code_length = 0;
+  std::uint32_t table_capacity = 0, code_capacity = 0;
+  std::size_t indexed = 0, entries = 0;
 };
 
 namespace detail {
@@ -384,7 +386,7 @@ inline Issue anonymous_text(const Context& context, std::uint32_t index,
                             script_fingerprint::Operand& operand) noexcept {
   const auto& memory = *context.memory;
   rs::Symbol symbol{};
-  if (rs::lookup(memory, *context.layout, index, symbol) != runtime_script::Issue::none)
+  if (rs::lookup_live(memory, *context.layout, index, symbol) != runtime_script::Issue::none)
     return Issue::symbol_unreadable;
   if (symbol.type != 3 || symbol.flags != 1 || symbol.elements != 1 || symbol.parent ||
       symbol.name_length == 0)
@@ -510,11 +512,10 @@ inline bool code_symbol(const rs::Symbol& symbol) noexcept {
 }
 
 inline Issue check_data(const ReadOnlyMemory& memory, const Workspace& workspace,
-                        const DataRecord& record) noexcept {
+                        const DataRecord& record, const rs::Symbol& symbol) noexcept {
   auto issue = named(workspace, record.name);
   if (issue != Issue::none)
     return issue;
-  const auto& symbol = workspace.names[record.name].symbol;
   if (symbol.type != record.type || symbol.flags != record.flags ||
       symbol.elements != record.elements)
     return Issue::symbol_signature;
@@ -543,13 +544,12 @@ inline Issue check_data(const ReadOnlyMemory& memory, const Workspace& workspace
 
 inline Issue check_function(const ReadOnlyMemory& memory, const rs::Layout& layout,
                             const Context& context, const FunctionRecord& record,
-                            FunctionMatch& match) noexcept {
+                            const rs::Symbol& symbol, FunctionMatch& match) noexcept {
   const auto& workspace = *context.workspace;
   auto issue = named(workspace, record.name);
   if (issue != Issue::none)
     return issue;
   const auto& slot = workspace.names[record.name];
-  const auto& symbol = slot.symbol;
   const auto return_type = symbol.type == 5 ? symbol.offset : 0u;
   if (symbol.type != record.type || symbol.flags != record.flags ||
       symbol.elements != record.argc || return_type != record.return_type)
@@ -665,7 +665,8 @@ inline bool identity(const ReferenceProfile& profile, const Workspace& workspace
 // thread; the final layout check rejects a table or code move during the
 // scan but does not make the individual reads atomic.
 inline Relocation relocate(const ReadOnlyMemory& memory, std::uint32_t parser,
-                           const ReferenceProfile& profile, const Workspace& workspace) noexcept {
+                           const ReferenceProfile& profile, const Workspace& workspace,
+                           bool require_exact = false) noexcept {
   Relocation result{};
   if (!detail::valid_profile(profile)) {
     result.issue = Issue::invalid_profile;
@@ -704,6 +705,8 @@ inline Relocation relocate(const ReadOnlyMemory& memory, std::uint32_t parser,
   result.symbol_table = layout.table;
   result.code_base = layout.code;
   result.code_length = layout.code_length;
+  result.table_capacity = layout.table_capacity;
+  result.code_capacity = layout.code_capacity;
 
   std::size_t indexed = 0;
   auto issue = detail::scan(memory, layout, profile, workspace, indexed);
@@ -724,7 +727,7 @@ inline Relocation relocate(const ReadOnlyMemory& memory, std::uint32_t parser,
     }
     ++result.names_found;
     const auto address = slot.symbol.address;
-    if (runtime_script::detail::lookup(memory, layout, slot.live_index, slot.symbol) !=
+    if (runtime_script::detail::lookup_live(memory, layout, slot.live_index, slot.symbol) !=
             runtime_script::Issue::none ||
         slot.symbol.address != address) {
       detail::reject_all(profile, workspace, result, Issue::symbol_unreadable);
@@ -742,19 +745,42 @@ inline Relocation relocate(const ReadOnlyMemory& memory, std::uint32_t parser,
     }
   }
 
+  result.indexed = indexed;
+  result.entries = entries;
   const detail::Context context{&memory, &layout, &profile, &workspace, indexed, entries};
   for (std::size_t i = 0; i < profile.data_count; ++i)
-    workspace.data[i].issue = detail::check_data(memory, workspace, profile.data[i]);
+    workspace.data[i].issue = detail::check_data(memory, workspace, profile.data[i],
+                                                 workspace.names[profile.data[i].name].symbol);
   for (std::size_t i = 0; i < profile.data_count; ++i)
     if (workspace.data[i].issue == Issue::none)
       workspace.data[i].live_index = workspace.names[profile.data[i].name].live_index;
   for (std::size_t i = 0; i < profile.function_count; ++i)
     workspace.functions[i].issue = detail::check_function(
-        memory, layout, context, profile.functions[i], workspace.functions[i]);
+        memory, layout, context, profile.functions[i],
+        workspace.names[profile.functions[i].name].symbol, workspace.functions[i]);
   if (runtime_script::detail::stable_layout(memory, parser, layout_profile, layout) !=
       runtime_script::Issue::none) {
     detail::reject_all(profile, workspace, result, Issue::changed_during_read);
     return result;
+  }
+  if (require_exact) {
+    const auto placed = [&](std::uint32_t name) {
+      return name == no_name ||
+             workspace.names[name].live_index == profile.names[name].reference_index;
+    };
+    for (std::size_t i = 0; i < profile.data_count; ++i) {
+      const auto& record = profile.data[i];
+      if (!placed(record.name) || !placed(record.parent))
+        workspace.data[i].issue = Issue::fingerprint_mismatch;
+    }
+    for (std::size_t i = 0; i < profile.function_count; ++i) {
+      const auto& record = profile.functions[i];
+      auto& match = workspace.functions[i];
+      if (match.issue == Issue::none && (!placed(record.name) || !placed(record.parent) ||
+                                         match.live_start != record.reference_start ||
+                                         match.live_raw_sha256 != record.reference_raw_sha256))
+        match.issue = Issue::fingerprint_mismatch;
+    }
   }
   detail::evaluate_groups(profile, workspace, result);
   result.valid = true;

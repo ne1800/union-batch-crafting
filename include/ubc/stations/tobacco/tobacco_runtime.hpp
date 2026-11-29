@@ -186,7 +186,7 @@ public:
       const auto object = script::detail::u32(record.node.data() + 4);
       if (!check.equal("hand.in_inventory", false, object == out.hands.interact_item))
         return false;
-      const auto item = script::detail::u32(record.item_fields.data() + 4);
+      const auto item = static_cast<unsigned>(record.symbol());
       const bool is_apple = item == static_cast<unsigned>(recipe.targets[0].symbol);
       const bool is_flask = item == static_cast<unsigned>(recipe.targets[1].symbol);
       const bool refundable_product =

@@ -121,7 +121,7 @@ void tobacco_preconditions(const Context& c, const tobacco::Descriptor& d,
                            tobacco::Checks& checks) noexcept {
   const auto ctx = extra_context(c);
   tobacco::AdmissionChecks admission(&tobacco_report);
-  tobacco::verify_script(memory, admission, dndr_active);
+  tobacco_recipe_script(d, admission);
   tobacco::lab_flags(memory, c.hero, true, admission, dndr_active);
   tobacco_reader.capture(memory, d, ctx, sample, admission);
   if (request)
@@ -169,7 +169,7 @@ void trace_tobacco_entry(const Context& c, const tobacco::Descriptor& d, int sym
 }
 bool tobacco_vm_call(const bc::WriterScope& scope, void*& result) noexcept {
   __try {
-    result = scope.original(scope.call.parser, scope.call.symbol);
+    result = scope.call_original();
     return true;
   } __except (EXCEPTION_EXECUTE_HANDLER) {
     return false;
@@ -230,10 +230,11 @@ void* execute_tobacco_amount(bc::WriterScope& scope, const tobacco::Descriptor& 
   tobacco::Transaction::PaymentCode pay;
   const auto capture = [&](auto& window, NativeAmountContext& binding) {
     const auto& f = *binding.function;
-    return layout == rt::Issue::none && f.byte_offset <= binding.layout.code_length &&
-           f.byte_length <= binding.layout.code_length - f.byte_offset &&
+    const auto start = ubc::script_addresses::start(f.byte_offset);
+    return layout == rt::Issue::none && start <= binding.layout.code_length &&
+           f.byte_length <= binding.layout.code_length - start &&
            window.capture({memory, &binding, amount_identity, amount_writable, amount_replace},
-                          binding.layout.code + f.byte_offset, f);
+                          ubc::script_addresses::address(binding.layout.code, f.byte_offset), f);
   };
   const bool owner_captured = capture(tx.owner_body, owner),
              child_captured = capture(tx.child_body, choice);
@@ -408,7 +409,7 @@ void* execute_tobacco_amount(bc::WriterScope& scope, const tobacco::Descriptor& 
                          false,
                          d.profile.owner.instance};
         InterlockedExchange(&tobacco_unpaid_page, 1);
-        result = scope.original(scope.call.parser, scope.call.symbol);
+        result = scope.call_original();
         saved = GetLastError();
         opened = true;
       }

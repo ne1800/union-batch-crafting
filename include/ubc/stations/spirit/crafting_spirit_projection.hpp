@@ -61,9 +61,11 @@ inline bool entry(const SpiritCraftingCapture& c) noexcept {
          rt::same_context_evidence(e.context, d.context_after) && e.context.owner_matches() &&
          e.code_address && e.branch.value == s.branch_value &&
          e.branch.layout.code <=
-             UINT32_MAX - spirit_recipe_catalog::recipes[0].callback->byte_offset &&
+             UINT32_MAX -
+                 script_addresses::start(spirit_recipe_catalog::recipes[0].callback->byte_offset) &&
          e.code_address ==
-             e.branch.layout.code + spirit_recipe_catalog::recipes[0].callback->byte_offset;
+             script_addresses::address(e.branch.layout.code,
+                                       spirit_recipe_catalog::recipes[0].callback->byte_offset);
 }
 inline bool rows(const SpiritCraftingCapture& c, CraftingState& out) noexcept {
   const auto& s = c.recipe.state;

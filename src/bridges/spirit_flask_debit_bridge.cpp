@@ -164,11 +164,14 @@ Outcome Executor::run() {
       tracker_.quarantine(debit::Issue::context_restore);
       __leave;
     }
+    const auto instance = ubc::script_addresses::live(call.instance);
+    if (instance == UINT32_MAX)
+      __leave;
     attempted = true; // From here the native path may already have had a partial effect.
     __try {
       SetLastError(error);
-      (void)config_.remove(reinterpret_cast<void*>(call.context.hero),
-                           static_cast<int>(call.instance), static_cast<int>(call.quantity));
+      (void)config_.remove(reinterpret_cast<void*>(call.context.hero), static_cast<int>(instance),
+                           static_cast<int>(call.quantity));
       error = GetLastError();
       normal = true;
     } __finally {

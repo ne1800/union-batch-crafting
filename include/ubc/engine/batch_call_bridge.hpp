@@ -39,6 +39,10 @@ struct WriterScope {
   bool restore_verified = false;
   // Counter taken upon acquiring the writer lease for exactly this symbol.
   std::uint32_t rejection_floor = UINT32_MAX;
+  std::int32_t live_symbol = -1;
+  void* call_original() const {
+    return original(call.parser, live_symbol >= 0 ? live_symbol : call.symbol);
+  }
 };
 using Signature = bool(__cdecl*)(const Call&) noexcept;
 using Select = Decision(__cdecl*)(const Call&) noexcept;

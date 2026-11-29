@@ -5,7 +5,10 @@
 // Usage: relocation_probe <marcello|dndr> <image> [repeat]
 #include "ubc/catalogs/generated/dndr_26_fingerprints.hpp"
 #include "ubc/catalogs/generated/marcello_204_fingerprints.hpp"
-#include "ubc/engine/script_relocation.hpp"
+#include "ubc/catalogs/player_callbacks.hpp"
+#include "ubc/engine/player_script_groups.hpp"
+#include "ubc/stations/player_recipe_contract.hpp"
+#include "ubc/stations/tobacco/tobacco_transaction.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -57,8 +60,87 @@ bool load(const char* path) {
   return true;
 }
 
+struct Callbacks {
+  std::array<std::int32_t, 256> symbols{};
+  std::size_t symbol_count = 0;
+};
+
+// Exercise the player adapters directly on the serialized game parser.
+template <std::size_t Symbols, std::size_t Functions>
+bool check_player(const ubc::ReadOnlyMemory& memory, const ubc::player_scripts::Groups& groups,
+                  bool dndr) {
+  namespace addr = ubc::script_addresses;
+  namespace cat = ubc::crafting_catalog;
+  auto storage = std::make_unique<ubc::player_scripts::AddressStorage<Symbols, Functions>>();
+  if (!storage->bind(memory, *groups.profile, groups.result, groups.workspace))
+    return false;
+  if (!dndr)
+    addr::active = &storage->map;
+  bool valid = true;
+  unsigned checked = 0;
+  const auto verify = [&](const auto& recipes) {
+    for (const auto& recipe : recipes) {
+      if (!groups.active(recipe.id))
+        continue;
+      if (!groups.verify(memory, recipe.id) || (!dndr && recipe.route != cat::Route::tobacco &&
+                                                !ubc::verify_marcello_recipe(memory, recipe))) {
+        std::fprintf(stderr, "player verifier rejected recipe %x\n", recipe.id);
+        valid = false;
+      } else
+        ++checked;
+    }
+  };
+  if (dndr)
+    verify(cat::dndr_recipes);
+  else
+    verify(cat::recipes);
+
+  Callbacks reference;
+  valid = cat::configure_batch_symbols(reference, dndr) && valid;
+  auto bound = reference;
+  valid = groups.bind_callbacks(bound) && valid;
+  std::size_t pos = 0;
+  for (std::size_t i = 0; i < reference.symbol_count; ++i) {
+    const auto symbol = reference.symbols[i];
+    if (!groups.registered(static_cast<std::uint32_t>(symbol)))
+      continue;
+    if (pos >= bound.symbol_count || bound.symbols[pos] != static_cast<int>(addr::live(symbol)) ||
+        addr::reference(bound.symbols[pos]) != symbol)
+      valid = false;
+    ++pos;
+  }
+  // These operands are synthesized by the player rather than copied from
+  // the two bytecode windows. Decode them as the VM would.
+  const auto& tobacco = dndr ? ubc::tobacco::dndr_profile : ubc::tobacco::marcello_profile;
+  const auto& rows = dndr ? ubc::tobacco::dndr_recipes : ubc::tobacco::recipes;
+  unsigned programs = 0;
+  for (const auto& recipe : rows) {
+    if (!groups.active(recipe.id))
+      continue;
+    ubc::tobacco::Transaction tx(tobacco);
+    const auto code = tx.adjustment(recipe, 0, 2, {4, 4, 4, 4});
+    const auto word = [&](unsigned offset) {
+      std::uint32_t value = 0;
+      std::memcpy(&value, code.child.data() + offset, sizeof(value));
+      return value;
+    };
+    if (addr::reference(word(6)) != tobacco.hero ||
+        addr::reference(word(11)) != static_cast<unsigned>(recipe.targets[0].symbol) ||
+        addr::reference(word(16)) != 160 ||
+        word(22) != addr::pc(recipe.callback.function->byte_offset + 35) ||
+        word(27) != addr::pc(tobacco.owner.information->byte_offset + 1))
+      valid = false;
+    else
+      ++programs;
+  }
+  std::printf("\"checked\":%u,\"callbacks\":%zu,\"all_callbacks\":%zu,\"programs\":%u,", checked,
+              bound.symbol_count, reference.symbol_count, programs);
+  addr::active = nullptr;
+  return valid && checked == groups.result.active && pos == bound.symbol_count;
+}
+
 template <std::size_t Names, std::size_t Functions, std::size_t Data, std::size_t Recipes>
-int run(const sr::ReferenceProfile& profile, int repeat) {
+int run(const sr::ReferenceProfile& profile, int repeat, bool player, bool dndr) {
   using Storage = sr::Storage<Names, Functions, Data, Recipes>;
   auto storage = std::make_unique<Storage>();
   const ubc::ReadOnlyMemory memory{nullptr, &read};
@@ -66,7 +148,8 @@ int run(const sr::ReferenceProfile& profile, int repeat) {
   double best = 1e9;
   for (int i = 0; i < repeat; ++i) {
     const auto begin = std::chrono::steady_clock::now();
-    result = sr::relocate(memory, profile.parser_address, profile, storage->workspace());
+    result =
+        sr::relocate(memory, profile.parser_address, profile, storage->workspace(), player && dndr);
     const std::chrono::duration<double, std::milli> elapsed =
         std::chrono::steady_clock::now() - begin;
     best = elapsed.count() < best ? elapsed.count() : best;
@@ -77,7 +160,12 @@ int run(const sr::ReferenceProfile& profile, int repeat) {
     texts += sr::live_text(memory, result, profile, storage->workspace(),
                            profile.texts[i].reference_index, live);
   }
-  std::printf("{\"valid\":%s,\"issue\":\"%s\",\"identity\":%s,\"active\":%u,\"total\":%u,"
+  std::printf("{");
+  const bool player_ok =
+      !player || (result.valid && check_player<Names + Functions, Functions>(
+                                      memory, {&profile, storage->workspace(), result}, dndr));
+  std::printf("\"player_ok\":%s,", player_ok ? "true" : "false");
+  std::printf("\"valid\":%s,\"issue\":\"%s\",\"identity\":%s,\"active\":%u,\"total\":%u,"
               "\"names_found\":%u,\"names_missing\":%u,\"names_duplicate\":%u,"
               "\"texts\":%u,\"ms\":%.2f,\"rejected\":[",
               result.valid ? "true" : "false", ubc::script_fingerprint::issue_name(result.issue),
@@ -110,15 +198,16 @@ int main(int argc, char** argv) {
   }
   const int repeat = argc > 3 ? std::max(1, std::atoi(argv[3])) : 1;
   const std::string campaign = argv[1];
+  const bool player = argc > 4 && std::strcmp(argv[4], "player") == 0;
   if (campaign == "marcello") {
     namespace p = ubc::script_profiles::marcello_204;
-    return run<p::names.size(), p::functions.size(), p::data.size(), p::groups.size()>(p::profile,
-                                                                                       repeat);
+    return run<p::names.size(), p::functions.size(), p::data.size(), p::groups.size()>(
+        p::profile, repeat, player, false);
   }
   if (campaign == "dndr") {
     namespace p = ubc::script_profiles::dndr_26;
-    return run<p::names.size(), p::functions.size(), p::data.size(), p::groups.size()>(p::profile,
-                                                                                       repeat);
+    return run<p::names.size(), p::functions.size(), p::data.size(), p::groups.size()>(
+        p::profile, repeat, player, true);
   }
   return 2;
 }

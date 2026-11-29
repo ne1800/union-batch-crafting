@@ -104,7 +104,7 @@ private:
     if (!out.choice || out.choice == removed_choice ||
         !memory.copy(out.choice, choice.data(), choice.size()))
       return false;
-    out.function = station_detail::little_i32(choice.data() + 0x14);
+    out.function = script_addresses::reference(station_detail::little_i32(choice.data() + 0x14));
     return out.function >= 0;
   }
   static bool read_list(const ReadOnlyMemory& memory, std::uint32_t head,

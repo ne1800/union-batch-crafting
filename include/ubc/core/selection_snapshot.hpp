@@ -24,10 +24,17 @@ inline SelectionInfo read_selection_info(const ReadOnlyMemory& memory,
   const auto field = [&](std::size_t offset) {
     return station_detail::little_i32(bytes.data() + offset);
   };
-  SelectionInfo result{
-      true,        field(0x1c), field(0x20), field(0x24), field(0x28),
-      field(0x2c), field(0x44), field(0x48), field(0x50), info_detail::u32(bytes.data() + 0x58),
-      info};
+  SelectionInfo result{true,
+                       script_addresses::reference(field(0x1c)),
+                       field(0x20),
+                       field(0x24),
+                       script_addresses::reference(field(0x28)),
+                       script_addresses::reference(field(0x2c)),
+                       field(0x44),
+                       field(0x48),
+                       script_addresses::reference(field(0x50)),
+                       info_detail::u32(bytes.data() + 0x58),
+                       info};
   if (result.function < 0 || result.instance < 0)
     return {};
   return result;
@@ -215,7 +222,8 @@ inline SelectionChoices read_selection_choices(const ReadOnlyMemory& memory,
     std::array<std::uint8_t, 0x18> record{};
     if (!memory.copy(choice, record.data(), record.size()))
       return {};
-    const auto function = station_detail::little_i32(record.data() + 0x14);
+    const auto function =
+        script_addresses::reference(station_detail::little_i32(record.data() + 0x14));
     if (function < 0)
       return {};
     nodes[result.count] = node;

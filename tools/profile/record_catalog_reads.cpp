@@ -6,18 +6,8 @@
 // together with the catalog items. The image holds
 // game data; this program only reads it and writes JSON to stdout.
 // Usage: record_catalog_reads <marcello|dndr> <image>
-#include "ubc/catalogs/crafting_catalog.hpp"
-#include "ubc/core/recipe_runtime.hpp"
-#include "ubc/stations/alchemy/alchemy_extra_execution.hpp"
-#include "ubc/stations/anvil/anvil_recipe_runtime.hpp"
+#include "ubc/stations/player_recipe_contract.hpp"
 #include "ubc/stations/anvil/dndr_anvil.hpp"
-#include "ubc/stations/bow/bow_recipe_runtime.hpp"
-#include "ubc/stations/cool/cool_recipe_runtime.hpp"
-#include "ubc/stations/grind/grind_recipe_runtime.hpp"
-#include "ubc/stations/ore/ore_recipe_runtime.hpp"
-#include "ubc/stations/spirit/spirit_recipe_runtime.hpp"
-#include "ubc/stations/station_recipe_runtime.hpp"
-#include "ubc/stations/tobacco/tobacco_runtime.hpp"
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -186,39 +176,6 @@ bool load(const char* path) {
   return true;
 }
 
-bool verify(const ubc::ReadOnlyMemory& memory, const cat::Descriptor& recipe) {
-  const auto parser = ubc::lhiver::game_parser;
-  switch (recipe.route) {
-  case cat::Route::base:
-    return ubc::recipe_runtime::verify(memory, parser, *recipe.base).matches;
-  case cat::Route::station:
-    return ubc::station_recipe_runtime::verify(memory, parser, *recipe.station_descriptor).matches;
-  case cat::Route::alchemy_extra:
-    return ubc::alchemy_extra_execution::verify_recipe(memory, *recipe.alchemy_extra).valid;
-  case cat::Route::anvil:
-    return ubc::anvil_recipe_runtime::verify(memory, parser, *recipe.anvil).matches;
-  case cat::Route::ore:
-    return ubc::ore_recipe_runtime::verify(memory, parser, *recipe.ore).matches;
-  case cat::Route::spirit:
-    return ubc::spirit_recipe_runtime::verify_recipe(
-               memory, parser, ubc::spirit_recipe_runtime::assemble(*recipe.spirit))
-        .valid;
-  case cat::Route::bow:
-    return ubc::bow_recipe_runtime::verify_recipe(memory, parser, *recipe.bow,
-                                                  ubc::bow_recipe_runtime::assemble(*recipe.bow))
-        .valid;
-  case cat::Route::cool:
-    return ubc::cool_recipe_runtime::verify_recipe(memory, parser, *recipe.cool).valid;
-  case cat::Route::grind:
-    return ubc::grind_recipe_runtime::verify_recipe(memory, parser, *recipe.grind).valid;
-  case cat::Route::tobacco: {
-    Check check;
-    return ubc::tobacco::verify_script(memory, check);
-  }
-  default:
-    return false;
-  }
-}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -247,7 +204,7 @@ int main(int argc, char** argv) {
         own.add("station_entry", recipe.base->station_entry);
         own.add("station_end", recipe.base->station_end);
       }
-      const bool matches = verify(memory, recipe);
+      const bool matches = ubc::verify_marcello_recipe(memory, recipe);
       finish(matches, own, {});
     }
   } else if (campaign == "dndr") {
