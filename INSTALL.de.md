@@ -29,7 +29,7 @@ TolerantScripts=1
 
 `Enabled=0` schaltet das Plugin ab. Fehlt der Schlüssel oder steht er auf 1, ist es aktiv. Für das Mengenmenü erkennt `auto` deutsche Spieltexte und wählt sonst Englisch. Mit `de` oder `en` legst du die Sprache fest.
 
-Mit `TolerantScripts=1` (Standard) prüft das Plugin bei ausgewähltem Marcello L’Hiver auch eine ungetestete Skriptfassung. Der Hinweis zeigt, wie viele Rezepte passen. Für jedes Rezept müssen die Rezept- und Stationsfunktionen einschließlich ihrer Skripttexte übereinstimmen. Die übrigen Rezepte nutzen den Originaldialog. Stationsobjekte und Animationen müssen weiterhin zur unterstützten Spielumgebung passen. Mit `TolerantScripts=0` ist die Mengenwahl nur bei einer exakt geprüften DAT aktiv.
+Mit `TolerantScripts=1` (Standard) prüft das Plugin bei ausgewähltem Marcello L’Hiver auch eine ungetestete Skriptfassung. Passt mindestens ein Rezept, zeigt ein Hinweis die Anzahl. Passt keines oder scheitert die Parserprüfung, bleiben alle Rezepte im Originaldialog. Für jedes Rezept müssen die Rezept- und Stationsfunktionen einschließlich ihrer Skripttexte übereinstimmen. Die übrigen Rezepte nutzen den Originaldialog. Stationsobjekte und Animationen müssen weiterhin zur unterstützten Spielumgebung passen. Mit `TolerantScripts=0` ist die Mengenwahl nur bei einer exakt geprüften DAT aktiv.
 
 <a id="compatibility"></a>
 
