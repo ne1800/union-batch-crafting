@@ -243,7 +243,7 @@ void* execute_tobacco_amount(bc::WriterScope& scope, const tobacco::Descriptor& 
   if (child)
     checks.flag("script.quantity", tx.prepare_child(d, request.quantity, sample.stock, pay));
   else
-    tx.defer_owner();
+    checks.flag("script.owner_jump", tx.defer_owner());
   checks.flag("script.owner_writable", owner_captured && tx.owner_body.ready());
   if (child)
     checks.flag("script.child_writable", child_captured && tx.child_body.ready());
@@ -301,8 +301,9 @@ void* execute_tobacco_amount(bc::WriterScope& scope, const tobacco::Descriptor& 
     tobacco::Checks recovery(&tobacco_report), legacy_recovery(&tobacco_report);
     tobacco::parser_checks(memory, ctx, recovery, legacy_recovery, dndr_active);
     tobacco_module_checks(tobacco_targets, sample.empty_pack, recovery);
-    const auto code = tx.adjustment(d, i, count, observed);
-    if (!recovery.ok() || !live() || !tx.payment_program(code, checks) || !ready_to_call())
+    tobacco::Transaction::PaymentCode code;
+    if (!recovery.ok() || !live() || !tx.adjustment(d, i, count, observed, code) ||
+        !tx.payment_program(code, checks) || !ready_to_call())
       return false;
     void* ignored = nullptr;
     const bool returned = tobacco_vm_call(scope, ignored);

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include "../helpers/parser_image.hpp"
 #include "ubc/core/selection_snapshot.hpp"
+#include "ubc/engine/batch_quarantine.hpp"
 #include "ubc/engine/packed_inventory.hpp"
+#include "ubc/engine/player_campaign.hpp"
 #include "ubc/engine/player_script_groups.hpp"
 #include "ubc/engine/script_window.hpp"
 #include <algorithm>
@@ -299,19 +301,7 @@ void test_player_boundaries(bool moved) {
   require(object.symbol() == static_cast<int>(item),
           "inventory item keeps raw bytes and compares by reference");
 
-  const auto within = [](void* context, std::uint32_t a, std::size_t n) noexcept {
-    const auto& bytes = static_cast<t::Memory*>(context)->bytes;
-    return a <= bytes.size() && n <= bytes.size() - a;
-  };
-  const auto replace = [](void* context, std::uint32_t a, const void* before, const void* after,
-                          std::size_t n) noexcept {
-    auto& bytes = static_cast<t::Memory*>(context)->bytes;
-    if (a > bytes.size() || n > bytes.size() - a || std::memcmp(bytes.data() + a, before, n))
-      return false;
-    std::memcpy(bytes.data() + a, after, n);
-    return true;
-  };
-  ubc::AmountMemory memory{live.memory(), &live.image, within, within, replace};
+  const auto memory = t::writable_image(live);
   ubc::AmountOperand operand{6, 1, 1};
   ubc::AmountBody body{record.byte_length, record.reference_raw_sha256, &operand, 1};
   const auto original = live.image.bytes;
@@ -336,15 +326,152 @@ void test_player_boundaries(bool moved) {
   require(!patch.begin(memory, address, body, 3) && live.image.bytes == original,
           "a digest for another body cannot authorize a write");
   if (moved) {
+    ubc::batch_call::Quarantine<2> quarantine;
+    const std::array<std::int32_t, 2> callbacks{static_cast<int>(live.index.at("RECIPE_APPLE")),
+                                                static_cast<int>(live.index.at("RECIPE_POTION"))};
+    quarantine.configure(callbacks, callbacks.size());
     live.image.put(t::Built::parser + 0x50, live.code + live.code_length - 1);
     require(!groups.verify(live.memory(), potion) && addr::invalidated.load(),
             "parser generation change retires the map");
     live.image.bytes = original;
     require(addr::live(item) == addr::missing && !groups.active(potion),
             "retired map cannot revive");
+    require(addr::reference(callbacks[1]) == -1 &&
+                quarantine.block(quarantine.reference_index(static_cast<int>(index))) &&
+                quarantine.blocked(1) && !quarantine.blocked(0) && quarantine.writes_disabled() &&
+                !quarantine.block(quarantine.reference_index(-1)),
+            "retired translations stay closed while quarantine blocks the installed callback");
     addr::active = nullptr;
     addr::invalidated.store(false);
   }
+}
+
+void test_installation() {
+  namespace pc = ubc::player_campaign;
+  namespace addr = ubc::script_addresses;
+  World world;
+  const auto profile = world.reference.profile();
+  auto live = t::build(script(), shifted);
+  enum class Image { reference, shifted, invalid, failed_bind };
+  const auto attempt = [&](pc::Campaign campaign, bool tolerant, bool exact_ok, Image input) {
+    const wchar_t* path = L"test.ini";
+    const auto enabled = pc::read_tolerant_scripts(
+        path, [&](const wchar_t* section, const wchar_t* key, int fallback, const wchar_t* ini) {
+          require(std::wstring_view(section) == L"UNIONBATCHCRAFTING" &&
+                      std::wstring_view(key) == L"TolerantScripts" && fallback == 1 && ini == path,
+                  "player reads the default-enabled installation option");
+          return tolerant ? 1 : 0;
+        });
+    unsigned exact = 0, scanned = 0, notices = 0, hooks = 0;
+    const bool dndr = campaign == pc::Campaign::dndr;
+    bool active = false;
+    pc::FrameNotice frame_notice;
+    Run run;
+    ubc::player_scripts::AddressStorage<64, 16> storage;
+    const bool selected = !dndr;
+    const auto mode = pc::mode(campaign, selected, enabled);
+    pc::install_hooks(
+        mode, dndr,
+        [&] {
+          ++exact;
+          return exact_ok;
+        },
+        [&](bool strict) {
+          ++scanned;
+          require(strict == dndr, "only the reference campaign requires fixed positions");
+          auto& image = input == Image::reference ? world.reference_build : live;
+          if (input == Image::invalid)
+            image.image.deny(t::Built::parser, 0x58);
+          run.result = sr::relocate(image.memory(), t::Built::parser, profile,
+                                    run.storage.workspace(), strict);
+          ubc::player_scripts::Groups groups{&profile, run.storage.workspace(), run.result};
+          if (input == Image::failed_bind)
+            image.image.deny(t::Built::parser, 0x58);
+          active = groups.bind_for_install(image.memory(), storage, strict);
+          image.image.denied.clear();
+          return active;
+        },
+        [&] {
+          ++notices;
+          frame_notice = pc::FrameNotice(mode);
+        },
+        [&] {
+          ++hooks;
+          frame_notice = pc::FrameNotice(mode);
+        });
+    unsigned frames = 0;
+    const auto dismiss = [&](bool& pending) {
+      ++frames;
+      pending = false;
+      return false;
+    };
+    const bool exclusive = frame_notice.handle(dismiss);
+    require(frame_notice.handle(dismiss) == exclusive && exclusive == (notices != 0) &&
+                frames == (notices ? 2u : (active && !dndr ? 1u : 0u)),
+            "frame dispatch retains notice-only mode and dismisses tolerant notices once");
+    require((addr::active != nullptr) == (active && !dndr),
+            "map published only for a usable tolerant installation");
+    addr::active = nullptr;
+    return std::array<unsigned, 4>{exact, scanned, notices, hooks};
+  };
+  using Visits = std::array<unsigned, 4>;
+  using C = pc::Campaign;
+  require(attempt(C::unknown, false, true, Image::shifted) == Visits{0, 0, 1, 0},
+          "switch zero allows only the compatibility notice on unknown Marcello");
+  require(attempt(C::marcello, false, true, Image::reference) == Visits{1, 0, 0, 1},
+          "switch zero retains exact Marcello");
+  require(attempt(C::marcello, true, false, Image::reference) == Visits{1, 0, 0, 0},
+          "exact Marcello with no usable recipe installs nothing");
+  require(attempt(C::dndr, false, true, Image::reference) == Visits{1, 1, 0, 1},
+          "exact DNdR needs both the legacy contracts and exact groups");
+  require(attempt(C::dndr, true, false, Image::reference) == Visits{1, 0, 0, 0},
+          "rejected DNdR contracts install no hooks");
+  require(attempt(C::dndr, true, true, Image::shifted) == Visits{1, 1, 0, 0},
+          "zero exact DNdR groups cannot reach animation or frame hooks");
+  require(attempt(C::unknown, true, true, Image::shifted) == Visits{0, 1, 0, 1},
+          "shifted Marcello with matching groups installs crafting hooks");
+  require(attempt(C::unknown, true, true, Image::failed_bind) == Visits{0, 1, 0, 0},
+          "late binding failure cannot install even a notice hook");
+  require(attempt(C::unknown, true, true, Image::invalid) == Visits{0, 1, 0, 0},
+          "an unreadable parser cannot install even a notice hook");
+  for (const auto& [name, start] : live.start)
+    live.image.bytes[live.code + start] = 255;
+  require(attempt(C::unknown, true, true, Image::shifted) == Visits{0, 1, 0, 0},
+          "zero tolerant groups cannot install frame, menu or station hooks");
+}
+
+void test_binding_failures() {
+  namespace addr = ubc::script_addresses;
+  World world;
+  const auto profile = world.reference.profile();
+  auto live = t::build(script(), shifted);
+  ubc::player_scripts::AddressStorage<64, 16> addresses;
+  ubc::player_scripts::AddressStorage<1, 16> few_symbols;
+  ubc::player_scripts::AddressStorage<64, 1> few_bodies;
+  auto fail = [&](auto& storage, auto change, sr::Issue reason) {
+    auto run = relocate(live, profile);
+    ubc::player_scripts::Groups groups{&profile, run.storage.workspace(), run.result};
+    require(run.result.valid && run.result.active == 3, "binding begins with verified groups");
+    change();
+    require(!groups.bind_for_install(live.memory(), storage, false) && !groups.result.valid &&
+                !groups.result.active && groups.result.issue == reason && !groups.active(potion) &&
+                !groups.workspace.recipes[0].active &&
+                groups.workspace.recipes[0].reason == reason && !storage.map.symbol_count &&
+                !storage.map.body_count && !addr::active,
+            "failed binding withdraws the result, addresses and recipe decisions");
+  };
+  fail(few_symbols, [] {}, sr::Issue::capacity);
+  fail(few_bodies, [] {}, sr::Issue::capacity);
+  fail(addresses, [&] { live.image.deny(t::Built::parser, 0x58); }, sr::Issue::parser_unreadable);
+  live.image.denied.clear();
+  const auto end = live.code + live.code_length;
+  fail(
+      addresses, [&] { live.image.put(t::Built::parser + 0x50, end - 1); },
+      sr::Issue::changed_during_read);
+  live.image.put(t::Built::parser + 0x50, end);
+  fail(
+      addresses, [&] { live.image.change_on_header = live.image.header_reads + 2; },
+      sr::Issue::changed_during_read);
 }
 
 void test_recipe_changes() {
@@ -751,6 +878,19 @@ void test_station_shares_and_lookups() {
                          texts[0].reference_index + 1u, live),
           "unlisted text is rejected");
 
+  for (const auto denied :
+       {moved.code_address("RECIPE_POTION") + text_offset, moved.table + 4 * text_index(moved)}) {
+    ubc::player_scripts::AddressStorage<64, 16> addresses;
+    auto changed = relocate(moved, profile);
+    ubc::player_scripts::Groups bound{&profile, changed.storage.workspace(), changed.result};
+    moved.image.deny(denied, 4);
+    require(!bound.bind_for_install(moved.memory(), addresses, false) && !bound.result.valid &&
+                bound.result.issue == Issue::text_unreadable && !bound.result.active &&
+                !bound.active(potion) && !addresses.map.symbol_count &&
+                !ubc::script_addresses::active,
+            "unreadable anonymous operand during bind retires every group");
+    moved.image.denied.clear();
+  }
   {
     Options o;
     o.apple_unknown_callee = true;
@@ -986,6 +1126,8 @@ void test_float_constants() {
 
 int main() {
   test_identity();
+  test_installation();
+  test_binding_failures();
   test_player_boundaries(false);
   test_player_boundaries(true);
   test_shifted();

@@ -374,6 +374,7 @@ class LocalRelocationTest(unittest.TestCase):
                 )
             original = campaign.relocate(campaign.dat, "player-original", player=True)
             self.assertTrue(original["player_ok"], original)
+            self.assertTrue(original["legacy_contracts"])
             self.assertEqual(original["checked"], total)
             self.assertEqual(original["callbacks"], original["all_callbacks"])
             self.assertEqual(original["programs"], 3)
@@ -386,6 +387,8 @@ class LocalRelocationTest(unittest.TestCase):
                 rejected = {campaign.recipes[0]["id"]}
             mutant = campaign.relocate(changed, "player-amount", player=True)
             self.assertTrue(mutant["player_ok"], mutant)
+            if campaign.name == "dndr":
+                self.assertFalse(mutant["legacy_contracts"])
             self.assertEqual(campaign.recipe_ids(mutant["rejected"]), rejected)
             self.assertEqual(mutant["checked"], total - 1)
             shifted = os.environ.get(f"UBC_LOCAL_{campaign.name.upper()}_SHIFTED_DAT")
@@ -394,6 +397,8 @@ class LocalRelocationTest(unittest.TestCase):
                     DatFile.load(shifted), "player-shift", player=True
                 )
                 self.assertTrue(moved["player_ok"], moved)
+                if campaign.name == "dndr":
+                    self.assertFalse(moved["legacy_contracts"])
                 expected = total if campaign.name == "marcello" else 0
                 self.assertEqual(moved["checked"], expected)
                 self.assertEqual(

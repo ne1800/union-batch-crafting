@@ -433,7 +433,7 @@ void observe_result_notice(const Context& c) noexcept {
     ui.render_failure();
 }
 #ifdef UBC_PLAYER_RELEASE
-bool script_notice_only = false;
+ubc::player_campaign::FrameNotice script_notice;
 static bool observe_script_notice(std::uint32_t game, bool& pending) noexcept {
   static bool opened = false;
   if (opened && !ui.opened()) {
@@ -476,9 +476,8 @@ void __fastcall after_frame(void* game, void* manager) {
     return;
   }
 #ifdef UBC_PLAYER_RELEASE
-  static bool initial_notice = !dndr_active && script_total != 0;
-  if ((initial_notice || script_notice_only) &&
-      (observe_script_notice(current, initial_notice) || script_notice_only)) {
+  if (script_notice.handle(
+          [&](bool& pending) { return observe_script_notice(current, pending); })) {
     SetLastError(error);
     return;
   }

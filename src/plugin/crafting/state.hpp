@@ -9,6 +9,7 @@
 #include <memory>
 #ifdef UBC_PLAYER_RELEASE
 #include "../player_engine_windows.hpp"
+#include "ubc/engine/player_campaign.hpp"
 #endif
 #include "ubc/engine/frame_bridge.hpp"
 #include "ubc/engine/crafting_hook_sites.hpp"
@@ -139,7 +140,7 @@ extern volatile LONG installed, engine_thread;
 extern bool execution_enabled;
 extern bool disabled, native_update;
 #ifdef UBC_PLAYER_RELEASE
-extern bool script_notice_only;
+extern ubc::player_campaign::FrameNotice script_notice;
 inline constexpr bool grind_measurement_mode = false;
 inline constexpr bool campfire_observation_mode = false;
 inline constexpr bool bow_diagnosis = false, bow_comparison = false;

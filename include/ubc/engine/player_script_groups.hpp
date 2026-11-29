@@ -13,10 +13,18 @@ template <std::size_t Symbols, std::size_t Functions> struct AddressStorage {
   std::array<addr::Body, Functions> bodies{}, by_start{};
   addr::Map map{};
 
-  bool bind(const ReadOnlyMemory& memory, const sr::ReferenceProfile& p,
-            const sr::Relocation& result, const sr::Workspace& w) noexcept {
-    if (!result.valid || p.name_count + p.text_count > Symbols || p.function_count > Functions)
+  bool bind(const ReadOnlyMemory& memory, const sr::ReferenceProfile& p, sr::Relocation& result,
+            const sr::Workspace& w) noexcept {
+    map = {};
+    if (!result.valid)
       return false;
+    const auto reject = [&](sr::Issue issue) {
+      sr::detail::reject_all(p, w, result, issue);
+      return false;
+    };
+    if (p.name_count > Symbols || p.text_count > Symbols - p.name_count ||
+        p.function_count > Functions)
+      return reject(sr::Issue::capacity);
     std::size_t n = 0, f = 0;
     for (std::size_t i = 0; i < p.name_count; ++i) {
       const auto& slot = w.names[i];
@@ -26,12 +34,13 @@ template <std::size_t Symbols, std::size_t Functions> struct AddressStorage {
     const lhiver::Profile profile{p.parser_address, 0, 0, {}, nullptr, 0, nullptr, 0};
     runtime_script::detail::Layout layout{};
     if (runtime_script::detail::read_layout(memory, p.parser_address, profile, layout) !=
-            runtime_script::Issue::none ||
-        layout.table != result.symbol_table || layout.count != result.symbol_count ||
+        runtime_script::Issue::none)
+      return reject(sr::Issue::parser_unreadable);
+    if (layout.table != result.symbol_table || layout.count != result.symbol_count ||
         layout.code != result.code_base || layout.code_length != result.code_length ||
         layout.table_capacity != result.table_capacity ||
         layout.code_capacity != result.code_capacity)
-      return false;
+      return reject(sr::Issue::changed_during_read);
     for (std::size_t i = 0; i < p.text_count; ++i) {
       const auto ref = p.texts[i].reference_index;
       if (w.functions[p.texts[i].function].issue != sr::Issue::none)
@@ -41,7 +50,7 @@ template <std::size_t Symbols, std::size_t Functions> struct AddressStorage {
       if (!sr::live_text(memory, result, p, w, ref, live) ||
           runtime_script::detail::lookup_live(memory, layout, live, text) !=
               runtime_script::Issue::none)
-        return false;
+        return reject(sr::Issue::text_unreadable);
       symbols[n++] = {ref, live, text.address};
     }
     for (std::size_t i = 0; i < p.function_count; ++i) {
@@ -61,6 +70,9 @@ template <std::size_t Symbols, std::size_t Functions> struct AddressStorage {
     order(by_live, n, &addr::Symbol::live);
     order(bodies, f, &addr::Body::reference);
     order(by_start, f, &addr::Body::live);
+    if (runtime_script::detail::stable_layout(memory, p.parser_address, profile, layout) !=
+        runtime_script::Issue::none)
+      return reject(sr::Issue::changed_during_read);
     map = {p.parser_address,
            layout.table,
            layout.count,
@@ -74,8 +86,7 @@ template <std::size_t Symbols, std::size_t Functions> struct AddressStorage {
            bodies.data(),
            by_start.data(),
            f};
-    return runtime_script::detail::stable_layout(memory, p.parser_address, profile, layout) ==
-           runtime_script::Issue::none;
+    return true;
   }
 };
 
@@ -84,6 +95,15 @@ struct Groups {
   sr::Workspace workspace{};
   sr::Relocation result{};
 
+  // Called once at startup, before publishing callbacks or installing hooks.
+  template <class Storage>
+  bool bind_for_install(const ReadOnlyMemory& memory, Storage& storage, bool exact) noexcept {
+    if (!result.valid || !result.active || !storage.bind(memory, *profile, result, workspace))
+      return false;
+    if (!exact)
+      addr::active = &storage.map;
+    return true;
+  }
   const sr::RecipeGroup* active(std::uint32_t id) const noexcept {
     if (!result.valid || addr::invalidated.load())
       return nullptr;

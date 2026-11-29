@@ -29,6 +29,7 @@ static bool install_notice() noexcept {
   return notice_hooks.install(bridge);
 }
 #endif
+static void install_crafting_hooks() noexcept;
 static void install(bool execute) noexcept {
   wchar_t path[32768]{};
   if (!w::sibling_path(module, path, L"UnionBatchCraftingExtended.log"))
@@ -79,27 +80,26 @@ static void install(bool execute) noexcept {
     return;
   }
 #ifdef UBC_PLAYER_RELEASE
-  const bool tolerant = campaign == ubc::player_campaign::Mode::tolerant;
-  if (tolerant)
-    install_script_groups(false);
-  if (campaign == ubc::player_campaign::Mode::notice || (tolerant && !script_active)) {
-    script_notice_only = true;
+  dndr_active = scripts == ubc::player_campaign::Campaign::dndr;
+  const auto notice = [] {
+    script_notice = ubc::player_campaign::FrameNotice(ubc::player_campaign::Mode::notice);
     if (install_notice()) {
       InterlockedExchange(&installed, 1);
       event("notice_hooks_installed");
     } else
       event("hooks_rejected");
-    return;
-  }
+  };
+  ubc::player_campaign::install_hooks(campaign, dndr_active, exact_player_scripts_match,
+                                      install_script_groups, notice, [campaign] {
+                                        script_notice = ubc::player_campaign::FrameNotice(campaign);
+                                        install_crafting_hooks();
+                                      });
+#else
+  install_crafting_hooks();
 #endif
-#ifdef UBC_ENABLE_DNDR
-  dndr_active = scripts == ubc::player_campaign::Campaign::dndr;
-  if (dndr_active) {
-    if (!install_script_groups(true))
-      return;
-    event("dndr_campaign_verified");
-  }
-#endif
+}
+
+static void install_crafting_hooks() noexcept {
   const std::array<std::uintptr_t, sites.size()> destinations{
       {reinterpret_cast<std::uintptr_t>(&UbcFrameBridge),
        reinterpret_cast<std::uintptr_t>(&observe_add),
@@ -146,11 +146,11 @@ static void install(bool execute) noexcept {
     return;
   }
 #endif
-  if ((!dndr_active || config.symbol_count) && !bc::configure(config)) {
+  if (!bc::configure(config)) {
     event("hooks_rejected");
     return;
   }
-  if ((!dndr_active && !ammo::configure({nullptr, read_ammo_context, read_ammo_scope}))) {
+  if (!dndr_active && !ammo::configure({nullptr, read_ammo_context, read_ammo_scope})) {
     event("hooks_rejected");
     return;
   }
@@ -190,8 +190,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     if (w::sibling_path(nullptr, ini, L"Gothic.INI") &&
         GetPrivateProfileIntW(L"UNIONBATCHCRAFTING", L"Enabled", 1, ini) != 0 &&
         ubc::player_engine::game_process()) {
-      tolerant_scripts =
-          GetPrivateProfileIntW(L"UNIONBATCHCRAFTING", L"TolerantScripts", 1, ini) != 0;
+      tolerant_scripts = ubc::player_campaign::read_tolerant_scripts(ini, GetPrivateProfileIntW);
       execution_enabled = true;
     }
 #else

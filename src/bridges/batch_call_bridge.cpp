@@ -2,7 +2,7 @@
 #include <windows.h>
 #include <intrin.h>
 #include <atomic>
-#include "ubc/engine/script_addresses.hpp"
+#include "ubc/engine/batch_quarantine.hpp"
 #include "ubc/engine/batch_call_bridge.hpp"
 
 #if !defined(_WIN32) || !defined(_M_IX86)
@@ -12,8 +12,8 @@
 namespace {
 namespace b = ubc::batch_call;
 b::Config config;
-volatile LONG ready = 0, gate = 0, disabled = 0;
-volatile LONG blocked[b::max_symbols]{};
+volatile LONG ready = 0, gate = 0;
+b::Quarantine<b::max_symbols> quarantine_registry;
 // Read and write only under the exclusive writer gate.
 std::uint64_t writer_sequence = 0;
 std::uint32_t writer_rejection_floor = UINT32_MAX;
@@ -27,14 +27,6 @@ int target_index(std::int32_t symbol) noexcept {
     if (config.symbols[i] == symbol)
       return static_cast<int>(i);
   return -1;
-}
-bool quarantine_live(std::int32_t symbol) noexcept {
-  const auto index = target_index(symbol);
-  if (index < 0)
-    return false;
-  InterlockedExchange(&blocked[index], 1);
-  b::disable_writes();
-  return true;
 }
 void denied_by_writer(int index) noexcept {
   auto& counter = rejected[index];
@@ -76,16 +68,14 @@ bool configure(const Config& incoming) noexcept {
   }
   InterlockedExchange(&ready, 0);
   config = incoming;
-  for (auto& value : blocked)
-    InterlockedExchange(&value, 0);
-  InterlockedExchange(&disabled, 0);
+  quarantine_registry.configure(config.symbols, config.symbol_count);
   InterlockedExchange(&ready, 1);
   return true;
 }
 Diagnostics diagnostics() noexcept {
   const auto value = ReadAcquire(&gate);
   return {value > 0 ? static_cast<std::uint32_t>(value) : 0, value == writer_bit,
-          ReadAcquire(&disabled) != 0};
+          quarantine_registry.writes_disabled()};
 }
 bool writer_undisturbed(const WriterScope& scope) noexcept {
   if (scope.call.thread != GetCurrentThreadId() || scope.call.parser != config.parser ||
@@ -95,13 +85,12 @@ bool writer_undisturbed(const WriterScope& scope) noexcept {
   const int index = target_index(scope.live_symbol >= 0 ? scope.live_symbol : scope.call.symbol);
   return index >= 0 && rejected[index].load() == scope.rejection_floor;
 }
-void disable_writes() noexcept { InterlockedExchange(&disabled, 1); }
+void disable_writes() noexcept { quarantine_registry.disable_writes(); }
 bool quarantine(std::int32_t symbol) noexcept {
-  return quarantine_live(script_addresses::live(symbol));
+  return quarantine_registry.block(quarantine_registry.reference_index(symbol));
 }
 bool quarantined(std::int32_t symbol) noexcept {
-  const auto index = target_index(script_addresses::live(symbol));
-  return index >= 0 && atomic_read(blocked[index]) != 0;
+  return quarantine_registry.blocked(quarantine_registry.reference_index(symbol));
 }
 }
 
@@ -135,13 +124,13 @@ __declspec(noinline) unsigned __cdecl UbcBatchPrepare(void* parser, int symbol,
       denied_by_writer(index);
       __leave;
     }
-    if (atomic_read(blocked[index]))
+    if (quarantine_registry.blocked(index))
       __leave;
     const auto choice = config.select(call);
     if (choice == b::Decision::reject)
       __leave;
     if (choice == b::Decision::writer) {
-      if (atomic_read(disabled))
+      if (call.symbol < 0 || quarantine_registry.writes_disabled())
         __leave;
       const auto floor = rejected[index].load();
       const auto prior = InterlockedCompareExchange(&gate, writer_bit, 0);
@@ -153,7 +142,7 @@ __declspec(noinline) unsigned __cdecl UbcBatchPrepare(void* parser, int symbol,
         __leave;
       lease = 2;
       writer_rejection_floor = floor;
-      if (atomic_read(blocked[index]) || atomic_read(disabled))
+      if (quarantine_registry.blocked(index) || quarantine_registry.writes_disabled())
         __leave;
       if (!config.signature(call)) {
         b::disable_writes();
@@ -165,7 +154,7 @@ __declspec(noinline) unsigned __cdecl UbcBatchPrepare(void* parser, int symbol,
       if (!acquire_reader(index))
         __leave;
       lease = 1;
-      if (atomic_read(blocked[index]))
+      if (quarantine_registry.blocked(index))
         __leave;
       if (!config.signature(call)) {
         // An unknown varargs contract must not go through the two-argument helper.
@@ -227,7 +216,7 @@ __declspec(noinline) void* __cdecl UbcBatchWriter(void* parser, int symbol) {
     if (AbnormalTermination())
       error = GetLastError();
     if (!scope.restore_verified)
-      quarantine_live(symbol);
+      quarantine_registry.block(target_index(symbol));
     release_writer();
     SetLastError(error);
   }
