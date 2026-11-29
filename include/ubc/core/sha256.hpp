@@ -29,18 +29,29 @@ public:
       used_ += size;
       return;
     }
-    while (size != 0) {
-      const auto space = block_.size() - used_;
-      const auto amount = size < space ? size : space;
-      std::memcpy(block_.data() + used_, bytes, amount);
-      used_ += amount;
-      bytes += amount;
-      size -= amount;
-      if (used_ == block_.size()) {
-        compress();
-        used_ = 0;
-      }
+    if (used_) {
+      const auto remaining = block_.size() - used_;
+      std::memcpy(block_.data() + used_, bytes, remaining);
+      compress(block_.data());
+      bytes += remaining;
+      size -= remaining;
     }
+    while (size >= block_.size()) {
+      compress(bytes);
+      bytes += block_.size();
+      size -= block_.size();
+    }
+    used_ = size;
+    if (size)
+      std::memcpy(block_.data(), bytes, size);
+  }
+
+  template <std::size_t N> void update_words(const std::array<std::uint32_t, N>& words) noexcept {
+    std::array<std::uint8_t, 4 * N> bytes;
+    for (std::size_t i = 0; i < N; ++i)
+      for (unsigned j = 0; j < 4; ++j)
+        bytes[4 * i + j] = static_cast<std::uint8_t>(words[i] >> (8 * j));
+    update(bytes.data(), bytes.size());
   }
 
   std::array<std::uint8_t, 32> finish() const noexcept {
@@ -50,14 +61,14 @@ public:
     if (copy.used_ > 56) {
       while (copy.used_ < 64)
         copy.block_[copy.used_++] = 0;
-      copy.compress();
+      copy.compress(copy.block_.data());
       copy.used_ = 0;
     }
     while (copy.used_ < 56)
       copy.block_[copy.used_++] = 0;
     for (unsigned i = 0; i < 8; ++i)
       copy.block_[56 + i] = static_cast<std::uint8_t>(bits >> (56 - 8 * i));
-    copy.compress();
+    copy.compress(copy.block_.data());
     std::array<std::uint8_t, 32> result{};
     for (std::size_t i = 0; i < 8; ++i) {
       for (unsigned j = 0; j < 4; ++j)
@@ -101,7 +112,8 @@ private:
     return (simd & (1u << 9)) && (simd & (1u << 19)) && (extended & (1u << 29));
   }
 
-  __attribute__((target("sha,ssse3,sse4.1"))) void compress_x86() noexcept {
+  __attribute__((target("sha,ssse3,sse4.1"))) void
+  compress_x86(const std::uint8_t* block) noexcept {
     // SHA256RNDS2 uses ABEF and CDGH in separate vectors.
     const auto abcd =
         _mm_shuffle_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(state_.data())), 0xb1);
@@ -112,12 +124,14 @@ private:
     const auto initial_abef = abef, initial_cdgh = cdgh;
     const auto reverse_word = _mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12);
     __m128i words[4];
+#if defined(__clang__)
+#pragma clang loop unroll(full)
+#endif
     for (unsigned group = 0; group < 16; ++group) {
       const auto j = group % 4;
       if (group < 4) {
         words[j] = _mm_shuffle_epi8(
-            _mm_loadu_si128(reinterpret_cast<const __m128i*>(block_.data() + 16 * j)),
-            reverse_word);
+            _mm_loadu_si128(reinterpret_cast<const __m128i*>(block + 16 * j)), reverse_word);
       } else {
         const auto last = words[(j + 3) % 4];
         const auto shifted = _mm_alignr_epi8(last, words[(j + 2) % 4], 4);
@@ -136,20 +150,20 @@ private:
   }
 #endif
 
-  void compress() noexcept {
+  void compress(const std::uint8_t* block) noexcept {
 #if (defined(__i386__) || defined(__x86_64__)) && (defined(__clang__) || defined(__GNUC__))
     static const bool accelerated = has_sha_instructions();
     if (accelerated) {
-      compress_x86();
+      compress_x86(block);
       return;
     }
 #endif
     std::uint32_t w[64]{};
     for (std::size_t i = 0; i < 16; ++i) {
-      w[i] = (static_cast<std::uint32_t>(block_[4 * i]) << 24) |
-             (static_cast<std::uint32_t>(block_[4 * i + 1]) << 16) |
-             (static_cast<std::uint32_t>(block_[4 * i + 2]) << 8) |
-             static_cast<std::uint32_t>(block_[4 * i + 3]);
+      w[i] = (static_cast<std::uint32_t>(block[4 * i]) << 24) |
+             (static_cast<std::uint32_t>(block[4 * i + 1]) << 16) |
+             (static_cast<std::uint32_t>(block[4 * i + 2]) << 8) |
+             static_cast<std::uint32_t>(block[4 * i + 3]);
     }
     for (std::size_t i = 16; i < 64; ++i) {
       const auto s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);

@@ -19,7 +19,7 @@ inline constexpr std::size_t max_spans = 16384, byte_capacity = 256u * 1024u, ma
 inline constexpr std::size_t max_requests = grind_recipe::recipes.size() + 1;
 // Logical work per evaluation, no millisecond/frame guarantee.
 // Additionally at most max_spans*(max_spans-1)/2 overlap checks and
-// at seal max_spans real reads. Every frame starts without old cache.
+// at seal at most two protected reads per span, including sparse fallbacks.
 inline constexpr std::uint64_t max_calls_per_pass = 1000000,
                                max_bytes_per_pass = 64u * 1024u * 1024u;
 static_assert(max_span_bytes <= byte_capacity && byte_capacity <= UINT32_MAX,
@@ -92,8 +92,8 @@ inline void key(Sha256& hash, const GrindRecipeKey& k) noexcept {
     word(hash, v);
 }
 
-// Only exact spans. An overlapping, non-identical request reads
-// truly anew and compares the intersection; no Widening/page cache.
+// Only exact dependencies enter the ledger. Every distinct overlap requires
+// a fresh original read and a byte comparison of each intersection.
 class ReadSet {
 public:
   static constexpr bool diagnostic_only = false;
@@ -132,7 +132,7 @@ public:
     phase_ = Phase::replay;
     return true;
   }
-  bool seal() noexcept {
+  bool seal(const ReadOnlyMemory* pages = nullptr) noexcept {
     if (active_ || phase_ != Phase::replay)
       return reject(active_ ? Issue::reentry : Issue::closed);
     if (statistics_.recording_calls != statistics_.replay_calls ||
@@ -146,6 +146,8 @@ public:
     if (!current())
       return false;
     phase_ = Phase::checking;
+    if (pages && !verify_pages(*pages))
+      return false;
     Sha256 hash;
     key(hash, expected_.key);
     wide(hash, expected_.scope_serial);
@@ -153,19 +155,13 @@ public:
     hash.update(first_trace_.data(), first_trace_.size());
     for (std::size_t i = 0; i < statistics_.spans; ++i) {
       const auto& span = spans_[i];
-      if (!current())
-        return false;
       ++statistics_.final_reads;
       statistics_.final_bytes += span.length;
-      if (!original_.copy(span.address, scratch_.data(), span.length))
-        return reject(Issue::unreadable);
-      if (phase_ != Phase::checking || !current())
-        return false;
-      if (std::memcmp(scratch_.data(), bytes_.data() + span.offset, span.length))
-        return reject(Issue::changed);
-      word(hash, span.address);
-      word(hash, span.length);
-      hash.update(scratch_.data(), span.length);
+      const auto issue = pages ? static_cast<Issue>(index_[max_spans + i]) : sample_span(span);
+      if (issue != Issue::none)
+        return reject(issue);
+      hash.update_words(std::array{span.address, static_cast<std::uint32_t>(span.length)});
+      hash.update(bytes_.data() + span.offset, span.length);
     }
     if (!current())
       return false;
@@ -216,6 +212,68 @@ private:
     std::uint32_t address, offset;
     std::uint16_t length, next_on_page;
   };
+  bool final_copy(const ReadOnlyMemory& source, std::uint32_t address, std::size_t length,
+                  bool& copied) noexcept {
+    if (!current())
+      return false;
+    copied = source.copy(address, scratch_.data(), length);
+    return phase_ == Phase::checking && current();
+  }
+  Issue compare_final(const Span& span, const std::uint8_t* actual) const noexcept {
+    return std::memcmp(actual, bytes_.data() + span.offset, span.length) ? Issue::changed
+                                                                         : Issue::none;
+  }
+  Issue sample_span(const Span& span) noexcept {
+    bool copied;
+    if (!final_copy(original_, span.address, span.length, copied))
+      return issue_;
+    return copied ? compare_final(span, scratch_.data()) : Issue::unreadable;
+  }
+  // The caller supplies a protected reader for the same address space. Every
+  // first read has already registered its exact dependency with the display.
+  // Gaps in a final page sample are neither compared nor recorded.
+  // After replay the address index is free. Its two halves hold page order
+  // and outcomes so that the first original failure and receipt stay identical.
+  bool verify_pages(const ReadOnlyMemory& pages) noexcept {
+    for (std::size_t i = 0; i < statistics_.spans; ++i)
+      index_[i] = static_cast<std::uint16_t>(i);
+    std::sort(index_.begin(), index_.begin() + statistics_.spans,
+              [this](auto a, auto b) { return spans_[a].address < spans_[b].address; });
+    for (std::size_t first = 0; first < statistics_.spans;) {
+      const auto& head = spans_[index_[first]];
+      const auto start = head.address;
+      const auto available = max_span_bytes - start % max_span_bytes;
+      if (head.length > available) {
+        index_[max_spans + index_[first]] = static_cast<std::uint16_t>(sample_span(head));
+        if (phase_ != Phase::checking)
+          return false;
+        ++first;
+        continue;
+      }
+      auto end = first + 1;
+      std::size_t length = head.length;
+      while (end < statistics_.spans) {
+        const auto& span = spans_[index_[end]];
+        const auto extent = std::uint64_t{span.address - start} + span.length;
+        if (extent > available)
+          break;
+        length = std::max(length, static_cast<std::size_t>(extent));
+        ++end;
+      }
+      bool copied;
+      if (!final_copy(pages, start, length, copied))
+        return false;
+      for (; first < end; ++first) {
+        const auto& span = spans_[index_[first]];
+        const auto issue = copied ? compare_final(span, scratch_.data() + (span.address - start))
+                                  : sample_span(span);
+        index_[max_spans + index_[first]] = static_cast<std::uint16_t>(issue);
+        if (phase_ != Phase::checking)
+          return false;
+      }
+    }
+    return true;
+  }
   static constexpr std::size_t index_size = max_spans * 2;
   static_assert(max_spans < UINT16_MAX && (index_size & (index_size - 1)) == 0,
                 "bounded hash table");
@@ -270,13 +328,24 @@ private:
       const auto offset = statistics_.stored_bytes;
       ++statistics_.first_reads;
       statistics_.first_bytes += size;
-      if (!original_.copy(address, bytes_.data() + offset, size))
-        return reject(Issue::unreadable);
-      if (phase_ != Phase::recording || !current())
-        return false;
       const Span span{address, static_cast<std::uint32_t>(offset), static_cast<std::uint16_t>(size),
                       page_heads_[page_bucket(address, span_width(size))]};
-      if (!check_intersections(span))
+      const bool needs_exact =
+          WorldNodeReads::active() &&
+          !visit_intersections(span, [](const Span&, auto, auto) { return false; });
+      {
+        ExactRead exact(needs_exact);
+        if (!original_.copy(address, bytes_.data() + offset, size))
+          return reject(Issue::unreadable);
+      }
+      if (phase_ != Phase::recording || !current())
+        return false;
+      if (!visit_intersections(span, [&](const Span& old, auto low, auto high) {
+            ++statistics_.overlaps;
+            return !std::memcmp(bytes_.data() + span.offset + (low - span.address),
+                                bytes_.data() + old.offset + (low - old.address),
+                                static_cast<std::size_t>(high - low));
+          }))
         return reject(Issue::overlap);
       spans_[statistics_.spans] = span;
       page_heads_[page_bucket(address, span_width(size))] =
@@ -301,7 +370,7 @@ private:
     return (width == small_span ? 0 : page_buckets / 2) +
            ((page ^ (page >> 12)) & (page_buckets / 2 - 1));
   }
-  bool check_intersections(const Span& span) noexcept {
+  template <class Visit> bool visit_intersections(const Span& span, Visit visit) const noexcept {
     const auto end = std::uint64_t{span.address} + span.length;
     for (const auto width : {small_span, max_span_bytes}) {
       const auto first = span.address < width ? 0 : (span.address - (width - 1)) / width;
@@ -315,13 +384,8 @@ private:
             continue;
           const auto low = std::max(span.address, old.address);
           const auto high = std::min(end, std::uint64_t{old.address} + old.length);
-          if (low < high) {
-            ++statistics_.overlaps;
-            if (std::memcmp(bytes_.data() + span.offset + (low - span.address),
-                            bytes_.data() + old.offset + (low - old.address),
-                            static_cast<std::size_t>(high - low)))
-              return false;
-          }
+          if (low < high && !visit(old, low, high))
+            return false;
         }
       }
     }

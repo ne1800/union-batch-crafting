@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "ubc/engine/read_group.hpp"
 
 #include "ubc/stations/grind/grind_recipe_material.hpp"
 #include "ubc/stations/grind/grind_item_shape.hpp"
@@ -200,6 +201,7 @@ public:
         auto& field = fields_[i];
         field = {};
         field.object = objects_[i] = runtime_script::detail::u32(record.node.data() + 4);
+        ReadGroup group(field.object, 0x15c);
         field.known = word::word(memory, field.object, 0, field.type) &&
                       word::word(memory, field.object, 0x154, field.mainflag) &&
                       word::word(memory, field.object, 0x158, field.flags);
@@ -248,6 +250,7 @@ public:
     for (std::size_t i = 0; i < objects; ++i) {
       const auto& field = fields_[i];
       std::uint32_t type = 0, mainflag = 0, flags = 0;
+      ReadGroup group(field.object, 0x15c);
       if (!field.known || !word::word(memory, field.object, 0, type) ||
           !word::word(memory, field.object, 0x154, mainflag) ||
           !word::word(memory, field.object, 0x158, flags) || type != field.type ||

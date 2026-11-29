@@ -437,7 +437,7 @@ inline bool symbol_name(const ReadOnlyMemory& m,const rs::detail::Layout& layout
   length=s.name_length;if(!read_hash(m,s.name_data,bytes.data(),length+1,hash)||bytes[length]||std::memchr(bytes.data(),0,length))return false;
   // No output of original names. The native comparison needs only a
   // positive, finite buffer; also non-recipe-related instances are read.
-  word_hash(hash,index);word_hash(hash,s.address);word_hash(hash,s.name_data);word_hash(hash,length);return true;
+  hash.update_words(std::array{index, s.address, s.name_data, length});return true;
 }
 inline bool resolves(const ReadOnlyMemory& m,const rs::detail::Layout& layout,std::uint32_t sorted,
     const PackedInventoryTarget& wanted,Sha256& hash) noexcept {
@@ -482,7 +482,7 @@ inline SortEvidence read_sort_values(const ReadOnlyMemory& memory,const lhiver::
       std::array<std::uint8_t,12> node{};if(!detail::read_hash(memory,head,node.data(),node.size(),hash)){out.issue=Issue::unreadable;return out;}
       const auto object=rs::detail::u32(node.data()+4);path::detail::Fields fields{};
       if(!path::detail::fields(memory,object,fields)||fields.vptr!=hand_detail::item_vtable||script_addresses::observed_live(fields.symbol)>=layout.count){out.issue=Issue::sorter;return out;}
-      for(const auto v:{fields.object,fields.vptr,fields.refcount,fields.mainflag,fields.flags,fields.amount,fields.symbol})detail::word_hash(hash,v);
+      hash.update_words(std::array{fields.object, fields.vptr, fields.refcount, fields.mainflag, fields.flags, fields.amount, fields.symbol});
       hash.update(fields.damages.data(),fields.damages.size());
       std::array<std::uint8_t,128> name{};std::uint32_t length=0;if(!detail::symbol_name(memory,layout,script_addresses::observed_live(fields.symbol),name,length,hash)){out.issue=Issue::lookup;return out;}
       head=rs::detail::u32(node.data()+8);++count;
@@ -533,6 +533,7 @@ inline WorldListEvidence read_world_values(const ReadOnlyMemory& memory,const Wo
       std::array<std::uint8_t,12> h{};if(!detail::read_hash(memory,header,h.data(),h.size(),hash)||
         rs::detail::u32(h.data())!=(list?0x77ef90u:0x77ef50u)){out.issue=Issue::world;return out;}
       auto node=rs::detail::u32(h.data()+8);std::uint32_t count=0;
+      WorldNodeReads chain;
       while(node){
         if(count==65536){out.issue=Issue::list;return out;}
         for(const auto free:pool.prefix)if(free&&zbug_end_compat::detail::overlaps(free,12,node,12)){out.issue=Issue::alias;return out;}

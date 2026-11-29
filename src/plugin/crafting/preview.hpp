@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "ubc/engine/read_group.hpp"
 #include "ubc/engine/windows_module_identity.hpp"
 #include "ubc/ui/crafting_preview_cache.hpp"
 
@@ -25,6 +26,10 @@ inline bool copy_grind_display(void*, std::uint32_t address, void* out, std::siz
   }
 }
 inline constexpr ubc::ReadOnlyMemory grind_display_memory{nullptr, copy_grind_display};
+inline constexpr ubc::ReadOnlyMemory grind_recording_memory{
+    nullptr, [](void*, std::uint32_t address, void* out, std::size_t size) noexcept {
+      return ubc::WorldNodeReads::copy(grind_display_memory, address, out, size);
+    }};
 
 // Only reads made inside the menu's cold preview register dependencies. Even
 // there, callbacks and readers receive the real bytes and real probe results.
@@ -39,7 +44,7 @@ struct PreviewRecording {
                    const ubc::CraftingPreviewKey& inputs) noexcept
       : cache(target), key(inputs),
         reads(cache.begin(inputs.owner.kind == ubc::crafting_catalog::Station::grind
-                              ? grind_display_memory
+                              ? grind_recording_memory
                               : live_memory)) {
     active = this;
   }

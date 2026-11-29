@@ -121,6 +121,127 @@ void measurement() {
           "measurement never hides conflicting overlapping data");
   }
 }
+void grouped_source_reads() {
+  struct Source {
+    std::array<std::uint8_t, 4096> bytes{};
+    unsigned calls = 0;
+    bool sparse = false, move = false;
+    ubc::ReadOnlyMemory memory() {
+      return {this, [](void* ctx, std::uint32_t address, void* out, std::size_t n) noexcept {
+                auto& source = *static_cast<Source*>(ctx);
+                ++source.calls;
+                if (source.move && source.calls == 3)
+                  source.bytes[48] = 9;
+                const auto offset = address - 0x1000u;
+                if (n > source.bytes.size() || offset > source.bytes.size() - n ||
+                    (source.sparse && n > 12))
+                  return false;
+                std::memcpy(out, source.bytes.data() + offset, n);
+                return true;
+              }};
+    }
+  };
+  for (const bool sparse : {false, true}) {
+    Source source;
+    source.sparse = sparse;
+    const auto memory = source.memory();
+    std::uint32_t word = 0;
+    {
+      ubc::ReadGroup fields(0x1000, 64);
+      check(ubc::ReadGroup::copy(memory, 0x1000, &word, 4) &&
+                ubc::ReadGroup::copy(memory, 0x1010, &word, 4) &&
+                source.calls == (sparse ? 3u : 1u),
+            "a field group falls back to exact reads across a hole");
+      source.bytes[16] = 7;
+      check(ubc::ReadGroup::copy(memory, 0x1010, &word, 4) && word == 7,
+            "an overlapping member receives fresh bytes");
+    }
+    source.bytes[16] = 8;
+    check(ubc::ReadGroup::copy(memory, 0x1010, &word, 4) && word == 8,
+          "a field group expires on return");
+  }
+  for (bool grouped : {false, true}) {
+    Source source;
+    const auto raw = source.memory();
+    auto memory = raw;
+    if (grouped)
+      memory = {&source, [](void* ctx, std::uint32_t address, void* out, std::size_t n) noexcept {
+                  return ubc::WorldNodeReads::copy(static_cast<Source*>(ctx)->memory(), address,
+                                                   out, n);
+                }};
+    Frames frame;
+    auto ledger = std::make_unique<Ledger>();
+    check(ledger->begin(memory, frame.source(), frame.value, 7), "overlap check starts");
+    std::array<std::uint8_t, 8> bytes{};
+    auto input = ledger->memory();
+    check(input.copy(0x1010, bytes.data(), 4), "earlier dependency observed");
+    ubc::ReadGroup fields(0x1000, 64);
+    check(input.copy(0x1000, bytes.data(), 4), "independent field sample acquired");
+    ++source.bytes[0x11];
+    check(!input.copy(0x100f, bytes.data(), 5) && ledger->issue() == batch::Issue::overlap,
+          "both sources reject a conflicting earlier dependency even within a sampled object");
+  }
+  for (unsigned mode = 0; mode < 3; ++mode) {
+    Source source;
+    source.sparse = mode == 1;
+    source.move = mode == 2;
+    for (unsigned i = 0; i < 8; ++i) {
+      source.bytes[16 * i] = 3;
+      source.bytes[16 * i + 8] = static_cast<std::uint8_t>(16 * (i + 1));
+      source.bytes[16 * i + 9] = 0x10;
+    }
+    source.bytes[7 * 16 + 9] = source.bytes[7 * 16 + 8] = 0;
+    const auto memory = source.memory();
+    ubc::WorldNodeReads chain;
+    for (unsigned i = 0; i < 8; ++i) {
+      std::array<std::uint8_t, 12> actual{};
+      check(ubc::WorldNodeReads::copy(memory, 0x1000u + i * 16, actual.data(), actual.size()) &&
+                !std::memcmp(actual.data(), source.bytes.data() + i * 16, actual.size()),
+            "validated chain, changed plan and sparse fallback return the exact node");
+    }
+    check(mode != 0 || source.calls == 3,
+          "eight nodes use one exact read and two protected samples");
+  }
+}
+void grouped_seal_matches_exact() {
+  using Range = std::pair<std::uint32_t, std::size_t>;
+  const std::array<Range, 6> ranges{
+      {{0x2030, 8}, {0x1ffb, 12}, {0x2002, 3}, {0x202d, 6}, {0x2ffe, 2}, {0x1000, 4}}};
+  for (unsigned mode = 0; mode < 6; ++mode) {
+    const auto capture = [&](bool grouped) {
+      Image image;
+      if (mode == 2 || mode == 3) {
+        for (const auto& r : ranges)
+          image.block(r.first, r.second);
+      } else
+        fill(image, 0x1000, 0x2000);
+      Frames frame;
+      auto ledger = std::make_unique<Ledger>();
+      const auto source = image.memory();
+      std::array<std::uint8_t, 12> out{};
+      bool ok = ledger->begin(source, frame.source(), frame.value, 7);
+      for (unsigned pass = 0; pass < 2 && ok; ++pass) {
+        for (const auto& r : ranges)
+          ok = ok && ledger->memory().copy(r.first, out.data(), r.second);
+        if (!pass)
+          ok = ok && ledger->freeze();
+      }
+      if (mode == 1)
+        *image.at(0x2037, 1) ^= 1;
+      if (mode == 3)
+        image.blocks.erase(0x1000);
+      if (mode == 4)
+        *image.at(0x2010, 1) ^= 1; // Only the unread gap changes.
+      if (mode == 5)
+        ++frame.value.input_serial;
+      ok = ok && ledger->seal(grouped ? &source : nullptr) && ledger->published();
+      return std::make_tuple(ok, ledger->issue(), ledger->receipt());
+    };
+    const auto exact = capture(false);
+    check(std::get<0>(exact) == (mode == 0 || mode == 2 || mode == 4) && exact == capture(true),
+          "page reads and exact reads agree on publication, rejection and the complete receipt");
+  }
+}
 void measured_capacity() {
   // Measured length distribution only. No game bytes or addresses.
   // Disjoint test ranges prevent savings from merging pages.
@@ -1233,6 +1354,8 @@ int main(int argc, char** argv) {
   large_packed_inventory();
   measurement();
   measured_capacity();
+  grouped_seal_matches_exact();
+  grouped_source_reads();
   static_assert(sizeof(batch::Reader) <= 768u * 1024u,
                 "fixed preview reader including both result copies stays below 768 KiB");
   static_assert(sizeof(std::optional<batch::Reader>) + sizeof(batch::Publication) <= 896u * 1024u,

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "ubc/engine/read_group.hpp"
 #include "ubc/stations/bow/bow_recipe_snapshot.hpp"
 #include "ubc/core/sha256.hpp"
 
@@ -205,6 +206,7 @@ struct Fields {
 inline bool fields(const ReadOnlyMemory& m, std::uint32_t object, Fields& f) noexcept {
   f = {};
   f.object = object;
+  ReadGroup group(object, 0x334);
   const bool read = object && word(m, object, 0, f.vptr) && word(m, object, 4, f.refcount) &&
                     word(m, object, 0x154, f.mainflag) && word(m, object, 0x158, f.flags) &&
                     word(m, object, 0x32c, f.amount) && word(m, object, 0x330, f.symbol) &&
