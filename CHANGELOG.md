@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.72** The crafting menu now uses its own window and input handler. Other plugins can change Gothic’s menu functions without blocking quantity selection at those functions. The recipe list, quantity and stock preview, key hints, font and dark background keep their familiar layout.
+
 - **0.0.71** The crafting menu now recognizes redirects from other plugins even when their load addresses change. It checks the menu window and input owner before taking over a station. The player log identifies the affected instruction and target module. Set `StrictEngineCode=1` in Gothic.INI to use the previous strict profile. Inventory operations retain their existing checks.
 
 - **0.0.70** If Marcello L’Hiver is selected with an untested script file, the plugin now checks each recipe on its own (`TolerantScripts=1`, default). A notice at the start shows how many of the 98 recipes match. Matching recipes offer quantity selection, and changed ones keep the original dialogue. `TolerantScripts=0` in `Gothic.INI` keeps batch crafting limited to the exactly tested `GOTHIC.DAT`. The grindstone menu bundles its protected memory reads, so the first calculation after loading takes about 30 ms instead of up to 50 ms.
@@ -45,6 +47,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.72** Das Herstellungsmenü verwendet ein eigenes Fenster und verarbeitet seine Eingaben selbst. Dadurch verträgt sich die Mengenwahl besser mit Plugins, die Gothics Menüs verändern. Rezeptliste, Menge und Bilanz, Tastenhilfe, Schrift und dunkler Hintergrund behalten ihre vertraute Anordnung.
 
 - **0.0.71** Das Herstellungsmenü erkennt Weiterleitungen anderer Plugins auch dann, wenn sich deren Ladeadresse ändert. Vor der Übernahme einer Station prüft es das Menüfenster und den Eingabebesitzer. Im Spielerlog stehen die betroffene Stelle und das Zielmodul. Mit `StrictEngineCode=1` in der Gothic.INI gilt das bisherige strenge Profil. Für Inventareingriffe gelten weiterhin die bisherigen Prüfungen.
 
