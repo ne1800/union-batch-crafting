@@ -37,6 +37,9 @@ struct FrameSource {
   bool (*observe)(void*, FrameObservation&) noexcept = nullptr;
   // Compare a validated observation in place on hot private-copy reads.
   bool (*matches)(void*, const FrameObservation&) noexcept = nullptr;
+  // After an internal memcpy, owner-thread fields cannot have changed since
+  // current(). A native source may recheck just the independently mutable gates.
+  bool (*after_private_copy)(void*, const FrameObservation&) noexcept = nullptr;
 };
 enum class Issue {
   idle,
@@ -114,7 +117,7 @@ public:
     issue_ = Issue::none;
     phase_ = Phase::recording;
     trace_ = Sha256{};
-    trace_bytes_ = 0;
+    trace_words_ = 0;
     first_trace_ = {};
     receipt_ = {};
     if (!original.read || !frames.observe || !valid_frame(expected, owner))
@@ -132,7 +135,11 @@ public:
     phase_ = Phase::replay;
     return true;
   }
-  bool seal(const ReadOnlyMemory* pages = nullptr) noexcept {
+  struct SealObserver {
+    void* context;
+    void (*mismatch)(void*, std::uint32_t, std::size_t, const std::uint8_t*) noexcept;
+  };
+  bool seal(const ReadOnlyMemory* pages = nullptr, SealObserver observer = {}) noexcept {
     if (active_ || phase_ != Phase::replay)
       return reject(active_ ? Issue::reentry : Issue::closed);
     if (statistics_.recording_calls != statistics_.replay_calls ||
@@ -146,7 +153,7 @@ public:
     if (!current())
       return false;
     phase_ = Phase::checking;
-    if (pages && !verify_pages(*pages))
+    if (pages && !verify_pages(*pages, observer))
       return false;
     Sha256 hash;
     key(hash, expected_.key);
@@ -157,7 +164,8 @@ public:
       const auto& span = spans_[i];
       ++statistics_.final_reads;
       statistics_.final_bytes += span.length;
-      const auto issue = pages ? static_cast<Issue>(index_[max_spans + i]) : sample_span(span);
+      const auto issue = pages ? static_cast<Issue>(index_[max_spans + i])
+                               : sample_span(original_, span, observer);
       if (issue != Issue::none)
         return reject(issue);
       hash.update_words(std::array{span.address, static_cast<std::uint32_t>(span.length)});
@@ -180,14 +188,9 @@ public:
       bool& active;
       ~Guard() { active = false; }
     } guard{probing_};
-    if (frames_.matches)
-      return frames_.matches(frames_.context, expected_) ? phase_ != Phase::failed
-                                                         : reject(Issue::scope);
-    // begin() validated every field of expected_; equality also proves validity.
-    FrameObservation now{};
-    if (!frames_.observe || !frames_.observe(frames_.context, now) || !same_frame(now, expected_))
-      return reject(Issue::scope);
-    return phase_ != Phase::failed;
+    const bool matches =
+        frames_.matches ? frames_.matches(frames_.context, expected_) : observed_frame_matches();
+    return matches ? phase_ != Phase::failed : reject(Issue::scope);
   }
   bool published() noexcept { return phase_ == Phase::published && current(); }
   void close() noexcept {
@@ -208,6 +211,17 @@ public:
   const lhiver::Digest& receipt() const noexcept { return receipt_; }
 
 private:
+  bool after_private_copy() noexcept {
+    if (!frames_.after_private_copy)
+      return current();
+    // read() still holds the reentry guard. A failed nested read stays failed.
+    return frames_.after_private_copy(frames_.context, expected_) ? phase_ != Phase::failed
+                                                                  : reject(Issue::scope);
+  }
+  bool observed_frame_matches() const noexcept {
+    FrameObservation now{};
+    return frames_.observe && frames_.observe(frames_.context, now) && same_frame(now, expected_);
+  }
   struct Span {
     std::uint32_t address, offset;
     std::uint16_t length, next_on_page;
@@ -219,22 +233,27 @@ private:
     copied = source.copy(address, scratch_.data(), length);
     return phase_ == Phase::checking && current();
   }
-  Issue compare_final(const Span& span, const std::uint8_t* actual) const noexcept {
-    return std::memcmp(actual, bytes_.data() + span.offset, span.length) ? Issue::changed
-                                                                         : Issue::none;
+  Issue compare_final(const Span& span, const std::uint8_t* actual,
+                      SealObserver observer) const noexcept {
+    if (actual && !std::memcmp(actual, bytes_.data() + span.offset, span.length))
+      return Issue::none;
+    if (observer.mismatch)
+      observer.mismatch(observer.context, span.address, span.length, actual);
+    return actual ? Issue::changed : Issue::unreadable;
   }
-  Issue sample_span(const Span& span) noexcept {
+  Issue sample_span(const ReadOnlyMemory& source, const Span& span,
+                    SealObserver observer) noexcept {
     bool copied;
-    if (!final_copy(original_, span.address, span.length, copied))
+    if (!final_copy(source, span.address, span.length, copied))
       return issue_;
-    return copied ? compare_final(span, scratch_.data()) : Issue::unreadable;
+    return compare_final(span, copied ? scratch_.data() : nullptr, observer);
   }
   // The caller supplies a protected reader for the same address space. Every
   // first read has already registered its exact dependency with the display.
   // Gaps in a final page sample are neither compared nor recorded.
   // After replay the address index is free. Its two halves hold page order
   // and outcomes so that the first original failure and receipt stay identical.
-  bool verify_pages(const ReadOnlyMemory& pages) noexcept {
+  bool verify_pages(const ReadOnlyMemory& pages, SealObserver observer) noexcept {
     for (std::size_t i = 0; i < statistics_.spans; ++i)
       index_[i] = static_cast<std::uint16_t>(i);
     std::sort(index_.begin(), index_.begin() + statistics_.spans,
@@ -244,7 +263,8 @@ private:
       const auto start = head.address;
       const auto available = max_span_bytes - start % max_span_bytes;
       if (head.length > available) {
-        index_[max_spans + index_[first]] = static_cast<std::uint16_t>(sample_span(head));
+        index_[max_spans + index_[first]] =
+            static_cast<std::uint16_t>(sample_span(original_, head, observer));
         if (phase_ != Phase::checking)
           return false;
         ++first;
@@ -265,8 +285,9 @@ private:
         return false;
       for (; first < end; ++first) {
         const auto& span = spans_[index_[first]];
-        const auto issue = copied ? compare_final(span, scratch_.data() + (span.address - start))
-                                  : sample_span(span);
+        const auto issue =
+            copied ? compare_final(span, scratch_.data() + (span.address - start), observer)
+                   : sample_span(original_, span, observer);
         index_[max_spans + index_[first]] = static_cast<std::uint16_t>(issue);
         if (phase_ != Phase::checking)
           return false;
@@ -292,8 +313,7 @@ private:
     } guard{active_};
     if (!current())
       return false;
-    if (!address || !output || !size || size > max_span_bytes ||
-        std::uint64_t{address} + size > (std::uint64_t{1} << 32))
+    if (!address || !output || !size || size > max_span_bytes || size - 1 > UINT32_MAX - address)
       return reject(Issue::bounds);
     auto& calls =
         phase_ == Phase::recording ? statistics_.recording_calls : statistics_.replay_calls;
@@ -316,47 +336,56 @@ private:
         const auto& span = spans_[entry - 1u];
         if (span.address != address || span.length != size)
           continue;
-        std::memcpy(output, bytes_.data() + span.offset, size);
-        return current();
+        // Four-byte engine fields dominate repeated inventory and parser reads.
+        if (size == sizeof(std::uint32_t))
+          std::memcpy(output, bytes_.data() + span.offset, sizeof(std::uint32_t));
+        else
+          std::memcpy(output, bytes_.data() + span.offset, size);
+        return after_private_copy();
       }
-      if (phase_ == Phase::replay)
-        return reject(Issue::replay_miss);
-      if (statistics_.spans == max_spans)
-        return reject(Issue::span_limit);
-      if (size > byte_capacity - statistics_.stored_bytes)
-        return reject(Issue::byte_limit);
-      const auto offset = statistics_.stored_bytes;
-      ++statistics_.first_reads;
-      statistics_.first_bytes += size;
-      const Span span{address, static_cast<std::uint32_t>(offset), static_cast<std::uint16_t>(size),
-                      page_heads_[page_bucket(address, span_width(size))]};
-      const bool needs_exact =
-          WorldNodeReads::active() &&
-          !visit_intersections(span, [](const Span&, auto, auto) { return false; });
-      {
-        ExactRead exact(needs_exact);
-        if (!original_.copy(address, bytes_.data() + offset, size))
-          return reject(Issue::unreadable);
-      }
-      if (phase_ != Phase::recording || !current())
-        return false;
-      if (!visit_intersections(span, [&](const Span& old, auto low, auto high) {
-            ++statistics_.overlaps;
-            return !std::memcmp(bytes_.data() + span.offset + (low - span.address),
-                                bytes_.data() + old.offset + (low - old.address),
-                                static_cast<std::size_t>(high - low));
-          }))
-        return reject(Issue::overlap);
-      spans_[statistics_.spans] = span;
-      page_heads_[page_bucket(address, span_width(size))] =
-          static_cast<std::uint16_t>(statistics_.spans + 1);
-      index_[bucket] = static_cast<std::uint16_t>(++statistics_.spans);
-      statistics_.stored_bytes += size;
-      statistics_.largest_span = std::max(statistics_.largest_span, size);
-      std::memcpy(output, bytes_.data() + offset, size);
-      return current();
+      return first_read(address, output, size, bucket);
     }
     return reject(Issue::span_limit);
+  }
+  bool first_read(std::uint32_t address, void* output, std::size_t size,
+                  std::size_t bucket) noexcept {
+    if (phase_ == Phase::replay)
+      return reject(Issue::replay_miss);
+    if (statistics_.spans == max_spans)
+      return reject(Issue::span_limit);
+    if (size > byte_capacity - statistics_.stored_bytes)
+      return reject(Issue::byte_limit);
+    const auto offset = statistics_.stored_bytes;
+    ++statistics_.first_reads;
+    statistics_.first_bytes += size;
+    const Span span{address, static_cast<std::uint32_t>(offset), static_cast<std::uint16_t>(size),
+                    page_heads_[page_bucket(address, span_width(size))]};
+    const bool grouped = WorldNodeReads::active();
+    const bool needs_exact =
+        grouped && !visit_intersections(span, [](const Span&, auto, auto) { return false; });
+    {
+      ExactRead exact(needs_exact);
+      if (!original_.copy(address, bytes_.data() + offset, size))
+        return reject(Issue::unreadable);
+    }
+    if (phase_ != Phase::recording || !current())
+      return false;
+    if ((!grouped || needs_exact) &&
+        !visit_intersections(span, [&](const Span& old, auto low, auto high) {
+          ++statistics_.overlaps;
+          return !std::memcmp(bytes_.data() + span.offset + (low - span.address),
+                              bytes_.data() + old.offset + (low - old.address),
+                              static_cast<std::size_t>(high - low));
+        }))
+      return reject(Issue::overlap);
+    spans_[statistics_.spans] = span;
+    page_heads_[page_bucket(address, span_width(size))] =
+        static_cast<std::uint16_t>(statistics_.spans + 1);
+    index_[bucket] = static_cast<std::uint16_t>(++statistics_.spans);
+    statistics_.stored_bytes += size;
+    statistics_.largest_span = std::max(statistics_.largest_span, size);
+    std::memcpy(output, bytes_.data() + offset, size);
+    return after_private_copy();
   }
   // Short object fields and long records each use a start-address index.
   // An interval in a class starts at most width - 1 bytes before an intersection.
@@ -393,23 +422,22 @@ private:
   }
   void append_trace(std::uint32_t address, std::uint32_t length) noexcept {
     // Canonical little-endian address/length pairs, identical to word().
-    for (const auto value : {address, length}) {
-      for (unsigned i = 0; i != 4; ++i)
-        trace_buffer_[trace_bytes_ + i] = static_cast<std::uint8_t>(value >> (8 * i));
-      trace_bytes_ += 4;
-    }
-    if (trace_bytes_ == trace_buffer_.size()) {
-      trace_.update(trace_buffer_.data(), trace_bytes_);
-      trace_bytes_ = 0;
-    }
+    trace_buffer_[trace_words_] = address;
+    trace_buffer_[trace_words_ + 1] = length;
+    trace_words_ += 2;
+    if (trace_words_ == trace_buffer_.size())
+      flush_trace();
+  }
+  void flush_trace() noexcept {
+    trace_.update_words(trace_buffer_.data(), trace_words_);
+    trace_words_ = 0;
   }
   lhiver::Digest finish_trace() noexcept {
-    trace_.update(trace_buffer_.data(), trace_bytes_);
-    trace_bytes_ = 0;
+    flush_trace();
     return trace_.finish();
   }
-  std::array<std::uint8_t, 512> trace_buffer_{};
-  unsigned trace_bytes_ = 0;
+  std::array<std::uint32_t, 128> trace_buffer_{};
+  unsigned trace_words_ = 0;
   std::array<std::uint16_t, page_buckets> page_heads_{};
   ReadOnlyMemory original_{};
   FrameSource frames_{};

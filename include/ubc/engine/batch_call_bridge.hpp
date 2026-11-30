@@ -73,6 +73,7 @@ struct Diagnostics {
 // The bridge restores no bytecode and catches no engine exception.
 bool configure(const Config&) noexcept;
 Diagnostics diagnostics() noexcept;
+bool idle_for_preview() noexcept;
 // Called only by the current writer. Any locked re-request of the
 // same symbol invalidates the pre-debit, even on a foreign thread.
 bool writer_undisturbed(const WriterScope&) noexcept;

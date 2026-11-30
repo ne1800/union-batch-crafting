@@ -40,10 +40,9 @@ struct ReadOnlyMemory {
   bool copy(std::uint32_t address, void* output, std::size_t size) const noexcept {
     if (!address || !read || (size && !output))
       return false;
-    const std::uint64_t available = (std::uint64_t{1} << 32) - address;
-    if (size > available)
-      return false;
-    return size == 0 || read(context, address, output, size);
+    if (!size)
+      return true;
+    return size - 1 <= UINT32_MAX - address && read(context, address, output, size);
   }
 };
 
