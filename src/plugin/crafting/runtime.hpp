@@ -6,6 +6,7 @@ namespace ubc_native {
 #ifdef UBC_ENABLE_DNDR
 void install_forge() noexcept;
 void forge_frame() noexcept;
+void forge_leave_world() noexcept;
 bool forge_event(void* menu, int key) noexcept;
 void forge_start(void* mob, void* npc) noexcept;
 void forge_end(void* mob, void* npc, int flag, std::uint32_t caller) noexcept;
@@ -219,7 +220,7 @@ void observe_result(const Context& c) noexcept;
 void __fastcall after_frame(void* game, void* manager);
 void __fastcall observe_clear(void* view, void* unused);
 void __fastcall observe_add(void* view, void* text, int number);
-int __fastcall observe_menu_event(void* menu, void*, int input);
+int handle_menu_input(void* callback, int input);
 int __fastcall observe_choice_event(void* callback, void*, int input);
 
 // Amount

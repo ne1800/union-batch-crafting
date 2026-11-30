@@ -204,6 +204,7 @@ public:
   bool opened() const noexcept { return crafting_guard_test::ui_created; }
   void* object() noexcept { return crafting_guard_test::ui_created ? this : nullptr; }
   bool owns_input() const noexcept { return crafting_guard_test::ui_owned; }
+  bool context_valid() noexcept { return owns_input() && focused(); }
   bool has_valid_view() noexcept { return crafting_guard_test::ui_view_valid; }
   bool text_view_rejected() const noexcept { return crafting_guard_test::ui_text_view_rejected; }
   const char* text_rejection() const noexcept { return crafting_guard_test::ui_text_rejection; }
@@ -3022,7 +3023,7 @@ void grind_station_context_cases(Fixture& f) {
   ui_created = ui_owned = true;
   grind_ui_trace_active = false;
   for (unsigned i = 0; i < 100; ++i)
-    observe_menu_event(ui.object(), nullptr, 0);
+    handle_menu_input(ui.object(), 0);
   check(grind_preview_input_serial == 100 && grind_preview_input_depth == 0,
         "every actual no-op own input is counted beyond the readiness trace budget");
   observe_grind_preview_scope(&grind_preview_scope, observed);
@@ -3037,7 +3038,7 @@ void grind_station_context_cases(Fixture& f) {
         "detected direct reentry poisons current preview scope");
   grind_preview_scope = {};
   grind_preview_input_serial = UINT64_MAX;
-  observe_menu_event(ui.object(), nullptr, 0);
+  handle_menu_input(ui.object(), 0);
   check(grind_preview_overflow && grind_preview_input_serial == UINT64_MAX &&
             !grind_preview_input_depth,
         "input serial overflow stays closed without wrap or duplicate dispatch");
@@ -3398,16 +3399,9 @@ void cool_receipt_ownership_cases(Fixture& f) {
     check(
         notice_renders == (change >= 3 ? 1u : 0u) && !notice_receipt_reads && !cool_receipt_acked,
         "Besitzverlust vor oder im Submit und fehlgeschlagene Ausgabe quittieren keinen alten Beleg");
-    if (change < 4) {
-      ui_owned = true;
-      pending_success.key = key(c);
-      observe_result_notice(c);
-      check(ui.notice_dismissed() && notice_renders == (change == 3 ? 1u : 0u) &&
-                !notice_receipt_reads,
-            "bei gehaltener Taste bleibt die abgemeldete Quittung geschlossen");
-    } else
-      check(result_guard.state() == ubc::CraftingResultState::failed,
-            "Renderfehler sperrt die Ergebniswache");
+    check(!ui.opened() && !ui_owned && !success_pending &&
+              result_guard.state() == ubc::CraftingResultState::failed,
+          "an invalidated receipt releases input without crediting its order");
     test_notice = lose_input_on_submit = false;
   }
   static_cast<ubc::NativeCraftingUi&>(ui).close();

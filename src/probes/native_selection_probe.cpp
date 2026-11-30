@@ -78,15 +78,9 @@ a::ResolveInfo original_resolve = nullptr;
 Info original_info = nullptr;
 Start original_start = nullptr;
 End original_end = nullptr;
-m::MenuHandleEvent original_menu_event = nullptr;
 
-constexpr s::HookSite menu_event_hook{
-    m::menu_handle_event,
-    5,
-    12,
-    {{0x53, 0x55, 0x56, 0x8b, 0xf1, 0x57, 0x8b, 0xbe, 0x40, 0x0c, 0x00, 0x00}}};
 #ifdef UBC_FREEAMOUNTS
-constexpr std::array<s::HookSite, 11> sites{
+constexpr std::array<s::HookSite, 10> sites{
     {a::frame_hook,
      a::add_hook,
      a::clear_hook,
@@ -96,14 +90,13 @@ constexpr std::array<s::HookSite, 11> sites{
      s::hook_sites[4],
      s::hook_sites[0],
      s::hook_sites[1],
-     menu_event_hook,
      {0x7929f0, 7, 27, {{0x6a, 0xff, 0x68, 0x00, 0xa9, 0x82, 0x00, 0x64, 0xa1,
                          0x00, 0x00, 0x00, 0x00, 0x50, 0x64, 0x89, 0x25, 0x00,
                          0x00, 0x00, 0x00, 0x81, 0xec, 0x14, 0x01, 0x00, 0x00}}}}};
 #else
-constexpr std::array<s::HookSite, 10> sites{
-    {a::frame_hook, a::add_hook, a::clear_hook, s::hook_sites[2], a::resolve_hook, s::hook_sites[3],
-     s::hook_sites[4], s::hook_sites[0], s::hook_sites[1], menu_event_hook}};
+constexpr std::array<s::HookSite, 9> sites{{a::frame_hook, a::add_hook, a::clear_hook,
+                                            s::hook_sites[2], a::resolve_hook, s::hook_sites[3],
+                                            s::hook_sites[4], s::hook_sites[0], s::hook_sites[1]}};
 #endif
 w::Hooks<s::HookSite, sites.size()> hooks(sites);
 
@@ -1212,10 +1205,10 @@ void __fastcall observe_end(void* mob, void*, void* npc, int flag) {
     --station_depth;
   SetLastError(after);
 }
-int __fastcall observe_menu_event(void* menu, void*, int key) {
+int handle_menu_input(void* menu, int key) {
   if (own_thread() && ui.opened() && menu == ui.object())
     return ui.handle(session, key);
-  return original_menu_event(menu, key);
+  return 0;
 }
 
 void install() noexcept {
@@ -1256,13 +1249,13 @@ void install() noexcept {
        reinterpret_cast<std::uintptr_t>(&observe_info),
        reinterpret_cast<std::uintptr_t>(&observe_choice),
        reinterpret_cast<std::uintptr_t>(&observe_start),
-       reinterpret_cast<std::uintptr_t>(&observe_end),
-       reinterpret_cast<std::uintptr_t>(&observe_menu_event)
+       reinterpret_cast<std::uintptr_t>(&observe_end)
 #ifdef UBC_FREEAMOUNTS
            ,
        reinterpret_cast<std::uintptr_t>(&UbcBatchCallBridge)
 #endif
       }};
+  ubc::NativeSelectionUi::dispatch = handle_menu_input;
   if (!hooks.prepare(destinations)) {
     event("hooks_rejected");
     return;
@@ -1277,9 +1270,8 @@ void install() noexcept {
   original_choice = reinterpret_cast<a::FastObject>(hooks.original(6));
   original_start = reinterpret_cast<Start>(hooks.original(7));
   original_end = reinterpret_cast<End>(hooks.original(8));
-  original_menu_event = reinterpret_cast<m::MenuHandleEvent>(hooks.original(9));
 #ifdef UBC_FREEAMOUNTS
-  UbcBatchCallOriginal = reinterpret_cast<void*>(hooks.original(10));
+  UbcBatchCallOriginal = reinterpret_cast<void*>(hooks.original(9));
   bc::Config config;
   config.parser = reinterpret_cast<void*>(s::game_parser);
   config.signature = batch_signature;

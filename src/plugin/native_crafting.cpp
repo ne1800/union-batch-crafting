@@ -19,15 +19,13 @@ bool cool_context_mode = false;
 #ifdef UBC_PLAYER_RELEASE
 static bool tolerant_scripts = true;
 static bool install_notice() noexcept {
-  static constexpr std::array<s::HookSite, 2> notice_sites{
-      {a::frame_hook, ubc::crafting_hook_sites::menu_event_hook}};
-  static w::Hooks<s::HookSite, 2> notice_hooks(notice_sites);
+  static constexpr std::array<s::HookSite, 1> notice_sites{{a::frame_hook}};
+  static w::Hooks<s::HookSite, 1> notice_hooks(notice_sites);
   const auto bridge = reinterpret_cast<std::uintptr_t>(&UbcFrameBridge);
-  if (!notice_hooks.prepare({bridge, reinterpret_cast<std::uintptr_t>(&observe_menu_event)}))
+  if (!notice_hooks.prepare({bridge}))
     return false;
   UbcFrameContinuation = notice_hooks.original(0);
   UbcAfterFrame = after_frame;
-  original_menu_event = reinterpret_cast<m::MenuHandleEvent>(notice_hooks.original(1));
   return notice_hooks.install(bridge);
 }
 #endif
@@ -61,6 +59,7 @@ static void install(bool execute) noexcept {
   DWORD written = 0;
   WriteFile(log_file, header, static_cast<DWORD>(std::strlen(header)), &written, nullptr);
   log_bytes = written;
+  ubc::NativeSelectionUi::dispatch = handle_menu_input;
   ubc::ui_code::configure(module, strict_engine_code, log_engine_change);
 #ifdef UBC_PLAYER_RELEASE
   if (campaign == ubc::player_campaign::Mode::notice)
@@ -113,7 +112,6 @@ static void install_crafting_hooks() noexcept {
        reinterpret_cast<std::uintptr_t>(&observe_choice),
        reinterpret_cast<std::uintptr_t>(&observe_start),
        reinterpret_cast<std::uintptr_t>(&observe_end),
-       reinterpret_cast<std::uintptr_t>(&observe_menu_event),
        reinterpret_cast<std::uintptr_t>(&UbcBatchCallBridge),
        reinterpret_cast<std::uintptr_t>(&observe_choice_event)}};
   if (!hooks.prepare(destinations)) {
@@ -130,9 +128,8 @@ static void install_crafting_hooks() noexcept {
   original_choice = reinterpret_cast<a::FastObject>(hooks.original(6));
   original_start = reinterpret_cast<Start>(hooks.original(7));
   original_end = reinterpret_cast<End>(hooks.original(8));
-  original_menu_event = reinterpret_cast<m::MenuHandleEvent>(hooks.original(9));
-  UbcBatchCallOriginal = reinterpret_cast<void*>(hooks.original(10));
-  original_choice_event = reinterpret_cast<a::HandleEvent>(hooks.original(11));
+  UbcBatchCallOriginal = reinterpret_cast<void*>(hooks.original(9));
+  original_choice_event = reinterpret_cast<a::HandleEvent>(hooks.original(10));
   bc::Config config;
   config.parser = reinterpret_cast<void*>(s::game_parser);
   config.signature = batch_signature;
@@ -179,6 +176,26 @@ extern "C" __declspec(dllexport) void __cdecl Game_Init() {
     install(true);
   SetLastError(error);
 }
+// Union emits these while the old world and its dialogue are still available.
+static void leave_world() {
+  const auto error = GetLastError();
+  if (own_thread()) {
+    if (ui.opened()) {
+      session.original(ubc::SelectionIssue::context_changed);
+      close_ui(context());
+    }
+    success_pending = false;
+#ifdef UBC_ENABLE_DNDR
+    if (dndr_active)
+      forge_leave_world();
+#endif
+  }
+  SetLastError(error);
+}
+extern "C" __declspec(dllexport) void __cdecl Game_LoadBegin_NewGame() { leave_world(); }
+extern "C" __declspec(dllexport) void __cdecl Game_LoadBegin_SaveGame() { leave_world(); }
+extern "C" __declspec(dllexport) void __cdecl Game_LoadBegin_ChangeLevel() { leave_world(); }
+extern "C" __declspec(dllexport) void __cdecl Game_Exit() { leave_world(); }
 #endif
 extern "C" unsigned __cdecl UbcSelectionProbeVersion() { return 4; }
 extern "C" int __cdecl UbcSelectionProbeHooksInstalled() {

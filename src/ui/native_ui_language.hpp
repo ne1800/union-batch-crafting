@@ -28,11 +28,9 @@ inline bool german_script(bool main_menu) noexcept {
   ui_code::use_default_if_needed();
   // The standalone control probe opens before the game scripts have loaded.
   // Its own menu parser already contains the localized load and save labels.
-  if (main_menu && crafting_ui::verify_menu_parser(code_memory) != nullptr)
+  std::uint32_t parser = lhiver::game_parser;
+  if (main_menu && !memory.copy(native_menu::menu_parser_pointer, &parser, sizeof(parser)))
     return false;
-  const auto parser =
-      main_menu ? reinterpret_cast<native_menu::MenuParser>(native_menu::menu_get_parser)()
-                : lhiver::game_parser;
   lhiver::Profile profile{};
   profile.parser_address = parser;
   vm::Layout layout{};

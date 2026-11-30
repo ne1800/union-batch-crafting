@@ -582,10 +582,9 @@ void NativeCraftingUi::inspect_open(BowMenuTrace& trace) const noexcept {
   trace.value("ui.height", ">=480", height, height >= 480);
   window_.can_open(&trace);
   // The constructor results can only be read during the actual attempt to open the window.
-  trace.pending("ui.vtable", "Menue-VTable", "vor Konstruktor");
-  trace.pending("ui.item_count", "0", "vor Konstruktor");
-  trace.pending("ui.initialized", "1", "vor ScreenInit");
-  trace.pending("ui.input_owner", "eigenes Menue", "vor ScreenInit");
+  trace.pending("ui.vtable", "zCViewWindow", "before construction");
+  trace.pending("ui.initialized", "1", "before registration");
+  trace.pending("ui.input_owner", "own callback", "before registration");
 }
 bool NativeCraftingUi::open(BowMenuTrace* trace, BowMenuTrace* opened_trace) noexcept {
   window_.clear_open_rejection();
@@ -613,14 +612,12 @@ bool NativeCraftingUi::open(BowMenuTrace* trace, BowMenuTrace* opened_trace) noe
   submitted_receipt_ = 0;
   return true;
 }
-crafting_ui::MenuView NativeCraftingUi::menu_view() noexcept {
-  return {opened() ? object() : nullptr, {nullptr, w::copy_memory}};
-}
+crafting_ui::MenuView NativeCraftingUi::menu_view() noexcept { return window_.menu_view(); }
 namespace {
 const char* apply_view_backdrop(void* view) noexcept {
   if (m::read<std::uintptr_t>(view, m::view_back_texture))
     return "ui_backdrop_texture_in_use";
-  // The window owns the texture reference until ScreenDone destroys it.
+  // The window owns the texture reference until the view destructor releases it.
   Text black("BLACK.TGA");
   reinterpret_cast<m::ViewInsertBack>(m::view_insert_back)(view, black.get());
   if (!m::read<std::uintptr_t>(view, m::view_back_texture))
@@ -672,11 +669,20 @@ bool NativeCraftingUi::open_failure(unsigned active, unsigned total) noexcept {
   submitted_receipt_ = 0;
   return true;
 }
+bool NativeCraftingUi::suspend_success() noexcept {
+  if (!success_notice() || !window_.input_interrupted())
+    return false;
+  resumable_receipt_ = success_.receipt;
+  return true;
+}
 bool NativeCraftingUi::open_success(const NativeCraftingSuccess& value) noexcept {
   window_.clear_open_rejection();
-  if (mode_ == Mode::failure || mode_ == Mode::success || value.receipt <= last_receipt_ ||
+  const bool resume = value.receipt && value.receipt == resumable_receipt_;
+  if (mode_ == Mode::failure || mode_ == Mode::success ||
+      (resume ? !window_.resume_ready() : value.receipt <= last_receipt_) ||
       !crafting_ui::valid_success(value) || !notice_window())
     return false;
+  resumable_receipt_ = 0;
   success_ = value;
   last_receipt_ = value.receipt;
   submitted_receipt_ = 0;

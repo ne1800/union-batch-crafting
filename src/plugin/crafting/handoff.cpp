@@ -95,10 +95,15 @@ void restore_view(const Context& c) noexcept {
     return;
   if (same_owner(c, borrowed_context) && c.dialog.mode == borrowed_context.dialog.mode &&
       c.dialog.info == borrowed_context.dialog.info && c.dialog.view == borrowed_view &&
-      c.dialog.waiting && c.dialog.hidden) {
-    reinterpret_cast<a::FastObject>(a::choice_open_immediate)(
-        reinterpret_cast<void*>(borrowed_view), nullptr);
-    reinterpret_cast<a::Select>(a::choice_activate)(reinterpret_cast<void*>(borrowed_view), 1);
+      c.dialog.waiting && (c.dialog.hidden || c.dialog.open)) {
+    __try {
+      if (c.dialog.hidden)
+        reinterpret_cast<a::FastObject>(a::choice_open_immediate)(
+            reinterpret_cast<void*>(borrowed_view), nullptr);
+      reinterpret_cast<a::Select>(a::choice_activate)(reinterpret_cast<void*>(borrowed_view), 1);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+      event("ui_dialog_restore_fault");
+    }
   }
   borrowed_view = 0;
 }
@@ -111,9 +116,16 @@ void close_ui(const Context& c) noexcept {
 void borrow_view(const Context& c) noexcept {
   borrowed_view = c.dialog.view;
   borrowed_context = c;
-  reinterpret_cast<a::Select>(a::choice_activate)(reinterpret_cast<void*>(borrowed_view), 0);
-  reinterpret_cast<a::FastObject>(a::choice_close_immediate)(reinterpret_cast<void*>(borrowed_view),
-                                                             nullptr);
+  __try {
+    reinterpret_cast<a::Select>(a::choice_activate)(reinterpret_cast<void*>(borrowed_view), 0);
+    reinterpret_cast<a::FastObject>(a::choice_close_immediate)(
+        reinterpret_cast<void*>(borrowed_view), nullptr);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    event("ui_dialog_hide_fault");
+    session.original(ubc::SelectionIssue::invalid_snapshot);
+    original_station = c.station;
+    close_ui(context());
+  }
 }
 void record_materials(const ubc::CraftingState& value, const char* name) noexcept {
   for (std::size_t i = 0; i < value.target_count; ++i)

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "ubc/engine/native_menu_abi.hpp"
+#include "ubc/ui/crafting_menu_view.hpp"
 #include "ubc/text/ui_language.hpp"
 #include "ubc/core/selection_session.hpp"
 #include "ubc/core/selection_stock.hpp"
@@ -15,12 +15,17 @@ public:
   bool can_open(BowMenuTrace* trace) const noexcept;
   bool open(BowMenuTrace* trace = nullptr, BowMenuTrace* opened_trace = nullptr) noexcept;
   const char* open_rejection() const noexcept { return open_rejection_; }
-  bool uses_workshop_screen_init() const noexcept { return workshop_screen_init_; }
+  using InputHandler = int (*)(void*, int);
+  static inline InputHandler dispatch = nullptr;
+  crafting_ui::MenuView menu_view() noexcept;
+  bool context_valid() noexcept;
+  bool input_interrupted() noexcept;
+  bool resume_ready() noexcept;
   void clear_open_rejection() noexcept { open_rejection_ = nullptr; }
   void close() noexcept;
   bool render(const SelectionSession&, OriginalRecipe, bool execution_enabled) noexcept;
   int handle(SelectionSession&, int key) noexcept;
-  void* object() noexcept { return created_ ? storage_.bytes.data() : nullptr; }
+  void* object() noexcept { return initialized_ ? &input_ : nullptr; }
   bool opened() const noexcept { return initialized_; }
   bool owns_input() const noexcept;
   static bool focused() noexcept;
@@ -29,11 +34,19 @@ public:
   static std::uint32_t top_callback() noexcept;
 
 private:
-  void quarantine() noexcept;
-  native_menu::MenuStorage storage_{};
-  bool created_ = false, initialized_ = false;
-  bool workshop_screen_init_ = false;
-  bool quarantined_ = false;
+  // Gothic dispatches one __thiscall HandleEvent(int) through slot zero.
+  // This object stays alive even if the engine cannot prove it removed a list node.
+  struct Input {
+    virtual int handle(int key) noexcept;
+    bool active = false;
+    bool fault = false;
+  } input_{};
+  alignas(4) std::array<std::uint8_t, native_menu::view_size> view_{};
+  std::uint32_t parent_{}, hero_{}, world_{};
+  std::uint32_t paused_game_{}, previous_callback_{};
+  bool actor_valid() noexcept;
+  int health_{};
+  bool constructed_ = false, initialized_ = false, unavailable_ = false;
   const char* open_rejection_ = nullptr;
   ui_text::Language language_ = &ui_text::en::table;
   unsigned row_ = 0;

@@ -7,11 +7,7 @@ namespace {
 std::uint32_t rejected_view_station = 0;
 ubc::CraftingPreviewCache preview_cache;
 
-const char* menu_open_fields() noexcept {
-  return ui.uses_workshop_screen_init()
-             ? R"(,"field":"zCMenu::ScreenInit","status":"verified external hook")"
-             : "";
-}
+constexpr char menu_open_fields[] = R"(,"surface":"zCViewWindow","input":"zCInputCallback")";
 
 ubc::CraftingPreviewKey preview_key(const Context& c) noexcept {
   const auto* selected = session.selected();
@@ -300,7 +296,7 @@ template <class Borrow> bool show_selection_view(const Context& c, Borrow borrow
   if (backdrop.view_valid) {
     if (render_selection()) {
       borrow(c);
-      return true;
+      return ui.opened();
     }
     const char* reason = ui.text_rejection();
     if (!reason)
@@ -335,7 +331,7 @@ bool open_success_notice(const Context& c) noexcept {
     if (c.valid && c.dialog.waiting && c.dialog.open)
       borrow_view(c);
     event("success_notice_opened", static_cast<int>(pending_success.id),
-          static_cast<int>(pending_success.quantity), menu_open_fields());
+          static_cast<int>(pending_success.quantity), menu_open_fields);
     return true;
   }
   if (const char* reason = ui.open_rejection()) {
@@ -349,7 +345,7 @@ bool open_success_notice(const Context& c) noexcept {
 
 bool open_failure_notice(const Context& c, unsigned active = 0, unsigned total = 0) noexcept {
   if (ui.open_failure(active, total) && notice_view_valid(c)) {
-    event("failure_notice_opened", 0, 0, menu_open_fields());
+    event("failure_notice_opened", 0, 0, menu_open_fields);
     return true;
   }
   if (const char* reason = ui.open_rejection()) {
@@ -389,36 +385,49 @@ void maybe_install_ammo(const Context& c) noexcept {
 }
 void observe_result_notice(const Context& c) noexcept {
   const bool success = ui.success_notice();
-  ui.observe_notice(frame, ui.buttons_held(), ui.focused());
+  const auto abandon = [&] {
+    if (success && cool_job && !cool_receipt_acked)
+      result_guard.fail(ubc::CraftingResultIssue::contract);
+    original_station = c.station;
+    close_ui(c);
+    success_pending = false;
+  };
   const auto can_present = [&](const Context& current) {
     const bool owner =
         current.identity_known && current.world && current.hero &&
         (!success || (!adapter_failed() && current.world == pending_success.key.world &&
                       current.hero == pending_success.key.hero));
-    if (owner && ui.owns_input() && (!success || ui.focused()))
+    if (owner && ui.context_valid())
       return true;
+    // Keep an already verified, undisplayed receipt. Retire its input and view
+    // immediately. Only the original actor and input owner may present it again.
     if (owner && success && success_pending && cool_job && !cool_receipt_acked &&
-        result_guard.cool_witness().valid &&
-        result_guard.state() == ubc::CraftingResultState::verified) {
-      // The same order waits in its window for focus and input ownership.
-      ui.observe_notice(frame, false, false);
-    } else
-      ui.dismiss_notice();
+        result_guard.state() == ubc::CraftingResultState::verified &&
+        result_guard.cool_witness().valid && ui.suspend_success()) {
+      close_ui(c);
+    } else {
+      abandon();
+    }
     return false;
   };
-  const bool ready = can_present(c);
+  if (!can_present(c))
+    return;
+  ui.observe_notice(frame, ui.buttons_held(), ui.focused());
   if (ui.notice_return_ready()) {
     if (!success)
       original_station = c.station;
     close_ui(c);
     success_pending = false;
-  } else if (ready && success && !ui.notice_dismissed()) {
+  } else if (success && !ui.notice_dismissed()) {
     const bool rendered = ui.render_success();
     if (!can_present(context()))
       return;
-    if (!rendered)
+    if (!rendered) {
       result_guard.fail(ubc::CraftingResultIssue::contract);
-    else if (ammo_job && !ammo_notice_acked && ui.success_receipt()) {
+      abandon();
+      return;
+    }
+    if (ammo_job && !ammo_notice_acked && ui.success_receipt()) {
       ammo_notice_acked = ammo::ack_notice(pending_success.receipt, ui.success_receipt(), true);
       if (!ammo_notice_acked)
         result_guard.fail(ubc::CraftingResultIssue::contract);
@@ -430,8 +439,8 @@ void observe_result_notice(const Context& c) noexcept {
         event("cool_quantity_receipt_verified", static_cast<int>(pending_success.id),
               static_cast<int>(pending_success.quantity));
     }
-  } else if (!success)
-    ui.render_failure();
+  } else if (!success && !ui.render_failure())
+    abandon();
 }
 #ifdef UBC_PLAYER_RELEASE
 ubc::player_campaign::FrameNotice script_notice;
@@ -590,7 +599,13 @@ void __fastcall after_frame(void* game, void* manager) {
     ubc::BowMenuTrace rejection{bow_menu_rejected, false};
     auto* bow_trace = bow_at_station ? &rejection : nullptr;
     const bool bow_can_open = bow_at_station && !ui.opened() && bow_entry(c, rejection);
-    if (ui.opened() && !ui.has_valid_view()) {
+    if (ui.opened() && !ui.success_notice() && !ui.failure_notice() &&
+        (!ui.context_valid() || !same_context(c, borrowed_context))) {
+      session.original(ubc::SelectionIssue::context_changed);
+      original_station = c.station;
+      close_ui(c);
+      event("ui_original");
+    } else if (ui.opened() && (!ui.has_valid_view() || ui.text_view_rejected())) {
       reject_text_view(c);
     } else if (ui.opened()) {
       if (ui.failure_notice() || ui.success_notice()) {
@@ -782,7 +797,7 @@ void __fastcall after_frame(void* game, void* manager) {
                 preview_cache.invalidate();
             }
             event("ui_open", static_cast<int>(c.kind), static_cast<int>(session.visible_count()),
-                  menu_open_fields());
+                  menu_open_fields);
             ui_diagnostic_events(
                 ui_diagnostic.begin(session.preview().key.generation, GetTickCount64()));
             if (c.kind == cat::Station::grind || c.kind == cat::Station::bow) {
@@ -887,7 +902,7 @@ void __fastcall observe_add(void* view, void* text, int number) {
   SetLastError(after);
 }
 
-int __fastcall observe_menu_event(void* menu, void*, int input) {
+int handle_menu_input(void* menu, int input) {
   const auto error = GetLastError();
 #ifdef UBC_ENABLE_DNDR
   if (forge_event(menu, input)) {
@@ -899,7 +914,6 @@ int __fastcall observe_menu_event(void* menu, void*, int input) {
     // Independently of the bounded diagnostics, every entry into our callback
     // revokes an active scope, including unknown, no-op or rejected input.
     bool counted = false;
-    int result = 1;
     if (grind_preview_input_serial == UINT64_MAX || grind_preview_input_depth == UINT_MAX)
       grind_preview_overflow = true;
     else {
@@ -907,9 +921,10 @@ int __fastcall observe_menu_event(void* menu, void*, int input) {
       ++grind_preview_input_depth;
       counted = true;
     }
+    int handled{};
     __try {
       uidiag::Action diagnostic;
-      result = ui.handle(session, input, &diagnostic);
+      handled = ui.handle(session, input, &diagnostic);
       ui_diagnostic_events(ui_diagnostic.input(session.preview().key.generation, diagnostic));
       if (grind_ui_trace_active && diagnostic.observed)
         grind_ui_readiness.observe_input(session.preview().key.generation, frame, diagnostic);
@@ -918,10 +933,10 @@ int __fastcall observe_menu_event(void* menu, void*, int input) {
         --grind_preview_input_depth;
       SetLastError(error);
     }
-    return result;
+    return handled;
   }
   SetLastError(error);
-  return original_menu_event(menu, input);
+  return 0;
 }
 int __fastcall observe_choice_event(void* callback, void*, int input) {
   const auto error = GetLastError();

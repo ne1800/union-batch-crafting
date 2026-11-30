@@ -64,6 +64,8 @@ public:
   }
   bool success_notice() const noexcept { return notice.receipt != 0; }
   bool owns_input() const noexcept { return top && success_notice(); }
+  bool context_valid() const noexcept { return focused() && owns_input(); }
+  bool suspend_success() const noexcept { return success_notice() && !context_valid(); }
   void observe_notice(std::uint64_t frame, bool held, bool focus) noexcept {
     notice_input.observe(frame, held, focus);
   }

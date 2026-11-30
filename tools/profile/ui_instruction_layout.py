@@ -4,7 +4,9 @@ Print the C++ layout table. No game bytes are included in the output.
 """
 
 import argparse
+import contextlib
 import hashlib
+import io
 from pathlib import Path
 import re
 import subprocess
@@ -15,11 +17,13 @@ SITES = {
     0x4010C0: 127,
     0x401160: 67,
     0x4CC5D0: 98,
-    0x4DA470: 384,
-    0x4DA750: 508,
-    0x4DB130: 6,
-    0x4DCDE0: 3066,
-    0x4DD9E0: 573,
+    0x501500: 114,
+    0x5015A0: 18,
+    0x7ABAD0: 574,
+    0x7ABD10: 123,
+    0x7A54E0: 128,
+    0x6C8AD0: 640,
+    0x6C8D50: 297,
     0x793470: 177,
     0x7A6060: 10,
     0x7A6070: 12,
@@ -88,10 +92,7 @@ def layout(exe, start, size):
     return "".join(result)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("exe", type=Path)
-    exe = parser.parse_args().exe
+def generate(exe):
     if hashlib.sha256(exe.read_bytes()).hexdigest() != ENGINE:
         raise ValueError("Unexpected Gothic II executable")
     print(
@@ -103,7 +104,7 @@ def main():
     print(
         "inline constexpr std::string_view instruction_layout(std::uint32_t address) noexcept {\n  switch (address) {"
     )
-    for start, size in SITES.items():
+    for start, size in sorted(SITES.items()):
         chunks = textwrap.wrap(layout(exe, start, size), 88)
         print(
             f"  case {start:#x}:\n    return "
@@ -111,6 +112,24 @@ def main():
             + ";"
         )
     print("  default:\n    return {};\n  }\n}\n} // namespace ubc::crafting_ui")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("exe", type=Path)
+    parser.add_argument(
+        "--check",
+        type=Path,
+        help="Compare the checked-in table with decoded instructions",
+    )
+    args = parser.parse_args()
+    if args.check is None:
+        generate(args.exe)
+        return
+    with contextlib.redirect_stdout(io.StringIO()) as table:
+        generate(args.exe)
+    if table.getvalue() != args.check.read_text():
+        raise SystemExit("Instruction layout differs from the decoded executable")
 
 
 if __name__ == "__main__":

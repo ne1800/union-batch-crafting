@@ -9,7 +9,7 @@
 
 // Small, specifically formulated ABI description for Gothic II AddOn
 // 2.6fix. Addresses and layout were statically cross-checked against the
-// released EXE. No engine class is emulated or provided with its own vtable.
+// released EXE. The crafting callback implements only the single HandleEvent slot.
 namespace ubc::native_menu {
 
 inline constexpr std::uintptr_t image_base = 0x00400000;
@@ -48,16 +48,19 @@ inline constexpr std::uintptr_t menu_ctor = 0x004da470;
 inline constexpr std::uintptr_t menu_dtor = 0x004da750;
 inline constexpr std::uintptr_t string_ctor = 0x004010c0;
 inline constexpr std::uintptr_t string_dtor = 0x00401160;
-// zCMenu::GetParser returns the global menu parser pointer from 0x8d1e68
-// (6 bytes, __cdecl). zCParser::GetIndex(zSTRING const&) resolves a named
-// symbol index (177 bytes, __thiscall). Both match the released 2.6fix EXE.
-inline constexpr std::uintptr_t menu_get_parser = 0x004db130;
+inline constexpr std::uintptr_t menu_parser_pointer = 0x008d1e68;
 inline constexpr std::uintptr_t parser_get_index = 0x00793470;
 inline constexpr std::uintptr_t menu_run = 0x004db9a0;
 inline constexpr std::uintptr_t menu_handle_event = 0x004dbb70;
 inline constexpr std::uintptr_t menu_render = 0x004ddc20;
-// ScreenInit constructs its inner zCViewWindow at 0x4dcf41 and attaches it
-// to menu_window at 0x4dcf64. Vtable slot 10 dispatches zCView::Blit.
+// zCViewWindow uses the same text and background primitives as the screen.
+inline constexpr std::uintptr_t view_ctor = 0x00501500;
+inline constexpr std::uintptr_t view_dtor = 0x005015a0;
+inline constexpr std::uintptr_t view_insert = 0x007abad0;
+inline constexpr std::uintptr_t view_remove = 0x007abd10;
+inline constexpr std::uintptr_t game_pause = 0x006c8ad0;
+inline constexpr std::uintptr_t game_unpause = 0x006c8d50;
+inline constexpr std::uintptr_t callback_enable = 0x007a54e0;
 inline constexpr std::uintptr_t menu_view_vtable = 0x0083140c;
 inline constexpr std::size_t view_blit_slot = 10;
 inline constexpr std::uintptr_t view_blit = 0x007a63c0;
@@ -139,7 +142,10 @@ using ObjectFunction = void(__thiscall*)(void*);
 using MenuRun = int(__thiscall*)(void*);
 using MenuHandleEvent = int(__thiscall*)(void*, int);
 using StringConstructor = void(__thiscall*)(void*, const char*);
-using MenuParser = std::uint32_t(__cdecl*)();
+using ViewConstructor = void(__thiscall*)(void*, int, int, int, int, int);
+using ViewInsert = void(__thiscall*)(void*, void*, int);
+using ViewRemove = void(__thiscall*)(void*, void*);
+using EnableCallback = void(__thiscall*)(void*, int);
 using ParserGetIndex = int(__thiscall*)(void*, const void*);
 using ViewSetFont = void(__thiscall*)(void*, const void*);
 using ViewInsertBack = void(__thiscall*)(void*, const void*);

@@ -7,7 +7,7 @@ void event(const char* name, int detail, int quantity, const char* fields) noexc
       log_events >= (grind_measurement_mode ? 180000u : 10000u) ||
       log_bytes >= (grind_measurement_mode ? 15u : 4u) * 1024u * 1024u)
     return;
-  char line[352]{};
+  char line[448]{};
   const int size = std::snprintf(
       line, sizeof(line), "{\"event\":\"%s\",\"frame\":%llu,\"detail\":%d,\"quantity\":%d%s}\r\n",
       name, static_cast<unsigned long long>(frame), detail, quantity, fields);
@@ -19,9 +19,11 @@ void event(const char* name, int detail, int quantity, const char* fields) noexc
   ++log_events;
 }
 void log_engine_change(const ubc::call_only::Change& change) noexcept {
-  char bytes[17]{};
-  for (std::size_t i = 0; i < change.size; ++i)
+  char bytes[17]{}, original[17]{};
+  for (std::size_t i = 0; i < change.size; ++i) {
     std::snprintf(bytes + 2 * i, 3, "%02x", change.bytes[i]);
+    std::snprintf(original + 2 * i, 3, "%02x", change.original[i]);
+  }
   const auto& target = change.target;
   const bool source_only = !target.address;
   const auto rva = source_only
@@ -31,20 +33,16 @@ void log_engine_change(const ubc::call_only::Change& change) noexcept {
   const char* name = source_only             ? "Gothic2.exe"
                      : target.module.name[0] ? target.module.name
                                              : "unknown";
-  char fields[256]{};
+  char fields[320]{};
   std::snprintf(
       fields, sizeof(fields),
-      R"(,"site":%u,"offset":%u,"first_difference":%u,"module":"%s","rva":%u,"target":%u,"bytes":"%s","reason":"%s")",
+      R"(,"site":%u,"offset":%u,"first_difference":%u,"module":"%s","rva":%u,"target":%u,"bytes":"%s","original":"%s","reason":"%s")",
       change.site, change.offset, change.first_difference, name, rva, target.address, bytes,
-      change.reason);
+      original, change.reason);
   // Suppress repeated observations of an identical change while still rechecking live code.
-  static std::array<std::array<char, sizeof(fields)>, 48> recent{};
-  static std::size_t cursor = 0;
-  for (const auto& line : recent)
-    if (!std::strcmp(line.data(), fields))
-      return;
-  std::memcpy(recent[cursor].data(), fields, sizeof(fields));
-  cursor = (cursor + 1) % recent.size();
+  static ubc::call_only::ChangeHistory<48, sizeof(fields)> recent;
+  if (!recent.first(fields))
+    return;
   event(change.accepted ? "engine_change_accepted" : "engine_change_rejected", 0, 0, fields);
 }
 void log_grind_check(const ubc::GrindCheck& check, int subject) noexcept {

@@ -135,7 +135,8 @@ const char* profile_issue() noexcept {
       !field(table, 0xd0, method) || method != forge_sites[3].address ||
       !field(table, 0xe0, method) || method != 0x720f40)
     return "forge_vtable_rejected";
-  if (const auto* bad = ubc::crafting_ui::verify_code(memory, forge_profile::routes))
+  if (const auto* bad = ubc::crafting_ui::verify_code(memory, forge_profile::routes.data(),
+                                                      forge_profile::routes.size(), nullptr))
     return bad;
   if (!end_path(mob).valid)
     return "forge_end_path_rejected";
@@ -178,7 +179,7 @@ bool held(bool directions = false) noexcept {
         return true;
   return false;
 }
-// Gameplay also polls movement independently of zCMenu::HandleEvent. Keep raw
+// Gameplay also polls movement independently of event dispatch. Keep raw
 // key events and the plugin's own release checks available to the menu.
 bool menu_direction(Address caller, unsigned short key) noexcept {
   // oCAIHuman's player-control methods, from Pressed through DoAI.
@@ -425,6 +426,13 @@ bool forge_event(void* menu, int key) noexcept {
     stop("focus_lost");
   return true;
 }
+void forge_leave_world() noexcept {
+  if (active() || locked) {
+    stop("context_lost");
+    window.close();
+    closing = locked = passthrough = false;
+  }
+}
 void forge_frame() noexcept {
   if (!installed_forge || (!active() && !locked))
     return;
@@ -465,7 +473,7 @@ void forge_frame() noexcept {
     station_event("menu_opened", opening_stock.input_count, static_cast<int>(chooser.maximum()));
   }
   if (window.opened()) {
-    if (!window.owns_input() || !ready_place()) {
+    if (!window.context_valid() || !ready_place()) {
       stop("menu_focus_lost");
       return;
     }
