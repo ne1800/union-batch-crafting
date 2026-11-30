@@ -107,8 +107,7 @@ inline bool module(void* own, std::uint32_t address, std::size_t size, bool exec
         !w::copy_memory(nullptr, header + offset, &section, sizeof(section)))
       return false;
     const auto length = section.Misc.VirtualSize;
-    if (rva >= section.VirtualAddress && rva - section.VirtualAddress < length &&
-        size <= length - (rva - section.VirtualAddress)) {
+    if (guard::in_section(rva, size, section.VirtualAddress, length)) {
       if (executable && !(section.Characteristics & IMAGE_SCN_MEM_EXECUTE))
         return false;
       HMODULE retained{};
@@ -135,7 +134,13 @@ template <typename Work> bool attempt(Work&& work) noexcept {
 
 inline void configure(HMODULE own, bool strict, void (*report)(const guard::Change&) noexcept) {
   static ui::CodePolicy policy;
-  policy = {{nullptr, original}, {{own, w::copy_memory}, module, protected_range, report}, strict};
+  policy = {{nullptr, original},
+            {{own, w::copy_memory},
+             module,
+             protected_range,
+             report,
+             []() noexcept { return w::owned_code_ranges.complete; }},
+            strict};
   ui::active_policy = &policy;
 }
 inline void use_default_if_needed() noexcept {

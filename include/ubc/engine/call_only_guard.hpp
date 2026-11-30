@@ -18,16 +18,36 @@ struct Target {
 struct Change {
   std::uint32_t site{}, offset{}, first_difference{};
   Target target{};
-  std::array<std::uint8_t, 8> bytes{};
+  std::array<std::uint8_t, 8> bytes{}, original{};
   std::size_t size{};
   const char* reason{};
   bool accepted{};
 };
+// PE image RVAs must stay within one mapped section, including the last byte.
+inline bool in_section(std::uint32_t rva, std::size_t size, std::uint32_t begin,
+                       std::uint32_t length) noexcept {
+  return size && rva >= begin && rva - begin < length && size <= length - (rva - begin);
+}
+
+template <std::size_t Entries, std::size_t Width> struct ChangeHistory {
+  std::array<std::array<char, Width>, Entries> entries{};
+  std::size_t cursor{};
+  bool first(const char (&fields)[Width]) noexcept {
+    for (const auto& entry : entries)
+      if (!std::strcmp(entry.data(), fields))
+        return false;
+    std::memcpy(entries[cursor].data(), fields, Width);
+    cursor = (cursor + 1) % Entries;
+    return true;
+  }
+};
+
 struct Inspection {
   ReadOnlyMemory memory{};
   bool (*module)(void*, std::uint32_t, std::size_t, bool executable, Module&) noexcept {};
   bool (*protected_range)(std::uint32_t, std::size_t) noexcept {};
   void (*report)(const Change&) noexcept {};
+  bool (*ranges_complete)() noexcept {};
 };
 
 enum class Transfer {
@@ -156,9 +176,11 @@ inline bool inspect(const Inspection& check, std::uint32_t site, const std::uint
       change.first_difference = static_cast<std::uint32_t>(diff);
       change.size = std::min(change.bytes.size(), size - diff);
       std::memcpy(change.bytes.data(), live + diff, change.size);
+      std::memcpy(change.original.data(), original + diff, change.size);
       std::size_t width = 0;
       const auto kind = transfer(live + offset, size - offset, width);
-      change.reason = "instruction";
+      const bool complete = !check.ranges_complete || check.ranges_complete();
+      change.reason = complete ? "instruction" : "owned_ranges_incomplete";
       if (length && width && width <= size - offset) {
         while (end < offset + width && next < layout.size()) {
           const auto following = instruction_size(layout[next]);
@@ -177,7 +199,9 @@ inline bool inspect(const Inspection& check, std::uint32_t site, const std::uint
         if (padded &&
             destination(check, kind, live + offset, site + change.offset, change.target.address)) {
           change.reason = trace(check, change.target);
-          if (check.protected_range(site + change.offset, end - offset))
+          if (!complete)
+            change.reason = "owned_ranges_incomplete";
+          else if (check.protected_range(site + change.offset, end - offset))
             change.reason = "owned_site";
           else if (!permit)
             change.reason = "strict";

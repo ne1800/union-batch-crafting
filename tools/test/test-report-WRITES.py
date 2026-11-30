@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 import shutil
 import signal
+import sys
 import subprocess
 import tempfile
 import time
@@ -245,6 +246,21 @@ def main(argv=None) -> int:
                     )
                 )
             if args.local_facts:
+                steps.append(
+                    run_step(
+                        "menu-decoded-layout",
+                        [
+                            sys.executable,
+                            "-B",
+                            "tools/profile/ui_instruction_layout.py",
+                            str(args.local_facts[0]),
+                            "--check",
+                            "include/ubc/ui/instruction_layout.hpp",
+                        ],
+                        run_dir,
+                        args.timeout_seconds,
+                    )
+                )
                 steps.append(
                     run_step(
                         "menu-local-contracts",

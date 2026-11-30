@@ -13,7 +13,7 @@ void test_call_only_guards() {
       return at >= base && n <= image.size() && at - base <= image.size() - n;
     }
   } mem;
-  const g::Inspection checkers{
+  g::Inspection checkers{
       {&mem,
        [](void* ctx, std::uint32_t at, void* out, std::size_t n) noexcept {
          auto& m = *static_cast<Memory*>(ctx);
@@ -100,4 +100,58 @@ void test_call_only_guards() {
     redirect(0, 0x1500, 0xe9);
     check(!inspect(), "direct transfer outside a module fails");
   }
+  live = original;
+  mem.base = 0x2000;
+  mem.executable = true;
+  mem.image.fill(0x55);
+  redirect(0, mem.base, 0xe9);
+  check(!g::inspect(checkers, site, original.data(), live.data(), live.size(), {}, true),
+        "a function without an instruction table stays strict");
+  check(!g::inspect(checkers, site, original.data(), live.data(), live.size(), "81111111111111111",
+                    false),
+        "strict mode rejects a redirected view or input function");
+  live[5] = live[6] = live[7] = 0xcc;
+  check(g::inspect(checkers, site, original.data(), live.data(), live.size(), "81111111111111111",
+                   true),
+        "INT3 padding after an unconditional transfer");
+  live[0] = 0xe8;
+  check(!g::inspect(checkers, site, original.data(), live.data(), live.size(), "81111111111111111",
+                    true),
+        "a returning call cannot have INT3 padding");
+  std::size_t width{};
+  std::uint32_t target{};
+  const std::uint8_t short_back[]{0xeb, 0xfc};
+  check(g::transfer(short_back, sizeof(short_back), width) == g::Transfer::short_jump &&
+            width == 2 &&
+            g::destination(checkers, g::Transfer::short_jump, short_back, 0, target) &&
+            target == UINT32_MAX - 1,
+        "signed short displacement wraps in PE32");
+  std::array<std::uint8_t, 7> reg{{0xbb, 0, 0, 0, 0, 0xff, 0xe3}};
+  write32(reg, 1, mem.base);
+  check(g::transfer(reg.data(), reg.size(), width) == g::Transfer::register_jump &&
+            width == reg.size() &&
+            g::destination(checkers, g::Transfer::register_jump, reg.data(), site, target) &&
+            target == mem.base,
+        "register jump requires matching registers");
+  reg.back() = 0xe2;
+  check(g::transfer(reg.data(), reg.size(), width) == g::Transfer::none,
+        "different registers reject");
+  static g::Change logged;
+  checkers.report = [](const g::Change& change) noexcept { logged = change; };
+  checkers.ranges_complete = []() noexcept { return false; };
+  live = original;
+  redirect(5, mem.base, 0xe8);
+  check(!inspect() && std::string_view(logged.reason) == "owned_ranges_incomplete" && logged.size &&
+            logged.original[0] == original[logged.first_difference] &&
+            logged.bytes[0] == live[logged.first_difference],
+        "incomplete range log records both byte sequences");
+
+  check(g::in_section(0x10ff, 1, 0x1000, 0x100) && !g::in_section(0x10ff, 2, 0x1000, 0x100) &&
+            !g::in_section(0xfff, 4, 0x1000, 0x100) && !g::in_section(0x1100, 1, 0x1000, 0x100) &&
+            !g::in_section(0, 2, UINT32_MAX, 1),
+        "PE ranges cannot span sections, run backwards or wrap around");
+  g::ChangeHistory<2, 2> history;
+  check(history.first("a") && !history.first("a") && history.first("b") && !history.first("a") &&
+            history.first("c") && history.first("a"),
+        "identical observations coalesce until evicted");
 }

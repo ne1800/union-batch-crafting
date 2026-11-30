@@ -369,7 +369,6 @@ extern a::ResolveInfo original_resolve;
 extern Info original_info;
 extern Start original_start;
 extern End original_end;
-extern m::MenuHandleEvent original_menu_event;
 extern a::HandleEvent original_choice_event;
 using ubc::crafting_hook_sites::sites;
 extern w::Hooks<s::HookSite, sites.size()> hooks;

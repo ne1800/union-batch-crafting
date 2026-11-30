@@ -49,6 +49,30 @@ void test_callback_teardown_state() {
   list.readable = false;
   check(ui::callback_state(memory, 0x2000) == State::unknown, "unreadable list forbids teardown");
 }
+void test_child_membership() {
+  using State = ui::CallbackState;
+  std::array<std::uint32_t, 0x100> words{};
+  const ubc::ReadOnlyMemory mem{
+      &words, [](void* ctx, std::uint32_t at, void* out, std::size_t size) noexcept {
+        if (at % 4 || at / 4 >= 0x100 || size != 4)
+          return false;
+        std::memcpy(out, &(*static_cast<decltype(words)*>(ctx))[at / 4], size);
+        return true;
+      }};
+  const auto state = [&] { return ui::child_state(mem, 0x100, 0x200); };
+  check(state() == State::absent, "empty parent proves the view can be destroyed");
+  words[0x130 / 4] = 2;
+  words[0x138 / 4] = 0x180;
+  words[0x18c / 4] = 0x200;
+  check(state() == State::present, "a sibling can precede the attached view");
+  words[0x20c / 4] = 0x180;
+  check(state() == State::unknown, "a cyclic list forbids destruction");
+  words[0x20c / 4] = 0;
+  words[0x18c / 4] = 0;
+  check(state() == State::unknown, "partial removal cannot prove detachment");
+  words[0x130 / 4] = 1;
+  check(state() == State::absent, "verified removal permits destruction and reuse");
+}
 void test_menu_view() {
   constexpr std::uint32_t parent = 0x1000, inner = 0x2000;
   struct Memory {
@@ -66,13 +90,10 @@ void test_menu_view() {
       return false;
     return true;
   };
-  m::MenuStorage menu{};
-  m::write(menu.bytes.data(), m::menu_window, parent);
-  m::write(menu.bytes.data(), m::menu_inner_window, inner);
   m::write(memory.view.data(), m::view_id, m::view_item);
   m::write(memory.view.data(), m::view_owner, parent);
   m::write<std::uint32_t>(memory.view.data(), m::vptr_offset, m::menu_view_vtable);
-  ui::MenuView target{menu.bytes.data(), {&memory, read}};
+  ui::MenuView target{parent, inner, {&memory, read}};
   unsigned surface_calls = 0, text_calls = 0;
   const auto missing_texture = [&](void* view) {
     check(reinterpret_cast<std::uintptr_t>(view) == inner, "backdrop receives the checked view");
@@ -106,30 +127,23 @@ void test_menu_view() {
   m::write(memory.view.data(), m::view_id, m::view_item + 1);
   rejected("ui_backdrop_view_mismatch", "a different item ID rejects the view");
   m::write(memory.view.data(), m::view_id, m::view_item);
-  m::write(menu.bytes.data(), m::menu_window, 0u);
+  target.parent = 0;
   rejected("ui_backdrop_view_mismatch", "missing parent rejects the view");
-  m::write(menu.bytes.data(), m::menu_window, parent);
-  m::write(menu.bytes.data(), m::menu_inner_window, inner + 1);
+  target.parent = parent;
+  target.view = inner + 1;
   rejected("ui_backdrop_view_mismatch", "an unreadable replacement view cannot draw");
-  target.menu = nullptr;
+  target.view = 0;
   rejected("ui_backdrop_window_closed", "a closed window cannot draw");
 }
 
-void test_screen_init_digests() {
-  // Check the production table against independently recorded hashes. The portable
-  // test does not need a game executable or a copy of the patched function body.
-  const auto screen_init =
-      std::find_if(ui::open_sites.begin(), ui::open_sites.end(),
-                   [](const ui::CodeSite& s) { return s.address == 0x004dcde0; });
-  check(screen_init != ui::open_sites.end(), "the pre-open guard checks zCMenu::ScreenInit");
-  if (screen_init == ui::open_sites.end())
-    return;
-  check(screen_init->length == 3066 &&
-            !std::strcmp(screen_init->mismatch, "ui_screen_init_mismatch"),
-        "ScreenInit keeps its full function length and mismatch key");
-  constexpr auto original = ubc::lhiver::digest_literal(
-      "a4a67a2b4b81506fe0d3e93a85a14abc5f58f082e2751802474730a23d85e86d");
-  check(screen_init->digest == original, "ScreenInit pins the original reference function");
+void test_owned_view_contract() {
+  for (auto address : {m::menu_ctor, m::menu_dtor, m::menu_handle_event, std::uintptr_t{0x4dcde0},
+                       std::uintptr_t{0x4dd9e0}}) {
+    check(std::none_of(ui::open_sites.begin(), ui::open_sites.end(),
+                       [=](const auto& site) { return site.address == address; }) &&
+              ui::instruction_layout(static_cast<std::uint32_t>(address)).empty(),
+          "owned surfaces do not depend on Gothic menu code");
+  }
 }
 
 void test_menu_code_guards() {
@@ -154,44 +168,40 @@ void test_menu_code_guards() {
     std::memcpy(out, mem.bytes.data() + (address - mem.base), size);
     return true;
   };
-  // Multi-chunk synthetic bodies matching ScreenInit (3066 B) and Blit (899 B).
+  // Synthetic multi-block body and a second independent site.
   Memory mem;
-  mem.base = ubc::selection_abi::menu_screen_init;
+  mem.base = 0x200000;
   mem.bytes.resize(4096);
   for (std::size_t i = 0; i < mem.bytes.size(); ++i)
     mem.bytes[i] = static_cast<std::uint8_t>((i * 73u + 19u) & 0xffu);
   std::vector<std::uint8_t> long_body(mem.bytes.begin(), mem.bytes.begin() + 3066);
-  const auto original_screen_digest = hash_bytes(long_body);
+  const auto body_digest = hash_bytes(long_body);
   std::vector<std::uint8_t> alt_body(mem.bytes.begin() + 3100, mem.bytes.begin() + 3100 + 899);
   const auto orig_alt_digest = hash_bytes(alt_body);
   const std::array<ui::CodeSite, 2> synthetic{{
-      {mem.base, long_body.size(), original_screen_digest, "ui_screen_init_mismatch"},
+      {mem.base, long_body.size(), body_digest, "synthetic_body_mismatch"},
       {mem.base + 3100, 899, orig_alt_digest, "synthetic_alt_mismatch"},
   }};
   const ubc::ReadOnlyMemory view{&mem, read};
-  bool workshop = true;
-  const auto verify = [&] {
-    return ui::verify_code(view, synthetic.data(), synthetic.size(), &workshop);
-  };
-  check(verify() == nullptr && !workshop,
-        "matching primary digests pass without identifying the Workshop variant");
+  const auto verify = [&] { return ui::verify_code(view, synthetic.data(), synthetic.size()); };
+  check(verify() == nullptr, "both matching digests pass");
   for (const std::size_t offset : {std::size_t{0}, std::size_t{255}, std::size_t{256},
                                    long_body.size() / 2, long_body.size() - 1}) {
     mem.bytes[offset] ^= 1u;
     const char* mismatch = verify();
-    check(mismatch && !std::strcmp(mismatch, "ui_screen_init_mismatch") && !workshop,
+    check(mismatch && !std::strcmp(mismatch, "synthetic_body_mismatch"),
           "any modified byte across chunk boundaries fails with that site's mismatch key");
     mem.bytes[offset] ^= 1u;
   }
   mem.bytes[3100 + 10] ^= 0x55u;
   mem.bytes[3100 + 898] ^= 0xaau;
-  check(verify() && !workshop, "unclassified differences fail without a module reader");
+  check(verify(), "unclassified differences fail without a module reader");
   mem.bytes[3100 + 10] ^= 0x55u;
   mem.bytes[3100 + 898] ^= 0xaau;
   mem.blocked_begin = mem.base + 512;
   mem.blocked_end = mem.base + 516;
   const char* unreadable = verify();
-  check(unreadable && !std::strcmp(unreadable, "ui_screen_init_mismatch") && !workshop,
+  check(unreadable && !std::strcmp(unreadable, "synthetic_body_mismatch"),
         "an unreadable interior chunk fails with that site's mismatch key");
   mem.blocked_begin = mem.blocked_end = 0;
 
@@ -224,11 +234,11 @@ void test_menu_code_guards() {
   check_table(ui::backdrop_sites.data(), ui::backdrop_sites.size());
   check_table(ui::string_sites.data(), ui::string_sites.size());
   check_table(ui::language_sites.data(), ui::language_sites.size());
-  check_table(ui::menu_parser_sites.data(), ui::menu_parser_sites.size());
+  check_table(ui::callback_cleanup_sites.data(), ui::callback_cleanup_sites.size());
 
   const ubc::ReadOnlyMemory empty{
       nullptr, [](void*, std::uint32_t, void*, std::size_t) noexcept { return false; }};
-  check(!std::strcmp(ui::verify_open(empty), "ui_menu_ctor_mismatch"),
+  check(!std::strcmp(ui::verify_open(empty), "ui_view_ctor_mismatch"),
         "unreadable open sites report the first pre-open mismatch");
   check(!std::strcmp(ui::verify_backdrop(empty), "ui_backdrop_insert_mismatch"),
         "unreadable backdrop sites keep their existing mismatch key");
@@ -236,8 +246,6 @@ void test_menu_code_guards() {
         "unreadable zSTRING sites report ctor mismatch");
   check(!std::strcmp(ui::verify_language(empty), "ui_string_ctor_mismatch"),
         "unreadable language sites report zSTRING ctor mismatch");
-  check(!std::strcmp(ui::verify_menu_parser(empty), "ui_menu_get_parser_mismatch"),
-        "unreadable menu parser site reports its mismatch key");
 #ifdef _WIN32
   const ubc::ReadOnlyMemory host_code{nullptr, ubc::windows_probe::copy_engine_code};
   check(ui::verify_open(host_code) != nullptr && ui::verify_strings(host_code) != nullptr,
@@ -274,7 +282,6 @@ int test_local_exe_code_guards(const char* path) {
   check(ui::verify_backdrop(mem) == nullptr, "all backdrop functions match the real Gothic2.exe");
   check(ui::verify_strings(mem) == nullptr, "both zSTRING functions match the real Gothic2.exe");
   check(ui::verify_language(mem) == nullptr, "all language functions match the real Gothic2.exe");
-  check(ui::verify_menu_parser(mem) == nullptr, "zCMenu::GetParser matches the real Gothic2.exe");
 
   // Apply Union 1.0m's six documented Blit patch bytes and verify acceptance + rejection.
   const std::array<std::pair<std::uint32_t, std::uint8_t>, 6> union_patches{{
@@ -300,8 +307,8 @@ int test_local_exe_code_guards(const char* path) {
                          [](void*, std::uint32_t, std::size_t, bool,
                             ubc::call_only::Module&) noexcept { return false; },
                          [](std::uint32_t, std::size_t) noexcept { return false; }}};
-  check(ui::verify_code(mem, ui::backdrop_sites.data(), ui::backdrop_sites.size(), nullptr,
-                        &policy) == nullptr,
+  check(ui::verify_code(mem, ui::backdrop_sites.data(), ui::backdrop_sites.size(), &policy) ==
+            nullptr,
         "the complete Union viewport correction passes");
   exe[0x007a63c0 - m::image_base] ^= 1u;
   check(ui::verify_backdrop(mem) &&
@@ -311,46 +318,13 @@ int test_local_exe_code_guards(const char* path) {
   for (std::size_t i = 0; i < union_patches.size(); ++i)
     exe[static_cast<std::size_t>(union_patches[i].first - m::image_base)] = saved[i];
 
-  // Rebuild the two CALL operands in a copy of the local executable. The target
-  // module and its permissions are synthetic and no engine code is executed.
-  struct Handler {
-    std::uint32_t address;
-  } handler{};
-  policy.inspection.memory = {
-      &handler, [](void* ctx, std::uint32_t at, void* out, std::size_t size) noexcept {
-        if (at != static_cast<Handler*>(ctx)->address || size > 8)
-          return false;
-        std::memset(out, 0x55, size);
-        return true;
-      }};
-  policy.inspection.module = [](void* ctx, std::uint32_t at, std::size_t, bool,
-                                ubc::call_only::Module& owner) noexcept {
-    owner.base = at;
-    return at == static_cast<Handler*>(ctx)->address;
-  };
-  const auto base = ubc::selection_abi::menu_screen_init;
-  const auto start = base - m::image_base;
-  const auto verify = [&] {
-    return ui::verify_code(mem, ui::open_sites.data(), ui::open_sites.size(), nullptr, &policy);
-  };
-  for (auto destination : {0x77886770u, 0x62036770u}) {
-    handler.address = destination;
-    for (auto offset : {0x750u, 0x940u}) {
-      const std::uint32_t operand = destination - (base + offset + 5);
-      std::memcpy(exe.data() + start + offset + 1, &operand, 4);
-    }
-    policy.strict = false;
-    check(verify() == nullptr, "loaded ScreenInit redirects survive relocation");
-    policy.strict = true;
-    check((verify() == nullptr) == (destination == 0x77886770u),
-          "strict mode preserves the exact historical ScreenInit version");
-    policy.strict = false;
-    exe[start + 37] ^= 1;
-    check(verify() != nullptr, "unrelated change next to two valid redirects fails");
-    exe[start + 37] ^= 1;
+  // The retired functions may be unreadable without preventing a station menu.
+  for (auto address : {0x4da470u, 0x4da750u, 0x4dbb70u, 0x4dcde0u, 0x4dd9e0u}) {
+    image.blocked_begin = address;
+    image.blocked_end = address + 1;
+    check(ui::verify_open(mem) == nullptr, "no read from retired menu code");
   }
-  std::memcpy(exe.data() + start, canonical.data() + start, 3066);
-
+  image.blocked_begin = image.blocked_end = 0;
   const auto mutate_table = [&](const ui::CodeSite* sites, std::size_t count) {
     for (std::size_t i = 0; i < count; ++i) {
       const auto& site = sites[i];
@@ -376,7 +350,7 @@ int test_local_exe_code_guards(const char* path) {
   mutate_table(ui::backdrop_sites.data(), ui::backdrop_sites.size());
   mutate_table(ui::string_sites.data(), ui::string_sites.size());
   mutate_table(ui::language_sites.data(), ui::language_sites.size());
-  mutate_table(ui::menu_parser_sites.data(), ui::menu_parser_sites.size());
+  mutate_table(ui::callback_cleanup_sites.data(), ui::callback_cleanup_sites.size());
   std::printf("native_crafting_ui local exe code guards: %u checks, %u failures\n", checks,
               failures);
   return failures ? EXIT_FAILURE : EXIT_SUCCESS;
@@ -898,10 +872,11 @@ int main(int argc, [[maybe_unused]] char** argv) {
 #endif
     return EXIT_FAILURE;
   }
+  test_child_membership();
   test_menu_view();
   test_callback_teardown_state();
   test_call_only_guards();
-  test_screen_init_digests();
+  test_owned_view_contract();
   test_menu_code_guards();
   test_translations();
   test_grind_preview_miss_frames();

@@ -78,19 +78,13 @@ a::ResolveInfo original_resolve = nullptr;
 Info original_info = nullptr;
 Start original_start = nullptr;
 End original_end = nullptr;
-m::MenuHandleEvent original_menu_event = nullptr;
 a::HandleEvent original_choice_event = nullptr;
-constexpr s::HookSite menu_event_hook{
-    m::menu_handle_event,
-    5,
-    12,
-    {{0x53, 0x55, 0x56, 0x8b, 0xf1, 0x57, 0x8b, 0xbe, 0x40, 0x0c, 0x00, 0x00}}};
 constexpr s::HookSite choice_event_hook{a::choice_handle_event,
                                         9,
                                         17,
                                         {{0x53, 0x8b, 0xd9, 0x8b, 0x83, 0x14, 0xff, 0xff, 0xff,
                                           0x56, 0x8d, 0xb3, 0x14, 0xff, 0xff, 0xff, 0x57}}};
-constexpr std::array<s::HookSite, 12> sites{
+constexpr std::array<s::HookSite, 11> sites{
     {a::frame_hook,
      a::add_hook,
      a::clear_hook,
@@ -100,7 +94,6 @@ constexpr std::array<s::HookSite, 12> sites{
      s::hook_sites[4],
      s::hook_sites[0],
      s::hook_sites[1],
-     menu_event_hook,
      {0x7929f0, 7, 27, {{0x6a, 0xff, 0x68, 0x00, 0xa9, 0x82, 0x00, 0x64, 0xa1,
                          0x00, 0x00, 0x00, 0x00, 0x50, 0x64, 0x89, 0x25, 0x00,
                          0x00, 0x00, 0x00, 0x81, 0xec, 0x14, 0x01, 0x00, 0x00}}},
@@ -1270,15 +1263,15 @@ void __fastcall observe_end(void* mob, void*, void* npc, int flag) {
   }
   SetLastError(after);
 }
-int __fastcall observe_menu_event(void* menu, void*, int input) {
+int handle_menu_input(void* menu, int input) {
   const auto error = GetLastError();
   if (own_thread() && ui.opened() && menu == ui.object()) {
-    const auto result = ui.handle(session, input);
+    const auto handled = ui.handle(session, input);
     SetLastError(error);
-    return result;
+    return handled;
   }
   SetLastError(error);
-  return original_menu_event(menu, input);
+  return 0;
 }
 int __fastcall observe_choice_event(void* callback, void*, int input) {
   const auto error = GetLastError();
@@ -1343,9 +1336,9 @@ void install() noexcept {
        reinterpret_cast<std::uintptr_t>(&observe_choice),
        reinterpret_cast<std::uintptr_t>(&observe_start),
        reinterpret_cast<std::uintptr_t>(&observe_end),
-       reinterpret_cast<std::uintptr_t>(&observe_menu_event),
        reinterpret_cast<std::uintptr_t>(&UbcBatchCallBridge),
        reinterpret_cast<std::uintptr_t>(&observe_choice_event)}};
+  ubc::NativeSelectionUi::dispatch = handle_menu_input;
   if (!hooks.prepare(destinations)) {
     event("hooks_rejected");
     return;
@@ -1360,9 +1353,8 @@ void install() noexcept {
   original_choice = reinterpret_cast<a::FastObject>(hooks.original(6));
   original_start = reinterpret_cast<Start>(hooks.original(7));
   original_end = reinterpret_cast<End>(hooks.original(8));
-  original_menu_event = reinterpret_cast<m::MenuHandleEvent>(hooks.original(9));
-  UbcBatchCallOriginal = reinterpret_cast<void*>(hooks.original(10));
-  original_choice_event = reinterpret_cast<a::HandleEvent>(hooks.original(11));
+  UbcBatchCallOriginal = reinterpret_cast<void*>(hooks.original(9));
+  original_choice_event = reinterpret_cast<a::HandleEvent>(hooks.original(10));
   bc::Config config;
   config.parser = reinterpret_cast<void*>(s::game_parser);
   config.signature = batch_signature;

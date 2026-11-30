@@ -21,21 +21,36 @@ inline CallbackState callback_state(ReadOnlyMemory memory, std::uint32_t wanted)
     return CallbackState::unknown;
   return matches ? CallbackState::present : CallbackState::absent;
 }
+// zCView's intrusive children list stores its count at +0x30, head at +0x38
+// and the next sibling in each child at +0x0c. Check both ends of a transition.
+inline CallbackState child_state(ReadOnlyMemory memory, std::uint32_t parent,
+                                 std::uint32_t wanted) noexcept {
+  std::uint32_t node{}, count{};
+  if (!parent || !wanted || parent > UINT32_MAX - 0x3c ||
+      !memory.copy(parent + 0x30, &count, sizeof(count)) || count > 1024 ||
+      !memory.copy(parent + 0x38, &node, sizeof(node)))
+    return CallbackState::unknown;
+  bool found = false;
+  for (std::uint32_t n = 0; n < count; ++n) {
+    if (!node || node > UINT32_MAX - 0x10 || (found && node == wanted))
+      return CallbackState::unknown;
+    found = found || node == wanted;
+    if (!memory.copy(node + 0x0c, &node, sizeof(node)))
+      return CallbackState::unknown;
+  }
+  return node ? CallbackState::unknown : found ? CallbackState::present : CallbackState::absent;
+}
 struct BackdropResult {
   const char* event;
   bool view_valid;
 };
 
 struct MenuView {
-  const void* menu;
+  std::uint32_t parent, view;
   ReadOnlyMemory memory;
 
   void* get() const noexcept {
     namespace m = native_menu;
-    if (!menu)
-      return nullptr;
-    const auto parent = m::read<std::uint32_t>(menu, m::menu_window);
-    const auto view = m::read<std::uint32_t>(menu, m::menu_inner_window);
     std::array<std::uint8_t, m::view_size> bytes;
     std::uint32_t blit = 0;
     if (!parent || !memory.copy(view, bytes.data(), bytes.size()) ||
@@ -51,7 +66,7 @@ struct MenuView {
   template <class Apply> BackdropResult backdrop(Apply apply) const noexcept {
     if (auto* view = get())
       return {apply(view), true};
-    return {menu ? "ui_backdrop_view_mismatch" : "ui_backdrop_window_closed", false};
+    return {view ? "ui_backdrop_view_mismatch" : "ui_backdrop_window_closed", false};
   }
 
   template <class Draw> bool submit(Draw draw) const noexcept {

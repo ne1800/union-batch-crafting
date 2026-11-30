@@ -147,7 +147,6 @@ a::ResolveInfo original_resolve = nullptr;
 Info original_info = nullptr;
 Start original_start = nullptr;
 End original_end = nullptr;
-m::MenuHandleEvent original_menu_event = nullptr;
 a::HandleEvent original_choice_event = nullptr;
 w::Hooks<s::HookSite, sites.size()> hooks(sites);
 } // namespace ubc_native

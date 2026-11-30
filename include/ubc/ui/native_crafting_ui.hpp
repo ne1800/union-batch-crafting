@@ -62,21 +62,20 @@ bool compose_script_notice(Frame&, unsigned width, unsigned height, const ui_tex
 bool compose_failure(Frame&, unsigned width, unsigned height, const ui_text::Table& text) noexcept;
 } // namespace crafting_ui
 
-// Same already-tested native menu context. No hooks, own render loops,
-// script/inventory/input configuration changes. Root binds the game
-// thread and context before/after rendering and closes on context end.
+// Frame composition and submission share the station-owned view and input callback.
 class NativeCraftingUi {
 public:
   void inspect_open(BowMenuTrace&) const noexcept;
   bool open(BowMenuTrace* trace = nullptr, BowMenuTrace* opened_trace = nullptr) noexcept;
   const char* open_rejection() const noexcept { return window_.open_rejection(); }
-  bool uses_workshop_screen_init() const noexcept { return window_.uses_workshop_screen_init(); }
+  bool context_valid() noexcept { return window_.context_valid(); }
   crafting_ui::BackdropResult apply_backdrop() noexcept;
   bool has_valid_view() noexcept { return menu_view().get() != nullptr; }
   bool text_view_rejected() const noexcept { return text_view_rejected_; }
   const char* text_rejection() const noexcept { return text_rejection_; }
   bool open_failure(unsigned active = 0, unsigned total = 0) noexcept;
   bool open_success(const NativeCraftingSuccess&) noexcept;
+  bool suspend_success() noexcept;
   void close() noexcept;
   bool render(const CraftingSession&, bool execution_enabled) noexcept;
 #ifdef UBC_ENABLE_DNDR
@@ -137,7 +136,7 @@ private:
   SelectionInput notice_input_{};
   crafting_ui::Frame frame_{};
   NativeCraftingSuccess success_{};
-  std::uint64_t last_receipt_ = 0, submitted_receipt_ = 0;
+  std::uint64_t last_receipt_ = 0, submitted_receipt_ = 0, resumable_receipt_ = 0;
   unsigned width_ = 0, height_ = 0;
   Mode mode_ = Mode::selection;
   unsigned active_recipes_ = 0, script_total_ = 0;

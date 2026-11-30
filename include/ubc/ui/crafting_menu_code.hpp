@@ -30,8 +30,6 @@ inline constexpr auto string_dtor_digest =
     lhiver::digest_literal("f9a8f22b98a5b3a5806030de83a907cd59cd9fc188f88a7c5ecbcc8e44132ace");
 inline constexpr auto parser_get_index_digest =
     lhiver::digest_literal("036f2567c8ccc2ec2468c7660f4ded761faf8705cabcb071208eb16b3ec1bfbe");
-inline constexpr auto menu_get_parser_digest =
-    lhiver::digest_literal("d901f956609c7e87600d5dc0e9f73cb8970266357c5292e0f665827e6a9f9810");
 inline constexpr auto view_set_alpha_digest =
     lhiver::digest_literal("b4f3c0e5997d991ad194c8fd1a9871303aefe560b0803af4a518d7cd41634389");
 inline constexpr auto view_insert_back_digest =
@@ -51,10 +49,6 @@ inline constexpr std::array<CodeSite, 3> language_sites{{
     {native_menu::parser_get_index, 177, parser_get_index_digest, "ui_parser_get_index_mismatch"},
 }};
 
-inline constexpr std::array<CodeSite, 1> menu_parser_sites{{
-    {native_menu::menu_get_parser, 6, menu_get_parser_digest, "ui_menu_get_parser_mismatch"},
-}};
-
 inline constexpr CodeSite logical_key_site{
     native_menu::input_logical_key, 98,
     lhiver::digest_literal("2a612b63dc0376b3c87161745d20107ad6a32fce6069b05e9d9dbfeeefef40c3"),
@@ -71,32 +65,54 @@ inline constexpr std::array<CodeSite, 3> text_sites{{
      "ui_print_mismatch"},
 }};
 
-// Verified before NativeSelectionUi::open executes zCMenu::zCMenu, ScreenInit
-// (which calls SetTransparency at 0x4dcfa5 and InsertBack at 0x4dd123),
-// read_language (zSTRING ctor/dtor and zCParser::GetIndex), or teardown
-// (ScreenDone and ~zCMenu).
-inline constexpr std::array<CodeSite, 13> open_sites{{
-    {native_menu::menu_ctor, 384,
-     lhiver::digest_literal("0deaefd5cb334e29422656b4118831371bd0b5020b3eaa6f3b180d703240513d"),
-     "ui_menu_ctor_mismatch"},
-    {native_menu::menu_dtor, 508,
-     lhiver::digest_literal("a1700d6b94a56ec95a7f93eda8f4d29e2a0822113300686a1c7fc6bcd7e570d5"),
-     "ui_menu_dtor_mismatch"},
-    {selection_abi::menu_screen_init, 3066,
-     lhiver::digest_literal("a4a67a2b4b81506fe0d3e93a85a14abc5f58f082e2751802474730a23d85e86d"),
-     "ui_screen_init_mismatch"},
-    {selection_abi::menu_screen_done, 573,
-     lhiver::digest_literal("225dd5b3688330703b26e6f548a60a9845fa757863e52cc5cc05907afa69c0b8"),
-     "ui_screen_done_mismatch"},
-    {native_menu::view_set_alpha, 10, view_set_alpha_digest, "ui_screen_init_alpha_mismatch"},
-    {native_menu::view_insert_back, 253, view_insert_back_digest, "ui_screen_init_insert_mismatch"},
-    {native_menu::string_ctor, 127, string_ctor_digest, "ui_string_ctor_mismatch"},
-    {native_menu::string_dtor, 67, string_dtor_digest, "ui_string_dtor_mismatch"},
-    {native_menu::parser_get_index, 177, parser_get_index_digest, "ui_parser_get_index_mismatch"},
+inline constexpr CodeSite view_ctor_site{
+    native_menu::view_ctor, 114,
+    lhiver::digest_literal("202cdc5b88ade8ae83d7740038930424746d9fe3f03f91071f0d80bcb52d9f0b"),
+    "ui_view_ctor_mismatch"};
+inline constexpr CodeSite view_dtor_site{
+    native_menu::view_dtor, 18,
+    lhiver::digest_literal("88dd62366f1738d7415f9808f96750df6cccfb27abae4b5fe347e6633b05c415"),
+    "ui_view_dtor_mismatch"};
+inline constexpr CodeSite view_insert_site{
+    native_menu::view_insert, 574,
+    lhiver::digest_literal("c206b56bdaa147552690fbdca5164b05ca4803e25e4f1d69fda6f1d091f1f057"),
+    "ui_view_insert_mismatch"};
+inline constexpr CodeSite view_remove_site{
+    native_menu::view_remove, 123,
+    lhiver::digest_literal("0ceb714ac776236640b4f6d85032c2f3cf39814f70253a5f8bdadd8cdb1cf469"),
+    "ui_view_remove_mismatch"};
+inline constexpr CodeSite callback_enable_site{
+    native_menu::callback_enable, 128,
+    lhiver::digest_literal("2427833f1e4f4f52f9e94778b6ba7e5e347a6b4f7fdd19ec59420584f50557a8"),
+    "ui_callback_enable_mismatch"};
+
+inline constexpr std::array<CodeSite, 12> open_sites{{
+    view_ctor_site,
+    view_dtor_site,
+    view_insert_site,
+    view_remove_site,
+    callback_enable_site,
+    string_sites[0],
+    string_sites[1],
+    language_sites[2],
     logical_key_site,
     text_sites[0],
     text_sites[1],
     text_sites[2],
+}};
+inline constexpr std::array<CodeSite, 2> pause_sites{{
+    {native_menu::game_pause, 640,
+     lhiver::digest_literal("728579e2f17dd17ec0f50e64090495258f7d105266c4a105880321bf60817dc8"),
+     "ui_game_pause_mismatch"},
+    {native_menu::game_unpause, 297,
+     lhiver::digest_literal("a4b09732ba4e0d66090fd889a1c3c89f330403cd29f2c6898616521c6f35453f"),
+     "ui_game_unpause_mismatch"},
+}};
+inline constexpr std::array<CodeSite, 2> callback_cleanup_sites{{
+    callback_enable_site,
+    {0x566680, 59,
+     lhiver::digest_literal("d2157ef684d81df47fafafa893736409692907549bd3e88e82d618f19074d259"),
+     "ui_callback_pool_guard"},
 }};
 
 inline constexpr std::array<CodeSite, 4> backdrop_sites{{
@@ -119,28 +135,6 @@ inline lhiver::Digest code_digest(const std::uint8_t* bytes, std::size_t length)
   return hash.finish();
 }
 
-// Strict mode preserves the two exact CALL operands previously shipped in the
-// 0.0.70 profile. All other bytes and both destinations still undergo inspection.
-inline bool legacy_screen_calls(const std::uint8_t* original, const std::uint8_t* live,
-                                std::size_t size) noexcept {
-  if (size != 3066)
-    return false;
-  constexpr std::uint32_t offsets[]{0x750, 0x940};
-  std::size_t first = 0;
-  for (auto offset : offsets) {
-    if (std::memcmp(live + first, original + first, offset - first) != 0 ||
-        original[offset] != 0xe8 || live[offset] != 0xe8)
-      return false;
-    std::uint32_t operand{};
-    std::memcpy(&operand, live + offset + 1, 4);
-    if (static_cast<std::uint32_t>(selection_abi::menu_screen_init + offset + 5 + operand) !=
-        0x77886770u)
-      return false;
-    first = offset + 5;
-  }
-  return std::memcmp(live + first, original + first, size - first) == 0;
-}
-
 // Union's verified viewport correction changes constants and two NOPs, not a transfer.
 // Recognize the complete correction as a unit while checking the rest of Blit normally.
 inline void apply_blit_reference(std::uint8_t* original, const std::uint8_t* live,
@@ -155,11 +149,13 @@ inline void apply_blit_reference(std::uint8_t* original, const std::uint8_t* liv
     if (live[e.offset] != e.value || check.protected_range(native_menu::view_blit + e.offset, 1))
       return;
   for (auto e : edits) {
+    const auto previous = original[e.offset];
     original[e.offset] = e.value;
     if (check.report) {
       call_only::Change change{};
       change.site = native_menu::view_blit;
       change.offset = change.first_difference = e.offset;
+      change.original[0] = previous;
       change.bytes[0] = e.value;
       change.size = 1;
       change.reason = "union_viewport";
@@ -170,13 +166,9 @@ inline void apply_blit_reference(std::uint8_t* original, const std::uint8_t* liv
 }
 
 inline const char* verify_code(ReadOnlyMemory memory, const CodeSite* sites, std::size_t count,
-                               bool* hooked_screen_init = nullptr,
                                const CodePolicy* policy = active_policy) noexcept {
-  if (hooked_screen_init)
-    *hooked_screen_init = false;
   if (!sites && count)
     return "ui_code_sites_invalid";
-  bool hooked = false;
   std::array<std::uint8_t, 3066> live, reference;
   for (std::size_t i = 0; i < count; ++i) {
     const auto& site = sites[i];
@@ -193,11 +185,8 @@ inline const char* verify_code(ReadOnlyMemory memory, const CodeSite* sites, std
         return site.mismatch;
       if (address == native_menu::view_blit && site.length == 899)
         apply_blit_reference(reference.data(), live.data(), policy->inspection);
-      if (!call_only::inspect(
-              policy->inspection, address, reference.data(), live.data(), site.length,
-              instruction_layout(address),
-              !policy->strict || (address == selection_abi::menu_screen_init &&
-                                  legacy_screen_calls(reference.data(), live.data(), site.length))))
+      if (!call_only::inspect(policy->inspection, address, reference.data(), live.data(),
+                              site.length, instruction_layout(address), !policy->strict))
         return site.mismatch;
       if (!memory.copy(address, reference.data(), site.length) ||
           std::memcmp(reference.data(), live.data(), site.length) != 0)
@@ -205,11 +194,7 @@ inline const char* verify_code(ReadOnlyMemory memory, const CodeSite* sites, std
     } else {
       return site.mismatch;
     }
-    if (site.address == selection_abi::menu_screen_init)
-      hooked = true;
   }
-  if (hooked_screen_init)
-    *hooked_screen_init = hooked;
   return nullptr;
 }
 
@@ -219,9 +204,8 @@ inline const char* verify_code(ReadOnlyMemory memory,
   return verify_code(memory, sites.data(), sites.size());
 }
 
-inline const char* verify_open(ReadOnlyMemory memory,
-                               bool* workshop_screen_init = nullptr) noexcept {
-  return verify_code(memory, open_sites.data(), open_sites.size(), workshop_screen_init);
+inline const char* verify_open(ReadOnlyMemory memory) noexcept {
+  return verify_code(memory, open_sites);
 }
 
 inline const char* verify_backdrop(ReadOnlyMemory memory) noexcept {
@@ -234,10 +218,6 @@ inline const char* verify_strings(ReadOnlyMemory memory) noexcept {
 
 inline const char* verify_language(ReadOnlyMemory memory) noexcept {
   return verify_code(memory, language_sites);
-}
-
-inline const char* verify_menu_parser(ReadOnlyMemory memory) noexcept {
-  return verify_code(memory, menu_parser_sites);
 }
 
 } // namespace ubc::crafting_ui
