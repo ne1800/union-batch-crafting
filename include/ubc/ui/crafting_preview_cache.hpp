@@ -114,6 +114,34 @@ public:
     return {this, copy};
   }
 
+  // The ledger has already compared this exact dependency during its seal.
+  // Keep forwarding real reads until finish(), including after a failed seal.
+  void seal_mismatch(std::uint32_t address, std::size_t size, const std::uint8_t* actual) noexcept {
+    while (recording_ && size) {
+      const auto length = std::min(size, page_size - address % page_size);
+      const auto entry = index_[bucket_for(address, length)];
+      if (!entry)
+        break;
+      const auto& span = spans_[entry - 1u];
+      if (!actual) {
+        miss_ = {"unreadable", span.origin, span.address, span.length, 0, 0, 0, span.subject};
+        break;
+      }
+      if (!compare(span, actual))
+        break;
+      actual += length;
+      address += static_cast<std::uint32_t>(length);
+      size -= length;
+    }
+    recording_ = false;
+  }
+
+  void abort_recording(Miss reason) noexcept {
+    if (recording_)
+      miss_ = reason;
+    invalidate();
+  }
+
   void finish(const CraftingPreviewKey& key, bool quantity_available,
               const GrindUnits& units = {}) noexcept {
     if (recording_ && count_) {
@@ -290,7 +318,7 @@ private:
     return true;
   }
 
-  bool remember(std::uint32_t address, const std::uint8_t* data, std::size_t size) noexcept {
+  std::size_t bucket_for(std::uint32_t address, std::size_t size) const noexcept {
     auto hash = address ^ (static_cast<std::uint32_t>(size) * 0x9e3779b9u);
     hash ^= hash >> 16;
     hash *= 0x7feb352du;
@@ -298,9 +326,16 @@ private:
     while (index_[bucket]) {
       const auto& span = spans_[index_[bucket] - 1u];
       if (span.address == address && span.length == size)
-        return compare(span, data);
+        break;
       bucket = (bucket + 1) % index_.size();
     }
+    return bucket;
+  }
+
+  bool remember(std::uint32_t address, const std::uint8_t* data, std::size_t size) noexcept {
+    const auto bucket = bucket_for(address, size);
+    if (const auto entry = index_[bucket])
+      return compare(spans_[entry - 1u], data);
     if (count_ == max_spans || size > bytes_.size() - used_) {
       miss_ = {"capacity", count_ == max_spans ? "spans" : "bytes", address,
                static_cast<std::uint32_t>(size)};

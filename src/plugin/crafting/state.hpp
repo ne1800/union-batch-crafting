@@ -291,7 +291,14 @@ public:
   }
   bool seal() noexcept {
     replayed = grind_counter();
-    const bool ok = ReadSet::seal(PreviewRecording::active ? &grind_display_memory : nullptr);
+    auto* recording = PreviewRecording::active;
+    const bool ok = ReadSet::seal(
+        &grind_display_memory,
+        {recording, [](void* context, std::uint32_t address, std::size_t size,
+                       const std::uint8_t* actual) noexcept {
+           if (context)
+             static_cast<PreviewRecording*>(context)->cache.seal_mismatch(address, size, actual);
+         }});
     sealed = grind_counter();
     return ok;
   }

@@ -160,6 +160,22 @@ void grouped_source_reads() {
     check(ubc::ReadGroup::copy(memory, 0x1010, &word, 4) && word == 8,
           "a field group expires on return");
   }
+  {
+    Source source;
+    const auto memory = source.memory();
+    std::uint32_t word = 0;
+    ubc::ReadGroup outer(0x1000, 64);
+    check(ubc::ReadGroup::copy(memory, 0x1000, &word, 4), "outer group starts");
+    {
+      ubc::ReadGroup inner(0x1100, 16);
+      source.bytes[0x100] = 9;
+      check(ubc::ReadGroup::copy(memory, 0x1100, &word, 4) && word == 9,
+            "inner group samples its own object");
+    }
+    source.bytes[16] = 11;
+    check(ubc::ReadGroup::copy(memory, 0x1010, &word, 4) && word == 11 && source.calls == 3,
+          "resuming the outer group never reuses the inner group buffer or stale outer bytes");
+  }
   for (bool grouped : {false, true}) {
     Source source;
     const auto raw = source.memory();
@@ -241,6 +257,174 @@ void grouped_seal_matches_exact() {
     check(std::get<0>(exact) == (mode == 0 || mode == 2 || mode == 4) && exact == capture(true),
           "page reads and exact reads agree on publication, rejection and the complete receipt");
   }
+}
+void seal_failures() {
+  const auto observe = [](ubc::CraftingPreviewCache* cache) -> Ledger::SealObserver {
+    return {cache,
+            [](void* ctx, std::uint32_t a, std::size_t n, const std::uint8_t* bytes) noexcept {
+              static_cast<ubc::CraftingPreviewCache*>(ctx)->seal_mismatch(a, n, bytes);
+            }};
+  };
+  // First failure follows the recording order, even on pages sampled in reverse order.
+  for (const bool changed_first : {false, true}) {
+    Image image;
+    fill(image, 0x1000, 8);
+    fill(image, 0x3000, 8);
+    Frames frame;
+    auto ledger = std::make_unique<Ledger>();
+    const auto raw = image.memory();
+    ledger->begin(raw, frame.source(), frame.value, 7);
+    std::uint32_t word = 0;
+    const auto first = changed_first ? 0x3000u : 0x1000u;
+    for (unsigned pass = 0; pass < 2; ++pass) {
+      check(ledger->memory().copy(first, &word, 4) &&
+                ledger->memory().copy(0x4000u - first, &word, 4),
+            "two protected pages recorded");
+      if (!pass)
+        check(ledger->freeze(), "independent replay starts");
+    }
+    image.blocks.erase(0x1000);
+    *image.at(0x3002, 1) ^= 1;
+    check(!ledger->seal(&raw) &&
+              ledger->issue() == (changed_first ? batch::Issue::changed : batch::Issue::unreadable),
+          "unreadable and changed in the same seal retain first dependency priority");
+  }
+
+  for (const bool unreadable : {false, true}) {
+    Image image;
+    fill(image, 0x1ff0, 0x30);
+    const auto raw = image.memory();
+    Frames frame;
+    auto cache = std::make_unique<ubc::CraftingPreviewCache>();
+    auto ledger = std::make_unique<Ledger>();
+    const auto recording = cache->begin(raw);
+    const auto input = ledger->begin(recording, frame.source(), frame.value, 7);
+    std::array<std::uint8_t, 12> data{};
+    ubc::ReadOrigin origin("weapon", 42);
+    check(input && ledger->memory().copy(0x1ffc, data.data(), data.size()) && ledger->freeze() &&
+              ledger->memory().copy(0x1ffc, data.data(), data.size()),
+          "both halves of a crossing span replay");
+    if (unreadable)
+      image.blocks.erase(0x1ff0);
+    else
+      *image.at(0x2003, 1) ^= 0x80;
+
+    check(!ledger->seal(&raw, observe(cache.get())) &&
+              ledger->issue() == (unreadable ? batch::Issue::unreadable : batch::Issue::changed),
+          "cross-page exact sample rejects either failure");
+    const auto& miss = cache->miss();
+    check(std::strcmp(miss.reason, unreadable ? "unreadable" : "bytes") == 0 &&
+              std::strcmp(miss.field, "weapon") == 0 && miss.subject == 42 &&
+              miss.address == (unreadable ? 0x1ffc : 0x2000) &&
+              miss.offset == (unreadable ? 0u : 3u) &&
+              (unreadable || (miss.before == 19 && miss.after == (19 ^ 0x80))),
+          "the cache immediately identifies the responsible dependency and differing byte");
+    fill(image, 0x4000, 4);
+    std::uint32_t value = 0;
+    check(recording.copy(0x4000, &value, 4), "a rejected display still forwards live input");
+    cache->finish({}, true);
+    check(!cache->quantity_available() && !cache->reuse(ubc::SelectionPhase::selecting, {}, raw),
+          "a failed seal cannot publish a cached quantity");
+  }
+
+  {
+    Image image;
+    fill(image, 0x1ff0, 64);
+    Frames frame;
+    auto ledger = std::make_unique<Ledger>();
+    ledger->begin(image.memory(), frame.source(), frame.value, 7);
+    std::array<std::uint8_t, 8> data{};
+    for (unsigned pass = 0; pass < 2; ++pass) {
+      check(ledger->memory().copy(0x1ffc, data.data(), 8) &&
+                ledger->memory().copy(0x2008, data.data(), 4),
+            "exact fallback dependencies recorded");
+      if (!pass)
+        check(ledger->freeze(), "fallback test replay");
+    }
+    const ubc::ReadOnlyMemory pages{
+        nullptr, [](void*, std::uint32_t, void*, std::size_t) noexcept { return false; }};
+    check(ledger->seal(&pages) && image.reads == 4,
+          "unavailable page sampling and crossing spans both use the original exact reader");
+  }
+
+  for (const bool change_member : {false, true}) {
+    Image image;
+    fill(image, 0x1000, 64);
+    const auto raw = image.memory();
+    Frames frame;
+    auto cache = std::make_unique<ubc::CraftingPreviewCache>();
+    auto ledger = std::make_unique<Ledger>();
+    ledger->begin(cache->begin(raw), frame.source(), frame.value, 7);
+    std::uint32_t value = 0;
+    for (unsigned pass = 0; pass < 2; ++pass) {
+      check(ledger->memory().copy(0x1020, &value, 4) && ledger->memory().copy(0x1000, &value, 4),
+            "two separated fields share a readable page");
+      if (!pass)
+        check(ledger->freeze(), "page cache test replay");
+    }
+    *image.at(change_member ? 0x1023 : 0x1018, 1) ^= 1;
+    const auto reads = image.reads;
+
+    check(ledger->seal(&raw, observe(cache.get())) == !change_member && image.reads == reads + 1,
+          "one successful page sample compares both fields but ignores their gap");
+    cache->finish({}, true);
+    check(cache->quantity_available() == !change_member &&
+              (!change_member || (cache->miss().address == 0x1020 && cache->miss().offset == 3)),
+          "a page mismatch discards the cache before the next frame");
+  }
+
+  for (const bool replay : {false, true}) {
+    Image image;
+    fill(image, 0x1000, 4);
+    Frames frame;
+    auto source = frame.source();
+    source.after_private_copy = [](void* ctx, const batch::FrameObservation&) noexcept {
+      return static_cast<Frames*>(ctx)->readable;
+    };
+    auto ledger = std::make_unique<Ledger>();
+    // The full observer continues to match while the independent gate closes.
+    source.observe = [](void* ctx, batch::FrameObservation& out) noexcept {
+      out = static_cast<Frames*>(ctx)->value;
+      return true;
+    };
+    check(ledger->begin(image.memory(), source, frame.value, 7), "private copy gate starts");
+    std::uint32_t word = 0;
+    if (replay)
+      check(ledger->memory().copy(0x1000, &word, 4) && ledger->freeze(),
+            "private copy replay starts");
+    frame.readable = false;
+    check(!ledger->memory().copy(0x1000, &word, 4) && ledger->issue() == batch::Issue::scope,
+          "a concurrent gate change rejects the first read or a private replay hit");
+  }
+
+  struct MovingPage {
+    ubc::ReadOnlyMemory raw;
+    Frames* frame;
+  };
+  Image image;
+  fill(image, 0x1000, 8);
+  fill(image, 0x3000, 8);
+  Frames frame;
+  auto ledger = std::make_unique<Ledger>();
+  MovingPage page{image.memory(), &frame};
+  ledger->begin(page.raw, frame.source(), frame.value, 7);
+  std::uint32_t value = 0;
+  for (unsigned pass = 0; pass < 2; ++pass) {
+    check(ledger->memory().copy(0x1000, &value, 4) && ledger->memory().copy(0x3000, &value, 4),
+          "scope test pages");
+    if (!pass)
+      check(ledger->freeze(), "scope test replay");
+  }
+  *image.at(0x1000, 1) ^= 1;
+  const ubc::ReadOnlyMemory pages{
+      &page, [](void* ctx, std::uint32_t a, void* out, std::size_t n) noexcept {
+        auto& m = *static_cast<MovingPage*>(ctx);
+        if (a == 0x3000)
+          ++m.frame->value.input_serial;
+        return m.raw.copy(a, out, n);
+      }};
+  check(!ledger->seal(&pages) && ledger->issue() == batch::Issue::scope,
+        "loss of scope stops page sampling immediately, even after an earlier byte mismatch");
 }
 void measured_capacity() {
   // Measured length distribution only. No game bytes or addresses.
@@ -1355,6 +1539,7 @@ int main(int argc, char** argv) {
   measurement();
   measured_capacity();
   grouped_seal_matches_exact();
+  seal_failures();
   grouped_source_reads();
   static_assert(sizeof(batch::Reader) <= 768u * 1024u,
                 "fixed preview reader including both result copies stays below 768 KiB");

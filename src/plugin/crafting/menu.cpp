@@ -168,7 +168,7 @@ Capture capture_opening(const Context& c, ubc::BowMenuTrace* trace) noexcept {
   else if (serial != grind_preview_input_serial)
     preview_cache.invalidate({"input", "serial", 0, 0, 0, serial, grind_preview_input_serial});
   else
-    preview_cache.invalidate(
+    preview_cache.abort_recording(
         {"capture", recording.dialog_change ? recording.dialog_change : "publication"});
   if (report)
     report_grind_recompute(started, 1, opening.ready, {"key", "opening"});
@@ -231,7 +231,8 @@ void refresh_menu_preview(const Context& c, uidiag::Frame& diagnostic) noexcept 
     if (report && session.phase() != Phase::original)
       report_grind_recompute(started, session.quantity(), grind_sealed, miss);
   };
-  if (preview_cache.reuse_or_capture(session.phase(), before, live_memory, gate, still_current,
+  const auto& display = c.kind == cat::Station::grind ? grind_display_memory : live_memory;
+  if (preview_cache.reuse_or_capture(session.phase(), before, display, gate, still_current,
                                      recapture)) {
     diagnostic.captured = GetTickCount64();
     observe_cached_quantity(c);

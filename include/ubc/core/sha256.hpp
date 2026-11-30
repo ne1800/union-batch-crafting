@@ -36,22 +36,31 @@ public:
       bytes += remaining;
       size -= remaining;
     }
-    while (size >= block_.size()) {
-      compress(bytes);
-      bytes += block_.size();
-      size -= block_.size();
+    const auto blocks = size / block_.size();
+    if (blocks) {
+      compress(bytes, blocks);
+      bytes += blocks * block_.size();
+      size %= block_.size();
     }
     used_ = size;
     if (size)
       std::memcpy(block_.data(), bytes, size);
   }
 
+  void update_words(const std::uint32_t* words, std::size_t count) noexcept {
+#if defined(_WIN32) || (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+    update(words, count * sizeof(*words));
+#else
+    for (std::size_t i = 0; i < count; ++i) {
+      std::array<std::uint8_t, 4> bytes{};
+      for (unsigned j = 0; j < bytes.size(); ++j)
+        bytes[j] = static_cast<std::uint8_t>(words[i] >> (8 * j));
+      update(bytes.data(), bytes.size());
+    }
+#endif
+  }
   template <std::size_t N> void update_words(const std::array<std::uint32_t, N>& words) noexcept {
-    std::array<std::uint8_t, 4 * N> bytes;
-    for (std::size_t i = 0; i < N; ++i)
-      for (unsigned j = 0; j < 4; ++j)
-        bytes[4 * i + j] = static_cast<std::uint8_t>(words[i] >> (8 * j));
-    update(bytes.data(), bytes.size());
+    update_words(words.data(), N);
   }
 
   std::array<std::uint8_t, 32> finish() const noexcept {
@@ -112,8 +121,8 @@ private:
     return (simd & (1u << 9)) && (simd & (1u << 19)) && (extended & (1u << 29));
   }
 
-  __attribute__((target("sha,ssse3,sse4.1"))) void
-  compress_x86(const std::uint8_t* block) noexcept {
+  __attribute__((target("sha,ssse3,sse4.1"))) void compress_x86(const std::uint8_t* block,
+                                                                std::size_t count) noexcept {
     // SHA256RNDS2 uses ABEF and CDGH in separate vectors.
     const auto abcd =
         _mm_shuffle_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(state_.data())), 0xb1);
@@ -121,43 +130,55 @@ private:
         _mm_loadu_si128(reinterpret_cast<const __m128i*>(state_.data() + 4)), 0x1b);
     auto abef = _mm_alignr_epi8(abcd, efgh, 8);
     auto cdgh = _mm_blend_epi16(efgh, abcd, 0xf0);
-    const auto initial_abef = abef, initial_cdgh = cdgh;
     const auto reverse_word = _mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12);
-    __m128i words[4];
+    do {
+      const auto initial_abef = abef, initial_cdgh = cdgh;
+      __m128i words[4];
 #if defined(__clang__)
 #pragma clang loop unroll(full)
 #endif
-    for (unsigned group = 0; group < 16; ++group) {
-      const auto j = group % 4;
-      if (group < 4) {
-        words[j] = _mm_shuffle_epi8(
-            _mm_loadu_si128(reinterpret_cast<const __m128i*>(block + 16 * j)), reverse_word);
-      } else {
-        const auto last = words[(j + 3) % 4];
-        const auto shifted = _mm_alignr_epi8(last, words[(j + 2) % 4], 4);
-        words[j] = _mm_sha256msg2_epu32(
-            _mm_add_epi32(_mm_sha256msg1_epu32(words[j], words[(j + 1) % 4]), shifted), last);
+      for (unsigned group = 0; group < 16; ++group) {
+        const auto j = group % 4;
+        if (group < 4) {
+          words[j] = _mm_shuffle_epi8(
+              _mm_loadu_si128(reinterpret_cast<const __m128i*>(block + 16 * j)), reverse_word);
+        } else {
+          const auto last = words[(j + 3) % 4];
+          const auto shifted = _mm_alignr_epi8(last, words[(j + 2) % 4], 4);
+          words[j] = _mm_sha256msg2_epu32(
+              _mm_add_epi32(_mm_sha256msg1_epu32(words[j], words[(j + 1) % 4]), shifted), last);
+        }
+        const auto rounds = _mm_add_epi32(
+            words[j], _mm_loadu_si128(reinterpret_cast<const __m128i*>(k + 4 * group)));
+        cdgh = _mm_sha256rnds2_epu32(cdgh, abef, rounds);
+        abef = _mm_sha256rnds2_epu32(abef, cdgh, _mm_shuffle_epi32(rounds, 0x0e));
       }
-      const auto rounds =
-          _mm_add_epi32(words[j], _mm_loadu_si128(reinterpret_cast<const __m128i*>(k + 4 * group)));
-      cdgh = _mm_sha256rnds2_epu32(cdgh, abef, rounds);
-      abef = _mm_sha256rnds2_epu32(abef, cdgh, _mm_shuffle_epi32(rounds, 0x0e));
-    }
-    abef = _mm_shuffle_epi32(_mm_add_epi32(abef, initial_abef), 0x1b);
-    cdgh = _mm_shuffle_epi32(_mm_add_epi32(cdgh, initial_cdgh), 0xb1);
+      abef = _mm_add_epi32(abef, initial_abef);
+      cdgh = _mm_add_epi32(cdgh, initial_cdgh);
+      block += 64;
+    } while (--count);
+    abef = _mm_shuffle_epi32(abef, 0x1b);
+    cdgh = _mm_shuffle_epi32(cdgh, 0xb1);
     _mm_storeu_si128(reinterpret_cast<__m128i*>(state_.data()), _mm_blend_epi16(abef, cdgh, 0xf0));
     _mm_storeu_si128(reinterpret_cast<__m128i*>(state_.data() + 4), _mm_alignr_epi8(cdgh, abef, 8));
   }
 #endif
 
-  void compress(const std::uint8_t* block) noexcept {
+  void compress(const std::uint8_t* block, std::size_t count = 1) noexcept {
 #if (defined(__i386__) || defined(__x86_64__)) && (defined(__clang__) || defined(__GNUC__))
     static const bool accelerated = has_sha_instructions();
     if (accelerated) {
-      compress_x86(block);
+      compress_x86(block, count);
       return;
     }
 #endif
+    do {
+      compress_portable(block);
+      block += 64;
+    } while (--count);
+  }
+
+  void compress_portable(const std::uint8_t* block) noexcept {
     std::uint32_t w[64]{};
     for (std::size_t i = 0; i < 16; ++i) {
       w[i] = (static_cast<std::uint32_t>(block[4 * i]) << 24) |

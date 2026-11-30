@@ -77,6 +77,9 @@ Diagnostics diagnostics() noexcept {
   return {value > 0 ? static_cast<std::uint32_t>(value) : 0, value == writer_bit,
           quarantine_registry.writes_disabled()};
 }
+bool idle_for_preview() noexcept {
+  return ReadAcquire(&gate) == 0 && !quarantine_registry.writes_disabled();
+}
 bool writer_undisturbed(const WriterScope& scope) noexcept {
   if (scope.call.thread != GetCurrentThreadId() || scope.call.parser != config.parser ||
       atomic_read(gate) != writer_bit || !scope.token || scope.token != writer_sequence ||

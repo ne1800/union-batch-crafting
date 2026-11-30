@@ -136,15 +136,19 @@ ubc::GrindMaterialProofs grind_station_proof(const Context& c,
 // TLS is initialized on scope entry. The millions of subsequent
 // local scope checks perform no OS, engine or module reads.
 std::uint32_t grind_preview_current_thread() noexcept {
-  static thread_local const std::uint32_t actual = GetCurrentThreadId();
+  static thread_local std::uint32_t actual = 0;
+  if (!actual)
+    actual = GetCurrentThreadId();
   return actual;
 }
-bool grind_scope_quiet(std::uint32_t thread, const bc::Diagnostics& bridge) noexcept {
-  return ReadAcquire(&installed) && ReadAcquire(&engine_thread) == static_cast<LONG>(thread) &&
-         frame_depth == 1 && !update_depth && !info_depth && !choice_depth && !station_depth &&
-         !collection_depth && !resolved_read_depth && !grind_preview_input_depth &&
-         !bridge.readers && !bridge.writes_disabled && !handoff.active() &&
-         result_guard.permits_next() && !cool_destroy_depth && !grind_capture_leased;
+bool grind_owner_quiet() noexcept {
+  return frame_depth == 1 &&
+         !(update_depth | info_depth | choice_depth | station_depth | collection_depth |
+           resolved_read_depth | grind_preview_input_depth | cool_destroy_depth) &&
+         !handoff.active() && result_guard.permits_next() && !grind_capture_leased;
+}
+bool grind_thread_bound(std::uint32_t thread) noexcept {
+  return ReadAcquire(&installed) && ReadAcquire(&engine_thread) == static_cast<LONG>(thread);
 }
 bool observe_grind_preview_scope(void* object, shpreview::FrameObservation& out) noexcept {
   out = {};
@@ -163,7 +167,8 @@ bool observe_grind_preview_scope(void* object, shpreview::FrameObservation& out)
   out.input_serial = grind_preview_input_serial;
   out.active_scope = grind_preview_scope.active;
   out.writer = bridge.writer || amount_patch.active();
-  out.quiet = grind_scope_quiet(thread, bridge);
+  out.quiet = grind_thread_bound(thread) && !bridge.readers && !bridge.writes_disabled &&
+              grind_owner_quiet();
   return true;
 }
 // The expected frame passed begin() with quiet=true, writer=false, depth=1
@@ -173,14 +178,18 @@ bool matches_grind_preview_scope(void* object,
   const auto& scope = grind_preview_scope;
   const auto& k = expected.key;
   const auto thread = grind_preview_current_thread();
-  const auto bridge = bc::diagnostics();
   return object == &scope && scope.active && !scope.failed && !grind_preview_overflow &&
          scope.serial == expected.scope_serial &&
          grind_preview_input_serial == expected.input_serial && generation == k.generation &&
          frame == k.frame && thread == k.thread && scope.bound.world == k.world &&
          scope.bound.hero == k.hero && scope.bound.station == k.station &&
-         k.manager == s::information_manager && k.production_kind == 11 && !bridge.writer &&
-         !amount_patch.active() && grind_scope_quiet(thread, bridge);
+         k.manager == s::information_manager && k.production_kind == 11 && !amount_patch.active() &&
+         grind_thread_bound(thread) && bc::idle_for_preview() && grind_owner_quiet();
+}
+// Synchronous private-buffer work calls no engine or source reader. Only the
+// installation, engine-thread binding and bridge gates can change on another thread.
+bool grind_after_private_copy(void*, const shpreview::FrameObservation& expected) noexcept {
+  return grind_thread_bound(expected.current_thread) && bc::idle_for_preview();
 }
 bool grind_preview_station_path(const Context& c) noexcept {
   return cool_runtime_path().valid && end_path(c.station).valid &&
@@ -239,7 +248,9 @@ GrindPreviewLease::GrindPreviewLease(const Context& c, bool include_selection) n
         choice.current = {recipe->grind->function.symbol, session.quantity()};
   failure_stage = 3;
   const bool captured = grind_preview_reader->capture_selection(
-      memory, {&grind_preview_scope, observe_grind_preview_scope, matches_grind_preview_scope},
+      PreviewRecording::active ? memory : grind_recording_memory,
+      {&grind_preview_scope, observe_grind_preview_scope, matches_grind_preview_scope,
+       grind_after_private_copy},
       expected, before, choice);
   statistics = grind_preview_reader->statistics();
   if (!captured) {

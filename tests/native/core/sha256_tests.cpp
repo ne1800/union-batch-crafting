@@ -64,6 +64,22 @@ int main() {
       bytes[i] = static_cast<std::uint8_t>((i * 29 + 7) % 256);
     check(bytes.data(), bytes.size(), expected[index]);
   }
+  struct Split {
+    std::size_t first, second, expected_index;
+  };
+  for (const auto split :
+       {Split{1, 63, 3}, Split{63, 1, 3}, Split{55, 1, 1}, Split{64, 64, 6}, Split{3, 125, 6}}) {
+    alignas(16) std::array<std::uint8_t, 129> storage{};
+    for (const std::size_t offset : {0u, 1u}) {
+      auto* data = storage.data() + offset;
+      for (std::size_t i = 0; i < split.first + split.second; ++i)
+        data[i] = static_cast<std::uint8_t>(i * 29 + 7);
+      ubc::Sha256 hash;
+      hash.update(data, split.first);
+      hash.update(data + split.first, split.second);
+      require(hex(hash.finish()) == expected[split.expected_index], "split block and alignment");
+    }
+  }
   ubc::Sha256 continued;
   continued.update("a", 1);
   (void)continued.finish();
