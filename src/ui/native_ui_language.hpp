@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "ubc/text/ui_language.hpp"
+#include "native_code_policy.hpp"
 #include "ubc/engine/native_menu_abi.hpp"
 #include "ubc/engine/runtime_script.hpp"
 #include "ubc/engine/windows_probe.hpp"
@@ -24,6 +25,7 @@ inline bool string_equals(const vm::Symbol& symbol, std::string_view expected) n
 }
 
 inline bool german_script(bool main_menu) noexcept {
+  ui_code::use_default_if_needed();
   // The standalone control probe opens before the game scripts have loaded.
   // Its own menu parser already contains the localized load and save labels.
   if (main_menu && crafting_ui::verify_menu_parser(code_memory) != nullptr)

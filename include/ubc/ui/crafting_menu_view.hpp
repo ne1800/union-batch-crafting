@@ -4,6 +4,23 @@
 #include "ubc/engine/read_only_memory.hpp"
 
 namespace ubc::crafting_ui {
+enum class CallbackState { absent, present, unknown };
+inline CallbackState callback_state(ReadOnlyMemory memory, std::uint32_t wanted) noexcept {
+  std::uint32_t node{};
+  if (!wanted || !memory.copy(0xab6464, &node, sizeof(node)))
+    return CallbackState::unknown;
+  unsigned matches = 0;
+  for (unsigned n = 0; node && n < 128; ++n) {
+    std::array<std::uint32_t, 2> link{};
+    if (!memory.copy(node, link.data(), sizeof(link)) || !link[0])
+      return CallbackState::unknown;
+    matches += link[0] == wanted;
+    node = link[1];
+  }
+  if (node || matches > 1)
+    return CallbackState::unknown;
+  return matches ? CallbackState::present : CallbackState::absent;
+}
 struct BackdropResult {
   const char* event;
   bool view_valid;

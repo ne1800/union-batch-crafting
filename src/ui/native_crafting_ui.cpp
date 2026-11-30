@@ -469,6 +469,7 @@ bool compose_script_notice(Frame& frame, unsigned width, unsigned height, const 
 #if defined(_WIN32) && defined(_M_IX86)
 #include <windows.h>
 #include "ubc/engine/windows_probe.hpp"
+#include "native_code_policy.hpp"
 namespace ubc {
 namespace {
 namespace m = native_menu;
@@ -505,7 +506,7 @@ bool shift() noexcept {
   const auto pressed = reinterpret_cast<m::KeyPressed>(function);
   return pressed(input, 0x2a) || pressed(input, 0x36);
 }
-CraftingMenuAction action(int key) noexcept {
+CraftingMenuAction read_action(int key) noexcept {
   using A = CraftingMenuAction;
   switch (key) {
   case m::key_return:
@@ -550,6 +551,12 @@ CraftingMenuAction action(int key) noexcept {
   default:
     return A::none;
   }
+}
+CraftingMenuAction action(int key, bool& fault) noexcept {
+  auto result = CraftingMenuAction::none;
+  const bool ok = ui_code::attempt([&] { result = read_action(key); });
+  fault = !ok;
+  return result;
 }
 bool size(unsigned& width, unsigned& height) noexcept {
   DWORD process = 0;
@@ -613,8 +620,6 @@ namespace {
 const char* apply_view_backdrop(void* view) noexcept {
   if (m::read<std::uintptr_t>(view, m::view_back_texture))
     return "ui_backdrop_texture_in_use";
-  if (const char* mismatch = crafting_ui::verify_backdrop(engine_code))
-    return mismatch;
   // The window owns the texture reference until ScreenDone destroys it.
   Text black("BLACK.TGA");
   reinterpret_cast<m::ViewInsertBack>(m::view_insert_back)(view, black.get());
@@ -631,7 +636,12 @@ crafting_ui::BackdropResult NativeCraftingUi::apply_backdrop() noexcept {
     return {opened() ? "ui_backdrop_view_mismatch" : "ui_backdrop_window_closed", false};
   if (const char* mismatch = crafting_ui::verify_strings(engine_code))
     return {mismatch, false};
-  return view.backdrop(apply_view_backdrop);
+  if (const char* mismatch = crafting_ui::verify_backdrop(engine_code))
+    return {mismatch, false};
+  crafting_ui::BackdropResult result{};
+  if (!ui_code::attempt([&] { result = view.backdrop(apply_view_backdrop); }))
+    return {"ui_backdrop_fault", false};
+  return result;
 }
 bool NativeCraftingUi::update_size() noexcept {
   unsigned width = 0, height = 0;
@@ -692,20 +702,25 @@ int NativeCraftingUi::handle(CraftingSession& session, int key,
                              crafting_ui_diagnostics::Action* diagnostic) noexcept {
   if (diagnostic)
     *diagnostic = {};
+  const bool has_focus = focused();
+  bool fault = false;
+  const auto input = has_focus ? action(key, fault) : CraftingMenuAction::none;
+  if (fault) {
+    text_rejection_ = "ui_input_fault";
+    text_view_rejected_ = true;
+    return 0;
+  }
   if (mode_ != Mode::selection) {
     if (!focused()) {
       notice_input_.observe(0, false, false);
       return 1;
     }
-    const auto a = action(key);
-    if ((a == CraftingMenuAction::confirm || a == CraftingMenuAction::back) &&
+    if ((input == CraftingMenuAction::confirm || input == CraftingMenuAction::back) &&
         notice_input_.press())
       dismiss_ = true;
     return 1;
   }
-  const bool has_focus = focused();
-  const auto observed = crafting_ui_diagnostics::dispatch(
-      menu_, session, key, has_focus ? action(key) : CraftingMenuAction::none, has_focus);
+  const auto observed = crafting_ui_diagnostics::dispatch(menu_, session, key, input, has_focus);
   if (diagnostic)
     *diagnostic = observed;
   return 1;
@@ -713,22 +728,31 @@ int NativeCraftingUi::handle(CraftingSession& session, int key,
 bool NativeCraftingUi::submit() noexcept {
   if (!opened() || !frame_.valid || text_view_rejected_)
     return false;
-  if (const char* mismatch = crafting_ui::verify_strings(engine_code)) {
+  const char* mismatch = crafting_ui::verify_strings(engine_code);
+  if (!mismatch)
+    mismatch = crafting_ui::verify_code(engine_code, crafting_ui::text_sites);
+  if (mismatch) {
     text_rejection_ = mismatch;
     text_view_rejected_ = true;
     return false;
   }
   text_rejection_ = nullptr;
-  text_view_rejected_ = !menu_view().submit([this](void* view) {
-    reinterpret_cast<m::ObjectFunction>(m::view_clear_printwin)(view);
-    Text font("FONT_OLD_10_WHITE.TGA");
-    reinterpret_cast<m::ViewSetFont>(m::view_set_font)(view, font.get());
-    for (std::size_t i = 0; i < frame_.count; ++i) {
-      const auto& line = frame_.lines[i];
-      Text text(line.text.data());
-      reinterpret_cast<m::ViewPrint>(m::view_print)(view, line.x, line.y, text.get());
-    }
+  bool submitted = false;
+  const bool returned = ui_code::attempt([&] {
+    submitted = menu_view().submit([this](void* view) {
+      reinterpret_cast<m::ObjectFunction>(m::view_clear_printwin)(view);
+      Text font("FONT_OLD_10_WHITE.TGA");
+      reinterpret_cast<m::ViewSetFont>(m::view_set_font)(view, font.get());
+      for (std::size_t i = 0; i < frame_.count; ++i) {
+        const auto& line = frame_.lines[i];
+        Text text(line.text.data());
+        reinterpret_cast<m::ViewPrint>(m::view_print)(view, line.x, line.y, text.get());
+      }
+    });
   });
+  text_view_rejected_ = !returned || !submitted;
+  if (!returned)
+    text_rejection_ = "ui_text_fault";
   return !text_view_rejected_;
 }
 bool NativeCraftingUi::render(const CraftingSession& session, bool execution_enabled) noexcept {
@@ -742,7 +766,11 @@ bool NativeCraftingUi::render(const CraftingSession& session, bool execution_ena
          submit();
 }
 #ifdef UBC_ENABLE_DNDR
-CraftingMenuAction NativeCraftingUi::station_action(int key) noexcept { return action(key); }
+bool NativeCraftingUi::station_action(int key, CraftingMenuAction& result) noexcept {
+  bool fault = false;
+  result = action(key, fault);
+  return !fault;
+}
 
 bool NativeCraftingUi::render_station_quantity(const StationQuantity& menu, bool cooking) noexcept {
   using L = ui_text::Label;
@@ -772,21 +800,26 @@ bool NativeCraftingUi::render_station_quantity(const StationQuantity& menu, bool
   return submit();
 }
 
-void NativeCraftingUi::show_station_progress(unsigned completed, unsigned selected,
-                                             bool cooking) noexcept {
+const char* NativeCraftingUi::show_station_progress(unsigned completed, unsigned selected,
+                                                    bool cooking) noexcept {
   auto* screen = pointer(m::screen_pointer);
   if (!screen || !w::readable(screen, 4) ||
       m::read<std::uintptr_t>(screen, 0) != m::menu_view_vtable ||
-      crafting_ui::verify_strings(engine_code))
-    return;
+      crafting_ui::verify_strings(engine_code) ||
+      crafting_ui::verify_code(engine_code, crafting_ui::text_sites))
+    return "ui_progress_view_rejected";
   char line[64]{};
   if (cooking)
     std::snprintf(line, sizeof(line), "%s %u / %u", window_.texts().recipe(0), completed, selected);
   else
     std::snprintf(line, sizeof(line), window_.texts()[ui_text::Label::steel_progress], completed,
                   selected);
-  Text message(line);
-  reinterpret_cast<m::ViewPrint>(m::view_print)(screen, 320, 1400, message.get());
+  if (!ui_code::attempt([&] {
+        Text message(line);
+        reinterpret_cast<m::ViewPrint>(m::view_print)(screen, 320, 1400, message.get());
+      }))
+    return "ui_text_fault";
+  return nullptr;
 }
 #endif
 bool NativeCraftingUi::render_failure() noexcept {

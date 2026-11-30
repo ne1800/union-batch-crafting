@@ -10,7 +10,10 @@
 #include "ubc/engine/pe_guard.hpp"
 #include "ubc/core/sha256.hpp"
 
+#include "ubc/engine/owned_code_ranges.hpp"
+
 namespace ubc::windows_probe {
+inline OwnedCodeRanges owned_code_ranges{};
 
 inline bool readable(const void* pointer, std::size_t size, bool executable = false,
                      bool engine = false) noexcept {
@@ -166,7 +169,10 @@ inline void jump(std::uint8_t* bytes, std::uintptr_t from, std::uintptr_t to) no
 // Site: address, patch_size, guard_size, original[32].
 template <typename Site, std::size_t N> class Hooks {
 public:
-  explicit Hooks(const std::array<Site, N>& sites) noexcept : sites_(sites) {}
+  explicit Hooks(const std::array<Site, N>& sites) noexcept : sites_(sites) {
+    for (const auto& site : sites_)
+      owned_code_ranges.add(site.address, site.guard_size);
+  }
   void* original(std::size_t index) const noexcept { return prepared_[index].trampoline; }
 
   bool prepare(const std::array<std::uintptr_t, N>& destinations) noexcept {

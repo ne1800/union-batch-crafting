@@ -181,6 +181,7 @@ bool verify_grind_amount(const bc::WriterScope& scope, const cat::Descriptor& re
 shdestroy::Snapshot grind_destroy_snapshot(bool initial) noexcept;
 
 // Diagnostics
+void log_engine_change(const ubc::call_only::Change& change) noexcept;
 void event(const char* name, int detail = 0, int quantity = 0, const char* fields = "") noexcept;
 void log_grind_check(const ubc::GrindCheck& check, int subject) noexcept;
 void log_bow_check(const char* field, int expected, int actual, int subject = 0, int quantity = 0,

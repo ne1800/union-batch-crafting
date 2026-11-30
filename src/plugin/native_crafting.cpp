@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "crafting/runtime.hpp"
+#include "../ui/native_code_policy.hpp"
 #include "ubc/catalogs/player_callbacks.hpp"
 #ifdef UBC_PLAYER_RELEASE
 #include "player_campaign_windows.hpp"
@@ -7,6 +8,7 @@
 
 namespace ubc_native {
 bool execution_enabled = false;
+static bool strict_engine_code = false;
 #ifndef UBC_PLAYER_RELEASE
 bool grind_measurement_mode = false;
 bool campfire_observation_mode = false;
@@ -59,6 +61,7 @@ static void install(bool execute) noexcept {
   DWORD written = 0;
   WriteFile(log_file, header, static_cast<DWORD>(std::strlen(header)), &written, nullptr);
   log_bytes = written;
+  ubc::ui_code::configure(module, strict_engine_code, log_engine_change);
 #ifdef UBC_PLAYER_RELEASE
   if (campaign == ubc::player_campaign::Mode::notice)
     event("script_profile_rejected");
@@ -190,6 +193,8 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     if (w::sibling_path(nullptr, ini, L"Gothic.INI") &&
         GetPrivateProfileIntW(L"UNIONBATCHCRAFTING", L"Enabled", 1, ini) != 0 &&
         ubc::player_engine::game_process()) {
+      strict_engine_code =
+          GetPrivateProfileIntW(L"UNIONBATCHCRAFTING", L"StrictEngineCode", 0, ini) != 0;
       tolerant_scripts = ubc::player_campaign::read_tolerant_scripts(ini, GetPrivateProfileIntW);
       execution_enabled = true;
     }

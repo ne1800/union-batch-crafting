@@ -7,12 +7,21 @@
 #include "ubc/engine/selection_abi.hpp"
 #include "ubc/engine/windows_probe.hpp"
 #include "ubc/ui/crafting_menu_code.hpp"
+#include "ubc/ui/crafting_menu_view.hpp"
 
 namespace ubc {
 using L = ui_text::Label;
 namespace {
 namespace m = native_menu;
 namespace w = windows_probe;
+bool call_menu(std::uintptr_t address, void* menu) noexcept {
+  __try {
+    reinterpret_cast<m::ObjectFunction>(address)(menu);
+    return true;
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return false;
+  }
+}
 void* pointer(std::uintptr_t address) noexcept {
   std::uint32_t result = 0;
   return w::copy_memory(nullptr, static_cast<std::uint32_t>(address), &result, 4)
@@ -124,13 +133,23 @@ bool NativeSelectionUi::open(BowMenuTrace* trace, BowMenuTrace* opened_trace) no
   open_rejection_ = nullptr;
   if (!can_open(trace))
     return false;
+  ui_code::use_default_if_needed();
   const ReadOnlyMemory code{nullptr, w::copy_engine_code};
   if (const char* mismatch = crafting_ui::verify_open(code, &workshop_screen_init_)) {
     open_rejection_ = mismatch;
     return false;
   }
-  reinterpret_cast<m::ObjectFunction>(m::menu_ctor)(storage_.bytes.data());
+  if (const char* mismatch = crafting_ui::verify_backdrop(code)) {
+    open_rejection_ = mismatch;
+    return false;
+  }
+  storage_ = {};
   created_ = true;
+  if (!call_menu(m::menu_ctor, object())) {
+    quarantine();
+    open_rejection_ = "ui_menu_ctor_fault";
+    return false;
+  }
   const auto table = m::read<std::uint32_t>(object(), 0);
   const auto count = m::read<std::int32_t>(object(), m::menu_item_count);
   if (trace) {
@@ -138,25 +157,34 @@ bool NativeSelectionUi::open(BowMenuTrace* trace, BowMenuTrace* opened_trace) no
     trace->equal("ui.item_count", 0, count);
   }
   if (table != m::menu_vtable || count != 0) {
-    close();
+    quarantine();
+    open_rejection_ = "ui_menu_ctor_postcondition";
     return false;
   }
   m::write<std::int32_t>(object(), m::menu_default_in_game, -1);
   m::write<std::int32_t>(object(), m::menu_default_out_game, -1);
   m::write<std::int32_t>(object(), m::menu_main_selection, -1);
-  reinterpret_cast<m::ObjectFunction>(selection_abi::menu_screen_init)(object());
+  const bool returned = call_menu(selection_abi::menu_screen_init, object());
   const auto initialized = m::read<std::int32_t>(object(), m::menu_screen_initialized);
   initialized_ = initialized == 1;
   row_ = 0;
-  language_ = ui_text::read_language();
   const auto wanted = reinterpret_cast<std::uintptr_t>(object());
   const auto top = top_callback();
   if (trace) {
     trace->equal("ui.initialized", 1, initialized);
     trace->equal("ui.input_owner", wanted, top);
   }
-  if (!initialized_ || wanted != top) {
+  const crafting_ui::MenuView view{object(), {nullptr, w::copy_memory}};
+  if (!returned || !initialized_ || wanted != top ||
+      m::read<std::uint32_t>(object(), 0) != m::menu_vtable ||
+      m::read<std::int32_t>(object(), m::menu_item_count) != 0 || !view.get()) {
+    quarantine();
+    open_rejection_ = returned ? "ui_screen_init_postcondition" : "ui_screen_init_fault";
+    return false;
+  }
+  if (!ui_code::attempt([&] { language_ = ui_text::read_language(); })) {
     close();
+    open_rejection_ = "ui_language_fault";
     return false;
   }
   if (opened_trace) {
@@ -167,16 +195,52 @@ bool NativeSelectionUi::open(BowMenuTrace* trace, BowMenuTrace* opened_trace) no
   }
   return true;
 }
+void NativeSelectionUi::quarantine() noexcept {
+  quarantined_ = true;
+  initialized_ = false;
+  const auto self = reinterpret_cast<std::uint32_t>(object());
+  const ReadOnlyMemory memory{nullptr, w::copy_memory};
+  if (crafting_ui::callback_state(memory, self) != crafting_ui::CallbackState::present)
+    return;
+  // SetEnableHandleEvent(false) uses self only as a list key. Neither it nor its pool
+  // free is allowed a foreign redirect during recovery of an unknown menu object.
+  constexpr std::uint32_t disable = 0x7a54e0;
+  constexpr crafting_ui::CodeSite cleanup_sites[]{
+      {disable, 128,
+       lhiver::digest_literal("2427833f1e4f4f52f9e94778b6ba7e5e347a6b4f7fdd19ec59420584f50557a8"),
+       "ui_callback_guard"},
+      {0x566680, 59,
+       lhiver::digest_literal("d2157ef684d81df47fafafa893736409692907549bd3e88e82d618f19074d259"),
+       "ui_callback_pool_guard"}};
+  if (crafting_ui::verify_code({nullptr, w::copy_engine_code}, cleanup_sites, 2, nullptr, nullptr))
+    return;
+  using Disable = void(__thiscall*)(void*, int);
+  ui_code::attempt([&] { reinterpret_cast<Disable>(disable)(object(), 0); });
+}
 void NativeSelectionUi::close() noexcept {
   open_rejection_ = nullptr;
   workshop_screen_init_ = false;
-  if (!created_)
+  if (!created_ || quarantined_)
     return;
-  if (initialized_)
-    reinterpret_cast<m::ObjectFunction>(selection_abi::menu_screen_done)(object());
+  const ReadOnlyMemory memory{nullptr, w::copy_memory};
+  const auto self = reinterpret_cast<std::uint32_t>(object());
+  const crafting_ui::MenuView view{object(), memory};
+  const auto empty_menu = [&] {
+    return m::read<std::uint32_t>(object(), 0) == m::menu_vtable &&
+           m::read<std::int32_t>(object(), m::menu_item_count) == 0;
+  };
+  if (!empty_menu() ||
+      (initialized_ && (!view.get() || !call_menu(selection_abi::menu_screen_done, object()))) ||
+      !empty_menu() || m::read<std::uint32_t>(object(), m::menu_window) != 0 ||
+      m::read<std::uint32_t>(object(), m::menu_inner_window) != 0 ||
+      m::read<std::int32_t>(object(), m::menu_screen_initialized) != 0 ||
+      crafting_ui::callback_state(memory, self) != crafting_ui::CallbackState::absent) {
+    quarantine();
+    return;
+  }
   initialized_ = false;
-  reinterpret_cast<m::ObjectFunction>(m::menu_dtor)(object());
-  created_ = false;
+  quarantined_ = !call_menu(m::menu_dtor, object());
+  created_ = quarantined_;
 }
 int NativeSelectionUi::handle(SelectionSession& session, int key) noexcept {
   // Do not remove or reorder callback nodes inside DoEvents.

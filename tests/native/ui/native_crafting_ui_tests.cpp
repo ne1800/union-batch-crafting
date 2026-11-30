@@ -17,6 +17,38 @@ using namespace crafting_test;
 namespace ui = ubc::crafting_ui;
 namespace m = ubc::native_menu;
 
+#include "call_only_guard_tests.hpp"
+
+void test_callback_teardown_state() {
+  using State = ui::CallbackState;
+  struct List {
+    std::uint32_t head = 0x1000, next = 0;
+    bool readable = true;
+  } list;
+  const ubc::ReadOnlyMemory memory{
+      &list, [](void* ctx, std::uint32_t at, void* out, std::size_t n) noexcept {
+        auto& data = *static_cast<List*>(ctx);
+        if (!data.readable)
+          return false;
+        if (at == 0xab6464 && n == 4) {
+          std::memcpy(out, &data.head, 4);
+          return true;
+        }
+        if (at == 0x1000 && n == 8) {
+          const std::uint32_t link[]{0x2000, data.next};
+          std::memcpy(out, link, 8);
+          return true;
+        }
+        return false;
+      }};
+  check(ui::callback_state(memory, 0x2000) == State::present, "registered callback is present");
+  list.next = list.head;
+  check(ui::callback_state(memory, 0x2000) == State::unknown, "cycle forbids reuse");
+  list.head = 0;
+  check(ui::callback_state(memory, 0x2000) == State::absent, "empty list proves detachment");
+  list.readable = false;
+  check(ui::callback_state(memory, 0x2000) == State::unknown, "unreadable list forbids teardown");
+}
 void test_menu_view() {
   constexpr std::uint32_t parent = 0x1000, inner = 0x2000;
   struct Memory {
@@ -97,20 +129,7 @@ void test_screen_init_digests() {
         "ScreenInit keeps its full function length and mismatch key");
   constexpr auto original = ubc::lhiver::digest_literal(
       "a4a67a2b4b81506fe0d3e93a85a14abc5f58f082e2751802474730a23d85e86d");
-  constexpr auto workshop = ubc::lhiver::digest_literal(
-      "866a9f319a041c92bd4f6cf4d59ea5b89c27c558c243a08da8aca7334e785de1");
-  check(screen_init->match_digest(original) == ui::CodeMatch::original,
-        "ScreenInit accepts the original Gothic II 2.6fix digest");
-  check(screen_init->match_digest(workshop) == ui::CodeMatch::alternative,
-        "ScreenInit recognizes the observed L'Hiver Workshop digest");
-  auto foreign = workshop;
-  foreign.back() ^= 1u;
-  check(screen_init->match_digest(foreign) == ui::CodeMatch::mismatch,
-        "a one-bit difference from the Workshop digest is rejected");
-  for (const auto& site : ui::open_sites)
-    if (site.address != screen_init->address)
-      check(!site.has_alternative && site.match_digest(workshop) == ui::CodeMatch::mismatch,
-            "other pre-open functions still require their original digest");
+  check(screen_init->digest == original, "ScreenInit pins the original reference function");
 }
 
 void test_menu_code_guards() {
@@ -143,16 +162,11 @@ void test_menu_code_guards() {
     mem.bytes[i] = static_cast<std::uint8_t>((i * 73u + 19u) & 0xffu);
   std::vector<std::uint8_t> long_body(mem.bytes.begin(), mem.bytes.begin() + 3066);
   const auto original_screen_digest = hash_bytes(long_body);
-  long_body.back() ^= 2u;
   std::vector<std::uint8_t> alt_body(mem.bytes.begin() + 3100, mem.bytes.begin() + 3100 + 899);
   const auto orig_alt_digest = hash_bytes(alt_body);
-  alt_body[10] ^= 0x55u;
-  alt_body[898] ^= 0xaau;
-  const auto patched_alt_digest = hash_bytes(alt_body);
   const std::array<ui::CodeSite, 2> synthetic{{
-      {mem.base, long_body.size(), original_screen_digest, "ui_screen_init_mismatch", true,
-       hash_bytes(long_body)},
-      {mem.base + 3100, 899, orig_alt_digest, "synthetic_alt_mismatch", true, patched_alt_digest},
+      {mem.base, long_body.size(), original_screen_digest, "ui_screen_init_mismatch"},
+      {mem.base + 3100, 899, orig_alt_digest, "synthetic_alt_mismatch"},
   }};
   const ubc::ReadOnlyMemory view{&mem, read};
   bool workshop = true;
@@ -171,16 +185,9 @@ void test_menu_code_guards() {
   }
   mem.bytes[3100 + 10] ^= 0x55u;
   mem.bytes[3100 + 898] ^= 0xaau;
-  check(verify() == nullptr && !workshop,
-        "an alternative Blit alone does not identify a Workshop ScreenInit");
-  mem.bytes[long_body.size() - 1] ^= 2u;
-  check(verify() == nullptr && workshop,
-        "the accepted alternative ScreenInit is identified after all checks pass");
-  mem.bytes[3100 + 400] ^= 1u;
-  const char* alt_mismatch = verify();
-  check(alt_mismatch && !std::strcmp(alt_mismatch, "synthetic_alt_mismatch") && !workshop,
-        "a later mismatch rejects the guard and clears the previous Workshop match");
-  mem.bytes[3100 + 400] ^= 1u;
+  check(verify() && !workshop, "unclassified differences fail without a module reader");
+  mem.bytes[3100 + 10] ^= 0x55u;
+  mem.bytes[3100 + 898] ^= 0xaau;
   mem.blocked_begin = mem.base + 512;
   mem.blocked_end = mem.base + 516;
   const char* unreadable = verify();
@@ -284,8 +291,18 @@ int test_local_exe_code_guards(const char* path) {
     saved[i] = exe[off];
     exe[off] = union_patches[i].second;
   }
-  check(ui::verify_backdrop(mem) == nullptr,
-        "Union 1.0m patched zCView::Blit passes backdrop verification");
+  auto canonical = exe;
+  for (std::size_t i = 0; i < union_patches.size(); ++i)
+    canonical[union_patches[i].first - m::image_base] = saved[i];
+  Image baseline{&canonical};
+  ui::CodePolicy policy{{&baseline, read},
+                        {{},
+                         [](void*, std::uint32_t, std::size_t, bool,
+                            ubc::call_only::Module&) noexcept { return false; },
+                         [](std::uint32_t, std::size_t) noexcept { return false; }}};
+  check(ui::verify_code(mem, ui::backdrop_sites.data(), ui::backdrop_sites.size(), nullptr,
+                        &policy) == nullptr,
+        "the complete Union viewport correction passes");
   exe[0x007a63c0 - m::image_base] ^= 1u;
   check(ui::verify_backdrop(mem) &&
             !std::strcmp(ui::verify_backdrop(mem), "ui_backdrop_blit_mismatch"),
@@ -293,6 +310,46 @@ int test_local_exe_code_guards(const char* path) {
   exe[0x007a63c0 - m::image_base] ^= 1u;
   for (std::size_t i = 0; i < union_patches.size(); ++i)
     exe[static_cast<std::size_t>(union_patches[i].first - m::image_base)] = saved[i];
+
+  // Rebuild the two CALL operands in a copy of the local executable. The target
+  // module and its permissions are synthetic and no engine code is executed.
+  struct Handler {
+    std::uint32_t address;
+  } handler{};
+  policy.inspection.memory = {
+      &handler, [](void* ctx, std::uint32_t at, void* out, std::size_t size) noexcept {
+        if (at != static_cast<Handler*>(ctx)->address || size > 8)
+          return false;
+        std::memset(out, 0x55, size);
+        return true;
+      }};
+  policy.inspection.module = [](void* ctx, std::uint32_t at, std::size_t, bool,
+                                ubc::call_only::Module& owner) noexcept {
+    owner.base = at;
+    return at == static_cast<Handler*>(ctx)->address;
+  };
+  const auto base = ubc::selection_abi::menu_screen_init;
+  const auto start = base - m::image_base;
+  const auto verify = [&] {
+    return ui::verify_code(mem, ui::open_sites.data(), ui::open_sites.size(), nullptr, &policy);
+  };
+  for (auto destination : {0x77886770u, 0x62036770u}) {
+    handler.address = destination;
+    for (auto offset : {0x750u, 0x940u}) {
+      const std::uint32_t operand = destination - (base + offset + 5);
+      std::memcpy(exe.data() + start + offset + 1, &operand, 4);
+    }
+    policy.strict = false;
+    check(verify() == nullptr, "loaded ScreenInit redirects survive relocation");
+    policy.strict = true;
+    check((verify() == nullptr) == (destination == 0x77886770u),
+          "strict mode preserves the exact historical ScreenInit version");
+    policy.strict = false;
+    exe[start + 37] ^= 1;
+    check(verify() != nullptr, "unrelated change next to two valid redirects fails");
+    exe[start + 37] ^= 1;
+  }
+  std::memcpy(exe.data() + start, canonical.data() + start, 3066);
 
   const auto mutate_table = [&](const ui::CodeSite* sites, std::size_t count) {
     for (std::size_t i = 0; i < count; ++i) {
@@ -842,6 +899,8 @@ int main(int argc, [[maybe_unused]] char** argv) {
     return EXIT_FAILURE;
   }
   test_menu_view();
+  test_callback_teardown_state();
+  test_call_only_guards();
   test_screen_init_digests();
   test_menu_code_guards();
   test_translations();

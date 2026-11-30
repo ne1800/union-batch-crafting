@@ -18,6 +18,35 @@ void event(const char* name, int detail, int quantity, const char* fields) noexc
   log_bytes += written;
   ++log_events;
 }
+void log_engine_change(const ubc::call_only::Change& change) noexcept {
+  char bytes[17]{};
+  for (std::size_t i = 0; i < change.size; ++i)
+    std::snprintf(bytes + 2 * i, 3, "%02x", change.bytes[i]);
+  const auto& target = change.target;
+  const bool source_only = !target.address;
+  const auto rva = source_only
+                       ? change.site + change.first_difference - ubc::native_menu::image_base
+                   : target.module.base ? target.address - target.module.base
+                                        : 0;
+  const char* name = source_only             ? "Gothic2.exe"
+                     : target.module.name[0] ? target.module.name
+                                             : "unknown";
+  char fields[256]{};
+  std::snprintf(
+      fields, sizeof(fields),
+      R"(,"site":%u,"offset":%u,"first_difference":%u,"module":"%s","rva":%u,"target":%u,"bytes":"%s","reason":"%s")",
+      change.site, change.offset, change.first_difference, name, rva, target.address, bytes,
+      change.reason);
+  // Suppress repeated observations of an identical change while still rechecking live code.
+  static std::array<std::array<char, sizeof(fields)>, 48> recent{};
+  static std::size_t cursor = 0;
+  for (const auto& line : recent)
+    if (!std::strcmp(line.data(), fields))
+      return;
+  std::memcpy(recent[cursor].data(), fields, sizeof(fields));
+  cursor = (cursor + 1) % recent.size();
+  event(change.accepted ? "engine_change_accepted" : "engine_change_rejected", 0, 0, fields);
+}
 void log_grind_check(const ubc::GrindCheck& check, int subject) noexcept {
   if (!check.field)
     return;
