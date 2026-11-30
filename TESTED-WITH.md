@@ -6,6 +6,10 @@ Gothic II: Night of the Raven / Die Nacht des Raben, Windows x86, 2.6 fix, Union
 
 ## Campaign compatibility · Kampagnenverträglichkeit
 
+**0.0.71 candidate.** The player ZIP and Workshop archive contain the same pinned Windows x86 DLL. The in-game checks at the grindstone and alchemy table are pending.
+
+**Kandidat 0.0.71.** Spieler-ZIP und Workshop-Archiv enthalten dieselbe gepinnte Windows-x86-DLL. Die Spieltests an Schleifstein und Alchemietisch stehen aus.
+
 **0.0.70** was tested in game with the player build `79a96186…`. It has the same code as the release DLL `8b345b38…` but still carries the 0.0.69 version resource. In Marcello L’Hiver DE 2.0.4 with the exact script file, the first grindstone calculation after loading took 30.4 ms in slot 17 and 31.7 ms in slot 14. In each save, an order sharpened two rough swords. In slot 14, an alchemy order made two swamp tobaccos. The complete inventory matched after each order (418 item types). The stove in slot 14 was not tested in this run because a cook occupied the kitchen during the day. In a new game of German Night of the Raven 2.6 without a campaign mod, the plugin verified all 36 recipes. Alchemy orders made two essences of healing and two honey tobaccos, and an anvil order forged two ore longswords. The inventory matched each time.
 
 For the tolerant check, a test VDF with a newer archive timestamp loaded a Marcello script file with one changed byte: roasting meat at the stove yields two pieces instead of one. After loading slot 14, the notice reported 97 of 98 matching recipes in German. At night, the unchanged mushroom dish at the stove ran as an order of two. The changed meat recipe stayed in the original dialogue and turned one raw piece into two roast meat. The inventory matched after each step (418 and 419 item types). The test VDF was removed afterwards, and every run exited without saving.

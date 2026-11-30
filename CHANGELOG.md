@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.71** The crafting menu now recognizes redirects from other plugins even when their load addresses change. It checks the menu window and input owner before taking over a station. The player log identifies the affected instruction and target module. Set `StrictEngineCode=1` in Gothic.INI to use the previous strict profile. Inventory operations retain their existing checks.
+
 - **0.0.70** If Marcello L’Hiver is selected with an untested script file, the plugin now checks each recipe on its own (`TolerantScripts=1`, default). A notice at the start shows how many of the 98 recipes match. Matching recipes offer quantity selection, and changed ones keep the original dialogue. `TolerantScripts=0` in `Gothic.INI` keeps batch crafting limited to the exactly tested `GOTHIC.DAT`. The grindstone menu bundles its protected memory reads, so the first calculation after loading takes about 30 ms instead of up to 50 ms.
 
 - **0.0.69** In Marcello L’Hiver, the grindstone now offers the available quantity of rough swords directly after loading a save, including swords still packed in a large inventory. The preview reads long inventories in chunks and logs identical consecutive rejections once.
@@ -43,6 +45,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.71** Das Herstellungsmenü erkennt Weiterleitungen anderer Plugins auch dann, wenn sich deren Ladeadresse ändert. Vor der Übernahme einer Station prüft es das Menüfenster und den Eingabebesitzer. Im Spielerlog stehen die betroffene Stelle und das Zielmodul. Mit `StrictEngineCode=1` in der Gothic.INI gilt das bisherige strenge Profil. Für Inventareingriffe gelten weiterhin die bisherigen Prüfungen.
 
 - **0.0.70** Ist Marcello L’Hiver mit einer ungetesteten Skriptdatei gewählt, prüft das Plugin jetzt jedes Rezept einzeln (`TolerantScripts=1`, Standard). Ein Hinweis beim Start zeigt, wie viele der 98 Rezepte passen. Passende Rezepte bieten die Mengenwahl, geänderte bleiben im Originaldialog. Mit `TolerantScripts=0` in der `Gothic.INI` bleibt die Mengenwahl auf die exakt geprüfte `GOTHIC.DAT` beschränkt. Das Schleifsteinmenü bündelt seine geschützten Lesezugriffe. Die erste Berechnung nach dem Laden dauert dadurch rund 30 ms statt bis zu 50 ms.
 
