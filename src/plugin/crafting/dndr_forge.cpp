@@ -413,9 +413,15 @@ bool forge_event(void* menu, int key) noexcept {
     stop("external_menu");
     return false;
   }
-  if (window.owns_input() && window.focused() && !closing)
-    chooser.handle(window.station_action(key));
-  else
+  if (window.owns_input() && window.focused() && !closing) {
+    ubc::CraftingMenuAction action{};
+    if (!window.station_action(key, action)) {
+      passthrough = true;
+      stop("ui_input_fault");
+      return false;
+    }
+    chooser.handle(action);
+  } else
     stop("focus_lost");
   return true;
 }
@@ -450,7 +456,12 @@ void forge_frame() noexcept {
       stop("window_rejected");
       return;
     }
-    window.apply_backdrop();
+    const auto backdrop = window.apply_backdrop();
+    if (!backdrop.view_valid) {
+      passthrough = true;
+      stop(backdrop.event);
+      return;
+    }
     station_event("menu_opened", opening_stock.input_count, static_cast<int>(chooser.maximum()));
   }
   if (window.opened()) {
@@ -504,9 +515,17 @@ void forge_frame() noexcept {
       return;
     if (!witness(f::Witness::neutral))
       return;
-    if (order.selected() > 1)
-      window.show_station_progress(order.completed(), order.selected(),
-                                   station->kind != f::Station::forge);
+    if (order.selected() > 1) {
+      const char* issue = window.show_station_progress(order.completed(), order.selected(),
+                                                       station->kind != f::Station::forge);
+      if (issue) {
+        event(issue);
+        if (order.active()) {
+          stop("progress_rejected");
+          return;
+        }
+      }
+    }
     if (!order.active())
       station_event("order_complete", static_cast<int>(order.completed()));
     return;

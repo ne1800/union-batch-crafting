@@ -29,9 +29,11 @@ public:
   static std::uint32_t top_callback() noexcept;
 
 private:
+  void quarantine() noexcept;
   native_menu::MenuStorage storage_{};
   bool created_ = false, initialized_ = false;
   bool workshop_screen_init_ = false;
+  bool quarantined_ = false;
   const char* open_rejection_ = nullptr;
   ui_text::Language language_ = &ui_text::en::table;
   unsigned row_ = 0;

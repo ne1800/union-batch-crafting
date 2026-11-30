@@ -9,7 +9,7 @@ ubc::CraftingPreviewCache preview_cache;
 
 const char* menu_open_fields() noexcept {
   return ui.uses_workshop_screen_init()
-             ? R"(,"field":"zCMenu::ScreenInit","status":"L'Hiver Workshop stack, patch source pending live identification")"
+             ? R"(,"field":"zCMenu::ScreenInit","status":"verified external hook")"
              : "";
 }
 

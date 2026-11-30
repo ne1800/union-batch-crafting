@@ -25,11 +25,14 @@ Beende Gothic. Die optionalen Einstellungen gehören in `system/Gothic.INI` nebe
 Enabled=1
 Language=auto
 TolerantScripts=1
+StrictEngineCode=0
 ```
 
 `Enabled=0` schaltet das Plugin ab. Fehlt der Schlüssel oder steht er auf 1, ist es aktiv. Für das Mengenmenü erkennt `auto` deutsche Spieltexte und wählt sonst Englisch. Mit `de` oder `en` legst du die Sprache fest.
 
 Mit `TolerantScripts=1` (Standard) prüft das Plugin bei ausgewähltem Marcello L’Hiver auch eine ungetestete Skriptfassung. Passt mindestens ein Rezept, zeigt ein Hinweis die Anzahl. Passt keines oder scheitert die Parserprüfung, bleiben alle Rezepte im Originaldialog. Für jedes Rezept müssen die Rezept- und Stationsfunktionen einschließlich ihrer Skripttexte übereinstimmen. Die übrigen Rezepte nutzen den Originaldialog. Stationsobjekte und Animationen müssen weiterhin zur unterstützten Spielumgebung passen. Mit `TolerantScripts=0` ist die Mengenwahl nur bei einer exakt geprüften DAT aktiv.
+
+Mit `StrictEngineCode=0` (Standard) akzeptiert das Menü erkennbare Weiterleitungen in ausführbaren Plugin-Code. Es prüft die übrigen Befehle und kontrolliert das Fenster vor der Eingabeübernahme. Im Plugin-Log stehen Änderungen mit Offset und Zielmodul. Mit `StrictEngineCode=1` müssen die bisher geprüften Funktionsfassungen vorliegen. Für Inventarzugriffe und eigene Hookstellen gelten immer die gesonderten Prüfungen.
 
 <a id="compatibility"></a>
 

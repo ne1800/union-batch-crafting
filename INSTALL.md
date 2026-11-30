@@ -25,11 +25,14 @@ Close Gothic. To override the defaults, edit `system/Gothic.INI` beside `Gothic2
 Enabled=1
 Language=auto
 TolerantScripts=1
+StrictEngineCode=0
 ```
 
 `Enabled=0` turns the plugin off. Removing the key or setting it to 1 enables it. For the quantity menu, `auto` detects German game text and otherwise uses English. Choose `de` or `en` to force a language.
 
 With `TolerantScripts=1` (default), selecting Marcello L’Hiver enables a per-recipe check on an untested script version. When at least one recipe matches, a notice shows the count. If none match or the parser check fails, all recipes use the original dialog. Each needs matching recipe and station functions, including their script text. Other recipes use the original dialog. Station objects and animations must still match the supported game setup. Set `TolerantScripts=0` to enable batch crafting only with an exactly tested DAT.
+
+With `StrictEngineCode=0` (default), the menu accepts recognized redirects into executable plugin code. It verifies the remaining instructions and checks the window before taking input. The plugin log records changes with their offsets and destination modules. Set `StrictEngineCode=1` to require the previously verified function versions. Inventory operations and the plugin’s own hook sites always use their dedicated checks.
 
 <a id="compatibility"></a>
 
