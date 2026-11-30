@@ -32,7 +32,7 @@ repos:
     hooks:
       - id: shellcheck
   - repo: https://github.com/DavidAnson/markdownlint-cli2
-    rev: v0.24.0
+    rev: v0.24.1
     hooks:
       - id: markdownlint-cli2
         exclude: ^docs/reports/
@@ -61,12 +61,12 @@ repos:
       - id: jactionlint
         name: Lint GitHub Actions workflows
         language: system
-        entry: mise x jactionlint@2.5.0 -- jactionlint
+        entry: mise x jactionlint@2.6.0 -- jactionlint
         files: ^\.github/workflows/[^/]+\.ya?ml$
       - id: renovate-config
         name: Validate Renovate configuration
         language: system
-        entry: mise x -- npm exec --yes --ignore-scripts --package=renovate@44.232.0 -- renovate-config-validator --strict --no-global
+        entry: mise x -- npm exec --yes --ignore-scripts --package=renovate@44.247.0 -- renovate-config-validator --strict --no-global
         files: ^renovate\.json$
       - id: bilingual-docs
         name: Check bilingual documentation
