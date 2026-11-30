@@ -6,9 +6,9 @@ Gothic II: Night of the Raven / Die Nacht des Raben, Windows x86, 2.6 fix, Union
 
 ## Campaign compatibility · Kampagnenverträglichkeit
 
-**0.0.71 candidate.** The player ZIP and Workshop archive contain the same pinned Windows x86 DLL. The in-game checks at the grindstone and alchemy table are pending.
+**0.0.71** was tested from the Workshop archive in Marcello L’Hiver DE 2.0.4. The grindstone sharpened two rough two-handers. The alchemy menu opened in the same run, but the test stopped before submitting its order. With ScreenInfo loaded at a different address and in a different plugin order, both menus opened and the alchemy table produced two swamp tobaccos. The complete inventory matched after each completed order.
 
-**Kandidat 0.0.71.** Spieler-ZIP und Workshop-Archiv enthalten dieselbe gepinnte Windows-x86-DLL. Die Spieltests an Schleifstein und Alchemietisch stehen aus.
+**0.0.71** wurde in Marcello L’Hiver DE 2.0.4 aus dem Workshop-Archiv geladen. Am Schleifstein wurden zwei grobe Zweihänder geschärft. Im selben Lauf öffnete sich das Alchemiemenü, der Test endete vor dem Auftrag. Mit anderer Pluginreihenfolge und verschobener ScreenInfo-Ladeadresse öffneten sich beide Menüs, und der Alchemietisch stellte zweimal Sumpftabak her. Nach beiden abgeschlossenen Aufträgen stimmte das vollständige Inventar.
 
 **0.0.70** was tested in game with the player build `79a96186…`. It has the same code as the release DLL `8b345b38…` but still carries the 0.0.69 version resource. In Marcello L’Hiver DE 2.0.4 with the exact script file, the first grindstone calculation after loading took 30.4 ms in slot 17 and 31.7 ms in slot 14. In each save, an order sharpened two rough swords. In slot 14, an alchemy order made two swamp tobaccos. The complete inventory matched after each order (418 item types). The stove in slot 14 was not tested in this run because a cook occupied the kitchen during the day. In a new game of German Night of the Raven 2.6 without a campaign mod, the plugin verified all 36 recipes. Alchemy orders made two essences of healing and two honey tobaccos, and an anvil order forged two ore longswords. The inventory matched each time.
 
@@ -20,6 +20,7 @@ Für die tolerante Prüfung lud eine Test-VDF mit neuerem Archivzeitstempel eine
 
 | File / Datei | SHA-256 |
 | --- | --- |
+| Player DLL / Spieler-DLL (0.0.71) | `3a4f8c44c00ec9b8c0e73deecdc2de4aeca5aa0d9ef070fb953fc141f76712d1` |
 | Player DLL / Spieler-DLL (0.0.70) | `8b345b38679082577d55e5537cd9387a3794228711d8879a583110593f0b634b` |
 | In-game test DLL / Im Spiel getestete DLL (0.0.70 code, 0.0.69 resource) | `79a96186c0878a3a49ac0b7f64df8be522d82c7db1b46ecc19716f9ef852a151` |
 
