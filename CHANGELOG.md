@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.73** The grindstone can refresh its recipe and quantity previews faster. The supported zGamepad version is identified before the crafting menu opens. If Gothic delays releasing the menu controls, the plugin retries on subsequent frames.
+
 - **0.0.72** The crafting menu now uses its own window and input handler. Other plugins can change Gothic’s menu functions without blocking quantity selection at those functions. The recipe list, quantity and stock preview, key hints, font and dark background keep their familiar layout. With the tested zGamepad version, opening the crafting menu hides gameplay hints and switches the D-pad to menu navigation. Losing focus immediately closes the recipe selection and returns you to the station dialogue.
 
 - **0.0.71** The crafting menu now recognizes redirects from other plugins even when their load addresses change. It checks the menu window and input owner before taking over a station. The player log identifies the affected instruction and target module. Set `StrictEngineCode=1` in Gothic.INI to use the previous strict profile. Inventory operations retain their existing checks.
@@ -47,6 +49,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.73** Der Schleifstein kann die Rezept- und Mengenvorschau schneller aktualisieren. Die unterstützte zGamepad-Version wird vor dem Öffnen des Herstellungsmenüs erkannt. Verzögert Gothic die Freigabe der Spielsteuerung, wiederholt das Plugin den Abbau in späteren Frames.
 
 - **0.0.72** Das Herstellungsmenü verwendet ein eigenes Fenster und verarbeitet seine Eingaben selbst. Dadurch verträgt sich die Mengenwahl besser mit Plugins, die Gothics Menüs verändern. Rezeptliste, Menge und Bilanz, Tastenhilfe, Schrift und dunkler Hintergrund behalten ihre vertraute Anordnung. Mit der getesteten zGamepad-Version verschwinden beim Öffnen die Spielhinweise, und das Steuerkreuz bedient das Menü. Verliert das Spielfenster den Fokus, schließt die Rezeptauswahl sofort und gibt den Stationsdialog wieder frei.
 

@@ -6,6 +6,10 @@ Gothic II: Night of the Raven / Die Nacht des Raben, Windows x86, 2.6 fix, Union
 
 ## Campaign compatibility · Kampagnenverträglichkeit
 
+**0.0.73** sharpened two rough swords in each of two Marcello L’Hiver DE 2.0.4 saves using the Workshop archive. Across eight 60-frame windows the longest grind preview took 24.603 ms. Both full inventories and skill changes matched. An earlier visit in the second save opened Gothic’s original grindstone dialog. After closing the crafting menu with a virtual controller, all seven zGamepad hints returned and the stick moved the hero.
+
+**0.0.73** schärfte aus dem Workshop-Archiv in zwei Spielständen von Marcello L’Hiver DE 2.0.4 je zwei grobe Schwerter. In acht Fenstern mit je 60 Frames dauerte die längste Neuberechnung 24,603 ms. Beide Inventarbilanzen und Lernfortschritte stimmten. Ein früherer Besuch im zweiten Spielstand öffnete den Originaldialog des Schleifsteins. Nach dem Schließen des Herstellungsmenüs per virtuellem Controller erschienen alle sieben zGamepad-Spielhinweise wieder und der Stick bewegte den Helden.
+
 **0.0.72** ran from the Workshop archive with Union 1.0m. In Marcello L’Hiver DE 2.0.4, the alchemy table made two swamp tobaccos and the grindstone sharpened two swords. Both inventories matched. With zGamepad active, all seven gameplay hints disappeared. A virtual controller changed the quantity and focus with the D-pad. The quick menu, status and log stayed closed. Six keyboard checks and Escape at the bow bench passed. In German Night of the Raven without zGamepad, the alchemy table made two honey tobaccos. After reopening, Escape returned to the original dialogue. The full inventory matched after leaving it. Both sessions exited normally without saving. Physical controller testing is pending.
 
 **0.0.72** lief mit Union 1.0m aus dem Workshop-Archiv. In Marcello L’Hiver DE 2.0.4 entstanden zwei Sumpftabake und zwei geschärfte Zweihänder. Beide Inventarbilanzen stimmten. Bei aktivem zGamepad verschwanden alle sieben Spielhinweise. Das Steuerkreuz eines virtuellen Controllers änderte Menge und Auswahl. Schnellmenü, Status und Log blieben geschlossen. Sechs Tastaturproben und der Abbruch an der Bogenbank gelangen. In der deutschen Nacht des Raben ohne zGamepad entstanden zwei Honigtabake. Nach erneutem Öffnen führte Esc in den Originaldialog. Nach dessen Verlassen stimmte das vollständige Inventar. Beide Spielsitzungen endeten regulär ohne Speichern. Die Prüfung am physischen Controller steht aus.
@@ -24,6 +28,7 @@ Für die tolerante Prüfung lud eine Test-VDF mit neuerem Archivzeitstempel eine
 
 | File / Datei | SHA-256 |
 | --- | --- |
+| Player DLL / Spieler-DLL (0.0.73) | `849e7518e35225f4596cd0af4f01ba2c431bbbd452db8c9d33dc662115423599` |
 | Player DLL / Spieler-DLL (0.0.72) | `06614249b3182a193335eba7c9d230a9df82704ad0db6e3841aa91edb282e6bd` |
 | Player DLL / Spieler-DLL (0.0.71) | `3a4f8c44c00ec9b8c0e73deecdc2de4aeca5aa0d9ef070fb953fc141f76712d1` |
 | Player DLL / Spieler-DLL (0.0.70) | `8b345b38679082577d55e5537cd9387a3794228711d8879a583110593f0b634b` |
