@@ -39,14 +39,36 @@ void test_callback_teardown_state() {
           std::memcpy(out, link, 8);
           return true;
         }
+        if (at == 0x3000 && n == 8) {
+          const std::uint32_t link[]{0x4000, 0};
+          std::memcpy(out, link, 8);
+          return true;
+        }
         return false;
       }};
   check(ui::callback_state(memory, 0x2000) == State::present, "registered callback is present");
+  check(ui::callback_state(memory, 0x4000, 127) == State::absent, "one slot left for registration");
+  check(ui::callback_state(memory, 0x4000, 128) == State::unknown,
+        "full list refuses another node");
+  std::array<int, 2> document{0, 2};
+  check(!ui::release_in_place_reference(document.data()) && document[1] == 2,
+        "external reference prevents document destruction");
+  document[1] = 1;
+  check(ui::release_in_place_reference(document.data()) && !document[1] &&
+            !ui::release_in_place_reference(document.data()),
+        "drop the single in-place reference exactly once before destruction");
+  check(ui::owns_callback_pair(memory, 0x2000, 0), "bare handler owns the head");
+  list.next = 0x3000;
+  check(ui::owns_callback_pair(memory, 0x4000, 0x2000), "document immediately precedes handler");
+  check(!ui::owns_callback_pair(memory, 0x4000, 0), "foreign head takes bare handler ownership");
+  check(!ui::owns_callback_pair(memory, 0x5000, 0x2000), "foreign second receiver takes ownership");
   list.next = list.head;
+  check(!ui::owns_callback_pair(memory, 0x4000, 0x2000), "cyclic pair cannot own input");
   check(ui::callback_state(memory, 0x2000) == State::unknown, "cycle forbids reuse");
   list.head = 0;
   check(ui::callback_state(memory, 0x2000) == State::absent, "empty list proves detachment");
   list.readable = false;
+  check(!ui::owns_callback_pair(memory, 0x4000, 0x2000), "unreadable pair cannot own input");
   check(ui::callback_state(memory, 0x2000) == State::unknown, "unreadable list forbids teardown");
 }
 void test_child_membership() {

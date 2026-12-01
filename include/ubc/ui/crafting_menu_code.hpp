@@ -115,6 +115,18 @@ inline constexpr std::array<CodeSite, 2> callback_cleanup_sites{{
      "ui_callback_pool_guard"},
 }};
 
+inline constexpr std::array<CodeSite, 3> document_sites{{
+    {native_menu::document_ctor, 35,
+     lhiver::digest_literal("82fb5af7cf93cf47e4941aaccdd04a3965166a40f98b4ee21b2bf848f3afc532"),
+     "ui_document_ctor_mismatch"},
+    {native_menu::document_dtor, 28,
+     lhiver::digest_literal("5d38fef6c521c88f57912caeed35415aba3e96635e9f196bb2b1c1fc37420c91"),
+     "ui_document_dtor_mismatch"},
+    {native_menu::pass_input, 5,
+     lhiver::digest_literal("5fed5afb29946811bf02359627a94bc01d08d31b779528feaadde3866af9c855"),
+     "ui_document_handler_mismatch"},
+}};
+
 inline constexpr std::array<CodeSite, 4> backdrop_sites{{
     {native_menu::view_insert_back, 253, view_insert_back_digest, "ui_backdrop_insert_mismatch"},
     {native_menu::view_set_blend, 12, view_set_blend_digest, "ui_backdrop_blend_mismatch"},

@@ -5,12 +5,28 @@
 
 namespace ubc::crafting_ui {
 enum class CallbackState { absent, present, unknown };
-inline CallbackState callback_state(ReadOnlyMemory memory, std::uint32_t wanted) noexcept {
+// A passive interface callback may precede our handler. Never claim ownership
+// across a foreign callback, even when both of our nodes are still in the list.
+inline bool owns_callback_pair(ReadOnlyMemory memory, std::uint32_t handler,
+                               std::uint32_t context) noexcept {
+  std::uint32_t head{};
+  std::array<std::uint32_t, 2> link{};
+  if (!handler || !memory.copy(0xab6464, &head, sizeof(head)) || !head ||
+      !memory.copy(head, link.data(), sizeof(link)))
+    return false;
+  if (!context)
+    return link[0] == handler;
+  return link[0] == context && context != handler && link[1] && link[1] != head &&
+         memory.copy(link[1], link.data(), sizeof(link)) && link[0] == handler;
+}
+
+inline CallbackState callback_state(ReadOnlyMemory memory, std::uint32_t wanted,
+                                    unsigned reserve = 0) noexcept {
   std::uint32_t node{};
-  if (!wanted || !memory.copy(0xab6464, &node, sizeof(node)))
+  if (!wanted || reserve > 128 || !memory.copy(0xab6464, &node, sizeof(node)))
     return CallbackState::unknown;
   unsigned matches = 0;
-  for (unsigned n = 0; node && n < 128; ++n) {
+  for (unsigned n = 0; node && n < 128 - reserve; ++n) {
     std::array<std::uint32_t, 2> link{};
     if (!memory.copy(node, link.data(), sizeof(link)) || !link[0])
       return CallbackState::unknown;
@@ -20,6 +36,14 @@ inline CallbackState callback_state(ReadOnlyMemory memory, std::uint32_t wanted)
   if (node || matches > 1)
     return CallbackState::unknown;
   return matches ? CallbackState::present : CallbackState::absent;
+}
+// In-place zCViewDocument storage owns the constructor's sole reference. Leave
+// the heap-deleting zCObject::Release path to heap objects.
+inline bool release_in_place_reference(void* document) noexcept {
+  if (native_menu::read<int>(document, 4) != 1)
+    return false;
+  native_menu::write<int>(document, 4, 0);
+  return true;
 }
 // zCView's intrusive children list stores its count at +0x30, head at +0x38
 // and the next sibling in each child at +0x0c. Check both ends of a transition.

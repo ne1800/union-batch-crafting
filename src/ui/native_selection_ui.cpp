@@ -6,6 +6,7 @@
 #include "ubc/stations/bow/bow_menu_trace.hpp"
 #include "ubc/engine/selection_abi.hpp"
 #include "ubc/engine/windows_probe.hpp"
+#include "ubc/engine/windows_module_identity.hpp"
 #include "ubc/ui/crafting_menu_code.hpp"
 #include "ubc/ui/crafting_menu_view.hpp"
 
@@ -16,6 +17,26 @@ namespace m = native_menu;
 namespace w = windows_probe;
 constexpr ReadOnlyMemory memory{nullptr, w::copy_memory};
 constexpr ReadOnlyMemory code{nullptr, w::copy_engine_code};
+using crafting_ui::CallbackState;
+CallbackState detach_callback(void* callback) noexcept {
+  const auto address = reinterpret_cast<std::uint32_t>(callback);
+  auto state = crafting_ui::callback_state(memory, address);
+  if (state == CallbackState::present &&
+      !crafting_ui::verify_code(code, crafting_ui::callback_cleanup_sites.data(),
+                                crafting_ui::callback_cleanup_sites.size(), nullptr)) {
+    ui_code::attempt([&] { reinterpret_cast<m::EnableCallback>(m::callback_enable)(callback, 0); });
+    state = crafting_ui::callback_state(memory, address);
+  }
+  return state;
+}
+
+bool known_gamepad() noexcept {
+  static w::LoadedModuleIdentity module;
+  static const bool identified = module.acquire(
+      L"ZGAMEPAD.DLL", 0x99000,
+      lhiver::digest_literal("081ba2e5db8f9454bf1a00cd7cce6d0443ebd5b258cd41f214fa53e91b11aaec"));
+  return identified && module.current();
+}
 void* pointer(std::uintptr_t address) noexcept {
   std::uint32_t result = 0;
   return w::copy_memory(nullptr, static_cast<std::uint32_t>(address), &result, 4)
@@ -108,7 +129,8 @@ int NativeSelectionUi::Input::handle(int key) noexcept {
   if (!active || fault)
     return 0;
   const auto error = GetLastError();
-  if (!focused() || !callback_is_top(reinterpret_cast<std::uint32_t>(this))) {
+  if (!focused() ||
+      !crafting_ui::owns_callback_pair(memory, reinterpret_cast<std::uint32_t>(this), context)) {
     active = false;
     SetLastError(error);
     return 0;
@@ -120,7 +142,62 @@ int NativeSelectionUi::Input::handle(int key) noexcept {
 }
 bool NativeSelectionUi::owns_input() const noexcept {
   return input_.active && !input_.fault &&
-         callback_is_top(reinterpret_cast<std::uint32_t>(&input_));
+         crafting_ui::owns_callback_pair(memory, reinterpret_cast<std::uint32_t>(&input_),
+                                         input_.context);
+}
+const char* NativeSelectionUi::open_pad_context() noexcept {
+  if (!GetModuleHandleW(L"ZGAMEPAD.DLL"))
+    return "ui_gamepad_absent";
+  if (!known_gamepad())
+    return "ui_gamepad_unverified";
+  auto* callback = document_.data() + m::document_callback;
+  const auto address = reinterpret_cast<std::uint32_t>(callback);
+  if (document_quarantined_ ||
+      crafting_ui::verify_code(code, crafting_ui::document_sites.data(),
+                               crafting_ui::document_sites.size(), nullptr) ||
+      pointer(m::document_input_vtable) != reinterpret_cast<void*>(m::pass_input) ||
+      crafting_ui::callback_state(memory, address, 1) != CallbackState::absent)
+    return "ui_gamepad_context_unavailable";
+  document_.fill(0);
+  if (!ui_code::attempt(
+          [&] { reinterpret_cast<m::ObjectFunction>(m::document_ctor)(document_.data()); }) ||
+      m::read<std::uint32_t>(document_.data(), 0) != m::document_vtable ||
+      m::read<std::uint32_t>(callback, 0) != m::document_input_vtable) {
+    document_quarantined_ = true;
+    return "ui_gamepad_context_unavailable";
+  }
+  document_constructed_ = true;
+  if (!ui_code::attempt(
+          [&] { reinterpret_cast<m::EnableCallback>(m::callback_enable)(callback, 1); }) ||
+      !crafting_ui::owns_callback_pair(memory, reinterpret_cast<std::uint32_t>(&input_), address)) {
+    close_pad_context();
+    return "ui_gamepad_context_unavailable";
+  }
+  input_.context = address;
+  return "ui_gamepad_document_context";
+}
+
+void NativeSelectionUi::close_pad_context() noexcept {
+  input_.context = 0;
+  if (!document_constructed_)
+    return;
+  auto* callback = document_.data() + m::document_callback;
+  if (detach_callback(callback) != CallbackState::absent ||
+      m::read<std::uint32_t>(document_.data(), 0) != m::document_vtable ||
+      m::read<std::uint32_t>(callback, 0) != m::document_input_vtable ||
+      crafting_ui::verify_code(code, &crafting_ui::document_sites[1], 1, nullptr) ||
+      !crafting_ui::release_in_place_reference(document_.data())) {
+    if (!document_quarantined_ && report_context)
+      report_context("ui_gamepad_context_cleanup_pending");
+    document_quarantined_ = true;
+    return;
+  }
+  // Never invoke a partially executed destructor twice.
+  document_constructed_ = false;
+  document_quarantined_ = !ui_code::attempt(
+      [&] { reinterpret_cast<m::ObjectFunction>(m::document_dtor)(document_.data()); });
+  if (document_quarantined_ && report_context)
+    report_context("ui_gamepad_context_cleanup_unverified");
 }
 bool NativeSelectionUi::callback_is_top(std::uint32_t callback) noexcept {
   return callback && top_callback() == callback;
@@ -186,7 +263,7 @@ bool NativeSelectionUi::open(BowMenuTrace* trace, BowMenuTrace* opened_trace) no
   world_ = game ? reinterpret_cast<std::uint32_t>(pointer(game + selection_abi::game_world)) : 0;
   const auto self = reinterpret_cast<std::uint32_t>(&input_);
   if (!world_ || !hero_ || !memory.copy(hero_ + 0x1b8, &health_, sizeof(health_)) || health_ <= 0 ||
-      crafting_ui::callback_state(memory, self) != crafting_ui::CallbackState::absent) {
+      crafting_ui::callback_state(memory, self, 1) != crafting_ui::CallbackState::absent) {
     open_rejection_ = "ui_context_unavailable";
     return false;
   }
@@ -241,6 +318,11 @@ bool NativeSelectionUi::open(BowMenuTrace* trace, BowMenuTrace* opened_trace) no
         !memory.copy(game + 0x11c, &paused, sizeof(paused)) || paused != 1)
       return fail("ui_world_pause_fault");
   }
+  const auto* context_event = open_pad_context();
+  if (report_context)
+    report_context(context_event);
+  if (!crafting_ui::owns_callback_pair(memory, self, input_.context))
+    return fail("ui_input_registration_failed");
   input_.active = initialized_ = true;
   input_.fault = false;
   row_ = 0;
@@ -248,7 +330,7 @@ bool NativeSelectionUi::open(BowMenuTrace* trace, BowMenuTrace* opened_trace) no
     if (values) {
       values->equal("ui.vtable", m::menu_view_vtable, m::read<std::uint32_t>(view, 0));
       values->equal("ui.initialized", 1, initialized_);
-      values->equal("ui.input_owner", self, top_callback());
+      values->equal("ui.input_owner", input_.context ? input_.context : self, top_callback());
     }
   return true;
 }
@@ -257,6 +339,7 @@ void NativeSelectionUi::close() noexcept {
   input_.active = initialized_ = false;
   if (!constructed_)
     return;
+  close_pad_context();
   if (paused_game_) {
     const auto game = paused_game_;
     paused_game_ = 0;
@@ -268,14 +351,7 @@ void NativeSelectionUi::close() noexcept {
         reinterpret_cast<m::ObjectFunction>(m::game_unpause)(reinterpret_cast<void*>(game));
       });
   }
-  const auto self = reinterpret_cast<std::uint32_t>(&input_);
-  auto registered = crafting_ui::callback_state(memory, self);
-  if (registered == crafting_ui::CallbackState::present &&
-      !crafting_ui::verify_code(code, crafting_ui::callback_cleanup_sites.data(),
-                                crafting_ui::callback_cleanup_sites.size(), nullptr)) {
-    ui_code::attempt([&] { reinterpret_cast<m::EnableCallback>(m::callback_enable)(&input_, 0); });
-    registered = crafting_ui::callback_state(memory, self);
-  }
+  const auto registered = detach_callback(&input_);
   unavailable_ = registered != crafting_ui::CallbackState::absent;
   auto* view = view_.data();
   const auto owner = m::read<std::uint32_t>(view, m::view_owner);

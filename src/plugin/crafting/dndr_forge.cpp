@@ -434,6 +434,7 @@ void forge_leave_world() noexcept {
   }
 }
 void forge_frame() noexcept {
+  window.retry_context_cleanup();
   if (!installed_forge || (!active() && !locked))
     return;
   const auto tick = GetTickCount64();
