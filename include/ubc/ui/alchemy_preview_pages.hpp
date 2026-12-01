@@ -15,7 +15,7 @@ class AlchemyPreviewPages {
   using Bytes = std::array<std::uint8_t, size>;
   struct Page {
     Bytes bytes;
-    Mask used;
+    Mask used, recent;
     std::uint32_t address;
   };
 
@@ -55,13 +55,18 @@ private:
       bucket = (bucket + 1) % index_.size();
     auto& entry = index_[bucket];
     if (!entry) {
-      if (count_ == capacity)
+      if (count_ == capacity) {
+        stable_ = false;
         return source_.copy(address, output, length);
+      }
       auto& page = pages_[count_];
-      if (!source_.copy(base, page.bytes.data(), size))
+      if (!source_.copy(base, page.bytes.data(), size)) {
+        stable_ = false;
         return source_.copy(address, output, length);
+      }
       page.address = base;
       page.used.fill(0);
+      page.recent.fill(0);
       entry = ++count_;
     }
     auto& page = pages_[entry - 1];
@@ -70,31 +75,25 @@ private:
       for (unsigned i = offset / 64; i <= (end - 1) / 64; ++i) {
         const auto first = std::max(offset, i * 64) - i * 64;
         const auto last = std::min(end, (i + 1) * 64) - i * 64;
-        const auto bits = (~std::uint64_t{} << first) & (~std::uint64_t{} >> (64 - last));
-        field(i, bits);
+        const auto mask = (~std::uint64_t{} << first) & (~std::uint64_t{} >> (64 - last));
+        if (!field(i, mask))
+          return false;
       }
+      return true;
     };
-    bool overlap = false;
-    visit([&](unsigned i, auto bits) { overlap |= (bits & page.used[i]) != 0; });
-    if (overlap) {
-      // Only the requested field needs a second physical read. Previously
-      // unseen bytes in a partial overlap become evidence at this observation.
-      if (!source_.copy(address, output, length)) {
+    if (!visit([&](unsigned i, auto bits) { return !(bits & page.recent[i]); })) {
+      if (!refresh(page)) {
         stable_ = false;
-        return false;
+        return source_.copy(address, output, length);
       }
-      const auto* fresh = static_cast<const std::uint8_t*>(output);
-      if (std::memcmp(fresh, page.bytes.data() + offset, length)) {
-        for (unsigned i = offset; i < end; ++i)
-          if ((page.used[i / 64] & (std::uint64_t{1} << (i % 64))) &&
-              page.bytes[i] != fresh[i - offset])
-            stable_ = false;
-        std::memcpy(page.bytes.data() + offset, fresh, length);
-      }
-    } else {
-      std::memcpy(output, page.bytes.data() + offset, length);
+      page.recent.fill(0);
     }
-    visit([&](unsigned i, auto bits) { page.used[i] |= bits; });
+    visit([&](unsigned i, auto bits) {
+      page.recent[i] |= bits;
+      page.used[i] |= bits;
+      return true;
+    });
+    std::memcpy(output, page.bytes.data() + offset, length);
     return true;
   }
   bool refresh(Page& page) noexcept {

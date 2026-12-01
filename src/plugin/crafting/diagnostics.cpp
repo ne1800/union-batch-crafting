@@ -8,8 +8,9 @@ void ConfirmTiming::report(int station) noexcept {
   const auto us = [&](Part p) { return grind_microseconds(0, ticks[p]); };
   std::snprintf(
       fields, sizeof(fields),
-      R"(,"close_us":%llu,"capture_us":%llu,"check_us":%llu,"replay_us":%llu,"seal_us":%llu,"handoff_us":%llu,"original_us":%llu)",
-      us(close), us(capture), us(check), us(replay), us(seal), us(step), us(game));
+      R"(,"close_us":%llu,"capture_us":%llu,"check_us":%llu,"replay_us":%llu,"seal_us":%llu,"handoff_us":%llu,"dispatch_us":%llu,"input_us":%llu,"original_us":%llu)",
+      us(close), us(capture), us(check), us(replay), us(seal), us(step) + us(dispatch) + us(input),
+      us(dispatch), us(input), us(game));
   event("confirm_timing", station, 0, fields);
 }
 

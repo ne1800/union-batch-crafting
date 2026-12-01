@@ -69,7 +69,8 @@ struct Scene {
 // One native crafting window is active at a time. Every child belongs to that window.
 struct Presentation {
   wchar_t csv[32768]{};
-  bool gothic{}, measure{}, model_code{}, model_fault{}, disabled{}, quarantined{};
+  bool gothic{}, measure{}, model_code{}, model_fault{}, disabled{}, quarantined{}, cleanup_fault{};
+  bool unknown_style_reported{};
   Scene next{}, shown{};
   std::array<Tile, 18> tiles{};
   std::size_t count{};
@@ -343,9 +344,9 @@ void graphics(const Scene& scene) {
     state.text = layer->view.data();
 }
 } // namespace
-void clear() noexcept {
+static void clear_children(bool parent_destroyed) noexcept {
   state.text = nullptr;
-  if (state.quarantined)
+  if (state.cleanup_fault)
     return;
   const auto parent = reinterpret_cast<std::uint32_t>(state.parent);
   const ReadOnlyMemory memory{nullptr, windows_probe::copy_memory};
@@ -354,25 +355,34 @@ void clear() noexcept {
     auto* view = slot.view.data();
     const auto address = reinterpret_cast<std::uint32_t>(view);
     bool detached = false;
+    bool destroying = false;
     const bool ok = ui_code::attempt([&] {
       if (slot.constructed) {
+        // The parent is the plugin's in-place text window. Its storage outlives
+        // a world; after its vtable changes never call RemoveItem on it.
+        std::uint32_t table{};
+        if (!memory.copy(parent, &table, sizeof(table)))
+          return;
         if (m::read<std::uintptr_t*>(view, 0) == state.model_table.data() + 1)
           m::write(view, 0, m::menu_view_vtable);
-        if (m::read<void*>(view, m::view_owner) == state.parent &&
+        if (!parent_destroyed && table == m::menu_view_vtable &&
+            m::read<void*>(view, m::view_owner) == state.parent &&
             crafting_ui::child_state(memory, parent, address) ==
                 crafting_ui::CallbackState::present)
           reinterpret_cast<m::ViewRemove>(m::view_remove)(state.parent, view);
-        if (m::read<void*>(view, m::view_owner) || m::read<int>(view, 0x1c) ||
-            crafting_ui::child_state(memory, parent, address) != crafting_ui::CallbackState::absent)
+        if (!crafting_ui::detached_child(memory, parent, address, parent_destroyed))
           return;
+        destroying = true;
         reinterpret_cast<m::ObjectFunction>(m::view_dtor)(view);
       }
+      destroying = true;
       if (!state.model_fault)
         release(slot.item);
       detached = true;
     });
     if (!ok || !detached) {
       state.quarantined = true;
+      state.cleanup_fault = destroying;
       return;
     }
     --state.count;
@@ -386,6 +396,12 @@ void clear() noexcept {
   // A fault inside the inventory renderer can leave its objects in an unknown state.
   // Stop creating objects for the lifetime of the process; never release an uncertain reference.
   state.parent = nullptr;
+  state.quarantined = false;
+}
+void clear() noexcept { clear_children(false); }
+void parent_destroyed(void* parent) noexcept {
+  if (state.parent == parent)
+    clear_children(true);
 }
 void close() noexcept {
   clear();
@@ -421,8 +437,11 @@ void open() noexcept {
     GetPrivateProfileStringW(L"UNIONBATCHCRAFTING", L"MenuStyle", L"gothic", option, 32, ini);
     if (ui_text::option_is(option, L"classic"))
       state.gothic = false;
-    else if (!ui_text::option_is(option, L"gothic") && NativeSelectionUi::report_context)
+    else if (!ui_text::option_is(option, L"gothic") && !state.unknown_style_reported &&
+             NativeSelectionUi::report_context) {
+      state.unknown_style_reported = true;
       NativeSelectionUi::report_context("ui_menu_style_unknown_using_gothic");
+    }
   }
   if (state.gothic) {
     state.disabled =

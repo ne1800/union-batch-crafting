@@ -8,6 +8,7 @@ std::uint32_t rejected_view_station = 0;
 std::optional<std::uint64_t> receipt_suspended_at;
 constexpr std::uint64_t receipt_resume_frames = 300;
 ubc::CraftingPreviewCache preview_cache;
+ubc::CraftingPreviewCache confirmation_reads;
 
 constexpr char menu_open_fields[] = R"(,"surface":"zCViewWindow","input":"zCInputCallback")";
 
@@ -25,24 +26,27 @@ ubc::CraftingPreviewKey preview_key(const Context& c) noexcept {
 
 // Each tobacco path may walk the world list. Prepare one row per game
 // frame and seal the union of the exact byte and module dependencies before use.
-enum class AlchemyStage { opening, confirming };
+enum class AlchemyStage { opening, confirming, refreshing };
 struct AlchemyPreparation {
+  Context bound{};
   ubc::CraftingPreviewKey key{};
   ubc::ReadOnlyMemory source{};
-  TobaccoRows rows{};
+  PreparedAlchemyRows rows{};
+  static constexpr auto steps = tobacco::recipes.size() + 2;
+  unsigned refresh_failures = 0;
+  Capture catalogue{};
   std::size_t next = 0;
   std::uint64_t last = 0, input = 0;
   AlchemyStage stage{};
   bool usable = false;
 
-  ubc::CraftingPreviewCache confirming_reads;
   ubc::CraftingPreviewCache& dependencies() noexcept {
-    return stage == AlchemyStage::opening ? preview_cache : confirming_reads;
+    return stage == AlchemyStage::confirming ? confirmation_reads : preview_cache;
   }
 
   bool continues(const Context& c, AlchemyStage purpose) const noexcept {
     return next && last < frame && frame - last == 1 && stage == purpose &&
-           input == grind_preview_input_serial && key == preview_key(c);
+           same_context(bound, c) && input == grind_preview_input_serial && key == preview_key(c);
   }
   bool advance(const Context& c, AlchemyStage purpose) noexcept {
     if (!continues(c, purpose)) {
@@ -54,7 +58,10 @@ struct AlchemyPreparation {
         dependencies().invalidate();
         return false;
       }
+      bound = c;
       key = preview_key(c);
+      if (purpose != AlchemyStage::refreshing)
+        refresh_failures = 0;
       input = grind_preview_input_serial;
       stage = purpose;
       source = dependencies().begin(catalogue_memory);
@@ -63,42 +70,45 @@ struct AlchemyPreparation {
       event("catalogue_prepare", static_cast<int>(c.kind), static_cast<int>(purpose));
     }
     last = frame;
-    if (next == rows.size())
+    if (next == steps)
       return false;
-    PreviewRecording recording(dependencies(), key, source);
-    const auto start = grind_counter();
-    rows[next] = checked_catalogue_read([&] { return capture_tobacco_row(c, next); });
-    usable &= !recording.dialog_change && key == preview_key(context());
-    char fields[96]{};
-    std::snprintf(fields, sizeof(fields), R"(,"elapsed_us":%llu)",
-                  grind_microseconds(start, grind_counter()));
-    event("catalogue_prepare_row", static_cast<int>(next), static_cast<int>(purpose), fields);
+    {
+      PreviewRecording recording(dependencies(), key, source);
+      if (next < rows.tobacco.size()) {
+        const auto start = grind_counter();
+        rows.tobacco[next] = checked_catalogue_read([&] { return capture_tobacco_row(c, next); });
+        char fields[96]{};
+        std::snprintf(fields, sizeof(fields), R"(,"elapsed_us":%llu)",
+                      grind_microseconds(start, grind_counter()));
+        event("catalogue_prepare_row", static_cast<int>(next), static_cast<int>(purpose), fields);
+      } else if (next == rows.tobacco.size()) {
+        rows.extra = checked_catalogue_read([&] {
+          return extra_catalogue_reader->capture(memory, extra_read_input(c, true)).capture;
+        });
+        usable &= rows.extra.serial != 0;
+      } else {
+        catalogue = capture(c, nullptr, nullptr, &rows);
+      }
+      const auto after = context();
+      usable &= !recording.dialog_change && same_context(c, after) && key == preview_key(after);
+    }
+    if (next + 1 == steps)
+      dependencies().finish(key, false);
     ++next;
     return true;
   }
-  Capture finish(const Context& c) noexcept {
+  bool publish(const Context& c) noexcept {
+    const bool complete = next == steps;
     next = 0;
     const auto actual = preview_key(c);
-    auto expected = key;
-    if (stage == AlchemyStage::confirming && key.dialog.hidden && !key.dialog.open) {
-      // Closing our menu reopens this exact original dialog. All other
-      // parsed fields, the owner and the collection must still match.
-      expected.dialog.hidden = false;
-      expected.dialog.open = true;
-    }
-    if (usable && expected == actual && input == grind_preview_input_serial) {
-      Capture result;
-      {
-        PreviewRecording recording(dependencies(), actual, source);
-        result = capture(c, nullptr, nullptr, &rows);
-        usable = !recording.dialog_change;
-      }
-      dependencies().finish(actual, false);
-      {
-        ConfirmPart part(ConfirmTiming::seal);
-        if (usable && dependencies().reuse(Phase::selecting, actual, grind_display_memory) &&
-            actual == preview_key(context()) && input == grind_preview_input_serial)
-          return result;
+    if (complete && usable && same_context(bound, c) && input == grind_preview_input_serial) {
+      ConfirmPart part(ConfirmTiming::seal);
+      if (dependencies().verify_prepared(actual, grind_display_memory,
+                                         stage == AlchemyStage::confirming)) {
+        const auto after = context();
+        if (same_context(c, after) && actual == preview_key(after) &&
+            input == grind_preview_input_serial)
+          return true;
       }
     }
     const auto miss = dependencies().miss();
@@ -107,13 +117,69 @@ struct AlchemyPreparation {
                   miss.field);
     event("catalogue_prepare_retry", static_cast<int>(c.kind), static_cast<int>(stage), fields);
     dependencies().invalidate();
-    return capture(c);
+    return false;
+  }
+  Capture finish(const Context& c) noexcept {
+    if (publish(c))
+      return catalogue;
+    const auto fresh = context();
+    return same_context(c, fresh) ? capture(fresh) : Capture{};
   }
 } alchemy_preparation;
 
+struct GrindPreparation {
+  Context bound{};
+  Capture catalogue{};
+  ubc::CraftingRequest quantity{};
+  std::uint64_t last = 0, input = 0;
+  bool verified = false;
+
+  bool advance(const Context& c) noexcept {
+    if (last && last + 1 == frame)
+      return false;
+    last = frame;
+    input = grind_preview_input_serial;
+    bound = c;
+    const auto key = preview_key(c);
+    verified = false;
+    {
+      PreviewRecording recording(confirmation_reads, key);
+      GrindPreviewLease grind(c);
+      catalogue = capture(c, &grind);
+      const auto* published = grind.view(grind_key(c));
+      const auto* material = state_for(catalogue.snapshot, key.selection);
+      if (published && material) {
+        quantity = {key.selection, key.quantity, catalogue.snapshot.key, *material,
+                    catalogue.hands};
+        const auto after = context();
+        verified = !recording.dialog_change && same_context(c, after) &&
+                   key == preview_key(after) && input == grind_preview_input_serial &&
+                   ubc::crafting_handoff_detail::valid_request(quantity) &&
+                   shpreview::quantity_matches(*published, quantity);
+      }
+    }
+    confirmation_reads.finish(key, verified);
+    return true;
+  }
+  bool restore(const Context& c) noexcept {
+    const bool adjacent = last && last + 1 == frame;
+    last = 0;
+    if (!adjacent || !verified || !same_context(bound, c) || input != grind_preview_input_serial ||
+        !grind_frame_capture_quiet() || !grind_modules_current() || adapter_failed())
+      return false;
+    const auto actual = preview_key(c);
+    if (!confirmation_reads.verify_prepared(actual, grind_display_memory, true))
+      return false;
+    const auto after = context();
+    return same_context(c, after) && actual == preview_key(after) &&
+           input == grind_preview_input_serial && grind_frame_capture_quiet();
+  }
+} grind_preparation;
+
 bool staged_alchemy(const Context& c) noexcept {
-  return !dndr_active && c.valid && c.kind == cat::Station::alchemy && !native_update &&
-         grind_frame_capture_quiet() && !adapter_failed();
+  return !dndr_active && c.valid && c.kind == cat::Station::alchemy && extra_catalogue_reader &&
+         spirit_catalogue_reader && !native_update && grind_frame_capture_quiet() &&
+         !adapter_failed();
 }
 
 const char* preview_gate(const Context& c) noexcept {
@@ -266,7 +332,7 @@ Capture capture_opening(const Context& c, ubc::BowMenuTrace* trace) noexcept {
   return result;
 }
 
-void refresh_menu_preview(const Context& c, uidiag::Frame& diagnostic) noexcept {
+bool refresh_menu_preview(const Context& c, uidiag::Frame& diagnostic) noexcept {
   const auto started = c.kind == cat::Station::grind ? grind_counter() : 0;
   const auto before = preview_key(c);
   const auto input = grind_preview_input_serial;
@@ -285,6 +351,32 @@ void refresh_menu_preview(const Context& c, uidiag::Frame& diagnostic) noexcept 
     return false;
   };
   const auto* gate = preview_gate(c);
+  if (!gate && staged_alchemy(c)) {
+    const bool building = alchemy_preparation.stage == AlchemyStage::refreshing &&
+                          alchemy_preparation.next && alchemy_preparation.last + 1 == frame;
+    if (building || !preview_cache.reuse(session.phase(), before, grind_display_memory, true) ||
+        !still_current()) {
+      if (alchemy_preparation.advance(c, AlchemyStage::refreshing)) {
+        diagnostic.captured = GetTickCount64();
+        return false;
+      }
+      if (alchemy_preparation.publish(c)) {
+        alchemy_preparation.refresh_failures = 0;
+        session.refresh(alchemy_preparation.catalogue.snapshot);
+      } else {
+        // Retry a transient change on subsequent frames. If evidence cannot
+        // stabilize, return input to the original dialogue without an order.
+        if (++alchemy_preparation.refresh_failures >= 2) {
+          alchemy_preparation.refresh_failures = 0;
+          session.original(ubc::SelectionIssue::invalid_snapshot);
+        }
+        diagnostic.captured = GetTickCount64();
+        return session.phase() == Phase::original;
+      }
+    }
+    diagnostic.captured = GetTickCount64();
+    return true;
+  }
   const auto recapture = [&](const PreviewMiss& miss) {
     ubc::CraftingPreviewCache::GrindUnits units{};
     bool grind_sealed = false;
@@ -330,6 +422,7 @@ void refresh_menu_preview(const Context& c, uidiag::Frame& diagnostic) noexcept 
     diagnostic.captured = GetTickCount64();
     observe_cached_quantity(c);
   }
+  return true;
 }
 }
 
@@ -771,13 +864,24 @@ void __fastcall after_frame(void* game, void* manager) {
         diagnostic.capturing = GetTickCount64();
         // A stock or knowledge change before closing must return focus to the
         // live menu. A successful display check never supplies the restored order.
-        refresh_menu_preview(c, diagnostic);
-        const bool confirming = session.phase() == Phase::ready && session.armed();
-        const bool preparing = confirming && staged_alchemy(c) &&
-                               alchemy_preparation.advance(c, AlchemyStage::confirming);
+        const bool current_preview = refresh_menu_preview(c, diagnostic);
+        const bool confirming =
+            current_preview && session.phase() == Phase::ready && session.armed();
+        const bool preparing =
+            confirming &&
+            ((staged_alchemy(c) && alchemy_preparation.advance(c, AlchemyStage::confirming)) ||
+             (c.kind == cat::Station::grind && grind_frame_capture_quiet() &&
+              grind_preparation.advance(c)));
         diagnostic.checked = GetTickCount64();
         diagnostic.refreshed = ui.diagnostic_state(session);
         ui_diagnostic_events(ui_diagnostic.frame(session.preview().key.generation, diagnostic));
+        if (!current_preview) {
+          // Leave the last submitted frame in place until the revised stock is
+          // sealed. No selection can reach the original dialog during preparation.
+          --frame_depth;
+          SetLastError(error);
+          return;
+        }
         if (session.phase() == Phase::original) {
           close_grind_readiness();
           if (session.return_ready()) {
@@ -798,19 +902,32 @@ void __fastcall after_frame(void* game, void* manager) {
           timing.next(ConfirmTiming::capture);
           const auto restored = context();
           Capture captured;
+          bool prepared_grind = false;
           {
             std::optional<GrindPreviewLease> grind;
-            if (restored.kind == cat::Station::grind)
+            if (restored.kind == cat::Station::grind) {
+              ConfirmPart part(ConfirmTiming::seal);
+              prepared_grind = grind_preparation.restore(restored);
+            }
+            if (prepared_grind) {
+              captured = grind_preparation.catalogue;
+            } else if (restored.kind == cat::Station::grind) {
               grind.emplace(restored);
-            captured = staged_alchemy(restored) &&
-                               alchemy_preparation.next == alchemy_preparation.rows.size() &&
-                               alchemy_preparation.stage == AlchemyStage::confirming &&
-                               alchemy_preparation.last == frame
-                           ? alchemy_preparation.finish(restored)
-                           : capture(restored, grind ? &*grind : nullptr);
+              captured = capture(restored, &*grind);
+            } else {
+              captured = staged_alchemy(restored) &&
+                                 alchemy_preparation.next == alchemy_preparation.steps &&
+                                 alchemy_preparation.stage == AlchemyStage::confirming &&
+                                 alchemy_preparation.last == frame
+                             ? alchemy_preparation.finish(restored)
+                             : capture(restored);
+            }
             timing.next(ConfirmTiming::check);
-            if (restored.kind == cat::Station::bow || restored.kind == cat::Station::cool || grind)
+            if (restored.kind == cat::Station::bow || restored.kind == cat::Station::cool ||
+                restored.kind == cat::Station::grind)
               session.refresh(captured.snapshot);
+            if (prepared_grind)
+              session.observe_quantity_check(grind_preparation.quantity, frame, true);
             if (restored.kind == cat::Station::bow)
               observe_bow_quantity(restored);
             if (restored.kind == cat::Station::cool)
@@ -835,7 +952,8 @@ void __fastcall after_frame(void* game, void* manager) {
               tobacco_targets = {};
               tobacco_clean_rejection = false;
               auto initial = observation(restored, true, false);
-              initial.materials = request->material_snapshot;
+              if (const auto* material = state_for(captured.snapshot, request->id))
+                initial.materials = *material;
               initial.hands = captured.hands;
               const auto plan = ubc::make_crafting_plan(initial.page, *request);
               handed_hands = captured.hands;
@@ -843,7 +961,7 @@ void __fastcall after_frame(void* game, void* manager) {
               handoff_started = GetTickCount64();
               if (handoff.begin(*request, plan, initial, 36000)) {
                 timing.next(ConfirmTiming::step);
-                drive_handoff(restored, &initial);
+                drive_handoff(restored, &initial, prepared_grind ? &confirmation_reads : nullptr);
               } else {
                 original_station = c.station;
                 event("handoff_rejected", static_cast<int>(handoff.issue()));
@@ -1120,11 +1238,13 @@ int __fastcall observe_choice_event(void* callback, void*, int input) {
     const auto c = context();
     if (private_enter) {
       private_enter = false;
-      const auto current = observation(c, false);
+      ConfirmPart part(ConfirmTiming::input);
+      const auto current = enter_observation(c);
       if (input == m::key_return &&
           reinterpret_cast<std::uint32_t>(callback) == dispatched_ticket.view + a::view_callback &&
           c.dialog.selected == dispatched_ticket.offer.row && current.ready &&
-          handoff.matches_pending(dispatched_ticket, current, resolve_offer(c, handoff.step()))) {
+          handoff.matches_pending(dispatched_ticket, current, resolve_offer(c, handoff.step())) &&
+          owns_handoff_input(c)) {
         ConfirmPart original(ConfirmTiming::game);
         SetLastError(error);
         return original_choice_event(callback, input);

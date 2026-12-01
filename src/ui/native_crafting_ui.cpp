@@ -817,10 +817,15 @@ bool NativeCraftingUi::render(const CraftingSession& session, bool execution_ena
 #else
   constexpr bool gothic = false;
 #endif
-  const bool rendered = crafting_ui::compose(frame_, session, menu_, execution_enabled, width_,
-                                             height_, window_.texts(), gothic) &&
-                        submit(true);
+  const auto draw = [&](bool styled) {
+    return crafting_ui::compose(frame_, session, menu_, execution_enabled, width_, height_,
+                                window_.texts(), styled) &&
+           submit(true);
+  };
+  bool rendered = draw(gothic);
 #ifdef UBC_GOTHIC_MENU
+  if (rendered && gothic && !menu_design::active())
+    rendered = draw(false);
   menu_design::end();
 #endif
   return rendered;

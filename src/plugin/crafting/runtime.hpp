@@ -141,7 +141,8 @@ bool bow_entry(const Context& c, ubc::BowMenuTrace& trace) noexcept;
 bitem::Input bow_read_input(const ubc::CraftingKey& k) noexcept;
 void initialize_bow(const Context& c) noexcept;
 void initialize_extra(const Context& c) noexcept;
-ubc::CraftingAlchemyExtraInput extra_read_input(const Context& c, bool boundary) noexcept;
+ubc::CraftingAlchemyExtraInput extra_read_input(const Context& c, bool boundary,
+                                                std::uint64_t serial = 0) noexcept;
 std::uint32_t read_spirit_actual_info(void*, const ubc::CraftingAlchemyExtraInput& in) noexcept;
 scat::Station station_kind(cat::Station kind) noexcept;
 cnav::Page cool_info_page(const Context& c, bool reread) noexcept;
@@ -154,18 +155,18 @@ struct TobaccoRow {
   ubc::StationRecipeHands hands{};
 };
 using TobaccoRows = std::array<TobaccoRow, tobacco::recipes.size()>;
+struct PreparedAlchemyRows {
+  TobaccoRows tobacco{};
+  ubc::AlchemyExtraCatalogueCapture extra{};
+};
 TobaccoRow capture_tobacco_row(const Context& c, std::size_t index) noexcept;
 ubc::AlchemyPreviewPages& catalogue_page_buffer() noexcept;
 // A page ledger belongs to a single read-only operation. No active scope
 // crosses a frame, a native dialog call or an inventory effect.
 template <class Read> auto checked_catalogue_read(Read read) noexcept {
-  auto* outer = alchemy_pages;
-  if (outer) {
-    alchemy_pages = nullptr;
-    auto nested = read();
-    alchemy_pages = outer;
-    return nested;
-  }
+  // Reentry cannot borrow or replace an unfinished observation.
+  if (alchemy_pages)
+    return decltype(read()){};
   auto& pages = catalogue_page_buffer();
   pages.begin(grind_display_memory);
   alchemy_pages = &pages;
@@ -178,10 +179,11 @@ template <class Read> auto checked_catalogue_read(Read read) noexcept {
   }
   if (PreviewRecording::active)
     PreviewRecording::active->cache.abort_recording({"capture", "alchemy_changed"});
-  return read();
+  return decltype(value){};
 }
 Capture capture(const Context& c, const GrindPreviewLease* shared_grind = nullptr,
-                ubc::BowMenuTrace* trace = nullptr, const TobaccoRows* prepared = nullptr) noexcept;
+                ubc::BowMenuTrace* trace = nullptr,
+                const PreparedAlchemyRows* prepared = nullptr) noexcept;
 const ubc::CraftingState* state_for(const ubc::CraftingSnapshot& snapshot,
                                     cat::RecipeId id) noexcept;
 void observe_bow_quantity(const Context& c) noexcept;
@@ -241,13 +243,15 @@ void log_cool_destroy_hand_issue(cdestroy::Issue issue) noexcept;
 // Handoff
 ubc::CraftingHandoffObservation observation(const Context& c, bool outer,
                                             bool materials = true) noexcept;
+ubc::CraftingHandoffObservation enter_observation(const Context& c) noexcept;
+bool owns_handoff_input(const Context& c) noexcept;
 ubc::CraftingHandoffOffer resolve_offer(const Context& c, const ubc::CraftingStep* step) noexcept;
 void close_ui(const Context& c) noexcept;
 bool retire_cool_notice(const Context& c, const char* reason) noexcept;
 void borrow_view(const Context& c) noexcept;
 void record_materials(const ubc::CraftingState& value, const char* name) noexcept;
-void drive_handoff(const Context& c,
-                   const ubc::CraftingHandoffObservation* initial = nullptr) noexcept;
+void drive_handoff(const Context& c, const ubc::CraftingHandoffObservation* initial = nullptr,
+                   ubc::CraftingPreviewCache* restored_reads = nullptr) noexcept;
 void observe_result(const Context& c) noexcept;
 
 // Menu

@@ -20,6 +20,7 @@ private:
 };
 void open() noexcept;
 void clear() noexcept;
+void parent_destroyed(void* parent) noexcept;
 void close() noexcept;
 bool active() noexcept;
 void render_size(unsigned& width, unsigned& height) noexcept;

@@ -4,6 +4,34 @@
 namespace ubc_native {
 Context borrowed_context;
 
+namespace {
+ubc::CraftingPreviewCache dispatch_reads;
+ubc::CraftingPreviewKey dispatch_key(const Context& c) noexcept {
+  const auto& request = handoff.request();
+  return {key(c),           world_epoch, rows.generation, request.id,
+          request.quantity, c.dialog,    rows.count,      rows.valid};
+}
+bool can_record_dispatch(const Context& c) noexcept {
+  const auto* recipe = cat::find(handoff.request().id);
+  const auto bridge = bc::diagnostics();
+  return recipe && (recipe->grind || recipe->tobacco) && c.valid && !tobacco_owner.ticket &&
+         !adapter_failed() && result_guard.permits_next() && own_thread() && frame_depth == 1 &&
+         !native_update && !update_depth && !info_depth && !choice_depth && !station_depth &&
+         !collection_depth && !resolved_read_depth && !bridge.writer && !bridge.readers &&
+         !bridge.writes_disabled && !amount_patch.active() && !cool_destroy_depth &&
+         !grind_capture_leased && !grind_preview_scope.active && !PreviewRecording::active &&
+         !alchemy_pages;
+}
+struct DispatchEvidence {
+  ubc::CraftingPreviewCache* reads = nullptr;
+  ubc::CraftingPreviewKey key{};
+  ubc::CraftingHandoffObservation sample{};
+  ubc::CraftingHandoffTicket ticket{};
+};
+// Only the one synchronous Select/Enter pair can use this evidence.
+const DispatchEvidence* pending_enter = nullptr;
+} // namespace
+
 ubc::CraftingHandoffObservation observation(const Context& c, bool outer, bool materials) noexcept {
   ubc::CraftingHandoffObservation out;
   out.key = key(c);
@@ -66,6 +94,29 @@ ubc::CraftingHandoffObservation observation(const Context& c, bool outer, bool m
       out.context_known = false;
   }
   return out;
+}
+ubc::CraftingHandoffObservation enter_observation(const Context& c) noexcept {
+  const auto* proof = pending_enter;
+  pending_enter = nullptr;
+  if (proof && proof->sample.frame == frame && can_record_dispatch(c) &&
+      ubc::crafting_handoff_detail::same_ticket(proof->ticket, dispatched_ticket)) {
+    auto expected = proof->key;
+    expected.dialog.selected = dispatched_ticket.offer.row;
+    auto fresh = observation(c, false, false);
+    if (fresh.context_known && expected == dispatch_key(c) &&
+        proof->reads->verify_prepared(proof->key, grind_display_memory, false)) {
+      const auto after = context();
+      if (!same_context(c, after) || !(expected == dispatch_key(after)))
+        return {};
+      if (can_record_dispatch(after)) {
+        fresh.materials = proof->sample.materials;
+        fresh.hands = proof->sample.hands;
+        return fresh;
+      }
+    }
+  }
+  const auto current = context();
+  return same_context(c, current) ? observation(current, false) : ubc::CraftingHandoffObservation{};
 }
 ubc::CraftingHandoffOffer resolve_offer(const Context& c, const ubc::CraftingStep* step) noexcept {
   if (!step || !complete_collection(c))
@@ -141,7 +192,12 @@ void record_materials(const ubc::CraftingState& value, const char* name) noexcep
   for (std::size_t i = 0; i < value.target_count; ++i)
     event(name, value.materials[i].symbol, value.materials[i].stored);
 }
-void drive_handoff(const Context& c, const ubc::CraftingHandoffObservation* initial) noexcept {
+bool owns_handoff_input(const Context& c) noexcept {
+  return c.valid && ubc::NativeSelectionUi::callback_is_top(c.dialog.view + a::view_callback) &&
+         integer(0x8d1e38, 8) == 0;
+}
+void drive_handoff(const Context& c, const ubc::CraftingHandoffObservation* initial,
+                   ubc::CraftingPreviewCache* restored_reads) noexcept {
   if (!handoff.active())
     return;
   const auto current = initial ? *initial : observation(c, true);
@@ -162,9 +218,7 @@ void drive_handoff(const Context& c, const ubc::CraftingHandoffObservation* init
   }
   if (handoff.state() != ubc::CraftingHandoffState::awaiting_step)
     return;
-  if (!current.ready || !current.complete ||
-      !ubc::NativeSelectionUi::callback_is_top(c.dialog.view + a::view_callback) ||
-      integer(0x8d1e38, 8) != 0) {
+  if (!current.ready || !current.complete || !owns_handoff_input(c)) {
     handoff.cancel(ubc::CraftingHandoffIssue::boundary);
     return;
   }
@@ -172,9 +226,39 @@ void drive_handoff(const Context& c, const ubc::CraftingHandoffObservation* init
   const auto ticket = handoff.ticket(current, offer);
   if (!ticket)
     return;
-  const auto fresh = context();
-  if (!handoff.dispatch(*ticket, observation(fresh, true), resolve_offer(fresh, handoff.step())))
+  Context fresh;
+  DispatchEvidence evidence;
+  {
+    ConfirmPart part(ConfirmTiming::dispatch);
+    fresh = context();
+    evidence.key = dispatch_key(fresh);
+    if (initial && restored_reads && same_context(c, fresh) && can_record_dispatch(fresh) &&
+        fresh.kind == cat::Station::grind && grind_modules_current() &&
+        restored_reads->verify_prepared(evidence.key, grind_display_memory, false)) {
+      evidence.sample = observation(fresh, true, false);
+      evidence.sample.materials = initial->materials;
+      evidence.sample.hands = initial->hands;
+      evidence.reads = restored_reads;
+    } else if (can_record_dispatch(fresh)) {
+      PreviewRecording recording(dispatch_reads, evidence.key,
+                                 dispatch_reads.begin(catalogue_memory));
+      evidence.sample = observation(fresh, true);
+      if (evidence.sample.context_known && !recording.dialog_change)
+        evidence.reads = &dispatch_reads;
+      dispatch_reads.finish(evidence.key, false);
+    } else {
+      evidence.sample = observation(fresh, true);
+    }
+    if (!handoff.dispatch(*ticket, evidence.sample, resolve_offer(fresh, handoff.step())))
+      return;
+  }
+  const auto before_select = context();
+  if (!same_context(fresh, before_select) || !(evidence.key == dispatch_key(before_select)) ||
+      !owns_handoff_input(before_select)) {
+    handoff.cancel(ubc::CraftingHandoffIssue::boundary);
     return;
+  }
+  evidence.ticket = *ticket;
   dispatched_ticket = *ticket;
   auto* view = reinterpret_cast<void*>(fresh.dialog.view);
   {
@@ -184,9 +268,11 @@ void drive_handoff(const Context& c, const ubc::CraftingHandoffObservation* init
   // Only this one synthetic input passes through the view hook. Physical
   // input remains guarded during the original category continuations.
   private_enter = true;
+  pending_enter = evidence.reads ? &evidence : nullptr;
   reinterpret_cast<a::HandleEvent>(a::choice_handle_event)(
       static_cast<std::uint8_t*>(view) + a::view_callback, m::key_return);
   private_enter = false;
+  pending_enter = nullptr;
   const auto after = ubc::read_selection_dialog(memory, s::information_manager);
   if (!after.valid || !after.done || after.selected != offer.row)
     handoff.cancel(ubc::CraftingHandoffIssue::offer);
