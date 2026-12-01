@@ -470,6 +470,7 @@ bool compose_script_notice(Frame& frame, unsigned width, unsigned height, const 
 #include <windows.h>
 #include "ubc/engine/windows_probe.hpp"
 #include "native_code_policy.hpp"
+#include "native_menu_design.hpp"
 namespace ubc {
 namespace {
 namespace m = native_menu;
@@ -481,17 +482,7 @@ void* pointer(std::uintptr_t address) noexcept {
              ? reinterpret_cast<void*>(result)
              : nullptr;
 }
-class Text {
-public:
-  explicit Text(const char* value) {
-    reinterpret_cast<m::StringConstructor>(m::string_ctor)(data_.bytes.data(), value);
-  }
-  ~Text() { reinterpret_cast<m::ObjectFunction>(m::string_dtor)(data_.bytes.data()); }
-  const void* get() const noexcept { return data_.bytes.data(); }
-
-private:
-  m::StringStorage data_{};
-};
+using menu_design::Text;
 constexpr ReadOnlyMemory engine_code{nullptr, w::copy_engine_code};
 bool shift() noexcept {
   auto* input = pointer(m::input_pointer);
@@ -602,6 +593,9 @@ bool NativeCraftingUi::open(BowMenuTrace* trace, BowMenuTrace* opened_trace) noe
   }
   if (!window_.open(trace, opened_trace))
     return false;
+#ifdef UBC_MENU_DESIGN_PREVIEW
+  menu_design::open();
+#endif
   mode_ = Mode::selection;
   menu_.reset();
   dismiss_ = false;
@@ -659,6 +653,9 @@ bool NativeCraftingUi::open_failure(unsigned active, unsigned total) noexcept {
     return owns_input();
   if (!notice_window())
     return false;
+#ifdef UBC_MENU_DESIGN_PREVIEW
+  menu_design::clear();
+#endif
   mode_ = Mode::failure;
   active_recipes_ = active;
   script_total_ = total;
@@ -686,6 +683,9 @@ bool NativeCraftingUi::open_success(const NativeCraftingSuccess& value) noexcept
   success_ = value;
   last_receipt_ = value.receipt;
   submitted_receipt_ = 0;
+#ifdef UBC_MENU_DESIGN_PREVIEW
+  menu_design::clear();
+#endif
   mode_ = Mode::success;
   dismiss_ = false;
   text_view_rejected_ = false;
@@ -694,6 +694,9 @@ bool NativeCraftingUi::open_success(const NativeCraftingSuccess& value) noexcept
   return true;
 }
 void NativeCraftingUi::close() noexcept {
+#ifdef UBC_MENU_DESIGN_PREVIEW
+  menu_design::close();
+#endif
   window_.close();
   text_view_rejected_ = false;
   text_rejection_ = nullptr;
@@ -731,7 +734,7 @@ int NativeCraftingUi::handle(CraftingSession& session, int key,
     *diagnostic = observed;
   return 1;
 }
-bool NativeCraftingUi::submit() noexcept {
+bool NativeCraftingUi::submit([[maybe_unused]] bool design) noexcept {
   if (!opened() || !frame_.valid || text_view_rejected_)
     return false;
   const char* mismatch = crafting_ui::verify_strings(engine_code);
@@ -745,12 +748,31 @@ bool NativeCraftingUi::submit() noexcept {
   text_rejection_ = nullptr;
   bool submitted = false;
   const bool returned = ui_code::attempt([&] {
-    submitted = menu_view().submit([this](void* view) {
+    submitted = menu_view().submit([this, design](void* view) {
+      (void)design;
       reinterpret_cast<m::ObjectFunction>(m::view_clear_printwin)(view);
+#ifdef UBC_MENU_DESIGN_PREVIEW
+      if (design) {
+        auto* layer = menu_design::prepare(view, frame_);
+        if (layer != view) {
+          view = layer;
+          reinterpret_cast<m::ObjectFunction>(m::view_clear_printwin)(view);
+        }
+      }
+      bool highlighted = false;
+#endif
       Text font("FONT_OLD_10_WHITE.TGA");
       reinterpret_cast<m::ViewSetFont>(m::view_set_font)(view, font.get());
       for (std::size_t i = 0; i < frame_.count; ++i) {
         const auto& line = frame_.lines[i];
+#ifdef UBC_MENU_DESIGN_PREVIEW
+        const bool accent = design && menu_design::highlight(line);
+        if (accent != highlighted) {
+          Text next_font(accent ? "FONT_OLD_10_WHITE_HI.TGA" : "FONT_OLD_10_WHITE.TGA");
+          reinterpret_cast<m::ViewSetFont>(m::view_set_font)(view, next_font.get());
+          highlighted = accent;
+        }
+#endif
         Text text(line.text.data());
         reinterpret_cast<m::ViewPrint>(m::view_print)(view, line.x, line.y, text.get());
       }
@@ -766,10 +788,18 @@ bool NativeCraftingUi::render(const CraftingSession& session, bool execution_ena
     return render_failure();
   if (mode_ == Mode::success)
     return render_success();
-  return update_size() &&
-         crafting_ui::compose(frame_, session, menu_, execution_enabled, width_, height_,
-                              window_.texts()) &&
-         submit();
+  if (!update_size())
+    return false;
+#ifdef UBC_MENU_DESIGN_PREVIEW
+  menu_design::begin(session, width_, height_);
+#endif
+  const bool rendered = crafting_ui::compose(frame_, session, menu_, execution_enabled, width_,
+                                             height_, window_.texts()) &&
+                        submit(true);
+#ifdef UBC_MENU_DESIGN_PREVIEW
+  menu_design::end();
+#endif
+  return rendered;
 }
 #ifdef UBC_ENABLE_DNDR
 bool NativeCraftingUi::station_action(int key, CraftingMenuAction& result) noexcept {

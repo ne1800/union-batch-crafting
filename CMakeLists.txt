@@ -750,6 +750,14 @@ if(WIN32)
         )
     endfunction()
     add_player_plugin(UnionBatchCraftingPlayer)
+    target_sources(
+        UnionBatchCraftingPlayer
+        PRIVATE src/ui/native_menu_design.cpp
+    )
+    target_compile_definitions(
+        UnionBatchCraftingPlayer
+        PRIVATE UBC_MENU_DESIGN_PREVIEW
+    )
     set_target_properties(
         UnionBatchCraftingPlayer
         PROPERTIES

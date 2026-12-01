@@ -132,7 +132,7 @@ private:
   crafting_ui::MenuView menu_view() noexcept;
   bool notice_window() noexcept;
   bool update_size() noexcept;
-  bool submit() noexcept;
+  bool submit(bool design = false) noexcept;
   NativeSelectionUi window_{};
   CraftingMenu menu_{};
   SelectionInput notice_input_{};
