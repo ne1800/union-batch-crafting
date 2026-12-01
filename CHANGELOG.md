@@ -4,7 +4,7 @@
 
 ## English
 
-- **0.0.72** The crafting menu now uses its own window and input handler. Other plugins can change Gothic’s menu functions without blocking quantity selection at those functions. The recipe list, quantity and stock preview, key hints, font and dark background keep their familiar layout.
+- **0.0.72** The crafting menu now uses its own window and input handler. Other plugins can change Gothic’s menu functions without blocking quantity selection at those functions. The recipe list, quantity and stock preview, key hints, font and dark background keep their familiar layout. Switching away from the game returns an open recipe selection to the station dialogue.
 
 - **0.0.71** The crafting menu now recognizes redirects from other plugins even when their load addresses change. It checks the menu window and input owner before taking over a station. The player log identifies the affected instruction and target module. Set `StrictEngineCode=1` in Gothic.INI to use the previous strict profile. Inventory operations retain their existing checks.
 
@@ -48,7 +48,7 @@
 
 ## Deutsch
 
-- **0.0.72** Das Herstellungsmenü verwendet ein eigenes Fenster und verarbeitet seine Eingaben selbst. Dadurch verträgt sich die Mengenwahl besser mit Plugins, die Gothics Menüs verändern. Rezeptliste, Menge und Bilanz, Tastenhilfe, Schrift und dunkler Hintergrund behalten ihre vertraute Anordnung.
+- **0.0.72** Das Herstellungsmenü verwendet ein eigenes Fenster und verarbeitet seine Eingaben selbst. Dadurch verträgt sich die Mengenwahl besser mit Plugins, die Gothics Menüs verändern. Rezeptliste, Menge und Bilanz, Tastenhilfe, Schrift und dunkler Hintergrund behalten ihre vertraute Anordnung. Beim Wechsel in ein anderes Fenster schließt die Rezeptauswahl und gibt den Stationsdialog wieder frei.
 
 - **0.0.71** Das Herstellungsmenü erkennt Weiterleitungen anderer Plugins auch dann, wenn sich deren Ladeadresse ändert. Vor der Übernahme einer Station prüft es das Menüfenster und den Eingabebesitzer. Im Spielerlog stehen die betroffene Stelle und das Zielmodul. Mit `StrictEngineCode=1` in der Gothic.INI gilt das bisherige strenge Profil. Für Inventareingriffe gelten weiterhin die bisherigen Prüfungen.
 
