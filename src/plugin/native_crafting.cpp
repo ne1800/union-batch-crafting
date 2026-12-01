@@ -29,6 +29,41 @@ static bool install_notice() noexcept {
   return notice_hooks.install(bridge);
 }
 #endif
+static void read_shared_hooks_option(const wchar_t* ini) noexcept {
+  wchar_t option[32]{};
+  const auto length =
+      GetPrivateProfileStringW(L"UNIONBATCHCRAFTING", L"SharedHooks", L"0", option, 32, ini);
+  const auto parsed =
+      uh::parse_shared_hooks_option(std::wstring_view(option, length), length >= 31);
+  shared_hooks_requested = parsed.enabled;
+  shared_hooks_unknown_value = parsed.unknown;
+}
+static void flush_shared_add_stats() noexcept {
+  if (!add_hook_shared || shared_add_stats.total == shared_add_stats.reported_total)
+    return;
+  shared_add_stats.reported_total = shared_add_stats.total;
+  char fields[192]{};
+  std::snprintf(fields, sizeof(fields),
+                R"(,"direct":%u,"backtrace":%u,"stack_scan":%u,"rejected":%u,"missing_target":%u)",
+                shared_add_stats.direct, shared_add_stats.backtrace, shared_add_stats.stack_scan,
+                shared_add_stats.rejected, shared_add_stats.missing_target);
+  event("hooks_shared_stats", static_cast<int>(shared_add_stats.total),
+        static_cast<int>(shared_add_stats.backtrace + shared_add_stats.stack_scan), fields);
+}
+static void teardown_shared_add_hook(const char* reason, bool require_owner_thread) noexcept {
+  if (!add_hook_shared)
+    return;
+  flush_shared_add_stats();
+  const bool disabled_now =
+      require_owner_thread ? shared_add_hook.disable_on_owner_thread() : shared_add_hook.disable();
+  if (disabled_now) {
+    shared_add_hook.release_binding();
+    add_hook_shared = false;
+    char fields[96]{};
+    std::snprintf(fields, sizeof(fields), R"(,"reason":"%s")", reason);
+    event("hooks_shared_disabled", 0, 0, fields);
+  }
+}
 static void install_crafting_hooks() noexcept;
 static void install(bool execute) noexcept {
   wchar_t path[32768]{};
@@ -59,6 +94,10 @@ static void install(bool execute) noexcept {
   DWORD written = 0;
   WriteFile(log_file, header, static_cast<DWORD>(std::strlen(header)), &written, nullptr);
   log_bytes = written;
+  if (shared_hooks_unknown_value && !shared_hooks_unknown_logged) {
+    shared_hooks_unknown_logged = true;
+    event("hooks_shared_config_unknown");
+  }
   ubc::NativeSelectionUi::dispatch = handle_menu_input;
   ubc::NativeSelectionUi::report_context = [](const char* name) noexcept { event(name); };
   ubc::ui_code::configure(module, strict_engine_code, log_engine_change);
@@ -115,13 +154,37 @@ static void install_crafting_hooks() noexcept {
        reinterpret_cast<std::uintptr_t>(&observe_end),
        reinterpret_cast<std::uintptr_t>(&UbcBatchCallBridge),
        reinterpret_cast<std::uintptr_t>(&observe_choice_event)}};
-  if (!hooks.prepare(destinations)) {
+  std::array<bool, sites.size()> direct_sites{};
+  direct_sites.fill(true);
+  add_hook_shared = false;
+  if (shared_hooks_requested) {
+    const auto shared_issue = shared_add_hook.install_call_patch(
+        reinterpret_cast<void*>(a::add_hook.address), reinterpret_cast<void*>(&observe_add));
+    if (shared_issue == uh::Issue::none) {
+      add_hook_shared = true;
+      direct_sites[1] = false;
+    } else {
+      char fields[96]{};
+      std::snprintf(fields, sizeof(fields), R"(,"reason":"%s")", uh::issue_name(shared_issue));
+      event("hooks_shared_fallback", static_cast<int>(shared_issue), 0, fields);
+    }
+  }
+  if (!add_hook_shared) {
+    const ubc::ReadOnlyMemory engine_code{nullptr, w::copy_engine_code};
+    if (!uh::verify_strict_add_callsites(engine_code)) {
+      event("hooks_strict_callsite_mismatch");
+      event("hooks_rejected");
+      return;
+    }
+  }
+  if (!hooks.prepare(destinations, direct_sites)) {
+    teardown_shared_add_hook("install_rollback", false);
     event("hooks_rejected");
     return;
   }
   UbcFrameContinuation = hooks.original(0);
   UbcAfterFrame = after_frame;
-  original_add = reinterpret_cast<a::AddChoice>(hooks.original(1));
+  original_add = add_hook_shared ? nullptr : reinterpret_cast<a::AddChoice>(hooks.original(1));
   original_clear = reinterpret_cast<a::FastObject>(hooks.original(2));
   original_update = reinterpret_cast<a::FastObject>(hooks.original(3));
   original_resolve = reinterpret_cast<a::ResolveInfo>(hooks.original(4));
@@ -138,32 +201,42 @@ static void install_crafting_hooks() noexcept {
   config.writer = execute_amount;
   config.reject_unexpected = reject_unexpected_cool_info;
   if (!cat::configure_batch_symbols(config, dndr_active)) {
+    teardown_shared_add_hook("install_rollback", false);
     event("hooks_rejected");
     return;
   }
 #ifdef UBC_PLAYER_RELEASE
   if (!bind_script_callbacks(config)) {
+    teardown_shared_add_hook("install_rollback", false);
     event("hooks_rejected");
     return;
   }
 #endif
   if (!bc::configure(config)) {
+    teardown_shared_add_hook("install_rollback", false);
     event("hooks_rejected");
     return;
   }
   if (!dndr_active && !ammo::configure({nullptr, read_ammo_context, read_ammo_scope})) {
+    teardown_shared_add_hook("install_rollback", false);
     event("hooks_rejected");
     return;
   }
   if (hooks.install(reinterpret_cast<std::uintptr_t>(&UbcFrameBridge))) {
     InterlockedExchange(&installed, 1);
     event("hooks_installed");
+    if (add_hook_shared) {
+      event("hooks_shared_installed", static_cast<int>(uh::HookType::call_patch), 0,
+            R"(,"site":"observe_add","type":"call_patch")");
+    }
 #ifdef UBC_ENABLE_DNDR
     if (dndr_active)
       install_forge();
 #endif
-  } else
+  } else {
+    teardown_shared_add_hook("install_rollback", false);
     event("hooks_rejected");
+  }
 }
 } // namespace ubc_native
 
@@ -193,6 +266,10 @@ static void leave_world(InventoryLoad load = InventoryLoad::none) {
       close_ui(context());
     }
     success_pending = false;
+    flush_shared_add_stats();
+    rows.begin(0, false);
+    choice_collection = false;
+    choice_count = 0;
 #ifdef UBC_ENABLE_DNDR
     if (dndr_active)
       forge_leave_world();
@@ -223,13 +300,18 @@ extern "C" __declspec(dllexport) void __cdecl Game_LoadEnd_SaveGame() {
 }
 // Travelling between levels carries the inventory with the hero.
 extern "C" __declspec(dllexport) void __cdecl Game_LoadBegin_ChangeLevel() { leave_world(); }
-extern "C" __declspec(dllexport) void __cdecl Game_Exit() { leave_world(); }
+extern "C" __declspec(dllexport) void __cdecl Game_Exit() {
+  const auto error = GetLastError();
+  leave_world();
+  teardown_shared_add_hook("game_exit", true);
+  SetLastError(error);
+}
 #endif
 extern "C" unsigned __cdecl UbcSelectionProbeVersion() { return 4; }
 extern "C" int __cdecl UbcSelectionProbeHooksInstalled() {
   return static_cast<int>(InterlockedCompareExchange(&installed, 0, 0));
 }
-BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
+BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved) {
   if (reason == DLL_PROCESS_ATTACH) {
     module = instance;
     const auto error = GetLastError();
@@ -241,10 +323,14 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
       strict_engine_code =
           GetPrivateProfileIntW(L"UNIONBATCHCRAFTING", L"StrictEngineCode", 0, ini) != 0;
       tolerant_scripts = ubc::player_campaign::read_tolerant_scripts(ini, GetPrivateProfileIntW);
+      read_shared_hooks_option(ini);
       execution_enabled = true;
     }
 #else
     if (w::target_matches()) {
+      wchar_t ini[32768]{};
+      if (w::sibling_path(nullptr, ini, L"Gothic.INI"))
+        read_shared_hooks_option(ini);
       // The external cooling measurement reads only the bound
       // process. No hooks, UI, writers or engine calls in this mode.
       if (w::consume_marker(instance, L"UnionBatchCraftingExtended.enable-once",
@@ -276,9 +362,13 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     }
 #endif
     SetLastError(error);
-  } else if (reason == DLL_PROCESS_DETACH && log_file != INVALID_HANDLE_VALUE) {
-    CloseHandle(log_file);
-    log_file = INVALID_HANDLE_VALUE;
+  } else if (reason == DLL_PROCESS_DETACH) {
+    if (reserved == nullptr)
+      teardown_shared_add_hook("process_detach", false);
+    if (log_file != INVALID_HANDLE_VALUE) {
+      CloseHandle(log_file);
+      log_file = INVALID_HANDLE_VALUE;
+    }
   }
   return TRUE;
 }

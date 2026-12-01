@@ -1303,6 +1303,32 @@ void __fastcall observe_clear(void* view, void* unused) {
   }
   SetLastError(after);
 }
+static void record_shared_add_caller(const uh::CallerResolution& resolved) noexcept {
+  ++shared_add_stats.total;
+  switch (resolved.source) {
+  case uh::CallerSource::direct:
+    ++shared_add_stats.direct;
+    break;
+  case uh::CallerSource::backtrace:
+    ++shared_add_stats.backtrace;
+    break;
+  case uh::CallerSource::stack_scan:
+    ++shared_add_stats.stack_scan;
+    break;
+  default:
+    ++shared_add_stats.rejected;
+    break;
+  }
+  const unsigned bit = 1u << static_cast<unsigned>(resolved.source);
+  if (!(shared_add_stats.logged_sources & bit)) {
+    shared_add_stats.logged_sources |= bit;
+    char fields[128]{};
+    std::snprintf(fields, sizeof(fields), R"(,"source":"%s","kind":"%s")",
+                  uh::caller_source_name(resolved.source), uh::caller_kind_name(resolved.kind));
+    event("hooks_shared_caller", static_cast<int>(resolved.source), static_cast<int>(resolved.kind),
+          fields);
+  }
+}
 void __fastcall observe_add(void* view, void* text, int number) {
   const auto error = GetLastError();
   const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
@@ -1311,31 +1337,86 @@ void __fastcall observe_add(void* view, void* text, int number) {
   const auto before = own ? integer(address, a::view_count) : -1;
   ubc::SelectionInfo info;
   ubc::ChoiceSnapshot choice;
+  uh::CallerResolution resolved{};
+  const bool shared = add_hook_shared;
   if (own) {
     ++collection_depth;
     const auto text_address = reinterpret_cast<std::uint32_t>(text);
-    if (caller == a::info_add_return && text_address >= 0x30)
-      info = ubc::read_selection_info(memory, text_address - 0x30);
-    if (caller == a::choice_add_return)
-      choice = ubc::read_choice(memory, s::information_manager, text_address);
+    if (!shared) {
+      if (caller == a::info_add_return) {
+        resolved = {uh::CallerKind::info, uh::CallerSource::direct,
+                    static_cast<std::uint32_t>(caller), false};
+        if (text_address >= 0x30)
+          info = ubc::read_selection_info(memory, text_address - 0x30);
+      } else if (caller == a::choice_add_return) {
+        resolved = {uh::CallerKind::choice, uh::CallerSource::direct,
+                    static_cast<std::uint32_t>(caller), false};
+        choice = ubc::read_choice(memory, s::information_manager, text_address);
+      } else {
+        resolved = {uh::CallerKind::rejected, uh::CallerSource::none,
+                    static_cast<std::uint32_t>(caller), false};
+      }
+    } else {
+      const auto candidate = uh::resolve_live_add_caller_candidate(
+          module, static_cast<std::uint32_t>(caller), _AddressOfReturnAddress(), false);
+      if (candidate.kind == uh::CallerKind::info && text_address >= 0x30)
+        info = ubc::read_selection_info(memory, text_address - 0x30);
+      if (candidate.kind == uh::CallerKind::choice)
+        choice = ubc::read_choice(memory, s::information_manager, text_address);
+      std::uint32_t manager_view = 0;
+      const bool manager_ok = read(s::information_manager + a::manager_choice, manager_view);
+      const uh::AddCallContext ctx{rows.valid,
+                                   choice_collection,
+                                   rows.view == address,
+                                   manager_ok && manager_view == address,
+                                   number,
+                                   info.valid,
+                                   choice.valid && before >= 0 && choice.index == before};
+      resolved = uh::confirm_add_caller_context(candidate, ctx);
+      record_shared_add_caller(resolved);
+    }
+  }
+  a::AddChoice next_add = nullptr;
+  if (!shared) {
+    next_add = original_add;
+  } else {
+    // Always query Union's HookInformation::GetReturnAddress() dynamically; never cache.
+    next_add = reinterpret_cast<a::AddChoice>(shared_add_hook.next_target());
+    if (!next_add) {
+      if (own) {
+        ++shared_add_stats.missing_target;
+        if (!shared_add_stats.missing_logged) {
+          shared_add_stats.missing_logged = true;
+          event("hooks_shared_missing_target");
+        }
+        rows.reject("info.add_next_missing", 1, 0);
+        choice_collection = false;
+        --collection_depth;
+      }
+      SetLastError(error);
+      return;
+    }
   }
   SetLastError(error);
-  original_add(view, text, number);
+  next_add(view, text, number);
   const auto after = GetLastError();
   if (own) {
     const auto count = integer(address, a::view_count);
-    if (caller == a::info_add_return) {
+    if (resolved.kind == uh::CallerKind::info) {
       if (collection_depth != 1)
         rows.reject("info.add_depth", 1, collection_depth);
       if (number != 0)
         rows.reject("info.add_number", 0, number);
       rows.append(address, info, before, count, true);
-    } else
-      rows.reject("info.add_caller", a::info_add_return, caller);
+    } else {
+      const auto reported =
+          resolved.engine_return ? static_cast<std::uintptr_t>(resolved.engine_return) : caller;
+      rows.reject("info.add_caller", a::info_add_return, reported);
+    }
     if (choice_collection) {
-      if (caller != a::choice_add_return || collection_depth != 1 || number != 0 || !choice.valid ||
-          before < 0 || static_cast<std::size_t>(before) != choice_count || count != before + 1 ||
-          choice.index != before || choice_count == choice_functions.size())
+      if (resolved.kind != uh::CallerKind::choice || collection_depth != 1 || number != 0 ||
+          !choice.valid || before < 0 || static_cast<std::size_t>(before) != choice_count ||
+          count != before + 1 || choice.index != before || choice_count == choice_functions.size())
         choice_collection = false;
       else
         choice_functions[choice_count++] = choice.function;
