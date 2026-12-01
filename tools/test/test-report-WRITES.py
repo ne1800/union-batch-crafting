@@ -245,6 +245,19 @@ def main(argv=None) -> int:
                         args.timeout_seconds,
                     )
                 )
+                steps.append(
+                    run_step(
+                        "union-shared-hook-local-contracts",
+                        [
+                            str(build_dir / "ubc_union_shared_hook_tests"),
+                            "--local-files",
+                            engine,
+                            union,
+                        ],
+                        run_dir,
+                        args.timeout_seconds,
+                    )
+                )
             if args.local_facts:
                 steps.append(
                     run_step(

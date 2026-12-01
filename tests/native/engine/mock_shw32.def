@@ -1,0 +1,9 @@
+LIBRARY shw32
+EXPORTS
+  ?Create@HookInformation@UnionCore@@SAABU12@PAX0ABW4HookType@2@@Z=mock_create_impl
+  ?GetReturnAddress@HookInformation@UnionCore@@QBEPAXXZ
+  ?Disable@HookInformation@UnionCore@@QBEXXZ
+  MockShw32Reset
+  MockShw32RegisterCallsite
+  MockShw32SetFailMode
+  MockShw32GetStats

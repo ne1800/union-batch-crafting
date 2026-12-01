@@ -1057,6 +1057,51 @@ if(WIN32)
         ubc_windows_module_identity_tests
         PRIVATE /Brepro /INCREMENTAL:NO
     )
+    add_library(
+        ubc_test_add_observer
+        SHARED
+        src/probes/test_add_observer.cpp
+        src/probes/test_add_observer.def
+    )
+    target_include_directories(ubc_test_add_observer PRIVATE include)
+    target_compile_definitions(
+        ubc_test_add_observer
+        PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
+    )
+    target_link_libraries(ubc_test_add_observer PRIVATE kernel32)
+    target_compile_options(ubc_test_add_observer PRIVATE /W4 /WX)
+    target_link_options(ubc_test_add_observer PRIVATE /Brepro /INCREMENTAL:NO)
+    add_library(
+        ubc_mock_shw32
+        SHARED
+        tests/native/engine/mock_shw32.cpp
+        tests/native/engine/mock_shw32.def
+    )
+    target_compile_definitions(
+        ubc_mock_shw32
+        PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
+    )
+    target_link_libraries(ubc_mock_shw32 PRIVATE kernel32)
+    target_compile_options(ubc_mock_shw32 PRIVATE /W4 /WX)
+    target_link_options(ubc_mock_shw32 PRIVATE /Brepro /INCREMENTAL:NO)
+    add_executable(
+        ubc_windows_union_shared_hook_tests
+        tests/native/engine/windows_union_shared_hook_tests.cpp
+    )
+    target_include_directories(
+        ubc_windows_union_shared_hook_tests
+        PRIVATE include
+    )
+    target_compile_definitions(
+        ubc_windows_union_shared_hook_tests
+        PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
+    )
+    target_link_libraries(ubc_windows_union_shared_hook_tests PRIVATE kernel32)
+    target_compile_options(ubc_windows_union_shared_hook_tests PRIVATE /W4 /WX)
+    target_link_options(
+        ubc_windows_union_shared_hook_tests
+        PRIVATE /Brepro /INCREMENTAL:NO /OPT:NOICF
+    )
     add_executable(
         ubc_batch_probe_host
         tests/native/probes/batch_probe_host.cpp

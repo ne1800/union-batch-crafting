@@ -1,0 +1,8 @@
+LIBRARY ubc_test_add_observer
+EXPORTS
+  Game_Init
+  Game_Exit
+  UbcTestAddObserverInstallForTest
+  UbcTestAddObserverDisable
+  UbcTestAddObserverHits
+  UbcTestAddObserverForwarded
