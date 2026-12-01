@@ -312,7 +312,7 @@ void graphics(const Scene& scene) {
     // only when the last material balance leaves space for both models and captions.
     const int gallery_y = std::max(4510, scene.last_material_y + 340);
     const int gallery_h = std::min(1030, 6140 - gallery_y - 360);
-    const bool gallery = !narrow && gallery_h >= 525;
+    const bool gallery = !narrow && gallery_h >= 380;
     const int y = gallery ? gallery_y : (narrow ? 270 : 140);
     const int h = gallery ? gallery_h : (narrow ? 1150 : 640);
     const int w =

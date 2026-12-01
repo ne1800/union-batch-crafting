@@ -58,9 +58,8 @@ bool relevant(const CraftingMaterialValue& row, const crafting_catalog::Descript
 // The native font is proportional. Draw the marker and the label at separate origins.
 constexpr int marker_gap = 220;
 bool choice(Frame& frame, int x, int y, const char* label, std::size_t limit,
-            const char* marker = nullptr) noexcept {
-  return (!marker || append(frame, x - marker_gap, y, marker, 3)) &&
-         append(frame, x, y, label, limit);
+            const char* marker = nullptr, int gap = marker_gap) noexcept {
+  return (!marker || append(frame, x - gap, y, marker, 3)) && append(frame, x, y, label, limit);
 }
 
 struct KeyHint {
@@ -152,6 +151,7 @@ bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, b
     return false;
   const bool narrow = width < 1600 || height < 900;
   constexpr int left = 300 + marker_gap;
+  const int list_x = gothic && narrow ? left + 180 : left;
   constexpr int wide_right = 4860;
   const int right = narrow ? left : wide_right;
   const std::size_t full = width < 1000 ? 40u : 68u, detail_limit = narrow ? full : 48u;
@@ -165,7 +165,7 @@ bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, b
   const auto page_size = 1u + static_cast<unsigned>((footer_y - 220 - first_y) / entry_step);
   char line[192]{};
   if (!append(frame, 300, 280, text[L::title], full) ||
-      !append(frame, left, narrow ? 650 : 800, text[L::known_recipes], list_limit))
+      !append(frame, list_x, narrow ? 650 : 800, text[L::known_recipes], list_limit))
     return false;
   auto view = menu.viewport(session, page_size);
   const auto* selected = session.selected();
@@ -193,7 +193,7 @@ bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, b
         }
         char row[192];
         std::snprintf(row, sizeof(row), "%.*s", static_cast<int>(count), rest.data());
-        if (!choice(frame, left, y, row, list_limit, marker))
+        if (!choice(frame, list_x, y, row, list_limit, marker, list_x - 300))
           return false;
         rest.remove_prefix(count);
         if (rest.empty())
@@ -213,8 +213,8 @@ bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, b
       return false;
     view = menu.viewport(session, --capacity);
   }
-  if (!view.count &&
-      !choice(frame, left, first_y, text[L::no_recipes], list_limit, recipe_focus ? ">" : nullptr))
+  if (!view.count && !choice(frame, list_x, first_y, text[L::no_recipes], list_limit,
+                             recipe_focus ? ">" : nullptr, list_x - 300))
     return false;
   std::snprintf(line, sizeof(line), text[L::list_range], view.count ? view.first + 1 : 0,
                 view.first + view.count, session.visible_count());
