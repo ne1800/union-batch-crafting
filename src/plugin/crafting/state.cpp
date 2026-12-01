@@ -153,6 +153,7 @@ bool shared_hooks_requested = false;
 bool shared_hooks_unknown_value = false;
 bool shared_hooks_unknown_logged = false;
 bool add_hook_shared = false;
+bool add_observer_disabled = false;
 uh::WindowsSharedHook shared_add_hook;
 SharedAddStats shared_add_stats{};
 } // namespace ubc_native

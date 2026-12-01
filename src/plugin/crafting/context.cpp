@@ -343,7 +343,7 @@ bool navigation_contract() noexcept {
   return rt::verify_local_contract(memory, s::game_parser, extra).matches;
 }
 bool complete_collection(const Context& c, ubc::SelectionChoices* choice_out) noexcept {
-  if (!c.dialog.valid || !rows.generation || rows.view != c.dialog.view)
+  if (add_observer_disabled || !c.dialog.valid || !rows.generation || rows.view != c.dialog.view)
     return false;
   if (c.dialog.mode == 1)
     return rows.complete(c.dialog);

@@ -542,12 +542,42 @@ int main(int argc, char** argv) {
                                       false) == uh::Issue::callsite_not_patched,
           "error injection: unpatched E8 callsites -> callsite_not_patched");
 
-    mock_fail(4); // Inner shi_malloc(4) OOM (holder == nullptr)
+    mock_fail(5); // N1: unexpected Type==0 (Detours) with disableable layout -> rolls back E8!
+    unsigned c_before = 0, g_before = 0, d_before = 0, b_before = 0;
+    mock_stats(&c_before, &g_before, &d_before, &b_before);
     check(ubc_hook.install_call_patch(reinterpret_cast<void*>(&synthetic_original_add),
                                       reinterpret_cast<void*>(&ubc_observe_add), dyn.profile, true,
                                       info_call_site, choice_call_site, L"shw32.dll",
-                                      false) == uh::Issue::create_failed,
-          "error injection: inner OOM null holder -> create_failed without crash");
+                                      false) == uh::Issue::unexpected_hook_type,
+          "N1 error injection: unexpected Detours type -> unexpected_hook_type");
+    unsigned c_after = 0, g_after = 0, d_after = 0, b_after = 0;
+    mock_stats(&c_after, &g_after, &d_after, &b_after);
+    const ubc::ReadOnlyMemory live_mem{nullptr, uh::win_detail::copy_live};
+    const auto orig_addr =
+        static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(&synthetic_original_add));
+    check(
+        d_after == d_before + 1u && !ubc_hook.quarantined() &&
+            uh::verify_add_callsites_target(live_mem, orig_addr, info_call_site, choice_call_site),
+        "N1 error injection: Disable rolled back E8 callsites to original");
+
+    // N1: inner shi_malloc(4) OOM (holder == nullptr) -> handle_unrecoverable + quarantine,
+    // NEVER calls Disable().
+    uh::WindowsSharedHook oom_hook;
+    mock_fail(4);
+    mock_stats(&c_before, &g_before, &d_before, &b_before);
+    check(oom_hook.install_call_patch(reinterpret_cast<void*>(&synthetic_original_add),
+                                      reinterpret_cast<void*>(&ubc_observe_add), dyn.profile, true,
+                                      info_call_site, choice_call_site, L"shw32.dll",
+                                      false) == uh::Issue::handle_unrecoverable,
+          "N1 error injection: inner OOM null holder -> handle_unrecoverable without crash");
+    mock_stats(&c_after, &g_after, &d_after, &b_after);
+    check(oom_hook.quarantined() && !oom_hook.active() && d_after == d_before,
+          "N1 error injection: unrecoverable handle quarantined without calling Disable");
+    check(oom_hook.install_call_patch(reinterpret_cast<void*>(&synthetic_original_add),
+                                      reinterpret_cast<void*>(&ubc_observe_add), dyn.profile, true,
+                                      info_call_site, choice_call_site, L"shw32.dll",
+                                      false) == uh::Issue::handle_unrecoverable,
+          "N1 error injection: quarantined hook refuses re-install");
 
     unsigned creates = 0, gets = 0, disables = 0, bad = 0;
     mock_stats(&creates, &gets, &disables, &bad);

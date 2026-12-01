@@ -224,18 +224,24 @@ public:
   }
 
   bool active() const noexcept { return handle_.active(); }
+  bool quarantined() const noexcept { return handle_.quarantined(); }
   DWORD install_thread() const noexcept { return install_thread_; }
 
 private:
   Issue install_impl(void* from, void* to, HookType type, const PinProfile& profile,
                      bool verify_callsites, std::uint32_t info_call, std::uint32_t choice_call,
                      const wchar_t* module_name, bool engine_code_only) noexcept {
+    if (handle_.quarantined())
+      return Issue::handle_unrecoverable;
     if (!from || !to || handle_.active())
       return Issue::create_failed;
 
+    // Pin our own DLL into the process so Union can never jump into unloaded code
+    // after a partial failure or late callback; symmetric teardown happens in Game_Exit().
     HMODULE pinned = nullptr;
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
-                            reinterpret_cast<LPCWSTR>(to), &pinned))
+                            reinterpret_cast<LPCWSTR>(to), &pinned) ||
+        !pinned)
       return Issue::pin_failed;
 
     const bool bound_now = !bound_module_;
@@ -251,7 +257,7 @@ private:
     const Issue issue = handle_.install(
         api_, from, to, type,
         [&](const HookInformation* info, HookType requested) noexcept {
-          return verify_hook_information_layout(
+          return inspect_hook_information_layout(
               live_mem, static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(info)),
               requested);
         },
@@ -376,6 +382,16 @@ inline CallerResolution resolve_live_add_caller_candidate(
     bt_words[i] = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(raw_frames[i]));
   in.backtrace = bt_words.data();
   in.backtrace_count = captured;
+
+  const ReadOnlyMemory live_mem{nullptr, win_detail::copy_live};
+  std::uint32_t info_e8_target = 0u, choice_e8_target = 0u;
+  const bool info_call_foreign =
+      info_return >= 5u && read_e8_call_target(live_mem, info_return - 5u, info_e8_target) &&
+      is_foreign_executable_image(own_module, info_e8_target, engine_begin, engine_end);
+  const bool choice_call_foreign =
+      choice_return >= 5u && read_e8_call_target(live_mem, choice_return - 5u, choice_e8_target) &&
+      is_foreign_executable_image(own_module, choice_e8_target, engine_begin, engine_end);
+  in.callsite_targets_foreign_image = info_call_foreign && choice_call_foreign;
 
   const std::uint32_t* stack_begin = nullptr;
   in.stack_word_count = readable_stack_window(return_address_slot, stack_begin);

@@ -331,12 +331,12 @@ extern "C" __declspec(dllexport) unsigned __cdecl UbcTestAddObserverForwarded() 
   return forwarded_count.load(std::memory_order_relaxed);
 }
 
-BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved) {
+BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
   if (reason == DLL_PROCESS_ATTACH) {
     self_module = instance;
   } else if (reason == DLL_PROCESS_DETACH) {
-    if (reserved == nullptr && installed)
-      teardown_observer("process_detach");
+    // Once installed, this test DLL is pinned with GET_MODULE_HANDLE_EX_FLAG_PIN;
+    // symmetric teardown runs in Game_Exit(), auto_remove_after, or test harness disable.
     close_log();
   }
   return TRUE;
