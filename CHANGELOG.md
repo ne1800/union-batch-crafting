@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.74** The recipe menu now uses Gothic’s inventory frames and gold selection. Item pictures show the product yield and ingredient costs for the chosen quantity. Set `MenuStyle=classic` in `Gothic.INI` to use the previous appearance. In Marcello L’Hiver the alchemy table prepares tobacco recipes across several frames. Confirming a grindstone order checks the selected weapon.
+
 - **0.0.73** The grindstone can refresh its recipe and quantity previews faster. The supported zGamepad version is identified before the crafting menu opens. If Gothic delays releasing the menu controls, the plugin retries on subsequent frames.
 
 - **0.0.72** The crafting menu now uses its own window and input handler. Other plugins can change Gothic’s menu functions without blocking quantity selection at those functions. The recipe list, quantity and stock preview, key hints, font and dark background keep their familiar layout. With the tested zGamepad version, opening the crafting menu hides gameplay hints and switches the D-pad to menu navigation. Losing focus immediately closes the recipe selection and returns you to the station dialogue.
@@ -49,6 +51,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.74** Das Rezeptmenü verwendet jetzt Gothics Inventarrahmen und goldene Auswahl. Bei den Gegenstandsbildern stehen Ertrag und Verbrauch für die gewählte Menge. Mit `MenuStyle=classic` in der `Gothic.INI` lässt sich die bisherige Darstellung wählen. In Marcello L’Hiver bereitet der Alchemietisch Tabakrezepte über mehrere Frames vor. Beim Bestätigen am Schleifstein prüft das Menü die gewählte Waffe.
 
 - **0.0.73** Der Schleifstein kann die Rezept- und Mengenvorschau schneller aktualisieren. Die unterstützte zGamepad-Version wird vor dem Öffnen des Herstellungsmenüs erkannt. Verzögert Gothic die Freigabe der Spielsteuerung, wiederholt das Plugin den Abbau in späteren Frames.
 
