@@ -207,6 +207,21 @@ void test_child_membership() {
   check(state() == State::unknown, "partial removal cannot prove detachment");
   words[0x130 / 4] = 1;
   check(state() == State::absent, "verified removal permits destruction and reuse");
+  words[0x200 / 4] = m::menu_view_vtable;
+  check(ui::detached_child(mem, 0x100, 0x200, false), "live parent proves child removal");
+  words[0x130 / 4] = 2;
+  words[0x138 / 4] = 0x200;
+  check(!ui::detached_child(mem, 0x100, 0x200, false),
+        "a partial child list cannot stand in for observed parent destruction");
+  check(ui::detached_child(mem, 0, 0x200, true), "retired parent and cleared child links");
+  words[0x23c / 4] = 0x100;
+  check(!ui::detached_child(mem, 0, 0x200, true), "stale child owner blocks destruction");
+  words[0x23c / 4] = 0;
+  words[0x20c / 4] = 0x180;
+  check(!ui::detached_child(mem, 0, 0x200, true), "retired parent with an outstanding sibling");
+  words[0x20c / 4] = 0;
+  words[0x200 / 4] = 0;
+  check(!ui::detached_child(mem, 0, 0x200, true), "never destroy a child twice");
 }
 void test_menu_view() {
   constexpr std::uint32_t parent = 0x1000, inner = 0x2000;

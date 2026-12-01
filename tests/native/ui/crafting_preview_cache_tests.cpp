@@ -90,8 +90,24 @@ void alchemy_pages() {
   source.unreadable = false;
   source.sparse = true;
   pages->begin(memory);
-  check(pages->copy(4097, out.data(), 1) && out[0] == 2 && pages->verify(),
-        "alchemy falls back to the exact readable field");
+  check(pages->copy(4097, out.data(), 1) && out[0] == 2 && !pages->verify(),
+        "an exact fallback without a page cannot authorize publication");
+  source.sparse = false;
+  source.reads = 0;
+  pages->begin(memory);
+  for (unsigned pass = 0; pass < 16; ++pass)
+    for (unsigned field = 0; field < 64; ++field)
+      check(pages->copy(4096 + 4 * field, out.data(), 4), "read the complete catalogue fixture");
+  check(pages->verify() && source.reads == 17, "sixteen observations and one publication read");
+  pages->begin({nullptr, [](void*, std::uint32_t, void* dest, std::size_t n) noexcept {
+                  std::memset(dest, 7, n);
+                  return true;
+                }});
+  for (unsigned page = 1; page <= 1024; ++page)
+    check(pages->copy(page * 4096, out.data(), 1), "fill every ledger entry");
+  check(pages->verify(), "the full ledger still covers every byte");
+  check(pages->copy(1025 * 4096, out.data(), 1) && !pages->verify(),
+        "an unrecorded page beyond capacity cannot authorize publication");
 }
 
 void dependencies() {
@@ -292,6 +308,29 @@ void alchemy_selection_and_seal() {
         "an earlier recipe's changed stock invalidates the combined observation");
 }
 
+void prepared_confirmation() {
+  for (const auto change : {0u, 32u, 4097u}) {
+    Preview p;
+    p.key.owner = crafting_test::key(Kind::alchemy);
+    p.key.dialog.hidden = true;
+    const auto reads = p.cache->begin(p.inputs.memory());
+    std::uint32_t stock{}, hand{};
+    check(reads.copy(32, &stock, sizeof(stock)), "first prepared row observes the stock");
+    check(reads.copy(4097, &hand, sizeof(hand)), "last prepared row observes the hand slot");
+    p.cache->finish(p.key, true);
+    auto restored = p.key;
+    restored.dialog.hidden = false;
+    restored.dialog.open = true;
+    if (change)
+      ++p.inputs.bytes[change];
+    check(p.cache->verify_prepared(restored, p.inputs.memory(), true) == !change,
+          "only unchanged stock and hands survive the return to the original dialog");
+    if (change)
+      check(p.cache->miss().address == change && !p.cache->quantity_available(),
+            "a stale prepared row requires a fresh capture before dispatch");
+  }
+}
+
 void confirmation() {
   for (const auto kind : {Kind::alchemy, Kind::bow, Kind::cool, Kind::grind}) {
     for (const bool changed_after_close : {false, true}) {
@@ -332,6 +371,7 @@ int main() {
   changed_keys();
   grind_open_and_selection();
   alchemy_selection_and_seal();
+  prepared_confirmation();
   confirmation();
   std::printf("crafting_preview_cache_tests: %u checks, %u failures\n", crafting_test::checks,
               crafting_test::failures);

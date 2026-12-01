@@ -220,11 +220,12 @@ void initialize_extra(const Context& c) noexcept {
   spirit_executor.emplace(spirit_config);
   event(modules ? "extra_modules_verified" : "extra_modules_rejected");
 }
-ubc::CraftingAlchemyExtraInput extra_read_input(const Context& c, bool boundary) noexcept {
+ubc::CraftingAlchemyExtraInput extra_read_input(const Context& c, bool boundary,
+                                                std::uint64_t serial) noexcept {
   ubc::CraftingAlchemyExtraInput in;
   in.key = key(c);
   in.context = extra_context(c);
-  in.serial = next_extra_serial();
+  in.serial = serial ? serial : next_extra_serial();
   in.current_thread = GetCurrentThreadId();
   in.modules = extra_modules();
   in.targets = xdep::expected_targets;
@@ -483,17 +484,19 @@ TobaccoRow capture_tobacco_row(const Context& c, std::size_t index) noexcept {
   return row;
 }
 static Capture capture_catalogue(const Context& c, const GrindPreviewLease* shared_grind,
-                                 ubc::BowMenuTrace* trace, const TobaccoRows* prepared) noexcept;
+                                 ubc::BowMenuTrace* trace,
+                                 const PreparedAlchemyRows* prepared) noexcept;
 Capture capture(const Context& c, const GrindPreviewLease* shared_grind, ubc::BowMenuTrace* trace,
-                const TobaccoRows* prepared) noexcept {
+                const PreparedAlchemyRows* prepared) noexcept {
   const auto read_catalogue = [&] { return capture_catalogue(c, shared_grind, trace, prepared); };
-  if (!dndr_active && c.kind == cat::Station::alchemy && frame_depth == 1 && !native_update &&
-      !update_depth && !info_depth && !choice_depth && !station_depth && !collection_depth)
+  if (c.kind == cat::Station::alchemy && frame_depth == 1 && !native_update && !update_depth &&
+      !info_depth && !choice_depth && !station_depth && !collection_depth)
     return checked_catalogue_read(read_catalogue);
   return read_catalogue();
 }
 static Capture capture_catalogue(const Context& c, const GrindPreviewLease* shared_grind,
-                                 ubc::BowMenuTrace* trace, const TobaccoRows* prepared) noexcept {
+                                 ubc::BowMenuTrace* trace,
+                                 const PreparedAlchemyRows* prepared) noexcept {
   const bool outer = frame_depth == 1 && !update_depth && !info_depth && !choice_depth;
   const bool callback = native_update && update_depth == 1 && info_depth + choice_depth <= 1;
   const bool boundary = (outer || callback) && !station_depth && !collection_depth;
@@ -515,7 +518,7 @@ static Capture capture_catalogue(const Context& c, const GrindPreviewLease* shar
     const auto spirit_profile = grt::assemble(gcat::recipes[0]);
     Context base_before;
     if (shared) {
-      shared_input = extra_read_input(c, boundary);
+      shared_input = extra_read_input(c, boundary, prepared ? prepared->extra.serial : 0);
       base_before = context();
       base_evidence.serial = shared_input.serial;
       base_evidence.context_before = extra_context(base_before);
@@ -531,8 +534,11 @@ static Capture capture_catalogue(const Context& c, const GrindPreviewLease* shar
     captured.snapshot = ubc::project_capture(source);
     captured.issue = static_cast<int>(source.diagnostic.issue);
     if (c.kind == cat::Station::alchemy && extra_catalogue_reader) {
-      const auto extra = extra_catalogue_reader->capture(
-          memory, shared ? shared_input : extra_read_input(c, boundary));
+      const auto extra =
+          prepared ? prepared->extra
+                   : extra_catalogue_reader
+                         ->capture(memory, shared ? shared_input : extra_read_input(c, boundary))
+                         .capture;
       if (shared) {
         const auto spirit = spirit_catalogue_reader->capture(
             memory, {shared_input, nullptr, read_spirit_actual_info});
@@ -550,14 +556,14 @@ static Capture capture_catalogue(const Context& c, const GrindPreviewLease* shar
             grt::same_actor_evidence(base_evidence.actor_before, base_evidence.actor_after);
         base_evidence.boundary_verified =
             shared_input.boundary.verified && base_evidence.context_unchanged;
-        captured.snapshot = ubc::project_capture(source, base_evidence, extra.capture, spirit);
+        captured.snapshot = ubc::project_capture(source, base_evidence, extra, spirit);
       } else
-        captured.snapshot = ubc::project_capture(source, extra.capture);
+        captured.snapshot = ubc::project_capture(source, extra);
     }
     if (c.kind == cat::Station::alchemy && boundary && c.valid &&
         ubc::valid_crafting_snapshot(captured.snapshot)) {
       for (std::size_t i = 0; i < tobacco::recipes.size(); ++i) {
-        const auto row = prepared ? (*prepared)[i] : capture_tobacco_row(c, i);
+        const auto row = prepared ? prepared->tobacco[i] : capture_tobacco_row(c, i);
         auto& state = captured.snapshot.recipes[cat::tobacco_begin + i];
         state = row.state;
         ubc::GrindCheck check;

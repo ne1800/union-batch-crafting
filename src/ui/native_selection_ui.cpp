@@ -3,6 +3,9 @@
 #include <cstdio>
 #include "ubc/ui/native_selection_ui.hpp"
 #include "native_ui_language.hpp"
+#ifdef UBC_GOTHIC_MENU
+#include "native_menu_design.hpp"
+#endif
 #include "ubc/stations/bow/bow_menu_trace.hpp"
 #include "ubc/engine/selection_abi.hpp"
 #include "ubc/engine/windows_probe.hpp"
@@ -368,9 +371,8 @@ void NativeSelectionUi::close() noexcept {
   const auto self_view = reinterpret_cast<std::uint32_t>(view);
   const bool same_screen =
       parent_ && pointer(m::screen_pointer) == reinterpret_cast<void*>(parent_);
-  auto membership = same_screen ? crafting_ui::child_state(memory, parent_, self_view)
-                                : crafting_ui::CallbackState::unknown;
-  if (registered != crafting_ui::CallbackState::unknown && owner == parent_ &&
+  auto membership = crafting_ui::child_state(memory, parent_, self_view);
+  if (same_screen && registered != crafting_ui::CallbackState::unknown && owner == parent_ &&
       membership == crafting_ui::CallbackState::present &&
       !crafting_ui::verify_code(code, &crafting_ui::view_remove_site, 1)) {
     const bool removed = ui_code::attempt([&] {
@@ -385,6 +387,10 @@ void NativeSelectionUi::close() noexcept {
       crafting_ui::verify_code(code, &crafting_ui::view_dtor_site, 1) ||
       !ui_code::attempt([&] { reinterpret_cast<m::ObjectFunction>(m::view_dtor)(view); }))
     unavailable_ = true;
+#ifdef UBC_GOTHIC_MENU
+  else
+    menu_design::parent_destroyed(view);
+#endif
   constructed_ = false;
 }
 int NativeSelectionUi::handle(SelectionSession& session, int key) noexcept {

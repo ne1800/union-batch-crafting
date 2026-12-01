@@ -280,7 +280,7 @@ inline ULONGLONG grind_microseconds(ULONGLONG first, ULONGLONG last) noexcept {
 }
 // Accumulate exclusive QPC intervals only for the synchronous confirmation.
 struct ConfirmTiming {
-  enum Part { close, capture, check, replay, seal, step, game, count };
+  enum Part { close, capture, check, replay, seal, step, dispatch, input, game, count };
   inline static thread_local ConfirmTiming* current = nullptr;
   std::array<ULONGLONG, count> ticks{};
   Part part = close;

@@ -2,7 +2,10 @@
 #define UBC_ALCHEMY_EXTRA_EXECUTION_TEST_EMBEDDED
 #include "alchemy_extra_execution_tests.cpp"
 #include "ubc/stations/alchemy/crafting_alchemy_extra_reader.hpp"
+#include "ubc/stations/tobacco/tobacco_runtime.hpp"
+#include "ubc/ui/crafting_preview_cache.hpp"
 #include "../../helpers/equipped_ingredient.hpp"
+#include <memory>
 
 namespace catalogue_test {
 namespace detail = ubc::crafting_alchemy_extra_detail;
@@ -69,6 +72,33 @@ struct AllFixture : execution_test::ExecutionFixture {
   }
 };
 ubc::CraftingAlchemyExtraReader reader{7};
+void prepared_tobacco_rows() {
+  namespace tobacco = ubc::tobacco;
+  for (const auto changed : {object(0) + 0x32c, right_slot + 0x30}) {
+    AllFixture f;
+    const auto& targets = tobacco::recipes[0].targets;
+    f.storage({{targets[0].symbol, 6}, {targets[1].symbol, 8}}, "");
+    auto cache = std::make_unique<ubc::CraftingPreviewCache>();
+    auto stock_reader = std::make_unique<tobacco::Reader>();
+    ubc::CraftingPreviewKey key{f.input.key};
+    key.dialog.hidden = true;
+    const auto source = cache->begin(f.image.memory());
+    for (const auto& recipe : tobacco::recipes) {
+      tobacco::Capture sample;
+      ubc::GrindCheck verification;
+      CHECK(stock_reader->capture(source, recipe, f.input.context, sample, verification));
+      CHECK(sample.stock[0] == 6 && sample.stock[1] == 8);
+    }
+    cache->finish(key, true);
+    auto restored = key;
+    restored.dialog.hidden = false;
+    restored.dialog.open = true;
+    CHECK(cache->verify_prepared(restored, f.image.memory(), true));
+    f.image.put(changed, 0);
+    CHECK(!cache->verify_prepared(restored, f.image.memory(), true));
+    CHECK(!cache->quantity_available());
+  }
+}
 ubc::CraftingAlchemyExtraInput nested_input{};
 void reenter_catalogue(Image& image) noexcept {
   const auto before = image.read_count;
@@ -364,6 +394,7 @@ void quantity_cases() {
 int main(int argc, char** argv) {
   (void)&execution_test::local; // Reuse the fixture without rerunning the other suite.
   catalogue_test::boundary_cases();
+  catalogue_test::prepared_tobacco_rows();
   catalogue_test::reader_cases();
   catalogue_test::quantity_cases();
   if (argc == 4 && std::strcmp(argv[1], "--local-facts") == 0) {

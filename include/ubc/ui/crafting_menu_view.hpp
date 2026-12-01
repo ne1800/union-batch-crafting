@@ -64,6 +64,22 @@ inline CallbackState child_state(ReadOnlyMemory memory, std::uint32_t parent,
   }
   return node ? CallbackState::unknown : found ? CallbackState::present : CallbackState::absent;
 }
+// A destroyed parent can no longer certify its former children. The surviving
+// in-place child must still have its own vtable and all three links cleared.
+inline bool detached_child(ReadOnlyMemory memory, std::uint32_t parent, std::uint32_t view,
+                           bool parent_retired) noexcept {
+  std::uint32_t table{}, owner{}, on_desktop{}, next{};
+  if (!view || view > UINT32_MAX - native_menu::view_size ||
+      !memory.copy(view, &table, sizeof(table)) || table != native_menu::menu_view_vtable ||
+      !memory.copy(view + native_menu::view_owner, &owner, sizeof(owner)) || owner ||
+      !memory.copy(view + 0x1c, &on_desktop, sizeof(on_desktop)) || on_desktop)
+    return false;
+  const auto membership = child_state(memory, parent, view);
+  if (!parent_retired)
+    return membership == CallbackState::absent;
+  return membership != CallbackState::present && memory.copy(view + 0x0c, &next, sizeof(next)) &&
+         !next;
+}
 struct BackdropResult {
   const char* event;
   bool view_valid;

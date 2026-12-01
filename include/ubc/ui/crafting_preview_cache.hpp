@@ -163,6 +163,24 @@ public:
   }
 
   bool quantity_available() const noexcept { return ready_ && available_; }
+  // The staged catalogue was captured across several frames. At publication
+  // only our own hidden-to-open transition is expected; selection stays exact.
+  bool verify_prepared(const CraftingPreviewKey& actual, const ReadOnlyMemory& live,
+                       bool restored) noexcept {
+    auto expected = key_;
+    if (restored && expected.dialog.hidden && !expected.dialog.open) {
+      expected.dialog.hidden = false;
+      expected.dialog.open = true;
+    }
+    if (const auto* field = expected.difference(actual)) {
+      invalidate({"key", field});
+      return false;
+    }
+    if (!reuse(SelectionPhase::selecting, key_, live))
+      return false;
+    key_ = actual;
+    return true;
+  }
   static bool allows(SelectionPhase phase, bool still_visible = false) noexcept {
     return phase == SelectionPhase::selecting || phase == SelectionPhase::releasing ||
            (still_visible && phase == SelectionPhase::ready);
