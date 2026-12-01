@@ -5,3 +5,4 @@ cmake -S . -B build/windows -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_C
   -DCMAKE_TOOLCHAIN_FILE=cmake/windows-x86-clang.cmake \
   -DUBC_WINDOWS_SDK="$PWD/.tools/xwin"
 cmake --build build/windows "$@"
+python3 -B tests/native/ui/check_input_slot.py build/windows/compile_commands.json

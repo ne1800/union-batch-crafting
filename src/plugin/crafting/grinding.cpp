@@ -197,6 +197,13 @@ bool grind_before_private_read(void*, const shpreview::FrameObservation& expecte
   const auto thread = grind_preview_current_thread();
   return thread == expected.current_thread && grind_thread_bound(thread) && bc::idle_for_preview();
 }
+struct GrindFrameSource : shpreview::FrameSource {
+  explicit GrindFrameSource(GrindPreviewScope& scope) noexcept
+      : FrameSource{&scope, observe_grind_preview_scope, matches_grind_preview_scope,
+                    grind_after_private_copy} {
+    before_private_read = grind_before_private_read;
+  }
+};
 bool grind_preview_station_path(const Context& c) noexcept {
   return cool_runtime_path().valid && end_path(c.station).valid &&
          matches_station_profile(c.station, cat::Station::grind);
@@ -255,9 +262,7 @@ GrindPreviewLease::GrindPreviewLease(const Context& c, bool include_selection) n
   failure_stage = 3;
   const bool captured = grind_preview_reader->capture_selection(
       PreviewRecording::active ? memory : grind_recording_memory,
-      {&grind_preview_scope, observe_grind_preview_scope, matches_grind_preview_scope,
-       grind_after_private_copy, grind_before_private_read},
-      expected, before, choice);
+      GrindFrameSource{grind_preview_scope}, expected, before, choice);
   statistics = grind_preview_reader->statistics();
   if (!captured) {
     read_issue = static_cast<int>(grind_preview_reader->issue());

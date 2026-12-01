@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../../helpers/cool_predebit_native_host.hpp"
+#include "../../helpers/selection_ui_host.hpp"
 #include "ubc/ui/native_crafting_ui.hpp"
 #include "ubc/engine/windows_destroy_remove_callsite.hpp"
 #include "ubc/engine/windows_module_identity.hpp"
@@ -48,49 +49,29 @@ public:
   destroy_remove_callsite::Plan patch_plan() const noexcept { return cool_host::remove_patch(); }
 };
 }
+namespace ubc_native {
+extern std::uint32_t observed_world;
+}
 namespace ubc {
 class CoolHostUi : public NativeCraftingUi {
 public:
-  NativeCraftingSuccess notice{};
   std::uint64_t submitted = 0;
-  SelectionInput notice_input;
-  inline static bool foreground = true;
-  bool top = true, lose_focus_on_render = false;
-  int health = 100, last_health = 100;
-  static bool focused() noexcept { return foreground; }
-  static bool buttons_held(bool* known = nullptr) noexcept {
-    if (known)
-      *known = true;
-    return false;
-  }
-  bool success_notice() const noexcept { return notice.receipt != 0; }
-  bool owns_input() const noexcept { return top && success_notice(); }
-  bool context_valid() noexcept {
-    return NativeSelectionUi::observe_health(health, last_health) && focused() && owns_input();
-  }
-  bool suspend_success() const noexcept { return success_notice(); }
-  void observe_notice(std::uint64_t frame, bool held, bool focus) noexcept {
-    notice_input.observe(frame, held, focus);
-  }
-  void dismiss_notice() noexcept {
-    if (!notice_dismissed()) {
-      NativeCraftingUi::dismiss_notice();
-      notice_input.disarm();
-    }
-  }
-  bool notice_return_ready() const noexcept {
-    return success_notice() && notice_dismissed() && notice_input.armed();
+  unsigned cleanup_calls = 0;
+  std::uint32_t world_at_cleanup = 0;
+  bool lose_focus_on_render = false;
+  void retry_context_cleanup() noexcept {
+    ++cleanup_calls;
+    world_at_cleanup = ubc_native::observed_world;
+    NativeCraftingUi::retry_context_cleanup();
   }
   void close() noexcept {
     NativeCraftingUi::close();
-    notice = {};
     submitted = 0;
-    notice_input.reset();
   }
   bool render_success() noexcept {
     crafting_ui::Frame output;
     submitted = crafting_ui::submit_success(
-        output, notice, 1280, 720, ubc::ui_text::de::table, [](const auto& frame) {
+        output, success(), 1280, 720, ubc::ui_text::de::table, [](const auto& frame) {
           bool quantity = false, product = false;
           for (std::size_t i = 0; i < frame.count; ++i) {
             quantity |=
@@ -100,7 +81,7 @@ public:
           return quantity && product;
         });
     if (lose_focus_on_render)
-      foreground = false;
+      selection_host::state.focused = false;
     return submitted != 0;
   }
   std::uint64_t success_receipt() const noexcept { return submitted; }
@@ -203,9 +184,8 @@ bool bind(const bridge::Config& io, const xdep::Modules& modules, const Original
   receipt_suspended_at.reset();
   pending_success = {};
   ui.close();
-  ui.foreground = ui.top = true;
-  ui.health = ui.last_health = 100;
-  ui.lose_focus_on_render = false;
+  ui = {};
+  selection_host::reset();
   UbcBatchCallOriginal = reinterpret_cast<void*>(originals.script);
   bc::Config callbacks;
   callbacks.parser = reinterpret_cast<void*>(s::game_parser);
@@ -258,7 +238,7 @@ void enter_update(bool active) {
   native_update = active;
   update_depth = active ? 1u : 0u;
 }
-void set_focus(bool focused) { ui.foreground = focused; }
+void set_focus(bool focused) { selection_host::state.focused = focused; }
 void set_context_diagnosis(bool enabled) { cool_context_mode = enabled; }
 void set_event_log(HANDLE destination) { log_file = destination; }
 std::uint32_t current_info() { return current_info_effect(context()); }
@@ -268,7 +248,71 @@ std::uint64_t last_serial() { return cool_serial; }
 const cdestroy::Observation& observed_destroy() { return cool_destroy_call; }
 const cdestroy::Binding& destroy_binding() { return cool_destroy_binding; }
 void next_frame() { ++frame; }
-void damage_actor() { --ui.health; }
+void damage_actor() { --selection_host::state.health; }
+bool open_receipt() { return success_pending && ui.open_success(pending_success); }
+bool leave_open_receipt() {
+  const auto& engine = selection_host::state;
+  if (!open_receipt() || !ui.opened() || !ui.success_notice() || cool_receipt_acked ||
+      engine.paused != 1 || engine.pauses != 1 || engine.unpauses)
+    return false;
+  Game_LoadBegin_ChangeLevel();
+  if (success_pending || cool_receipt_acked || ui.opened() || ui.success_notice() ||
+      receipt_suspended_at || engine.paused || engine.unpauses != 1)
+    return false;
+  Game_Exit();
+  return engine.unpauses == 1;
+}
+void test_frame_cleanup(void (*check)(bool, const char*)) {
+  constexpr std::uint32_t game = 0x10000, manager = 0x20000, old_world = 1, new_world = 2;
+  ubc::cool_host_windows::image = {nullptr,
+                                   [](void*, std::uint32_t at, void* out, std::size_t n) noexcept {
+                                     if (n != 4)
+                                       return false;
+                                     std::uint32_t value{};
+                                     switch (at) {
+                                     case a::game_pointer:
+                                     case manager + 0xc:
+                                       value = game;
+                                       break;
+                                     case game:
+                                       value = a::game_vtable;
+                                       break;
+                                     case game + a::game_world:
+                                       value = new_world;
+                                       break;
+                                     case s::hero_pointer:
+                                       break;
+                                     default:
+                                       return false;
+                                     }
+                                     std::memcpy(out, &value, n);
+                                     return true;
+                                   }};
+  const auto tick = [](std::uint32_t current) {
+    after_frame(reinterpret_cast<void*>(current), reinterpret_cast<void*>(manager));
+  };
+  ui.cleanup_calls = 0;
+  frame_depth = 0;
+  observed_world = old_world;
+  const auto starting_frame = frame;
+  const auto owner = static_cast<LONG>(GetCurrentThreadId());
+  engine_thread = owner + 1;
+  tick(game);
+  check(!ui.cleanup_calls, "a foreign thread cannot retry context cleanup");
+  engine_thread = owner;
+  disabled = true;
+  tick(game);
+  check(ui.cleanup_calls == 1 && frame == starting_frame, "disabled frame still retries cleanup");
+  disabled = false;
+  tick(game + 4);
+  check(ui.cleanup_calls == 2 && frame == starting_frame,
+        "a changed game pointer still retries cleanup before returning");
+  const auto epoch = world_epoch;
+  tick(game);
+  check(ui.cleanup_calls == 3 && ui.world_at_cleanup == old_world && observed_world == new_world &&
+            world_epoch == epoch + 1,
+        "world transition retries cleanup on the owner before replacing the observed world");
+}
 bool wait_for_receipt(unsigned frames) {
   frame += frames;
   check_suspended_notice(context());
@@ -283,11 +327,11 @@ bool result_frame() {
 std::uint64_t submit_notice(bool focus, bool owns_input, bool lose_focus_on_render) {
   if (!success_pending)
     return 0;
-  ui.foreground = focus;
-  ui.top = owns_input;
+  selection_host::state.focused = focus;
+  selection_host::state.foreign_top = !owns_input;
+  if (!ui.success_notice() && !open_receipt())
+    return 0;
   ui.lose_focus_on_render = lose_focus_on_render;
-  if (!ui.success_notice())
-    ui.notice = pending_success;
   observe_result_notice(context());
   return cool_receipt_acked ? ui.success_receipt() : 0;
 }

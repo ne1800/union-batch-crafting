@@ -934,8 +934,8 @@ if(WIN32)
         SHARED
         tests/native/stations/cool/cool_predebit_bridge_tests.cpp
         tests/native/stations/cool/cool_predebit_native_host.cpp
-        src/ui/native_crafting_ui.cpp
-        src/ui/native_selection_ui.cpp
+        tests/native/ui/crafting_window_host.cpp
+        tests/native/ui/selection_window_host.cpp
         src/bridges/frame_bridge.cpp
         src/bridges/batch_call_bridge.cpp
         src/plugin/native_crafting_ammo.cpp

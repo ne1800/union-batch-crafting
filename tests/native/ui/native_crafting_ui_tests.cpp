@@ -84,22 +84,35 @@ void test_gamepad_context() {
             std::string_view(open()) == "ui_gamepad_context_unavailable" &&
             engine.constructors == 1,
         "pending document cannot be reconstructed or destroyed");
-  for (int i = 0; i < 10; ++i)
+  const auto retry_after = [&](unsigned frames) {
+    const auto before = engine.detaches;
+    for (unsigned i = 1; i < frames; ++i)
+      pad.retry_context_cleanup(engine);
+    check(engine.detaches == before, "cleanup waits until its scheduled frame");
+    check(std::string_view(open()) == "ui_gamepad_context_unavailable" && !owner,
+          "reopening during the wait leaves the pending document and its deadline alone");
     pad.retry_context_cleanup(engine);
-  check(engine.detaches == 2 && engine.events.size() == 1, "failed retries back off");
+    check(engine.detaches == before + 1, "cleanup retries exactly on its scheduled frame");
+  };
+  for (const unsigned delay : {4u, 8u, 16u, 32u, 64u, 64u})
+    retry_after(delay);
   engine.detachable = true;
-  pad.retry_context_cleanup(engine);
-  pad.retry_context_cleanup(engine);
-  check(engine.detaches == 3 && engine.destructors == 1 &&
+  retry_after(64);
+  check(engine.constructors == 1 && engine.destructors == 1 &&
             engine.events == std::vector<std::string>{"ui_gamepad_context_cleanup_pending",
                                                       "ui_gamepad_context_cleanup_complete"},
         "successful retry destroys once and reports recovery");
-  engine.dtor = false;
+  engine.detachable = engine.dtor = false;
   engine.registration = false;
   check(std::string_view(open()) == "ui_gamepad_context_unavailable" && !owner &&
-            engine.destructors == 2 &&
+            engine.constructors == 2 && engine.destructors == 1 &&
+            engine.events.back() == "ui_gamepad_context_cleanup_pending",
+        "failed registration starts a second cleanup episode");
+  engine.detachable = true;
+  retry_after(4);
+  check(engine.destructors == 2 && engine.events.size() == 4 &&
             engine.events.back() == "ui_gamepad_context_cleanup_unverified",
-        "failed registration attempts teardown and quarantines a faulted destructor");
+        "the second episode resets to four frames and quarantines a faulted destructor");
   pad.close_pad_context(engine, owner);
   for (int i = 0; i < 128; ++i)
     pad.retry_context_cleanup(engine);
