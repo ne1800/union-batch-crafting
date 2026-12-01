@@ -27,6 +27,7 @@ Language=auto
 MenuStyle=gothic
 TolerantScripts=1
 StrictEngineCode=0
+SharedHooks=0
 ```
 
 `MenuStyle=gothic` is the default. The recipe menu uses the game's inventory frames and gold selection. The product shows the yield (+) and the ingredients show the cost (−) for the selected quantity. Small layouts give the product priority. The text balance stays available when a model is missing. Set `MenuStyle=classic` for the previous appearance. Unrecognized values are logged and use `gothic`.
@@ -35,7 +36,7 @@ StrictEngineCode=0
 
 **Campaign scripts.** With `TolerantScripts=1` (default), selecting Marcello L’Hiver checks an unfamiliar script set recipe by recipe. If any recipes match, a notice gives their number. Quantity selection requires matching recipe and station functions, including their script text. The other recipes keep the original dialogue. If the script set cannot be read, every recipe uses the original dialogue. Station objects and animations must also match. Set `TolerantScripts=0` to require the exact tested script file.
 
-**Other Union plugins.** The crafting menu uses its own window. With `StrictEngineCode=0` (default), it accepts recognized redirects from other plugins and checks that it owns the window before taking input. If another plugin occupies a required hook, the original dialogue stays available. Set `StrictEngineCode=1` to require the previously verified function versions. Inventory operations retain their own checks. [Tested plugins and load orders](TESTED-WITH.md#union-plugins)
+**Other Union plugins.** The crafting menu uses its own window. With `StrictEngineCode=0` (default), it accepts recognized redirects from other plugins and checks that it owns the window before taking input. If another plugin occupies a required hook, the original dialogue stays available. Set `StrictEngineCode=1` to require the previously verified function versions. `SharedHooks=0` (default) keeps the existing strict hook path; the experimental `SharedHooks=1` option routes the first dialogue observer (`zCViewDialogChoice::AddChoice`) through the verified Union 1.0m hook manager at runtime and falls back to the strict path on any mismatch (unrecognized values are logged once and treated as `0`). Inventory operations retain their own checks. [Tested plugins and load orders](TESTED-WITH.md#union-plugins)
 
 With zGamepad, press A or D-pad Right on a recipe to choose an amount. D-pad Left and Right change it by one. Press A to select Craft and A again to confirm, or B to go back. If a safety check blocks the recipe, A opens the original dialogue.
 
