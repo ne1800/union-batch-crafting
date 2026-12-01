@@ -4,7 +4,7 @@
 #include "ubc/stations/grind/grind_preview_batch.hpp"
 #include "ubc/stations/grind/grind_preview_measurement.hpp"
 #include "ubc/core/crafting_session.hpp"
-#include "ubc/ui/crafting_preview_cache.hpp"
+#include "ubc/ui/grind_preview_seal.hpp"
 #include "../../helpers/grind_preview_capacity_fixture.hpp"
 #include "../../helpers/equipped_ingredient.hpp"
 #include <chrono>
@@ -258,13 +258,91 @@ void grouped_seal_matches_exact() {
           "page reads and exact reads agree on publication, rejection and the complete receipt");
   }
 }
+void private_read_gates() {
+  Image image;
+  fill(image, 0x1000, 8);
+  Frames frame;
+  auto source = frame.source();
+  source.before_private_read =
+      source.after_private_copy = [](void* ctx, const batch::FrameObservation& expected) noexcept {
+        const auto& f = *static_cast<const Frames*>(ctx);
+        return f.readable && f.value.current_thread == expected.current_thread;
+      };
+  auto ledger = std::make_unique<Ledger>();
+  auto begin = [&] { return ledger->begin(image.memory(), source, frame.value, 7); };
+  std::uint8_t byte{};
+  check(begin() && ledger->memory().copy(0x1000, &byte, 1), "private observation enters ledger");
+  frame.nested = ledger.get();
+  check(!ledger->freeze() && ledger->issue() == batch::Issue::reentry &&
+            ledger->statistics().recording_calls == 1,
+        "full observation cannot reenter private read");
+  check(begin() && ledger->memory().copy(0x1000, &byte, 1), "new independent recording starts");
+  ++frame.value.input_serial;
+  const auto calls = image.reads;
+  check(!ledger->memory().copy(0x1001, &byte, 1) && ledger->issue() == batch::Issue::scope &&
+            calls == image.reads,
+        "a real source call always needs a fresh full scope");
+  check(begin() && ledger->memory().copy(0x1000, &byte, 1) && ledger->freeze(),
+        "private replay enters with complete observation");
+  ++frame.value.current_thread;
+  check(!ledger->memory().copy(0x1000, &byte, 1) && ledger->issue() == batch::Issue::scope,
+        "an immutable replay hit rejects a different caller");
+}
+void seal_boundaries() {
+  struct Source {
+    std::vector<std::pair<std::uint32_t, std::size_t>> calls;
+    ubc::ReadOnlyMemory memory() {
+      return {this, [](void* ctx, std::uint32_t at, void* out, std::size_t size) noexcept {
+                static_cast<Source*>(ctx)->calls.emplace_back(at, size);
+                std::memset(out, 42, size);
+                return true;
+              }};
+    }
+  } source;
+  const auto raw = source.memory();
+  auto ledger = std::make_unique<Ledger>();
+  Frames frame;
+  std::array<std::uint8_t, 4> bytes{};
+  ledger->begin(raw, frame.source(), frame.value, 7);
+  for (unsigned pass = 0; pass < 2; ++pass) {
+    for (const auto& range :
+         {std::pair{0x1ffcu, 4u}, {0x2000u, 2u}, {0x2000u, 4u}, {UINT32_MAX, 1u}})
+      check(ledger->memory().copy(range.first, bytes.data(), range.second),
+            "exact page ends, same start with different length, and final address are readable");
+    if (!pass)
+      check(ledger->freeze(), "boundary cases freeze");
+  }
+  source.calls.clear();
+  check(ubc::seal_grind_preview(*ledger, raw, nullptr) && ledger->published() &&
+            source.calls == decltype(source.calls){{0x1ffc, 4}, {0x2000, 4}, {UINT32_MAX, 1}},
+        "adjacent pages remain separate in the seal without an active recording");
+  ledger->begin(raw, frame.source(), frame.value, 7);
+  auto view = ledger->memory();
+  check(!view.read(view.context, UINT32_MAX, bytes.data(), 2) &&
+            ledger->issue() == batch::Issue::bounds && source.calls.size() == 3,
+        "two bytes at UINT32_MAX fail before accessing the source");
+  for (auto issue : {batch::Issue::scope, batch::Issue::replay_changed, batch::Issue::reentry}) {
+    auto cache = std::make_unique<ubc::CraftingPreviewCache>();
+    const auto recording = cache->begin(raw);
+    ledger->begin(recording, frame.source(), frame.value, 7);
+    check(ledger->memory().copy(0x1000, bytes.data(), 4) && ledger->freeze(),
+          "observer fixture enters replay");
+    if (issue != batch::Issue::replay_changed)
+      check(ledger->memory().copy(0x1000, bytes.data(), 4), "matching dependency replays");
+    if (issue == batch::Issue::scope)
+      ++frame.value.input_serial;
+    if (issue == batch::Issue::reentry)
+      frame.nested = ledger.get();
+    check(!ubc::seal_grind_preview(*ledger, raw, cache.get()) && ledger->issue() == issue &&
+              std::string_view(cache->miss().reason) == "seal" &&
+              cache->miss().after == static_cast<unsigned>(issue),
+          "each seal failure aborts the display with its reader issue");
+    check(recording.copy(0x3000, bytes.data(), 2), "aborted adapter still forwards exact reads");
+    cache->finish({}, true);
+    check(!cache->quantity_available(), "failed seal never publishes a display");
+  }
+}
 void seal_failures() {
-  const auto observe = [](ubc::CraftingPreviewCache* cache) -> Ledger::SealObserver {
-    return {cache,
-            [](void* ctx, std::uint32_t a, std::size_t n, const std::uint8_t* bytes) noexcept {
-              static_cast<ubc::CraftingPreviewCache*>(ctx)->seal_mismatch(a, n, bytes);
-            }};
-  };
   // First failure follows the recording order, even on pages sampled in reverse order.
   for (const bool changed_first : {false, true}) {
     Image image;
@@ -309,7 +387,7 @@ void seal_failures() {
     else
       *image.at(0x2003, 1) ^= 0x80;
 
-    check(!ledger->seal(&raw, observe(cache.get())) &&
+    check(!ubc::seal_grind_preview(*ledger, raw, cache.get()) &&
               ledger->issue() == (unreadable ? batch::Issue::unreadable : batch::Issue::changed),
           "cross-page exact sample rejects either failure");
     const auto& miss = cache->miss();
@@ -365,7 +443,8 @@ void seal_failures() {
     *image.at(change_member ? 0x1023 : 0x1018, 1) ^= 1;
     const auto reads = image.reads;
 
-    check(ledger->seal(&raw, observe(cache.get())) == !change_member && image.reads == reads + 1,
+    check(ubc::seal_grind_preview(*ledger, raw, cache.get()) == !change_member &&
+              image.reads == reads + 1,
           "one successful page sample compares both fields but ignores their gap");
     cache->finish({}, true);
     check(cache->quantity_available() == !change_member &&
@@ -1540,6 +1619,8 @@ int main(int argc, char** argv) {
   measured_capacity();
   grouped_seal_matches_exact();
   seal_failures();
+  seal_boundaries();
+  private_read_gates();
   grouped_source_reads();
   static_assert(sizeof(batch::Reader) <= 768u * 1024u,
                 "fixed preview reader including both result copies stays below 768 KiB");

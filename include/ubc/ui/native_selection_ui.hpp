@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "ubc/ui/crafting_menu_view.hpp"
+#include "ubc/ui/gamepad_context.hpp"
 #include "ubc/text/ui_language.hpp"
 #include "ubc/core/selection_session.hpp"
 #include "ubc/core/selection_stock.hpp"
@@ -29,10 +30,8 @@ public:
   void* object() noexcept { return initialized_ ? &input_ : nullptr; }
   bool opened() const noexcept { return initialized_; }
   bool owns_input() const noexcept;
-  void retry_context_cleanup() noexcept {
-    if (document_constructed_ && !input_.context)
-      close_pad_context();
-  }
+  void retry_context_cleanup() noexcept;
+  static void prewarm_gamepad() noexcept;
   static bool focused() noexcept;
   static bool buttons_held(bool* known = nullptr) noexcept;
   static bool callback_is_top(std::uint32_t callback) noexcept;
@@ -55,7 +54,8 @@ private:
   // The engine constructs this detached document. Its default HandleEvent
   // passes every event to input_, including outside a station dialogue.
   alignas(4) std::array<std::uint8_t, native_menu::document_size> document_{};
-  bool document_constructed_ = false, document_quarantined_ = false;
+  struct DocumentEngine;
+  crafting_ui::GamepadContext pad_context_;
   const char* open_pad_context() noexcept;
   void close_pad_context() noexcept;
   alignas(4) std::array<std::uint8_t, native_menu::view_size> view_{};

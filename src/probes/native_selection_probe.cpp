@@ -515,6 +515,9 @@ void observe_batch_result(const Context& c) noexcept {
 
 void __fastcall after_frame(void* game, void* manager) {
   const auto error = GetLastError();
+  const auto thread = static_cast<LONG>(GetCurrentThreadId());
+  if (ReadAcquire(&installed) && ReadAcquire(&engine_thread) == thread)
+    ui.retry_context_cleanup();
   std::uint32_t current = 0, owned = 0;
   if (!InterlockedCompareExchange(&installed, 0, 0) || !read(a::game_pointer, current) ||
       current != reinterpret_cast<std::uintptr_t>(game) ||
@@ -522,7 +525,6 @@ void __fastcall after_frame(void* game, void* manager) {
     SetLastError(error);
     return;
   }
-  const auto thread = static_cast<LONG>(GetCurrentThreadId());
   const auto owner = InterlockedCompareExchange(&engine_thread, thread, 0);
   if ((owner && owner != thread) || disabled) {
     SetLastError(error);

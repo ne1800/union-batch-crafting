@@ -165,7 +165,8 @@ private:
 #endif
 
   void compress(const std::uint8_t* block, std::size_t count = 1) noexcept {
-#if (defined(__i386__) || defined(__x86_64__)) && (defined(__clang__) || defined(__GNUC__))
+#if !defined(UBC_SHA256_PORTABLE_ONLY) && (defined(__i386__) || defined(__x86_64__)) &&            \
+    (defined(__clang__) || defined(__GNUC__))
     static const bool accelerated = has_sha_instructions();
     if (accelerated) {
       compress_x86(block, count);

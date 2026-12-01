@@ -40,6 +40,10 @@ struct FrameSource {
   // After an internal memcpy, owner-thread fields cannot have changed since
   // current(). A native source may recheck just the independently mutable gates.
   bool (*after_private_copy)(void*, const FrameObservation&) noexcept = nullptr;
+  // Only for a synchronous evaluator that cannot call the engine between
+  // ledger reads. Check the actual caller and all concurrently mutable gates.
+  // Source calls and public phase boundaries still require a full observation.
+  bool (*before_private_read)(void*, const FrameObservation&) noexcept = nullptr;
 };
 enum class Issue {
   idle,
@@ -112,6 +116,7 @@ public:
     frames_ = frames;
     expected_ = expected;
     statistics_ = {};
+    next_span_ = 0;
     index_.fill(0);
     page_heads_.fill(0);
     issue_ = Issue::none;
@@ -302,7 +307,7 @@ private:
     return static_cast<ReadSet*>(context)->read(address, output, size);
   }
   bool read(std::uint32_t address, void* output, std::size_t size) noexcept {
-    if (active_)
+    if (active_ || probing_)
       return reject(Issue::reentry);
     if (phase_ != Phase::recording && phase_ != Phase::replay)
       return reject(Issue::closed);
@@ -311,7 +316,10 @@ private:
       bool& active;
       ~Guard() { active = false; }
     } guard{active_};
-    if (!current())
+    if (frames_.before_private_read) {
+      if (!frames_.before_private_read(frames_.context, expected_) || phase_ == Phase::failed)
+        return reject(Issue::scope);
+    } else if (!current())
       return false;
     if (!address || !output || !size || size > max_span_bytes || size - 1 > UINT32_MAX - address)
       return reject(Issue::bounds);
@@ -324,6 +332,10 @@ private:
     ++calls;
     count += size;
     append_trace(address, static_cast<std::uint32_t>(size));
+    // Field and list traversals often revisit spans in first-observation order.
+    if (next_span_ < statistics_.spans && spans_[next_span_].address == address &&
+        spans_[next_span_].length == size)
+      return copy_private(next_span_, output, size);
     std::uint32_t mixed = address ^ (static_cast<std::uint32_t>(size) * 0x9e3779b9u);
     mixed ^= mixed >> 16;
     mixed *= 0x7feb352du;
@@ -336,16 +348,30 @@ private:
         const auto& span = spans_[entry - 1u];
         if (span.address != address || span.length != size)
           continue;
-        // Four-byte engine fields dominate repeated inventory and parser reads.
-        if (size == sizeof(std::uint32_t))
-          std::memcpy(output, bytes_.data() + span.offset, sizeof(std::uint32_t));
-        else
-          std::memcpy(output, bytes_.data() + span.offset, size);
-        return after_private_copy();
+        return copy_private(entry - 1u, output, size);
       }
       return first_read(address, output, size, bucket);
     }
     return reject(Issue::span_limit);
+  }
+  bool copy_private(std::size_t index, void* output, std::size_t size) noexcept {
+    next_span_ = index + 1;
+    const auto* source = bytes_.data() + spans_[index].offset;
+    switch (size) {
+    case 4:
+      std::memcpy(output, source, 4);
+      break;
+    case 8:
+      std::memcpy(output, source, 8);
+      break;
+    case 12:
+      std::memcpy(output, source, 12);
+      break;
+    default:
+      std::memcpy(output, source, size);
+      break;
+    }
+    return after_private_copy();
   }
   bool first_read(std::uint32_t address, void* output, std::size_t size,
                   std::size_t bucket) noexcept {
@@ -365,6 +391,8 @@ private:
         grouped && !visit_intersections(span, [](const Span&, auto, auto) { return false; });
     {
       ExactRead exact(needs_exact);
+      if (frames_.before_private_read && !current())
+        return false;
       if (!original_.copy(address, bytes_.data() + offset, size))
         return reject(Issue::unreadable);
     }
@@ -382,6 +410,7 @@ private:
     page_heads_[page_bucket(address, span_width(size))] =
         static_cast<std::uint16_t>(statistics_.spans + 1);
     index_[bucket] = static_cast<std::uint16_t>(++statistics_.spans);
+    next_span_ = statistics_.spans;
     statistics_.stored_bytes += size;
     statistics_.largest_span = std::max(statistics_.largest_span, size);
     std::memcpy(output, bytes_.data() + offset, size);
@@ -438,6 +467,7 @@ private:
   }
   std::array<std::uint32_t, 128> trace_buffer_{};
   unsigned trace_words_ = 0;
+  std::size_t next_span_ = 0;
   std::array<std::uint16_t, page_buckets> page_heads_{};
   ReadOnlyMemory original_{};
   FrameSource frames_{};

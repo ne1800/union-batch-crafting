@@ -6,6 +6,7 @@ namespace ubc_native {
 #ifdef UBC_ENABLE_DNDR
 void install_forge() noexcept;
 void forge_frame() noexcept;
+void retry_forge_context_cleanup() noexcept;
 void forge_leave_world() noexcept;
 bool forge_event(void* menu, int key) noexcept;
 void forge_start(void* mob, void* npc) noexcept;

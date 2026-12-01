@@ -181,8 +181,11 @@ public:
     packed_detail::Header initial{}, final{};
     const bool header = packed_detail::at_offset(memory, key.hero, packed_detail::header_offset,
                                                  initial.data(), initial.size());
-    auto inventory = read_packed_inventory<grind_recipe_target_count>(
-        memory, key.hero, targets_.data(), targets_.size(), true, inventory_);
+    auto inventory = [&] {
+      WorldNodeReads chain;
+      return read_packed_inventory<grind_recipe_target_count>(memory, key.hero, targets_.data(),
+                                                              targets_.size(), true, inventory_);
+    }();
     d.listed_nodes = inventory.listed_nodes;
     d.packed_entries = inventory.packed_entries;
     d.hand_issue = hand::begin_hands(memory, key.hero, hands_);

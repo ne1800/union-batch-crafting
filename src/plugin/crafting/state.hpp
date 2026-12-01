@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "ubc/ui/grind_preview_seal.hpp"
 #include <windows.h>
 #include <intrin.h>
 #include <array>
@@ -292,13 +293,8 @@ public:
   bool seal() noexcept {
     replayed = grind_counter();
     auto* recording = PreviewRecording::active;
-    const bool ok = ReadSet::seal(
-        &grind_display_memory,
-        {recording, [](void* context, std::uint32_t address, std::size_t size,
-                       const std::uint8_t* actual) noexcept {
-           if (context)
-             static_cast<PreviewRecording*>(context)->cache.seal_mismatch(address, size, actual);
-         }});
+    const bool ok = ubc::seal_grind_preview(*this, grind_display_memory,
+                                            recording ? &recording->cache : nullptr);
     sealed = grind_counter();
     return ok;
   }

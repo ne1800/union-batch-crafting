@@ -30,13 +30,17 @@ CallbackState detach_callback(void* callback) noexcept {
   return state;
 }
 
-bool known_gamepad() noexcept {
-  static w::LoadedModuleIdentity module;
-  static const bool identified = module.acquire(
-      L"ZGAMEPAD.DLL", 0x99000,
-      lhiver::digest_literal("081ba2e5db8f9454bf1a00cd7cce6d0443ebd5b258cd41f214fa53e91b11aaec"));
-  return identified && module.current();
-}
+struct GamepadModule {
+  static bool present() noexcept { return GetModuleHandleW(L"ZGAMEPAD.DLL") != nullptr; }
+  static bool acquire() noexcept {
+    return module.acquire(
+        L"ZGAMEPAD.DLL", 0x99000,
+        lhiver::digest_literal("081ba2e5db8f9454bf1a00cd7cce6d0443ebd5b258cd41f214fa53e91b11aaec"));
+  }
+  static bool current() noexcept { return module.current(); }
+  static inline w::LoadedModuleIdentity module;
+};
+crafting_ui::GamepadIdentity gamepad_identity;
 void* pointer(std::uintptr_t address) noexcept {
   std::uint32_t result = 0;
   return w::copy_memory(nullptr, static_cast<std::uint32_t>(address), &result, 4)
@@ -145,59 +149,65 @@ bool NativeSelectionUi::owns_input() const noexcept {
          crafting_ui::owns_callback_pair(memory, reinterpret_cast<std::uint32_t>(&input_),
                                          input_.context);
 }
-const char* NativeSelectionUi::open_pad_context() noexcept {
-  if (!GetModuleHandleW(L"ZGAMEPAD.DLL"))
-    return "ui_gamepad_absent";
-  if (!known_gamepad())
-    return "ui_gamepad_unverified";
-  auto* callback = document_.data() + m::document_callback;
-  const auto address = reinterpret_cast<std::uint32_t>(callback);
-  if (document_quarantined_ ||
-      crafting_ui::verify_code(code, crafting_ui::document_sites.data(),
-                               crafting_ui::document_sites.size(), nullptr) ||
-      pointer(m::document_input_vtable) != reinterpret_cast<void*>(m::pass_input) ||
-      crafting_ui::callback_state(memory, address, 1) != CallbackState::absent)
-    return "ui_gamepad_context_unavailable";
-  document_.fill(0);
-  if (!ui_code::attempt(
-          [&] { reinterpret_cast<m::ObjectFunction>(m::document_ctor)(document_.data()); }) ||
-      m::read<std::uint32_t>(document_.data(), 0) != m::document_vtable ||
-      m::read<std::uint32_t>(callback, 0) != m::document_input_vtable) {
-    document_quarantined_ = true;
-    return "ui_gamepad_context_unavailable";
+struct NativeSelectionUi::DocumentEngine : GamepadModule {
+  explicit DocumentEngine(NativeSelectionUi& window) noexcept : ui(window) {}
+  NativeSelectionUi& ui;
+  auto* callback() const noexcept { return ui.document_.data() + m::document_callback; }
+  auto address() const noexcept { return reinterpret_cast<std::uint32_t>(callback()); }
+  bool available() const noexcept {
+    return !crafting_ui::verify_code(code, crafting_ui::document_sites.data(),
+                                     crafting_ui::document_sites.size(), nullptr) &&
+           pointer(m::document_input_vtable) == reinterpret_cast<void*>(m::pass_input) &&
+           crafting_ui::callback_state(memory, address(), 1) == CallbackState::absent;
   }
-  document_constructed_ = true;
-  if (!ui_code::attempt(
-          [&] { reinterpret_cast<m::EnableCallback>(m::callback_enable)(callback, 1); }) ||
-      !crafting_ui::owns_callback_pair(memory, reinterpret_cast<std::uint32_t>(&input_), address)) {
-    close_pad_context();
-    return "ui_gamepad_context_unavailable";
+  bool tables_match() const noexcept {
+    return m::read<std::uint32_t>(ui.document_.data(), 0) == m::document_vtable &&
+           m::read<std::uint32_t>(callback(), 0) == m::document_input_vtable;
   }
-  input_.context = address;
-  return "ui_gamepad_document_context";
-}
+  bool construct() noexcept {
+    ui.document_.fill(0);
+    return ui_code::attempt([&] {
+             reinterpret_cast<m::ObjectFunction>(m::document_ctor)(ui.document_.data());
+           }) &&
+           tables_match();
+  }
+  bool enable() noexcept {
+    return ui_code::attempt(
+               [&] { reinterpret_cast<m::EnableCallback>(m::callback_enable)(callback(), 1); }) &&
+           crafting_ui::owns_callback_pair(memory, reinterpret_cast<std::uint32_t>(&ui.input_),
+                                           address());
+  }
+  bool detach_and_release() noexcept {
+    return detach_callback(callback()) == CallbackState::absent && tables_match() &&
+           !crafting_ui::verify_code(code, &crafting_ui::document_sites[1], 1, nullptr) &&
+           crafting_ui::release_in_place_reference(ui.document_.data());
+  }
+  bool destroy() noexcept {
+    return ui_code::attempt(
+        [&] { reinterpret_cast<m::ObjectFunction>(m::document_dtor)(ui.document_.data()); });
+  }
+  static void report(const char* event) noexcept {
+    if (report_context)
+      report_context(event);
+  }
+};
 
+void NativeSelectionUi::prewarm_gamepad() noexcept {
+  GamepadModule module;
+  if (module.present())
+    gamepad_identity.known_gamepad(module);
+}
+const char* NativeSelectionUi::open_pad_context() noexcept {
+  DocumentEngine engine(*this);
+  return pad_context_.open_pad_context(engine, gamepad_identity, input_.context);
+}
 void NativeSelectionUi::close_pad_context() noexcept {
-  input_.context = 0;
-  if (!document_constructed_)
-    return;
-  auto* callback = document_.data() + m::document_callback;
-  if (detach_callback(callback) != CallbackState::absent ||
-      m::read<std::uint32_t>(document_.data(), 0) != m::document_vtable ||
-      m::read<std::uint32_t>(callback, 0) != m::document_input_vtable ||
-      crafting_ui::verify_code(code, &crafting_ui::document_sites[1], 1, nullptr) ||
-      !crafting_ui::release_in_place_reference(document_.data())) {
-    if (!document_quarantined_ && report_context)
-      report_context("ui_gamepad_context_cleanup_pending");
-    document_quarantined_ = true;
-    return;
-  }
-  // Never invoke a partially executed destructor twice.
-  document_constructed_ = false;
-  document_quarantined_ = !ui_code::attempt(
-      [&] { reinterpret_cast<m::ObjectFunction>(m::document_dtor)(document_.data()); });
-  if (document_quarantined_ && report_context)
-    report_context("ui_gamepad_context_cleanup_unverified");
+  DocumentEngine engine(*this);
+  pad_context_.close_pad_context(engine, input_.context);
+}
+void NativeSelectionUi::retry_context_cleanup() noexcept {
+  DocumentEngine engine(*this);
+  pad_context_.retry_context_cleanup(engine);
 }
 bool NativeSelectionUi::callback_is_top(std::uint32_t callback) noexcept {
   return callback && top_callback() == callback;
@@ -319,7 +329,7 @@ bool NativeSelectionUi::open(BowMenuTrace* trace, BowMenuTrace* opened_trace) no
       return fail("ui_world_pause_fault");
   }
   const auto* context_event = open_pad_context();
-  if (report_context)
+  if (context_event && report_context)
     report_context(context_event);
   if (!crafting_ui::owns_callback_pair(memory, self, input_.context))
     return fail("ui_input_registration_failed");

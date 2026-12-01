@@ -433,8 +433,8 @@ void forge_leave_world() noexcept {
     closing = locked = passthrough = false;
   }
 }
+void retry_forge_context_cleanup() noexcept { window.retry_context_cleanup(); }
 void forge_frame() noexcept {
-  window.retry_context_cleanup();
   if (!installed_forge || (!active() && !locked))
     return;
   const auto tick = GetTickCount64();
