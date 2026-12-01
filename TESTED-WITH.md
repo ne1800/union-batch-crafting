@@ -6,6 +6,10 @@ Gothic II: Night of the Raven / Die Nacht des Raben, Windows x86, 2.6 fix, Union
 
 ## Campaign compatibility · Kampagnenverträglichkeit
 
+**0.0.74** was tested from the Workshop archive. In Marcello L’Hiver DE 2.0.4 at 2560 × 1440, two swamp tobaccos took 16.06 ms to confirm and sharpening two rough two-handers took 10.02 ms. At 800 × 600 in English, the first opening after loading took 7.90 ms with the Gothic menu and 6.46 ms with Classic. In German Night of the Raven the same DLL made two honey tobaccos (9.01 ms to confirm). Inventory and skill changes matched each order. Cancelling preserved the full inventory. Across all nine measured menu visits, including preparation, the longest frame was 31.79 ms.
+
+**0.0.74** wurde aus dem Workshop-Archiv geprüft. In Marcello L’Hiver DE 2.0.4 bei 2560 × 1440 dauerte das Bestätigen zweier Sumpftabake 16,06 ms, das Bestätigen zweier grober Zweihänder zum Schärfen 10,02 ms. Bei 800 × 600 auf Englisch brauchte die erste Öffnung nach dem Laden im Gothic-Menü 7,90 ms, mit Classic 6,46 ms. In der deutschen Nacht des Raben stellte dieselbe DLL zwei Honigtabake her (9,01 ms für die Bestätigung). Inventar und Fertigkeit änderten sich wie erwartet. Nach Esc stimmte das vollständige Inventar mit dem Ausgangsstand überein. Der längste Frame der neun gemessenen Menübesuche einschließlich Vorbereitung dauerte 31,79 ms.
+
 **0.0.73** sharpened two rough swords in each of two Marcello L’Hiver DE 2.0.4 saves using the Workshop archive. Across eight 60-frame windows the longest grind preview took 24.603 ms. Both full inventories and skill changes matched. An earlier visit in the second save opened Gothic’s original grindstone dialog. After closing the crafting menu with a virtual controller, all seven zGamepad hints returned and the stick moved the hero.
 
 **0.0.73** schärfte aus dem Workshop-Archiv in zwei Spielständen von Marcello L’Hiver DE 2.0.4 je zwei grobe Schwerter. In acht Fenstern mit je 60 Frames dauerte die längste Neuberechnung 24,603 ms. Beide Inventarbilanzen und Lernfortschritte stimmten. Ein früherer Besuch im zweiten Spielstand öffnete den Originaldialog des Schleifsteins. Nach dem Schließen des Herstellungsmenüs per virtuellem Controller erschienen alle sieben zGamepad-Spielhinweise wieder und der Stick bewegte den Helden.
@@ -28,6 +32,7 @@ Für die tolerante Prüfung lud eine Test-VDF mit neuerem Archivzeitstempel eine
 
 | File / Datei | SHA-256 |
 | --- | --- |
+| Player DLL / Spieler-DLL (0.0.74) | `eebe3b0d9cc4fa2c451410d853be24e6b4fba88a762c80428edadbdf8a4270c1` |
 | Player DLL / Spieler-DLL (0.0.73) | `849e7518e35225f4596cd0af4f01ba2c431bbbd452db8c9d33dc662115423599` |
 | Player DLL / Spieler-DLL (0.0.72) | `06614249b3182a193335eba7c9d230a9df82704ad0db6e3841aa91edb282e6bd` |
 | Player DLL / Spieler-DLL (0.0.71) | `3a4f8c44c00ec9b8c0e73deecdc2de4aeca5aa0d9ef070fb953fc141f76712d1` |
