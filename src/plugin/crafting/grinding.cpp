@@ -463,7 +463,9 @@ ubc::CraftingSnapshot capture_grind(const Context& c, bool boundary,
   if (grind_modules_current() && ubc::valid_crafting_snapshot(candidates))
     for (std::size_t i = 0; i < shcat::recipes.size(); ++i) {
       const auto& row = candidates.recipes[cat::grind_begin + i];
-      if (!shpreview::candidate(row))
+      // An active handoff only consumes its own row. The displayed catalogue
+      // and the independent writer and result observations keep their scopes.
+      if ((handoff.active() && row.id != handoff.request().id) || !shpreview::candidate(row))
         continue;
       const auto item = grind_item_reader->capture_preview(
           memory, raw, input.physical, shcat::recipes[i].function.symbol, 1,

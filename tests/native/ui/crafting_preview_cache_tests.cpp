@@ -249,8 +249,9 @@ void grind_open_and_selection() {
   record();
   auto wrong = chosen;
   ++wrong.dialog.info;
-  check(!p.cache->bind_open_grind(wrong), "an unrelated dialog change cannot bind opening data");
-  check(p.cache->bind_open_grind(chosen) &&
+  check(!p.cache->bind_open_catalogue(wrong),
+        "an unrelated dialog change cannot bind opening data");
+  check(p.cache->bind_open_catalogue(chosen) &&
             p.cache->reuse(Phase::selecting, chosen, p.inputs.memory()) &&
             p.cache->quantity_available(),
         "opening carries an individually verified quantity into the hidden dialog");
@@ -262,9 +263,33 @@ void grind_open_and_selection() {
         "a changed inventory byte revokes every row");
   record();
   ++another.quantity;
-  check(p.cache->bind_open_grind(chosen) &&
+  check(p.cache->bind_open_catalogue(chosen) &&
             !p.cache->reuse(Phase::selecting, another, p.inputs.memory()),
         "a single-weapon check cannot authorize two weapons");
+}
+
+void alchemy_selection_and_seal() {
+  Preview p;
+  p.key.owner = crafting_test::key(Kind::alchemy);
+  p.key.dialog.open = true;
+  p.capture();
+  auto shown = p.key;
+  shown.dialog.open = false;
+  shown.dialog.hidden = true;
+  check(p.cache->bind_open_catalogue(shown),
+        "alchemy binds the expected original dialog transition");
+  ++shown.selection;
+  ++shown.quantity;
+  check(p.cache->reuse(Phase::selecting, shown, p.inputs.memory()),
+        "moving focus keeps the complete alchemy catalogue");
+  check(!ubc::CraftingPreviewCache::allows(Phase::ready) &&
+            p.cache->reuse(Phase::ready, shown, p.inputs.memory(), true),
+        "only the visible menu can recheck a ready display");
+  ++p.inputs.bytes[64];
+  check(!p.cache->reuse(Phase::ready, shown, p.inputs.memory(), true),
+        "a changed ready display cannot proceed to close");
+  check(!p.cache->reuse(Phase::selecting, shown, p.inputs.memory()),
+        "an earlier recipe's changed stock invalidates the combined observation");
 }
 
 void confirmation() {
@@ -306,6 +331,7 @@ int main() {
   capacity();
   changed_keys();
   grind_open_and_selection();
+  alchemy_selection_and_seal();
   confirmation();
   std::printf("crafting_preview_cache_tests: %u checks, %u failures\n", crafting_test::checks,
               crafting_test::failures);

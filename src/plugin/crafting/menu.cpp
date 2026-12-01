@@ -23,8 +23,101 @@ ubc::CraftingPreviewKey preview_key(const Context& c) noexcept {
           rows.valid};
 }
 
+// Each tobacco path may walk the world list. Prepare one row per game
+// frame and seal the union of the exact byte and module dependencies before use.
+enum class AlchemyStage { opening, confirming };
+struct AlchemyPreparation {
+  ubc::CraftingPreviewKey key{};
+  ubc::ReadOnlyMemory source{};
+  TobaccoRows rows{};
+  std::size_t next = 0;
+  std::uint64_t last = 0, input = 0;
+  AlchemyStage stage{};
+  bool usable = false;
+
+  ubc::CraftingPreviewCache confirming_reads;
+  ubc::CraftingPreviewCache& dependencies() noexcept {
+    return stage == AlchemyStage::opening ? preview_cache : confirming_reads;
+  }
+
+  bool continues(const Context& c, AlchemyStage purpose) const noexcept {
+    return next && last < frame && frame - last == 1 && stage == purpose &&
+           input == grind_preview_input_serial && key == preview_key(c);
+  }
+  bool advance(const Context& c, AlchemyStage purpose) noexcept {
+    if (!continues(c, purpose)) {
+      // A stream of unrelated callbacks must not keep an accepted order
+      // waiting. Discard its partial rows and use the fresh synchronous path.
+      if (next && purpose == AlchemyStage::confirming && stage == purpose && last < frame &&
+          frame - last == 1) {
+        next = 0;
+        dependencies().invalidate();
+        return false;
+      }
+      key = preview_key(c);
+      input = grind_preview_input_serial;
+      stage = purpose;
+      source = dependencies().begin(catalogue_memory);
+      next = 0;
+      usable = true;
+      event("catalogue_prepare", static_cast<int>(c.kind), static_cast<int>(purpose));
+    }
+    last = frame;
+    if (next == rows.size())
+      return false;
+    PreviewRecording recording(dependencies(), key, source);
+    const auto start = grind_counter();
+    rows[next] = checked_catalogue_read([&] { return capture_tobacco_row(c, next); });
+    usable &= !recording.dialog_change && key == preview_key(context());
+    char fields[96]{};
+    std::snprintf(fields, sizeof(fields), R"(,"elapsed_us":%llu)",
+                  grind_microseconds(start, grind_counter()));
+    event("catalogue_prepare_row", static_cast<int>(next), static_cast<int>(purpose), fields);
+    ++next;
+    return true;
+  }
+  Capture finish(const Context& c) noexcept {
+    next = 0;
+    const auto actual = preview_key(c);
+    auto expected = key;
+    if (stage == AlchemyStage::confirming && key.dialog.hidden && !key.dialog.open) {
+      // Closing our menu reopens this exact original dialog. All other
+      // parsed fields, the owner and the collection must still match.
+      expected.dialog.hidden = false;
+      expected.dialog.open = true;
+    }
+    if (usable && expected == actual && input == grind_preview_input_serial) {
+      Capture result;
+      {
+        PreviewRecording recording(dependencies(), actual, source);
+        result = capture(c, nullptr, nullptr, &rows);
+        usable = !recording.dialog_change;
+      }
+      dependencies().finish(actual, false);
+      {
+        ConfirmPart part(ConfirmTiming::seal);
+        if (usable && dependencies().reuse(Phase::selecting, actual, grind_display_memory) &&
+            actual == preview_key(context()) && input == grind_preview_input_serial)
+          return result;
+      }
+    }
+    const auto miss = dependencies().miss();
+    char fields[144]{};
+    std::snprintf(fields, sizeof(fields), R"(,"reason":"%s","field":"%s")", miss.reason,
+                  miss.field);
+    event("catalogue_prepare_retry", static_cast<int>(c.kind), static_cast<int>(stage), fields);
+    dependencies().invalidate();
+    return capture(c);
+  }
+} alchemy_preparation;
+
+bool staged_alchemy(const Context& c) noexcept {
+  return !dndr_active && c.valid && c.kind == cat::Station::alchemy && !native_update &&
+         grind_frame_capture_quiet() && !adapter_failed();
+}
+
 const char* preview_gate(const Context& c) noexcept {
-  if (!ubc::CraftingPreviewCache::allows(session.phase()))
+  if (!ubc::CraftingPreviewCache::allows(session.phase(), ui.opened()))
     return "phase";
   if (!same_context(c, borrowed_context))
     return "context";
@@ -229,9 +322,11 @@ void refresh_menu_preview(const Context& c, uidiag::Frame& diagnostic) noexcept 
     if (report && session.phase() != Phase::original)
       report_grind_recompute(started, session.quantity(), grind_sealed, miss);
   };
-  const auto& display = c.kind == cat::Station::grind ? grind_display_memory : live_memory;
+  const auto& display = c.kind == cat::Station::grind || c.kind == cat::Station::alchemy
+                            ? grind_display_memory
+                            : live_memory;
   if (preview_cache.reuse_or_capture(session.phase(), before, display, gate, still_current,
-                                     recapture)) {
+                                     recapture, ui.opened())) {
     diagnostic.captured = GetTickCount64();
     observe_cached_quantity(c);
   }
@@ -674,7 +769,12 @@ void __fastcall after_frame(void* game, void* manager) {
         if (!same_context(c, borrowed_context) || !ui.owns_input())
           session.original(ubc::SelectionIssue::context_changed);
         diagnostic.capturing = GetTickCount64();
+        // A stock or knowledge change before closing must return focus to the
+        // live menu. A successful display check never supplies the restored order.
         refresh_menu_preview(c, diagnostic);
+        const bool confirming = session.phase() == Phase::ready && session.armed();
+        const bool preparing = confirming && staged_alchemy(c) &&
+                               alchemy_preparation.advance(c, AlchemyStage::confirming);
         diagnostic.checked = GetTickCount64();
         diagnostic.refreshed = ui.diagnostic_state(session);
         ui_diagnostic_events(ui_diagnostic.frame(session.preview().key.generation, diagnostic));
@@ -686,24 +786,37 @@ void __fastcall after_frame(void* game, void* manager) {
             event("ui_original");
           } else
             render_selection();
+        } else if (preparing || (session.phase() == Phase::ready && !session.armed())) {
+          if (!render_selection())
+            session.original(ubc::SelectionIssue::invalid_snapshot);
         } else if (session.phase() == Phase::ready) {
+          ConfirmTiming timing;
           const auto shown_key = session.preview().key;
           const bool shown = ui.object() != nullptr && ui.owns_input() &&
                              rendered_generation == shown_key.generation;
           close_ui(c);
+          timing.next(ConfirmTiming::capture);
           const auto restored = context();
-          const auto captured = capture(restored);
-          if (restored.kind == cat::Station::bow) {
-            session.refresh(captured.snapshot);
-            observe_bow_quantity(restored);
-          }
-          if (restored.kind == cat::Station::cool) {
-            session.refresh(captured.snapshot);
-            observe_cool_quantity(restored);
-          }
-          if (restored.kind == cat::Station::grind) {
-            session.refresh(captured.snapshot);
-            observe_grind_quantity(restored);
+          Capture captured;
+          {
+            std::optional<GrindPreviewLease> grind;
+            if (restored.kind == cat::Station::grind)
+              grind.emplace(restored);
+            captured = staged_alchemy(restored) &&
+                               alchemy_preparation.next == alchemy_preparation.rows.size() &&
+                               alchemy_preparation.stage == AlchemyStage::confirming &&
+                               alchemy_preparation.last == frame
+                           ? alchemy_preparation.finish(restored)
+                           : capture(restored, grind ? &*grind : nullptr);
+            timing.next(ConfirmTiming::check);
+            if (restored.kind == cat::Station::bow || restored.kind == cat::Station::cool || grind)
+              session.refresh(captured.snapshot);
+            if (restored.kind == cat::Station::bow)
+              observe_bow_quantity(restored);
+            if (restored.kind == cat::Station::cool)
+              observe_cool_quantity(restored);
+            if (grind)
+              observe_grind_quantity(restored, &*grind);
           }
           const auto request = session.take(captured.snapshot, true);
           if (request) {
@@ -728,9 +841,10 @@ void __fastcall after_frame(void* game, void* manager) {
               handed_hands = captured.hands;
               effect_executed = false;
               handoff_started = GetTickCount64();
-              if (handoff.begin(*request, plan, initial, 36000))
-                drive_handoff(restored);
-              else {
+              if (handoff.begin(*request, plan, initial, 36000)) {
+                timing.next(ConfirmTiming::step);
+                drive_handoff(restored, &initial);
+              } else {
                 original_station = c.station;
                 event("handoff_rejected", static_cast<int>(handoff.issue()));
               }
@@ -739,6 +853,7 @@ void __fastcall after_frame(void* game, void* manager) {
             original_station = c.station;
             event("handoff_stale");
           }
+          timing.report(static_cast<int>(restored.kind));
         } else if (!render_selection(&c, &diagnostic, poll_known))
           session.original(ubc::SelectionIssue::invalid_snapshot);
       }
@@ -789,9 +904,12 @@ void __fastcall after_frame(void* game, void* manager) {
               return;
             }
           }
-          if (generation != UINT64_MAX)
+          const bool staging = staged_alchemy(c);
+          const bool continuing =
+              staging && alchemy_preparation.continues(c, AlchemyStage::opening);
+          if (!continuing && generation != UINT64_MAX)
             ++generation;
-          else {
+          else if (!continuing) {
             disabled = true;
             if (bow_trace)
               bow_trace->equal("entry.generation_exhausted", 0, 1);
@@ -801,7 +919,13 @@ void __fastcall after_frame(void* game, void* manager) {
           if (!disabled && !dndr_active)
             initialize_cool(c);
           const auto opening_serial = grind_preview_input_serial;
-          const auto captured = capture_opening(c, bow_trace);
+          if (staging && !disabled && alchemy_preparation.advance(c, AlchemyStage::opening)) {
+            --frame_depth;
+            SetLastError(error);
+            return;
+          }
+          const auto captured =
+              staging && !disabled ? alchemy_preparation.finish(c) : capture_opening(c, bow_trace);
           if (bow_trace) {
             bow_trace->equal("session.generation", 1,
                              session.accepts_generation(captured.snapshot.key.generation));
@@ -838,14 +962,14 @@ void __fastcall after_frame(void* game, void* manager) {
               }
             }
           } else if (show_selection_view(c, borrow_view)) {
-            if (c.kind == cat::Station::grind) {
+            if (c.kind == cat::Station::grind || staging) {
               const auto borrowed = context();
               if (grind_preview_input_serial != opening_serial)
                 preview_cache.invalidate(
                     {"input", "serial", 0, 0, 0, opening_serial, grind_preview_input_serial});
               else if (const auto* gate = preview_gate(borrowed))
                 preview_cache.invalidate({"gate", gate});
-              else if (!preview_cache.bind_open_grind(preview_key(borrowed)))
+              else if (!preview_cache.bind_open_catalogue(preview_key(borrowed)))
                 preview_cache.invalidate();
             }
             event("ui_open", static_cast<int>(c.kind), static_cast<int>(session.visible_count()),
@@ -1001,6 +1125,7 @@ int __fastcall observe_choice_event(void* callback, void*, int input) {
           reinterpret_cast<std::uint32_t>(callback) == dispatched_ticket.view + a::view_callback &&
           c.dialog.selected == dispatched_ticket.offer.row && current.ready &&
           handoff.matches_pending(dispatched_ticket, current, resolve_offer(c, handoff.step()))) {
+        ConfirmPart original(ConfirmTiming::game);
         SetLastError(error);
         return original_choice_event(callback, input);
       }

@@ -163,14 +163,15 @@ public:
   }
 
   bool quantity_available() const noexcept { return ready_ && available_; }
-  static bool allows(SelectionPhase phase) noexcept {
-    return phase == SelectionPhase::selecting || phase == SelectionPhase::releasing;
+  static bool allows(SelectionPhase phase, bool still_visible = false) noexcept {
+    return phase == SelectionPhase::selecting || phase == SelectionPhase::releasing ||
+           (still_visible && phase == SelectionPhase::ready);
   }
 
   // Borrowing the original dialog hides it after a successful first render.
   // Record just that expected presentation transition. All recorded bytes and
   // module probes must still pass reuse() before any quantity can be shown.
-  bool bind_open_grind(const CraftingPreviewKey& opened) noexcept {
+  bool bind_open_catalogue(const CraftingPreviewKey& opened) noexcept {
     auto borrowed = key_;
     if (!ready_)
       return false;
@@ -182,7 +183,7 @@ public:
       miss_ = {"key", "dialog.hidden"};
       return false;
     }
-    if (!unit_verified(opened)) {
+    if (opened.owner.kind != crafting_catalog::Station::alchemy && !unit_verified(opened)) {
       miss_ = {"capture", "opening_unit"};
       return false;
     }
@@ -222,14 +223,16 @@ public:
       probes_[probe_count_++] = {read, a, b, result, name};
   }
 
-  bool reuse(SelectionPhase phase, const CraftingPreviewKey& key,
-             const ReadOnlyMemory& live) noexcept {
-    if (allows(phase) && ready_) {
+  bool reuse(SelectionPhase phase, const CraftingPreviewKey& key, const ReadOnlyMemory& live,
+             bool still_visible = false) noexcept {
+    if (allows(phase, still_visible) && ready_) {
       auto bound = key_;
       const bool other_unit = key.selection != key_.selection || key.quantity != key_.quantity;
-      if (other_unit && unit_verified(key)) {
+      // Alchemy computes the entire list and every maximum independently of focus.
+      if (other_unit &&
+          (key.owner.kind == crafting_catalog::Station::alchemy || unit_verified(key))) {
         bound.selection = key.selection;
-        bound.quantity = 1;
+        bound.quantity = key.quantity;
       }
       if (const auto* field = bound.difference(key))
         miss_ = {"key", field};
@@ -237,7 +240,7 @@ public:
         available_ = other_unit || original_available_;
         return true;
       }
-    } else if (!allows(phase))
+    } else if (!allows(phase, still_visible))
       miss_ = {"gate", "phase"};
     invalidate();
     return false;
@@ -248,10 +251,10 @@ public:
   template <class Current, class Capture>
   bool reuse_or_capture(SelectionPhase phase, const CraftingPreviewKey& key,
                         const ReadOnlyMemory& live, const char* gate, Current current,
-                        Capture capture) noexcept {
+                        Capture capture, bool still_visible = false) noexcept {
     if (gate)
       invalidate({"gate", gate});
-    else if (reuse(phase, key, live) && current())
+    else if (reuse(phase, key, live, still_visible) && current())
       return true;
     const auto miss = miss_;
     invalidate();

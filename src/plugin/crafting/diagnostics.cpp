@@ -2,6 +2,17 @@
 #include "runtime.hpp"
 
 namespace ubc_native {
+void ConfirmTiming::report(int station) noexcept {
+  next(part);
+  char fields[320]{};
+  const auto us = [&](Part p) { return grind_microseconds(0, ticks[p]); };
+  std::snprintf(
+      fields, sizeof(fields),
+      R"(,"close_us":%llu,"capture_us":%llu,"check_us":%llu,"replay_us":%llu,"seal_us":%llu,"handoff_us":%llu,"original_us":%llu)",
+      us(close), us(capture), us(check), us(replay), us(seal), us(step), us(game));
+  event("confirm_timing", station, 0, fields);
+}
+
 void event(const char* name, int detail, int quantity, const char* fields) noexcept {
   if (log_file == INVALID_HANDLE_VALUE ||
       log_events >= (grind_measurement_mode ? 180000u : 10000u) ||
