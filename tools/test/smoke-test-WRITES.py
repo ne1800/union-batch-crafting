@@ -150,6 +150,7 @@ def main() -> None:
             "vob_locator_compat",
             "vob_inventory_insert_compat",
             "zbug_end_compat",
+            "union_shared_hook",
             "anvil_recipe_catalog",
             "anvil_recipe_runtime",
             "anvil_recipe_navigation",
@@ -291,6 +292,12 @@ def main() -> None:
     if args.crafting:
         files += [build / name for name in extra_tests]
         files.append(build / "ubc_cool_predebit_test_host.dll")
+        files.append(build / "ubc_windows_union_shared_hook_tests.exe")
+        if (
+            not (build / "ubc_mock_shw32.dll").is_file()
+            or not (build / "ubc_test_add_observer.dll").is_file()
+        ):
+            raise SystemExit("Windows-Build ist unvollständig.")
     if not all(p.is_file() for p in files):
         raise SystemExit("Windows-Build ist unvollständig.")
     work = Path(tempfile.mkdtemp(prefix=PREFIX, dir="/tmp"))
@@ -758,6 +765,22 @@ def main() -> None:
                 print(run([str(spoofed), windows_path(player_dll)]), flush=True)
                 if player_log.exists() or player_marker.read_bytes() != activation:
                     raise RuntimeError("Enabled=0 failed")
+                mock_union = payload / "mock_union"
+                mock_union.mkdir()
+                mock_shw = mock_union / "shw32.dll"
+                mock_obs = mock_union / "ubc_test_add_observer.dll"
+                shutil.copy2(build / "ubc_mock_shw32.dll", mock_shw)
+                shutil.copy2(build / "ubc_test_add_observer.dll", mock_obs)
+                print(
+                    run(
+                        [
+                            str(payload / "ubc_windows_union_shared_hook_tests.exe"),
+                            windows_path(mock_shw),
+                            windows_path(mock_obs),
+                        ]
+                    ),
+                    flush=True,
+                )
         print(
             "Negative und synthetische positive DLL-Ladetests bestanden; kein Gothic-Prozess gestartet."
         )
