@@ -8,7 +8,7 @@
 
 ## Install
 
-1. Install Union for Gothic II: Night of the Raven. Close the game and the Workshop launcher. In Steam, open the game's **Properties → Installed Files → Browse**. The right folder contains `system/Gothic2.exe`.
+1. Install **Union 1.0m** for Gothic II: Night of the Raven. Close the game and the Workshop launcher. In Steam, open the game's **Properties → Installed Files → Browse**. The right folder contains `system/Gothic2.exe`.
 2. Open `union-batch-crafting-player-0.0.74.zip`. Copy its `system/autorun/UnionBatchCraftingExtended.dll` into the matching folder in the game. Use the existing spelling of the autorun folder on Linux/Proton. The final path, relative to the game folder, is `system/autorun/UnionBatchCraftingExtended.dll`. If that DLL already exists, move it outside the game first and keep it for rollback. Keep the guides and licences wherever you like.
 3. Start Gothic as usual, select the original game or Marcello L’Hiver DE 2.0.4, and start or load a game. At a supported station with a learned recipe, choose the recipe and quantity and confirm Craft. The DLL stays enabled on subsequent starts. Union loads it from the autorun directory.
 
@@ -33,9 +33,9 @@ StrictEngineCode=0
 
 `Enabled=0` turns the plugin off. Removing the key or setting it to 1 enables it. For the quantity menu, `auto` detects German game text and otherwise uses English. Choose `de` or `en` to force a language.
 
-With `TolerantScripts=1` (default), selecting Marcello L’Hiver enables a per-recipe check on an untested script version. When at least one recipe matches, a notice shows the count. If none match or the parser check fails, all recipes use the original dialog. Each needs matching recipe and station functions, including their script text. Other recipes use the original dialog. Station objects and animations must still match the supported game setup. Set `TolerantScripts=0` to enable batch crafting only with an exactly tested DAT.
+**Campaign scripts.** With `TolerantScripts=1` (default), selecting Marcello L’Hiver checks an unfamiliar script set recipe by recipe. If any recipes match, a notice gives their number. Quantity selection requires matching recipe and station functions, including their script text. The other recipes keep the original dialogue. If the script set cannot be read, every recipe uses the original dialogue. Station objects and animations must also match. Set `TolerantScripts=0` to require the exact tested script file.
 
-With `StrictEngineCode=0` (default), the menu accepts recognized redirects into executable plugin code. It verifies the remaining instructions and checks the window before taking input. The plugin log records changes with their offsets and destination modules. Set `StrictEngineCode=1` to require the previously verified function versions. Inventory operations and the plugin’s own hook sites always use their dedicated checks.
+**Other Union plugins.** The crafting menu uses its own window. With `StrictEngineCode=0` (default), it accepts recognized redirects from other plugins and checks that it owns the window before taking input. If another plugin occupies a required hook, the original dialogue stays available. Set `StrictEngineCode=1` to require the previously verified function versions. Inventory operations retain their own checks. [Tested plugins and load orders](TESTED-WITH.md#union-plugins)
 
 <a id="compatibility"></a>
 
@@ -54,4 +54,4 @@ The plugin checks engine compatibility and the script functions and symbols need
 
 ## Uninstall
 
-Close Gothic and the launcher. Delete the installed `system/autorun/UnionBatchCraftingExtended.dll` and its `UnionBatchCraftingExtended.log` if present. If you backed up an earlier DLL and want it back, restore it now. Optionally remove the two settings and the now-empty `[UNIONBATCHCRAFTING]` section. Keep other INI sections, Union plugins and saves. Crafting changes inventory during play and persists if you save.
+Close Gothic and the launcher. Delete the installed `system/autorun/UnionBatchCraftingExtended.dll` and its `UnionBatchCraftingExtended.log` if present. If you backed up an earlier DLL and want it back, restore it now. You can also remove the `[UNIONBATCHCRAFTING]` section from `Gothic.INI`, including its settings. Keep other INI sections, Union plugins and saves. Crafting changes inventory during play and persists if you save.

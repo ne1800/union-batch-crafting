@@ -8,7 +8,7 @@
 
 ## Installieren
 
-1. Installiere Union für Gothic II: Die Nacht des Raben. Beende Gothic und den Workshop-Launcher. Öffne in Steam die **Eigenschaften → Installierte Dateien → Durchsuchen**. Im richtigen Spielverzeichnis findest du `system/Gothic2.exe`.
+1. Installiere **Union 1.0m** für Gothic II: Die Nacht des Raben. Beende Gothic und den Workshop-Launcher. Öffne in Steam die **Eigenschaften → Installierte Dateien → Durchsuchen**. Im richtigen Spielverzeichnis findest du `system/Gothic2.exe`.
 2. Öffne `union-batch-crafting-player-0.0.74.zip`. Kopiere daraus `system/autorun/UnionBatchCraftingExtended.dll` in den entsprechenden Ordner im Spiel. Unter Linux/Proton übernimmst du die Schreibweise des vorhandenen autorun-Ordners. Vom Spielverzeichnis aus lautet der fertige Pfad `system/autorun/UnionBatchCraftingExtended.dll`. Liegt dort schon eine gleichnamige DLL, verschiebe sie vorher zur Sicherung aus dem Spielverzeichnis. Anleitungen und Lizenzen kannst du separat aufbewahren.
 3. Starte Gothic wie gewohnt, wähle das Originalspiel oder Marcello L’Hiver DE 2.0.4 und starte oder lade ein Spiel. Wähle an einer unterstützten Station ein gelerntes Rezept, stelle die Menge ein und bestätige die Herstellung. Union lädt die DLL bei jedem Start aus dem autorun-Ordner.
 
@@ -33,9 +33,9 @@ StrictEngineCode=0
 
 `Enabled=0` schaltet das Plugin ab. Fehlt der Schlüssel oder steht er auf 1, ist es aktiv. Für das Mengenmenü erkennt `auto` deutsche Spieltexte und wählt sonst Englisch. Mit `de` oder `en` legst du die Sprache fest.
 
-Mit `TolerantScripts=1` (Standard) prüft das Plugin bei ausgewähltem Marcello L’Hiver auch eine ungetestete Skriptfassung. Passt mindestens ein Rezept, zeigt ein Hinweis die Anzahl. Passt keines oder scheitert die Parserprüfung, bleiben alle Rezepte im Originaldialog. Für jedes Rezept müssen die Rezept- und Stationsfunktionen einschließlich ihrer Skripttexte übereinstimmen. Die übrigen Rezepte nutzen den Originaldialog. Stationsobjekte und Animationen müssen weiterhin zur unterstützten Spielumgebung passen. Mit `TolerantScripts=0` ist die Mengenwahl nur bei einer exakt geprüften DAT aktiv.
+**Kampagnenskripte.** Mit `TolerantScripts=1` (Standard) prüft das Plugin bei ausgewähltem Marcello L’Hiver eine unbekannte Skriptfassung Rezept für Rezept. Gibt es Treffer, nennt ein Hinweis ihre Anzahl. Die Mengenwahl erfordert passende Rezept- und Stationsfunktionen einschließlich ihrer Skripttexte. Die übrigen Rezepte bleiben im Originaldialog. Lässt sich die Skriptfassung nicht lesen, gilt das für alle Rezepte. Stationsobjekte und Animationen müssen ebenfalls passen. Mit `TolerantScripts=0` muss die Skriptdatei exakt der geprüften Fassung entsprechen.
 
-Mit `StrictEngineCode=0` (Standard) akzeptiert das Menü erkennbare Weiterleitungen in ausführbaren Plugin-Code. Es prüft die übrigen Befehle und kontrolliert das Fenster vor der Eingabeübernahme. Im Plugin-Log stehen Änderungen mit Offset und Zielmodul. Mit `StrictEngineCode=1` müssen die bisher geprüften Funktionsfassungen vorliegen. Für Inventarzugriffe und eigene Hookstellen gelten immer die gesonderten Prüfungen.
+**Andere Union-Plugins.** Das Herstellungsmenü öffnet ein eigenes Fenster. Mit `StrictEngineCode=0` (Standard) akzeptiert es bekannte Weiterleitungen anderer Plugins und prüft vor der Eingabeübernahme, ob ihm das Fenster gehört. Belegt ein anderes Plugin bereits eine benötigte Eingriffsstelle, bleibt der Originaldialog zugänglich. Mit `StrictEngineCode=1` müssen die bisher geprüften Funktionsfassungen vorliegen. Für Inventarzugriffe gelten eigene Prüfungen. [Geprüfte Plugins und Ladereihenfolgen](TESTED-WITH.md#union-plugins)
 
 <a id="compatibility"></a>
 
@@ -54,4 +54,4 @@ Das Plugin prüft die Kompatibilität der Engine und die für das Rezept benöti
 
 ## Deinstallieren
 
-Beende Gothic und den Launcher. Entferne die installierte `system/autorun/UnionBatchCraftingExtended.dll` und, falls vorhanden, ihre `UnionBatchCraftingExtended.log`. Eine vorher gesicherte DLL kannst du jetzt zurückkopieren. Entferne bei Bedarf die beiden Einstellungen und den dann leeren Abschnitt `[UNIONBATCHCRAFTING]`. Behalte andere INI-Abschnitte, Union-Plugins und Spielstände. Die Herstellung verändert das Inventar im Spiel. Beim Speichern wird dieser Stand übernommen.
+Beende Gothic und den Launcher. Entferne die installierte `system/autorun/UnionBatchCraftingExtended.dll` und, falls vorhanden, ihre `UnionBatchCraftingExtended.log`. Eine vorher gesicherte DLL kannst du jetzt zurückkopieren. Bei Bedarf kannst du den Abschnitt `[UNIONBATCHCRAFTING]` samt seinen Einstellungen aus der `Gothic.INI` entfernen. Behalte andere INI-Abschnitte, Union-Plugins und Spielstände. Die Herstellung verändert das Inventar im Spiel. Beim Speichern wird dieser Stand übernommen.
