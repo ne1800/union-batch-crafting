@@ -249,14 +249,15 @@ void drive_handoff(const Context& c, const ubc::CraftingHandoffObservation* init
     } else {
       evidence.sample = observation(fresh, true);
     }
-    if (!handoff.dispatch(*ticket, evidence.sample, resolve_offer(fresh, handoff.step())))
+    const auto fresh_offer = resolve_offer(fresh, handoff.step());
+    const auto before_select = context();
+    if (!same_context(fresh, before_select) || !(evidence.key == dispatch_key(before_select)) ||
+        !owns_handoff_input(before_select)) {
+      handoff.cancel(ubc::CraftingHandoffIssue::boundary);
       return;
-  }
-  const auto before_select = context();
-  if (!same_context(fresh, before_select) || !(evidence.key == dispatch_key(before_select)) ||
-      !owns_handoff_input(before_select)) {
-    handoff.cancel(ubc::CraftingHandoffIssue::boundary);
-    return;
+    }
+    if (!handoff.dispatch(*ticket, evidence.sample, fresh_offer))
+      return;
   }
   evidence.ticket = *ticket;
   dispatched_ticket = *ticket;

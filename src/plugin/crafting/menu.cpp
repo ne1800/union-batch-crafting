@@ -48,6 +48,14 @@ struct AlchemyPreparation {
     return next && last < frame && frame - last == 1 && stage == purpose &&
            same_context(bound, c) && input == grind_preview_input_serial && key == preview_key(c);
   }
+  bool retry_refresh() noexcept {
+    if (++refresh_failures < 2)
+      return true;
+    next = refresh_failures = 0;
+    dependencies().invalidate();
+    session.original(ubc::SelectionIssue::invalid_snapshot);
+    return false;
+  }
   bool advance(const Context& c, AlchemyStage purpose) noexcept {
     if (!continues(c, purpose)) {
       // A stream of unrelated callbacks must not keep an accepted order
@@ -356,6 +364,11 @@ bool refresh_menu_preview(const Context& c, uidiag::Frame& diagnostic) noexcept 
                           alchemy_preparation.next && alchemy_preparation.last + 1 == frame;
     if (building || !preview_cache.reuse(session.phase(), before, grind_display_memory, true) ||
         !still_current()) {
+      if (building && !alchemy_preparation.continues(c, AlchemyStage::refreshing) &&
+          !alchemy_preparation.retry_refresh()) {
+        diagnostic.captured = GetTickCount64();
+        return true;
+      }
       if (alchemy_preparation.advance(c, AlchemyStage::refreshing)) {
         diagnostic.captured = GetTickCount64();
         return false;
@@ -366,10 +379,7 @@ bool refresh_menu_preview(const Context& c, uidiag::Frame& diagnostic) noexcept 
       } else {
         // Retry a transient change on subsequent frames. If evidence cannot
         // stabilize, return input to the original dialogue without an order.
-        if (++alchemy_preparation.refresh_failures >= 2) {
-          alchemy_preparation.refresh_failures = 0;
-          session.original(ubc::SelectionIssue::invalid_snapshot);
-        }
+        alchemy_preparation.retry_refresh();
         diagnostic.captured = GetTickCount64();
         return session.phase() == Phase::original;
       }
