@@ -4,7 +4,7 @@
 
 ## English
 
-- **0.0.74** The recipe menu now uses Gothic’s inventory frames and gold selection. Item pictures show the product yield and ingredient costs for the chosen quantity. Set `MenuStyle=classic` in `Gothic.INI` to use the previous appearance. In Marcello L’Hiver the alchemy table prepares tobacco recipes across several frames. Confirming a grindstone order checks the selected weapon.
+- **0.0.74** The recipe menu now uses Gothic’s inventory frames and gold selection. Item pictures show the product yield and ingredient costs for the chosen quantity. Set `MenuStyle=classic` in `Gothic.INI` to use the previous appearance. Marcello L’Hiver prepares alchemy recipes across frames and checks stock and hands again when you confirm. On the same save at 2560 × 1440, opening alchemy took 13 ms, down from 271 ms in 0.0.73. Confirming two swamp tobaccos took 16 ms, down from 651 ms. Sharpening two rough swords took 10 ms to confirm, down from 1,781 ms.
 
 - **0.0.73** The grindstone can refresh its recipe and quantity previews faster. The supported zGamepad version is identified before the crafting menu opens. If Gothic delays releasing the menu controls, the plugin retries on subsequent frames.
 
@@ -52,7 +52,7 @@
 
 ## Deutsch
 
-- **0.0.74** Das Rezeptmenü verwendet jetzt Gothics Inventarrahmen und goldene Auswahl. Bei den Gegenstandsbildern stehen Ertrag und Verbrauch für die gewählte Menge. Mit `MenuStyle=classic` in der `Gothic.INI` lässt sich die bisherige Darstellung wählen. In Marcello L’Hiver bereitet der Alchemietisch Tabakrezepte über mehrere Frames vor. Beim Bestätigen am Schleifstein prüft das Menü die gewählte Waffe.
+- **0.0.74** Das Rezeptmenü verwendet jetzt Gothics Inventarrahmen und goldene Auswahl. Bei den Gegenstandsbildern stehen Ertrag und Verbrauch für die gewählte Menge. Mit `MenuStyle=classic` in der `Gothic.INI` lässt sich die bisherige Darstellung wählen. In Marcello L’Hiver bereitet der Alchemietisch die Rezepte über mehrere Frames vor. Beim Bestätigen prüft das Menü Bestand und Hände erneut. Im selben Spielstand bei 2560 × 1440 sank die Öffnungszeit am Alchemietisch gegenüber 0.0.73 von 271 auf 13 ms. Zwei Sumpftabake zu bestätigen dauerte 16 statt 651 ms, das Schärfen zweier grober Schwerter 10 statt 1.781 ms.
 
 - **0.0.73** Der Schleifstein kann die Rezept- und Mengenvorschau schneller aktualisieren. Die unterstützte zGamepad-Version wird vor dem Öffnen des Herstellungsmenüs erkannt. Verzögert Gothic die Freigabe der Spielsteuerung, wiederholt das Plugin den Abbau in späteren Frames.
 
