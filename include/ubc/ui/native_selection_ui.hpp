@@ -19,7 +19,7 @@ public:
   static inline InputHandler dispatch = nullptr;
   crafting_ui::MenuView menu_view() noexcept;
   bool context_valid() noexcept;
-  bool input_interrupted() noexcept;
+  bool can_suspend() const noexcept;
   bool resume_ready() noexcept;
   void clear_open_rejection() noexcept { open_rejection_ = nullptr; }
   void close() noexcept;
@@ -32,6 +32,11 @@ public:
   static bool buttons_held(bool* known = nullptr) noexcept;
   static bool callback_is_top(std::uint32_t callback) noexcept;
   static std::uint32_t top_callback() noexcept;
+  static bool observe_health(int current, int& previous) noexcept {
+    const bool stable = current > 0 && current >= previous;
+    previous = current;
+    return stable;
+  }
 
 private:
   // Gothic dispatches one __thiscall HandleEvent(int) through slot zero.
@@ -44,7 +49,7 @@ private:
   alignas(4) std::array<std::uint8_t, native_menu::view_size> view_{};
   std::uint32_t parent_{}, hero_{}, world_{};
   std::uint32_t paused_game_{}, previous_callback_{};
-  bool actor_valid() noexcept;
+  bool read_actor_health(int& health) const noexcept;
   int health_{};
   bool constructed_ = false, initialized_ = false, unavailable_ = false;
   const char* open_rejection_ = nullptr;

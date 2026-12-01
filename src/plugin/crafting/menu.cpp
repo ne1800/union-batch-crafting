@@ -5,6 +5,8 @@ namespace ubc_native {
 namespace {
 // A rejected view also defers notices until the player leaves this station.
 std::uint32_t rejected_view_station = 0;
+std::optional<std::uint64_t> receipt_suspended_at;
+constexpr std::uint64_t receipt_resume_frames = 300;
 ubc::CraftingPreviewCache preview_cache;
 
 constexpr char menu_open_fields[] = R"(,"surface":"zCViewWindow","input":"zCInputCallback")";
@@ -324,6 +326,33 @@ bool notice_view_valid(const Context& c) noexcept {
   return false;
 }
 
+bool retire_cool_notice(const Context& c, const char* reason) noexcept {
+  if (!success_pending || !cool_job || cool_receipt_acked ||
+      !result_guard.retire_quantity_receipt(pending_success.receipt))
+    return false;
+  event(reason, static_cast<int>(pending_success.id), static_cast<int>(pending_success.quantity));
+  receipt_suspended_at.reset();
+  success_pending = false;
+  ui.discard_resume();
+  original_station = c.station;
+  close_ui(c);
+  return true;
+}
+
+void check_suspended_notice(const Context& c) noexcept {
+  if (!receipt_suspended_at)
+    return;
+  if (!success_pending || cool_receipt_acked) {
+    receipt_suspended_at.reset();
+    return;
+  }
+  if (c.identity_known &&
+      (c.hero != pending_success.key.hero || c.world != pending_success.key.world))
+    retire_cool_notice(c, "ui_receipt_context_changed");
+  else if (frame - *receipt_suspended_at >= receipt_resume_frames)
+    retire_cool_notice(c, "ui_receipt_resume_timeout");
+}
+
 bool open_success_notice(const Context& c) noexcept {
   if (ui.open_success(pending_success)) {
     if (!notice_view_valid(c))
@@ -335,6 +364,9 @@ bool open_success_notice(const Context& c) noexcept {
     return true;
   }
   if (const char* reason = ui.open_rejection()) {
+    if (receipt_suspended_at && std::strcmp(reason, "ui_receipt_context_changed") == 0 &&
+        retire_cool_notice(c, reason))
+      return false;
     event(reason, static_cast<int>(c.kind));
     success_pending = false;
     result_guard.fail(ubc::CraftingResultIssue::contract);
@@ -404,6 +436,8 @@ void observe_result_notice(const Context& c) noexcept {
     if (owner && success && success_pending && cool_job && !cool_receipt_acked &&
         result_guard.state() == ubc::CraftingResultState::verified &&
         result_guard.cool_witness().valid && ui.suspend_success()) {
+      if (!receipt_suspended_at)
+        receipt_suspended_at = frame;
       close_ui(c);
     } else {
       abandon();
@@ -435,9 +469,11 @@ void observe_result_notice(const Context& c) noexcept {
       cool_receipt_acked = result_guard.acknowledge_quantity_receipt(ui.success_receipt());
       if (!cool_receipt_acked)
         result_guard.fail(ubc::CraftingResultIssue::contract);
-      else
+      else {
+        receipt_suspended_at.reset();
         event("cool_quantity_receipt_verified", static_cast<int>(pending_success.id),
               static_cast<int>(pending_success.quantity));
+      }
     }
   } else if (!success && !ui.render_failure())
     abandon();
@@ -506,6 +542,7 @@ void __fastcall after_frame(void* game, void* manager) {
     else
       disabled = true;
     const auto c = context();
+    check_suspended_notice(c);
     static std::uint32_t checked_grind_station = 0;
     if (!c.station_known || c.station != checked_grind_station || c.world != observed_world ||
         c.hero != observed_hero)

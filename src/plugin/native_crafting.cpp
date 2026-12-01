@@ -180,7 +180,8 @@ extern "C" __declspec(dllexport) void __cdecl Game_Init() {
 static void leave_world() {
   const auto error = GetLastError();
   if (own_thread()) {
-    if (ui.opened()) {
+    const bool retired = success_pending && retire_cool_notice(context(), "ui_receipt_world_exit");
+    if (!retired && ui.opened()) {
       session.original(ubc::SelectionIssue::context_changed);
       close_ui(context());
     }

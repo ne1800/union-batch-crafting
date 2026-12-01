@@ -56,6 +56,7 @@ public:
   SelectionInput notice_input;
   inline static bool foreground = true;
   bool top = true, lose_focus_on_render = false;
+  int health = 100, last_health = 100;
   static bool focused() noexcept { return foreground; }
   static bool buttons_held(bool* known = nullptr) noexcept {
     if (known)
@@ -64,8 +65,10 @@ public:
   }
   bool success_notice() const noexcept { return notice.receipt != 0; }
   bool owns_input() const noexcept { return top && success_notice(); }
-  bool context_valid() const noexcept { return focused() && owns_input(); }
-  bool suspend_success() const noexcept { return success_notice() && !context_valid(); }
+  bool context_valid() noexcept {
+    return NativeSelectionUi::observe_health(health, last_health) && focused() && owns_input();
+  }
+  bool suspend_success() const noexcept { return success_notice(); }
   void observe_notice(std::uint64_t frame, bool held, bool focus) noexcept {
     notice_input.observe(frame, held, focus);
   }
@@ -197,9 +200,11 @@ bool bind(const bridge::Config& io, const xdep::Modules& modules, const Original
   original_end = originals.end;
   host_remove = originals.remove_item;
   success_pending = false;
+  receipt_suspended_at.reset();
   pending_success = {};
   ui.close();
   ui.foreground = ui.top = true;
+  ui.health = ui.last_health = 100;
   ui.lose_focus_on_render = false;
   UbcBatchCallOriginal = reinterpret_cast<void*>(originals.script);
   bc::Config callbacks;
@@ -263,6 +268,12 @@ std::uint64_t last_serial() { return cool_serial; }
 const cdestroy::Observation& observed_destroy() { return cool_destroy_call; }
 const cdestroy::Binding& destroy_binding() { return cool_destroy_binding; }
 void next_frame() { ++frame; }
+void damage_actor() { --ui.health; }
+bool wait_for_receipt(unsigned frames) {
+  frame += frames;
+  check_suspended_notice(context());
+  return success_pending;
+}
 bool result_frame() {
   frame_depth = 1;
   observe_result(context());

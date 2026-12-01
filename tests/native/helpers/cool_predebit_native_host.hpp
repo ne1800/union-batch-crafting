@@ -57,6 +57,8 @@ std::uint64_t last_serial();
 const ubc::cool_destroy_observation::Observation& observed_destroy();
 const ubc::cool_destroy_observation::Binding& destroy_binding();
 void next_frame();
+void damage_actor();
+bool wait_for_receipt(unsigned frames);
 bool result_frame();
 std::uint64_t submit_notice(bool focus = true, bool owns_input = true,
                             bool lose_focus_on_render = false);
