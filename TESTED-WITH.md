@@ -6,9 +6,37 @@ Gothic II: Night of the Raven / Die Nacht des Raben, Windows x86, 2.6 fix, Union
 
 ## Campaign compatibility · Kampagnenverträglichkeit
 
-**0.0.74** was tested from the Workshop archive. In Marcello L’Hiver DE 2.0.4 at 2560 × 1440, two swamp tobaccos took 16.06 ms to confirm and sharpening two rough two-handers took 10.02 ms. At 800 × 600 in English, the first opening after loading took 7.90 ms with the Gothic menu and 6.46 ms with Classic. In German Night of the Raven the same DLL made two honey tobaccos (9.01 ms to confirm). Inventory and skill changes matched each order. Cancelling preserved the full inventory. Across all nine measured menu visits, including preparation, the longest frame was 31.79 ms. After the grindstone menu closed, one frame during the order took 482.89 ms, 435.88 ms of it outside the plugin call.
+**0.0.74** ran from the Workshop archive in Marcello L’Hiver DE 2.0.4 and German Night of the Raven 2.6. Inventory and skill changes matched each order. Cancelling preserved the full inventory. At the outdoor saw in Marcello, the English and German previews both showed 150 arrows for five wood and five raw steel. Both visits ended with Escape.
 
-**0.0.74** wurde aus dem Workshop-Archiv geprüft. In Marcello L’Hiver DE 2.0.4 bei 2560 × 1440 dauerte das Bestätigen zweier Sumpftabake 16,06 ms, das Bestätigen zweier grober Zweihänder zum Schärfen 10,02 ms. Bei 800 × 600 auf Englisch brauchte die erste Öffnung nach dem Laden im Gothic-Menü 7,90 ms, mit Classic 6,46 ms. In der deutschen Nacht des Raben stellte dieselbe DLL zwei Honigtabake her (9,01 ms für die Bestätigung). Inventar und Fertigkeit änderten sich wie erwartet. Nach Esc stimmte das vollständige Inventar mit dem Ausgangsstand überein. Der längste Frame der neun gemessenen Menübesuche einschließlich Vorbereitung dauerte 31,79 ms. Nach dem Schließen des Schleifsteinmenüs dauerte ein Frame während des Auftrags 482,89 ms, davon 435,88 ms außerhalb des Plugin-Aufrufs.
+**0.0.74** lief aus dem Workshop-Archiv in Marcello L’Hiver DE 2.0.4 und in der deutschen Nacht des Raben 2.6. Inventar und Fertigkeit änderten sich gemäß Auftrag. Beim Abbrechen blieb das gesamte Inventar erhalten. An der Außensäge in Marcello zeigten die englische und die deutsche Vorschau jeweils 150 Pfeile für fünf Holz und fünf Rohstahl. Beide Besuche endeten mit Esc.
+
+| In-game measurement / Messung im Spiel | Time / Zeit |
+| --- | ---: |
+| L’Hiver, 2560 × 1440 · Confirm two swamp tobaccos / Zwei Sumpftabake bestätigen | 16.06 ms |
+| L’Hiver, 2560 × 1440 · Confirm sharpening two rough two-handers / Zwei grobe Zweihänder zum Schärfen bestätigen | 10.02 ms |
+| L’Hiver, 800 × 600, EN · First opening after loading / Erstes Öffnen nach dem Laden · Gothic / Classic | 7.90 / 6.46 ms |
+| Night of the Raven / Die Nacht des Raben · Confirm two honey tobaccos / Zwei Honigtabake bestätigen | 9.01 ms |
+
+The longest frame across the nine measured menu visits, including preparation, was 31.79 ms. After the grindstone menu closed, one frame during the order took 482.89 ms, including 435.88 ms outside the plugin call.
+
+Der längste Frame der neun gemessenen Menübesuche dauerte einschließlich Vorbereitung 31,79 ms. Nach dem Schließen des Schleifsteinmenüs dauerte ein Frame während des Auftrags 482,89 ms, davon 435,88 ms außerhalb des Plugin-Aufrufs.
+
+| File / Datei | SHA-256 |
+| --- | --- |
+| Player DLL / Spieler-DLL (0.0.74) | `eebe3b0d9cc4fa2c451410d853be24e6b4fba88a762c80428edadbdf8a4270c1` |
+
+<a id="union-plugins"></a>
+
+## Tested Union plugins · Geprüfte Union-Plugins
+
+The Marcello setup used Union 1.0m, zGamepad 1.0.0.1, zBugFixes, Screen Info and New Vob Locator. In load-order tests the grindstone menu opened with Screen Info both before and after the crafting plugin. zGamepad and zBugFixes loaded before it in both runs. With the window introduced in 0.0.72, the D-pad on a virtual controller navigated the menu. After closing it, all seven gameplay hints returned. Physical controller testing is pending.
+
+Im Marcello-Aufbau liefen Union 1.0m, zGamepad 1.0.0.1, zBugFixes, Screen Info und New Vob Locator. Bei den Reihenfolgetests öffnete sich das Schleifsteinmenü mit Screen Info vor und nach dem Herstellungsplugin. zGamepad und zBugFixes luden in beiden Läufen davor. Im eigenen Fenster ab 0.0.72 bediente das Steuerkreuz eines virtuellen Controllers das Menü. Nach dem Schließen erschienen alle sieben Spielhinweise wieder. Die Prüfung mit einem physischen Controller steht aus.
+
+## Test history · Testverlauf
+
+<details>
+<summary>Earlier versions, orders and reference files · Frühere Versionen, Aufträge und Referenzdateien</summary>
 
 **0.0.73** sharpened two rough swords in each of two Marcello L’Hiver DE 2.0.4 saves using the Workshop archive. Across eight 60-frame windows the longest grind preview took 24.603 ms. Both full inventories and skill changes matched. An earlier visit in the second save opened Gothic’s original grindstone dialog. After closing the crafting menu with a virtual controller, all seven zGamepad hints returned and the stick moved the hero.
 
@@ -32,7 +60,6 @@ Für die tolerante Prüfung lud eine Test-VDF mit neuerem Archivzeitstempel eine
 
 | File / Datei | SHA-256 |
 | --- | --- |
-| Player DLL / Spieler-DLL (0.0.74) | `eebe3b0d9cc4fa2c451410d853be24e6b4fba88a762c80428edadbdf8a4270c1` |
 | Player DLL / Spieler-DLL (0.0.73) | `849e7518e35225f4596cd0af4f01ba2c431bbbd452db8c9d33dc662115423599` |
 | Player DLL / Spieler-DLL (0.0.72) | `06614249b3182a193335eba7c9d230a9df82704ad0db6e3841aa91edb282e6bd` |
 | Player DLL / Spieler-DLL (0.0.71) | `3a4f8c44c00ec9b8c0e73deecdc2de4aeca5aa0d9ef070fb953fc141f76712d1` |
@@ -193,3 +220,5 @@ In Lauf 3 zeigte die Bogenbank beim Rezept für den ausgerüsteten Eichenbogen `
 | In-game ZIP / ZIP im Weltlauf (0.0.67) | `fe08b6740f140b739960f209705e9d13b612a52e6cf31e9c96ba171b369f8437` |
 
 Each ZIP hash identifies one archive, including its documentation. Use the player DLL hash to match a release to an in-game test. Each release lists both hashes. · Der ZIP-Hash kennzeichnet ein einzelnes Archiv einschließlich seiner Dokumentation. Mit dem Hash der Spieler-DLL lässt sich ein Release einem Weltlauf zuordnen. Jedes Release nennt beide Prüfsummen.
+
+</details>

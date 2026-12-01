@@ -4,7 +4,7 @@
 
 [English](STATIONS.md) · [Deutsch](STATIONEN.md)
 
-In Marcello L’Hiver DE 2.0.4, the crafting menu supports 98 recipe profiles at the stove, alchemy table, leather bench, saw, forge, anvil, bow bench, cooling tub and grindstone. The menu shows learned recipes, materials, stock and a preview for the selected quantity.
+This guide covers the five supported stations in German Night of the Raven 2.6 and the 98 recipe profiles across nine stations in Marcello L’Hiver DE 2.0.4. At recipe stations you can check your materials, stock and output before you confirm.
 
 <a id="install"></a>
 
@@ -16,16 +16,17 @@ Installing the player ZIP enables the plugin. To turn it off, set `Enabled=0` in
 
 ## Tested with
 
-The world comparisons used Gothic II: Night of the Raven, Marcello L’Hiver DE 2.0.4 and the following loaded files. The SHA-256 values identify the tested versions. After a module update, the earlier world results still apply to their original combination.
+These module fingerprints identify the Marcello L’Hiver DE 2.0.4 test setup with Union 1.0m.
 
 | Module | SHA-256 |
 | --- | --- |
 | Union 1.0m · Shw32.dll | `78d9312f07ebdf978d301fde63841ddcbe265b59cb7c2753e01d2dbdc5742888` |
+| zGamepad 1.0.0.1 · ZGAMEPAD.DLL | `081ba2e5db8f9454bf1a00cd7cce6d0443ebd5b258cd41f214fa53e91b11aaec` |
 | zBugFixes.dll | `50c3dc669a451dc084c4691b6e6fb7a39838d40627629e59e884579873811963` |
 | New Vob Locator · UNION_VOB_LOCATOR.DLL | `72fc040ffe3d9ee6995493d4e5879336bbccf2f2301f5daa4578ff8f31b234fc` |
 | Screen Info · UNION_GOTHIC_SCREEN_INFO.DLL | `c311eb0e3ef2416f4ba6f9c7beed7d1e01692622cdaa97e0ee0120ee086fc236` |
 
-`UNION_GOTHIC_SCREEN_INFO.DLL` patches `zCMenu::ScreenInit`. The plugin accepts the tested variant when opening the quantity menu and the crafting receipt.
+The crafting menu and receipt use the plugin’s own window. With zGamepad and zBugFixes loaded, the grindstone menu opened with Screen Info both before and after Union Batch Crafting in the load order. In the virtual-controller test, the D-pad navigated the menu and the gameplay hints returned after closing it. [Tested versions and load orders](../TESTED-WITH.md#union-plugins)
 
 <a id="controls"></a>
 
@@ -37,11 +38,19 @@ The `>` arrow marks the active control. When you edit an amount, `[x]` marks the
 
 Blocked recipes show the reason in brackets, such as “[missing ingredients]” or “[no space]”. If you see “[equipped]”, unequip the ingredient first. The craft action shows the reason for the selected amount when known. While its availability is being checked, it shows “[locked]”.
 
+<a id="night-of-the-raven"></a>
+
+## Night of the Raven without a campaign mod
+
+In German 2.6, the alchemy table offers 20 potion and specialty recipes and three tobacco blends. The anvil supports five regular and eight ore weapons. The forge, frying pan and stove offer one, a custom quantity or the maximum. Each piece plays its original animation.
+
+Cancelling in the quantity menu costs nothing. Once the animation has reserved an item, pressing F8 in Marvin mode can cost one cold raw steel at the forge or one raw meat at the stove. A hard interruption of the stove animation can also consume the reserved meat.
+
 <a id="configuration"></a>
 
 ## Configuration and language selection
 
-This optional section in `system/Gothic.INI` sets the language for the plugin menus:
+You can set the menu language and appearance in `system/Gothic.INI`.
 
 ```ini
 [UNIONBATCHCRAFTING]
@@ -64,7 +73,7 @@ With `auto`, a blank value or a missing entry, the plugin detects German game te
 
 <a id="coverage"></a>
 
-## Which quantities have been tested in the game?
+## Marcello L’Hiver: quantities tested in the game
 
 The quantity menu offers 1, 5, 10, maximum and custom steps up to the material limit. In-game orders through 0.0.65 cover all 98 of the 98 profiles across all nine stations: all three at the stove, all 23 at the alchemy table (with both spirit potion branches), all nine at the leather bench, all five at the saw, both at the forge, all 13 at the anvil, all 20 at the bow bench, the cooling tub profile and all 22 at the grindstone.
 

@@ -4,7 +4,7 @@
 
 [English](STATIONS.md) · [Deutsch](STATIONEN.md)
 
-In Marcello L’Hiver DE 2.0.4 unterstützt das Herstellungsmenü 98 Rezeptprofile an Herd, Alchemietisch, Lederbank, Säge, Esse, Amboss, Bogenbank, Kühlbecken und Schleifstein. Das Menü zeigt gelernte Rezepte, Bedarf, Vorrat und die Vorschau für die gewählte Menge.
+Diese Anleitung beschreibt die fünf unterstützten Stationen der deutschen Nacht des Raben 2.6 und die 98 Rezeptprofile an neun Stationen in Marcello L’Hiver DE 2.0.4. An Stationen mit Rezeptauswahl kannst du vor dem Bestätigen Materialbedarf, Vorrat und Ertrag prüfen.
 
 <a id="install"></a>
 
@@ -16,16 +16,17 @@ Die Installation des Spieler-ZIPs aktiviert das Plugin. Zum Abschalten setze `En
 
 ## Getestet mit
 
-Die Weltvergleiche gelten für Gothic II DNdR, Marcello L’Hiver DE 2.0.4 und die folgenden geladenen Dateien. Die SHA-256-Werte identifizieren die getesteten Stände. Nach einem Modulupdate gelten die früheren Weltbelege weiterhin für ihre ursprüngliche Kombination.
+Diese Modul-Prüfsummen kennzeichnen den geprüften Aufbau von Marcello L’Hiver DE 2.0.4 mit Union 1.0m.
 
 | Modul | SHA-256 |
 | --- | --- |
 | Union 1.0m · Shw32.dll | `78d9312f07ebdf978d301fde63841ddcbe265b59cb7c2753e01d2dbdc5742888` |
+| zGamepad 1.0.0.1 · ZGAMEPAD.DLL | `081ba2e5db8f9454bf1a00cd7cce6d0443ebd5b258cd41f214fa53e91b11aaec` |
 | zBugFixes.dll | `50c3dc669a451dc084c4691b6e6fb7a39838d40627629e59e884579873811963` |
 | New Vob Locator · UNION_VOB_LOCATOR.DLL | `72fc040ffe3d9ee6995493d4e5879336bbccf2f2301f5daa4578ff8f31b234fc` |
 | Screen Info · UNION_GOTHIC_SCREEN_INFO.DLL | `c311eb0e3ef2416f4ba6f9c7beed7d1e01692622cdaa97e0ee0120ee086fc236` |
 
-`UNION_GOTHIC_SCREEN_INFO.DLL` patcht `zCMenu::ScreenInit`. Das Plugin lässt die getestete Variante beim Öffnen des Mengenmenüs und der Herstellungsquittung zu.
+Herstellungsmenü und Quittung verwenden das eigene Fenster des Plugins. Mit geladenem zGamepad und zBugFixes öffnete sich das Schleifsteinmenü in beiden geprüften Reihenfolgen. Screen Info lud einmal vor und einmal nach Union Batch Crafting. Beim Test mit virtuellem Controller steuerte das Steuerkreuz das Menü. Nach dem Schließen erschienen die Spielhinweise wieder. [Geprüfte Fassungen und Ladereihenfolgen](../TESTED-WITH.md#union-plugins)
 
 <a id="controls"></a>
 
@@ -37,11 +38,19 @@ Der Pfeil `>` zeigt das aktive Feld. Beim Einstellen der Menge markiert `[x]` da
 
 Bei gesperrten Rezepten steht der Grund in eckigen Klammern, etwa „[Zutaten fehlen]“ oder „[Platz fehlt]“. Bei „[ausgerüstet]“ lege die Zutat zuerst ab. Auch bei „Herstellen“ erscheint der Grund für die gewählte Menge, sobald er bekannt ist. Während der Prüfung steht dort „[gesperrt]“.
 
+<a id="night-of-the-raven"></a>
+
+## Die Nacht des Raben ohne Kampagnenmod
+
+In der deutschen Fassung 2.6 bietet der Alchemietisch 20 Trank- und Sonderrezepte sowie drei Tabaksorten. Der Amboss unterstützt fünf normale und acht Erzwaffen. An Esse, Pfanne und Herd kannst du ein Stück, eine freie Menge oder das Maximum wählen. Jedes Stück durchläuft die Originalanimation.
+
+Ein Abbruch im Mengenmenü kostet nichts. Hat die Animation bereits einen Gegenstand reserviert, kann F8 im Marvin-Modus an der Esse einen kalten Rohstahl und am Herd ein rohes Fleisch kosten. Auch ein harter Abbruch der Herdanimation kann das reservierte Fleisch verbrauchen.
+
 <a id="configuration"></a>
 
 ## Konfiguration und Sprachwahl
 
-In `system/Gothic.INI` steuert dieser optionale Abschnitt die Sprache der Plugin-Menüs:
+In der `system/Gothic.INI` kannst du Sprache und Darstellung des Menüs festlegen.
 
 ```ini
 [UNIONBATCHCRAFTING]
@@ -64,7 +73,7 @@ Bei `auto`, einem leeren Wert oder einem fehlenden Eintrag erkennt das Plugin de
 
 <a id="coverage"></a>
 
-## Welche Mengen wurden im Spiel geprüft?
+## Im Spiel geprüfte Mengen in Marcello L’Hiver
 
 Die Mengenwahl bietet 1, 5, 10, Maximum und freie Schritte bis zur Materialgrenze. Bis einschließlich 0.0.65 sind alle 98 von 98 Profilen an allen neun Stationen durch Aufträge im Spiel belegt: alle drei am Herd, alle 23 am Alchemietisch (mit beiden Geisttrank-Zweigen), alle neun an der Lederbank, alle fünf an der Säge, beide an der Esse, alle 13 am Amboss, alle 20 an der Bogenbank, das Profil an der Kühlwanne sowie alle 22 am Schleifstein.
 
