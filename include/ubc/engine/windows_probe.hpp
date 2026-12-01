@@ -176,12 +176,22 @@ public:
   void* original(std::size_t index) const noexcept { return prepared_[index].trampoline; }
 
   bool prepare(const std::array<std::uintptr_t, N>& destinations) noexcept {
+    std::array<bool, N> all{};
+    all.fill(true);
+    return prepare(destinations, all);
+  }
+
+  bool prepare(const std::array<std::uintptr_t, N>& destinations,
+               const std::array<bool, N>& enabled) noexcept {
     if (prepare_attempted_)
       return false;
     prepare_attempted_ = true;
+    enabled_ = enabled;
     if (!matches())
       return false;
     for (std::size_t i = 0; i < N; ++i) {
+      if (!enabled_[i])
+        continue;
       const auto& site = sites_[i];
       auto& hook = prepared_[i];
       if (site.patch_size < 5 || site.patch_size > hook.patch.size() ||
@@ -223,6 +233,8 @@ public:
       return false;
     }
     for (std::size_t i = 0; i < N; ++i) {
+      if (!enabled_[i])
+        continue;
       const auto& site = sites_[i];
       auto& hook = prepared_[i];
       auto* entry = reinterpret_cast<void*>(site.address);
@@ -258,10 +270,13 @@ private:
   };
   const std::array<Site, N>& sites_;
   std::array<Prepared, N> prepared_{};
+  std::array<bool, N> enabled_{};
   bool prepare_attempted_ = false;
   bool install_attempted_ = false;
 
   bool matches_one(std::size_t i) const noexcept {
+    if (!enabled_[i])
+      return true;
     const auto& site = sites_[i];
     const auto& hook = prepared_[i];
     const auto* address = reinterpret_cast<const std::uint8_t*>(site.address);

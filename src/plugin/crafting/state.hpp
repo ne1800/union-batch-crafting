@@ -28,6 +28,7 @@
 #include "ubc/core/selection_snapshot.hpp"
 #include "ubc/core/post_remove_choice.hpp"
 #include "ubc/engine/windows_probe.hpp"
+#include "ubc/engine/windows_union_shared_hook.hpp"
 #include "preview.hpp"
 #include "ubc/stations/alchemy/crafting_alchemy_extra_reader.hpp"
 #include "../../writers/tobacco_writer.hpp"
@@ -61,6 +62,7 @@ namespace a = ubc::selection_abi;
 namespace s = ubc::station_abi;
 namespace m = ubc::native_menu;
 namespace w = ubc::windows_probe;
+namespace uh = ubc::union_shared_hook;
 namespace cat = ubc::crafting_catalog;
 namespace basecat = ubc::recipe_catalog;
 namespace scat = ubc::station_recipe_catalog;
@@ -405,6 +407,19 @@ extern End original_end;
 extern a::HandleEvent original_choice_event;
 using ubc::crafting_hook_sites::sites;
 extern w::Hooks<s::HookSite, sites.size()> hooks;
+extern bool shared_hooks_requested;
+extern bool shared_hooks_unknown_value;
+extern bool shared_hooks_unknown_logged;
+extern bool add_hook_shared;
+extern uh::WindowsSharedHook shared_add_hook;
+struct SharedAddStats {
+  std::uint32_t total = 0, direct = 0, backtrace = 0, stack_scan = 0, rejected = 0,
+                missing_target = 0;
+  std::uint32_t reported_total = 0;
+  unsigned logged_sources = 0;
+  bool missing_logged = false;
+};
+extern SharedAddStats shared_add_stats;
 
 template <class T> bool read(std::uint32_t address, T& out) noexcept {
   return memory.copy(address, &out, sizeof(out));
