@@ -278,6 +278,37 @@ inline ULONGLONG grind_microseconds(ULONGLONG first, ULONGLONG last) noexcept {
   }();
   return (last - first) * 1000000u / frequency;
 }
+// Accumulate exclusive QPC intervals only for the synchronous confirmation.
+struct ConfirmTiming {
+  enum Part { close, capture, check, replay, seal, step, game, count };
+  inline static thread_local ConfirmTiming* current = nullptr;
+  std::array<ULONGLONG, count> ticks{};
+  Part part = close;
+  ULONGLONG since = grind_counter();
+  ConfirmTiming() noexcept { current = this; }
+  ~ConfirmTiming() { current = nullptr; }
+  void next(Part next) noexcept {
+    const auto now = grind_counter();
+    ticks[part] += now - since;
+    since = now;
+    part = next;
+  }
+  void report(int station) noexcept;
+};
+struct ConfirmPart {
+  ConfirmTiming* timing = ConfirmTiming::current;
+  ConfirmTiming::Part previous{};
+  explicit ConfirmPart(ConfirmTiming::Part part) noexcept {
+    if (timing) {
+      previous = timing->part;
+      timing->next(part);
+    }
+  }
+  ~ConfirmPart() {
+    if (timing)
+      timing->next(previous);
+  }
+};
 class TimedGrindReadSet : public shpreview::detail::ReadSet {
 public:
   bool begin(const ubc::ReadOnlyMemory& original, shpreview::FrameSource frames,
@@ -296,6 +327,12 @@ public:
     const bool ok = ubc::seal_grind_preview(*this, grind_display_memory,
                                             recording ? &recording->cache : nullptr);
     sealed = grind_counter();
+    if (auto* timing = ConfirmTiming::current) {
+      timing->next(timing->part);
+      timing->ticks[timing->part] -= sealed - frozen;
+      timing->ticks[ConfirmTiming::replay] += replayed - frozen;
+      timing->ticks[ConfirmTiming::seal] += sealed - replayed;
+    }
     return ok;
   }
   ULONGLONG start = 0, frozen = 0, replayed = 0, sealed = 0;

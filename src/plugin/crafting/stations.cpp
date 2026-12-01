@@ -464,35 +464,36 @@ bool active_spirit_admission(const Context& c) noexcept {
          spirit_writer_scope->call.symbol == static_cast<int>(spirit_active_job.callback) &&
          spirit_writer_scope->call.caller == bc::info_call_return && current_info_effect(c);
 }
-static Capture capture_catalogue(const Context& c, const GrindPreviewLease* shared_grind,
-                                 ubc::BowMenuTrace* trace) noexcept;
-Capture capture(const Context& c, const GrindPreviewLease* shared_grind,
-                ubc::BowMenuTrace* trace) noexcept {
-  if (alchemy_pages) {
-    auto* outer = alchemy_pages;
-    alchemy_pages = nullptr;
-    const auto nested = capture_catalogue(c, shared_grind, trace);
-    alchemy_pages = outer;
-    return nested;
-  }
-  if (!dndr_active && c.kind == cat::Station::alchemy && frame_depth == 1 && !native_update &&
-      !update_depth && !info_depth && !choice_depth && !station_depth && !collection_depth) {
-    // All reads run on the bound game thread. Each call, including the fresh
-    // post-close capture, starts with an empty set of observations.
-    static ubc::AlchemyPreviewPages pages;
-    pages.begin(grind_display_memory);
-    alchemy_pages = &pages;
-    const auto candidate = capture_catalogue(c, shared_grind, trace);
-    alchemy_pages = nullptr;
-    if (pages.verify())
-      return candidate;
-    if (PreviewRecording::active)
-      PreviewRecording::active->cache.abort_recording({"capture", "alchemy_changed"});
-  }
-  return capture_catalogue(c, shared_grind, trace);
+ubc::AlchemyPreviewPages& catalogue_page_buffer() noexcept {
+  static ubc::AlchemyPreviewPages pages;
+  return pages;
+}
+TobaccoRow capture_tobacco_row(const Context& c, std::size_t index) noexcept {
+  TobaccoRow row;
+  const auto& recipe = tobacco::recipes[index];
+  ubc::GrindCheck check;
+  const bool script = ubc::script_addresses::active ? tobacco_recipe_script(recipe, check)
+                                                    : tobacco::verify_script(memory, check);
+  tobacco::Capture sample;
+  if (!read_tobacco_state(c, recipe, script, row.state, sample, check))
+    row.state.contract = false;
+  row.hands = sample.hands;
+  if (check.field)
+    log_tobacco_check(check, row.state.id);
+  return row;
 }
 static Capture capture_catalogue(const Context& c, const GrindPreviewLease* shared_grind,
-                                 ubc::BowMenuTrace* trace) noexcept {
+                                 ubc::BowMenuTrace* trace, const TobaccoRows* prepared) noexcept;
+Capture capture(const Context& c, const GrindPreviewLease* shared_grind, ubc::BowMenuTrace* trace,
+                const TobaccoRows* prepared) noexcept {
+  const auto read_catalogue = [&] { return capture_catalogue(c, shared_grind, trace, prepared); };
+  if (!dndr_active && c.kind == cat::Station::alchemy && frame_depth == 1 && !native_update &&
+      !update_depth && !info_depth && !choice_depth && !station_depth && !collection_depth)
+    return checked_catalogue_read(read_catalogue);
+  return read_catalogue();
+}
+static Capture capture_catalogue(const Context& c, const GrindPreviewLease* shared_grind,
+                                 ubc::BowMenuTrace* trace, const TobaccoRows* prepared) noexcept {
   const bool outer = frame_depth == 1 && !update_depth && !info_depth && !choice_depth;
   const bool callback = native_update && update_depth == 1 && info_depth + choice_depth <= 1;
   const bool boundary = (outer || callback) && !station_depth && !collection_depth;
@@ -555,20 +556,16 @@ static Capture capture_catalogue(const Context& c, const GrindPreviewLease* shar
     }
     if (c.kind == cat::Station::alchemy && boundary && c.valid &&
         ubc::valid_crafting_snapshot(captured.snapshot)) {
-      ubc::GrindCheck script_check;
-      const bool exact = !ubc::script_addresses::active;
-      const bool block = exact && tobacco::verify_script(memory, script_check);
       for (std::size_t i = 0; i < tobacco::recipes.size(); ++i) {
+        const auto row = prepared ? (*prepared)[i] : capture_tobacco_row(c, i);
         auto& state = captured.snapshot.recipes[cat::tobacco_begin + i];
-        ubc::GrindCheck check = script_check;
-        const bool script = exact ? block : tobacco_recipe_script(tobacco::recipes[i], check);
-        tobacco::Capture sample;
-        if (!read_tobacco_state(c, tobacco::recipes[i], script, state, sample, check) ||
-            !check.equal("preview.hands", true,
-                         ubc::same_crafting_hands(captured.snapshot.hands, sample.hands)))
+        state = row.state;
+        ubc::GrindCheck check;
+        if (!check.equal("preview.hands", true,
+                         ubc::same_crafting_hands(captured.snapshot.hands, row.hands))) {
           state.contract = false;
-        if (check.field)
           log_tobacco_check(check, state.id);
+        }
       }
       if (!ubc::crafting_detail::stocks_agree(captured.snapshot))
         captured.snapshot.issue = ubc::CraftingProjectionIssue::source;

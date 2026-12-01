@@ -31,8 +31,15 @@ ubc::CraftingHandoffObservation observation(const Context& c, bool outer, bool m
     if (d && d->tobacco && handoff.active()) {
       ubc::GrindCheck check;
       tobacco::Capture sample;
-      const bool script = tobacco_recipe_script(*d->tobacco, check);
-      bool fresh = read_tobacco_state(c, *d->tobacco, script, out.materials, sample, check);
+      const auto read_stock = [&] {
+        check = {};
+        sample = {};
+        const bool script = tobacco_recipe_script(*d->tobacco, check);
+        return read_tobacco_state(c, *d->tobacco, script, out.materials, sample, check);
+      };
+      const bool outer_read = frame_depth == 1 && !native_update && !update_depth && !info_depth &&
+                              !choice_depth && !station_depth && !collection_depth;
+      bool fresh = outer_read ? checked_catalogue_read(read_stock) : read_stock();
       if (fresh && tobacco_owner.ticket && tobacco_owner.key == out.key) {
         fresh = tobacco::match_stock(*d->tobacco, tobacco::stocks(request.material_snapshot),
                                      sample.stock, check);
@@ -48,7 +55,10 @@ ubc::CraftingHandoffObservation observation(const Context& c, bool outer, bool m
       out.hands = sample.hands;
       return out;
     }
-    const auto current = capture(c);
+    const bool outer_grind = d && d->grind && frame_depth == 1 && !native_update && !update_depth &&
+                             !info_depth && !choice_depth && !station_depth && !collection_depth;
+    const auto current =
+        outer_grind ? checked_catalogue_read([&] { return capture(c); }) : capture(c);
     if (const auto* material = state_for(current.snapshot, handoff.request().id))
       out.materials = *material;
     out.hands = current.hands;
@@ -131,10 +141,10 @@ void record_materials(const ubc::CraftingState& value, const char* name) noexcep
   for (std::size_t i = 0; i < value.target_count; ++i)
     event(name, value.materials[i].symbol, value.materials[i].stored);
 }
-void drive_handoff(const Context& c) noexcept {
+void drive_handoff(const Context& c, const ubc::CraftingHandoffObservation* initial) noexcept {
   if (!handoff.active())
     return;
-  const auto current = observation(c, true);
+  const auto current = initial ? *initial : observation(c, true);
   if (GetTickCount64() - handoff_started > 30000)
     handoff.cancel(ubc::CraftingHandoffIssue::timeout);
   handoff.observe(current);
@@ -167,7 +177,10 @@ void drive_handoff(const Context& c) noexcept {
     return;
   dispatched_ticket = *ticket;
   auto* view = reinterpret_cast<void*>(fresh.dialog.view);
-  reinterpret_cast<a::Select>(a::choice_select)(view, offer.row);
+  {
+    ConfirmPart original(ConfirmTiming::game);
+    reinterpret_cast<a::Select>(a::choice_select)(view, offer.row);
+  }
   // Only this one synthetic input passes through the view hook. Physical
   // input remains guarded during the original category continuations.
   private_enter = true;

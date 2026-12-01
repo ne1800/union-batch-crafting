@@ -51,10 +51,13 @@ struct PreviewRecording {
 
   PreviewRecording(ubc::CraftingPreviewCache& target,
                    const ubc::CraftingPreviewKey& inputs) noexcept
-      : cache(target), key(inputs),
-        reads(cache.begin(inputs.owner.kind == ubc::crafting_catalog::Station::grind
-                              ? grind_recording_memory
-                              : catalogue_memory)) {
+      : PreviewRecording(target, inputs,
+                         target.begin(inputs.owner.kind == ubc::crafting_catalog::Station::grind
+                                          ? grind_recording_memory
+                                          : catalogue_memory)) {}
+  PreviewRecording(ubc::CraftingPreviewCache& target, const ubc::CraftingPreviewKey& inputs,
+                   ubc::ReadOnlyMemory source) noexcept
+      : cache(target), key(inputs), reads(source) {
     active = this;
   }
   ~PreviewRecording() { active = nullptr; }
@@ -79,7 +82,8 @@ struct PreviewRecording {
 inline constexpr ubc::ReadOnlyMemory memory{
     nullptr, PreviewRecording::copy, []() noexcept {
       const auto* recording = PreviewRecording::active;
-      return recording && recording->key.owner.kind == ubc::crafting_catalog::Station::grind;
+      return recording && (recording->key.owner.kind == ubc::crafting_catalog::Station::grind ||
+                           recording->key.owner.kind == ubc::crafting_catalog::Station::alchemy);
     }};
 
 // All crafting module identities live for the lifetime of the adapter. Their

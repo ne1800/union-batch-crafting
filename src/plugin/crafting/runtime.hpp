@@ -149,8 +149,39 @@ cnav::Page cool_page(const Context& c) noexcept;
 ubc::CraftingPage page(const Context& c, ubc::BowMenuTrace* trace = nullptr) noexcept;
 void capture_bow(Capture& captured, const Context& c, std::uint64_t serial, bool boundary,
                  ubc::BowMenuTrace* trace = nullptr) noexcept;
+struct TobaccoRow {
+  ubc::CraftingState state{};
+  ubc::StationRecipeHands hands{};
+};
+using TobaccoRows = std::array<TobaccoRow, tobacco::recipes.size()>;
+TobaccoRow capture_tobacco_row(const Context& c, std::size_t index) noexcept;
+ubc::AlchemyPreviewPages& catalogue_page_buffer() noexcept;
+// A page ledger belongs to a single read-only operation. No active scope
+// crosses a frame, a native dialog call or an inventory effect.
+template <class Read> auto checked_catalogue_read(Read read) noexcept {
+  auto* outer = alchemy_pages;
+  if (outer) {
+    alchemy_pages = nullptr;
+    auto nested = read();
+    alchemy_pages = outer;
+    return nested;
+  }
+  auto& pages = catalogue_page_buffer();
+  pages.begin(grind_display_memory);
+  alchemy_pages = &pages;
+  auto value = read();
+  alchemy_pages = nullptr;
+  {
+    ConfirmPart part(ConfirmTiming::seal);
+    if (pages.verify())
+      return value;
+  }
+  if (PreviewRecording::active)
+    PreviewRecording::active->cache.abort_recording({"capture", "alchemy_changed"});
+  return read();
+}
 Capture capture(const Context& c, const GrindPreviewLease* shared_grind = nullptr,
-                ubc::BowMenuTrace* trace = nullptr) noexcept;
+                ubc::BowMenuTrace* trace = nullptr, const TobaccoRows* prepared = nullptr) noexcept;
 const ubc::CraftingState* state_for(const ubc::CraftingSnapshot& snapshot,
                                     cat::RecipeId id) noexcept;
 void observe_bow_quantity(const Context& c) noexcept;
@@ -215,7 +246,8 @@ void close_ui(const Context& c) noexcept;
 bool retire_cool_notice(const Context& c, const char* reason) noexcept;
 void borrow_view(const Context& c) noexcept;
 void record_materials(const ubc::CraftingState& value, const char* name) noexcept;
-void drive_handoff(const Context& c) noexcept;
+void drive_handoff(const Context& c,
+                   const ubc::CraftingHandoffObservation* initial = nullptr) noexcept;
 void observe_result(const Context& c) noexcept;
 
 // Menu

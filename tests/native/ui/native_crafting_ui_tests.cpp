@@ -743,7 +743,7 @@ void test_grind_preview_miss_frames() {
   key.dialog.hidden = true;
   key.selection = 0x900c;
   key.quantity = 1;
-  check(cache->bind_open_grind(key), "bind the verified opening selection");
+  check(cache->bind_open_catalogue(key), "bind the verified opening selection");
   for (unsigned frame = 1; frame <= 9; ++frame) {
     session.observe(frame, false, true);
     // The first miss only changes the free list. On the next frame both
