@@ -49,7 +49,7 @@ struct Frame {
 bool valid_success(const NativeCraftingSuccess&) noexcept;
 NativeCraftingSuccess success_notice(const CraftingResultSuccess&) noexcept;
 bool compose(Frame&, const CraftingSession&, CraftingMenu&, bool execution_enabled, unsigned width,
-             unsigned height, const ui_text::Table& text) noexcept;
+             unsigned height, const ui_text::Table& text, bool gothic = false) noexcept;
 bool compose_success(Frame&, const NativeCraftingSuccess&, unsigned width, unsigned height,
                      const ui_text::Table& text) noexcept;
 template <class Submit>
@@ -132,7 +132,7 @@ private:
   crafting_ui::MenuView menu_view() noexcept;
   bool notice_window() noexcept;
   bool update_size() noexcept;
-  bool submit() noexcept;
+  bool submit(bool design = false) noexcept;
   NativeSelectionUi window_{};
   CraftingMenu menu_{};
   SelectionInput notice_input_{};

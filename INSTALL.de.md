@@ -24,9 +24,12 @@ Beende Gothic. Die optionalen Einstellungen gehören in `system/Gothic.INI` nebe
 [UNIONBATCHCRAFTING]
 Enabled=1
 Language=auto
+MenuStyle=gothic
 TolerantScripts=1
 StrictEngineCode=0
 ```
+
+`MenuStyle=gothic` ist der Standard. Das Rezeptmenü verwendet die Inventarrahmen und die goldene Auswahl des Spiels. Am Produkt steht der Ertrag (+), an den Zutaten der Verbrauch (−) für die gewählte Menge. Auf kleinen Flächen hat das Produkt Vorrang. Fehlt ein Modell, bleibt die Textbilanz lesbar. Mit `MenuStyle=classic` erhältst du die bisherige Darstellung. Unbekannte Werte werden protokolliert und verwenden `gothic`.
 
 `Enabled=0` schaltet das Plugin ab. Fehlt der Schlüssel oder steht er auf 1, ist es aktiv. Für das Mengenmenü erkennt `auto` deutsche Spieltexte und wählt sonst Englisch. Mit `de` oder `en` legst du die Sprache fest.
 

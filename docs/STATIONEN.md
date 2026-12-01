@@ -47,7 +47,10 @@ In `system/Gothic.INI` steuert dieser optionale Abschnitt die Sprache der Plugin
 [UNIONBATCHCRAFTING]
 Enabled=1
 Language=auto
+MenuStyle=gothic
 ```
+
+`MenuStyle=gothic` ist der Standard. Das Rezeptmenü verwendet die Inventarrahmen und die goldene Auswahl des Spiels. Am Produkt steht der Ertrag (+), an den Zutaten der Verbrauch (−) für die gewählte Menge. Auf kleinen Flächen hat das Produkt Vorrang. Fehlt ein Modell, bleibt die Textbilanz lesbar. Mit `MenuStyle=classic` erhältst du die bisherige Darstellung. Unbekannte Werte werden protokolliert und verwenden `gothic`. Texturpakete können `INV_BACK.TGA`, `INV_DESC.TGA`, `INV_SLOT.TGA`, `MENU_CHOICE_BACK.TGA`, `MENU_SLIDER_BACK.TGA` und `MENU_SLIDER_POS.TGA` ersetzen. Randbreite und Kontrast hängen vom Paket ab.
 
 Bei `auto`, einem leeren Wert oder einem fehlenden Eintrag erkennt das Plugin deutsche Spieltexte. Schlägt die Erkennung fehl, erscheint Englisch. Mit `de` erzwingst du Deutsch, mit `en` Englisch. Unbekannte Werte ergeben Englisch. Die Sprache der Originaldialoge bestimmt das Spiel.
 

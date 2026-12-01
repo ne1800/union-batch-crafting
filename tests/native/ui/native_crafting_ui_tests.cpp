@@ -2,6 +2,7 @@
 // Our own layout regressions. No game bytes or engine calls.
 #include "ubc/ui/native_crafting_ui.hpp"
 #include "ubc/ui/crafting_preview_cache.hpp"
+#include "../../../src/ui/menu_item_models.hpp"
 #ifdef _WIN32
 #include "../../../src/ui/native_ui_language.hpp"
 #endif
@@ -990,6 +991,35 @@ void test_tool_return() {
   }
 }
 
+void test_menu_pictures() {
+  using namespace ubc::menu_design;
+  auto verify = [](const auto& catalog) {
+    for (const auto& d : catalog) {
+      auto state = ubc::make_crafting_state(d.id);
+      if (c::has_output_branch(d))
+        check(!recipe_pictures(state, 2)[0].model, "unknown output branch uses text");
+      for (int branch : {0, 1}) {
+        state.branch_known = c::has_output_branch(d);
+        state.branch_value = branch;
+        const auto outputs = c::outputs_for(d, state.branch_known, branch);
+        const auto pictures = recipe_pictures(state, 2);
+        check(outputs.count && pictures[0].model && pictures[0].amount == 2LL * outputs[0].units,
+              "product model and yield match the selected profile and branch");
+        for (std::size_t i = 1; i < pictures.size(); ++i)
+          if (pictures[i].model)
+            check(pictures[i].amount < 0, "only consumed ingredients get a debit caption");
+      }
+      check(!recipe_pictures(state, 0)[0].model, "no selected amount has no picture caption");
+    }
+  };
+  verify(c::recipes);
+  verify(c::dndr_recipes);
+  const auto tobacco = recipe_pictures(ubc::make_crafting_state(0xb002), 2);
+  check(tobacco[1].amount == -2 && tobacco[2].amount == -2 &&
+            std::string_view(tobacco[2].model->instance) == "ITMI_FLASK",
+        "the hand flask counts once and the possession requirement is omitted");
+  check(!model_for(nullptr, false) && !model_for("UNKNOWN", true), "missing model uses text");
+}
 int main(int argc, [[maybe_unused]] char** argv) {
   if (argc != 1) {
     if (argc == 3 && std::string_view(argv[1]) == "--local-exe")
@@ -1008,6 +1038,7 @@ int main(int argc, [[maybe_unused]] char** argv) {
 #endif
     return EXIT_FAILURE;
   }
+  test_menu_pictures();
   test_child_membership();
   test_menu_view();
   test_callback_teardown_state();
@@ -1042,6 +1073,9 @@ int main(int argc, [[maybe_unused]] char** argv) {
           session.select_recipe(d.id);
           neutral(session, f);
         }
+        check(ui::compose(frame, session, menu, true, dimensions[0], dimensions[1], text, true),
+              "Gothic menu composes every profile in both languages");
+        bounded(frame);
         const auto composed =
             ui::compose(frame, session, menu, true, dimensions[0], dimensions[1], text);
         if (!composed)
