@@ -27,6 +27,7 @@ Language=auto
 MenuStyle=gothic
 TolerantScripts=1
 StrictEngineCode=0
+SharedHooks=0
 ```
 
 `MenuStyle=gothic` ist der Standard. Das Rezeptmenü verwendet die Inventarrahmen und die goldene Auswahl des Spiels. Am Produkt steht der Ertrag (+), an den Zutaten der Verbrauch (−) für die gewählte Menge. Auf kleinen Flächen hat das Produkt Vorrang. Fehlt ein Modell, bleibt die Textbilanz lesbar. Mit `MenuStyle=classic` erhältst du die bisherige Darstellung. Unbekannte Werte werden protokolliert und verwenden `gothic`.
@@ -35,7 +36,7 @@ StrictEngineCode=0
 
 **Kampagnenskripte.** Mit `TolerantScripts=1` (Standard) prüft das Plugin bei ausgewähltem Marcello L’Hiver eine unbekannte Skriptfassung Rezept für Rezept. Gibt es Treffer, nennt ein Hinweis ihre Anzahl. Die Mengenwahl erfordert passende Rezept- und Stationsfunktionen einschließlich ihrer Skripttexte. Die übrigen Rezepte bleiben im Originaldialog. Lässt sich die Skriptfassung nicht lesen, gilt das für alle Rezepte. Stationsobjekte und Animationen müssen ebenfalls passen. Mit `TolerantScripts=0` muss die Skriptdatei exakt der geprüften Fassung entsprechen.
 
-**Andere Union-Plugins.** Das Herstellungsmenü öffnet ein eigenes Fenster. Mit `StrictEngineCode=0` (Standard) akzeptiert es bekannte Weiterleitungen anderer Plugins und prüft vor der Eingabeübernahme, ob ihm das Fenster gehört. Belegt ein anderes Plugin bereits eine benötigte Eingriffsstelle, bleibt der Originaldialog zugänglich. Mit `StrictEngineCode=1` müssen die bisher geprüften Funktionsfassungen vorliegen. Für Inventarzugriffe gelten eigene Prüfungen. [Geprüfte Plugins und Ladereihenfolgen](TESTED-WITH.md#union-plugins)
+**Andere Union-Plugins.** Das Herstellungsmenü öffnet ein eigenes Fenster. Mit `StrictEngineCode=0` (Standard) akzeptiert es bekannte Weiterleitungen anderer Plugins und prüft vor der Eingabeübernahme, ob ihm das Fenster gehört. Belegt ein anderes Plugin bereits eine benötigte Eingriffsstelle, bleibt der Originaldialog zugänglich. Mit `StrictEngineCode=1` müssen die bisher geprüften Funktionsfassungen vorliegen. `SharedHooks=0` (Standard) behält den bisherigen strengen Hook-Weg bei; die experimentelle Option `SharedHooks=1` bindet den ersten Dialogbeobachter (`zCViewDialogChoice::AddChoice`) zur Laufzeit über den geprüften Hook-Verwalter von Union 1.0m ein und fällt bei jeder Abweichung auf den strengen Weg zurück (unbekannte Werte werden einmal protokolliert und als `0` behandelt). Für Inventarzugriffe gelten eigene Prüfungen. [Geprüfte Plugins und Ladereihenfolgen](TESTED-WITH.md#union-plugins)
 
 Mit zGamepad öffnest du die Menge eines Rezepts mit A oder Steuerkreuz Rechts. Links und Rechts ändern sie um eins. Mit A wählst du „Herstellen“, ein zweites A bestätigt. B führt zurück. Ist das Rezept wegen einer Sicherheitsprüfung gesperrt, öffnet A den Originaldialog.
 
