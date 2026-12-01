@@ -670,7 +670,7 @@ bool NativeCraftingUi::open_failure(unsigned active, unsigned total) noexcept {
   return true;
 }
 bool NativeCraftingUi::suspend_success() noexcept {
-  if (!success_notice() || !window_.input_interrupted())
+  if (!success_notice() || !window_.can_suspend())
     return false;
   resumable_receipt_ = success_.receipt;
   return true;

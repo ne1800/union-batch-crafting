@@ -132,30 +132,30 @@ std::uint32_t NativeSelectionUi::top_callback() noexcept {
 crafting_ui::MenuView NativeSelectionUi::menu_view() noexcept {
   return {parent_, initialized_ ? reinterpret_cast<std::uint32_t>(view_.data()) : 0u, memory};
 }
-bool NativeSelectionUi::actor_valid() noexcept {
+bool NativeSelectionUi::read_actor_health(int& health) const noexcept {
   const auto game = reinterpret_cast<std::uint32_t>(pointer(selection_abi::game_pointer));
-  int health{};
-  const bool valid = game && world_ && hero_ && health_ > 0 &&
-                     pointer(station_abi::hero_pointer) == reinterpret_cast<void*>(hero_) &&
-                     pointer(game + selection_abi::game_world) == reinterpret_cast<void*>(world_) &&
-                     memory.copy(hero_ + 0x1b8, &health, sizeof(health)) && health >= health_ &&
-                     pointer(m::screen_pointer) == reinterpret_cast<void*>(parent_);
-  if (valid)
-    health_ = health;
-  return valid;
+  return game && world_ && hero_ &&
+         pointer(station_abi::hero_pointer) == reinterpret_cast<void*>(hero_) &&
+         pointer(game + selection_abi::game_world) == reinterpret_cast<void*>(world_) &&
+         pointer(m::screen_pointer) == reinterpret_cast<void*>(parent_) &&
+         memory.copy(hero_ + 0x1b8, &health, sizeof(health));
 }
 bool NativeSelectionUi::context_valid() noexcept {
-  return actor_valid() && focused() && owns_input();
+  int health{};
+  return read_actor_health(health) && observe_health(health, health_) && focused() && owns_input();
 }
-bool NativeSelectionUi::input_interrupted() noexcept {
-  return !input_.fault && actor_valid() && (!focused() || !owns_input());
+bool NativeSelectionUi::can_suspend() const noexcept {
+  int health{};
+  return !input_.fault && read_actor_health(health);
 }
 bool NativeSelectionUi::resume_ready() noexcept {
-  if (unavailable_ || !actor_valid()) {
-    open_rejection_ = "ui_receipt_context_changed";
+  int health{};
+  if (unavailable_ || !read_actor_health(health)) {
+    open_rejection_ = unavailable_ ? "ui_receipt_window_unavailable" : "ui_receipt_context_changed";
     return false;
   }
-  return focused() && previous_callback_ && callback_is_top(previous_callback_) && !buttons_held();
+  return observe_health(health, health_) && focused() && callback_is_top(previous_callback_) &&
+         !buttons_held();
 }
 bool NativeSelectionUi::can_open(BowMenuTrace* trace) const noexcept {
   const bool screen = pointer(m::screen_pointer) != nullptr;

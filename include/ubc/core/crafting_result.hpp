@@ -716,6 +716,16 @@ public:
     success_.quantity_receipt_verified = true;
     return true;
   }
+  // Retire only a completed cooling job. An undisplayed receipt is never acknowledged.
+  bool retire_quantity_receipt(std::uint64_t receipt) noexcept {
+    if (state_ != CraftingResultState::verified || !predebit_witness_.valid ||
+        !success_.quantity_receipt_required || success_.quantity_receipt_verified || !receipt ||
+        receipt != success_.receipt)
+      return false;
+    success_ = {};
+    state_ = CraftingResultState::idle;
+    return true;
+  }
   bool success(CraftingResultSuccess& out) const noexcept {
     out = {};
     if (state_ != CraftingResultState::verified)

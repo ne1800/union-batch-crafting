@@ -76,6 +76,7 @@ public:
   bool open_failure(unsigned active = 0, unsigned total = 0) noexcept;
   bool open_success(const NativeCraftingSuccess&) noexcept;
   bool suspend_success() noexcept;
+  void discard_resume() noexcept { resumable_receipt_ = 0; }
   void close() noexcept;
   bool render(const CraftingSession&, bool execution_enabled) noexcept;
 #ifdef UBC_ENABLE_DNDR
