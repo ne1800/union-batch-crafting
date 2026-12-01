@@ -521,6 +521,7 @@ void __fastcall after_frame(void* game, void* manager) {
     SetLastError(error);
     return;
   }
+  ui.retry_context_cleanup();
 #ifdef UBC_PLAYER_RELEASE
   if (script_notice.handle(
           [&](bool& pending) { return observe_script_notice(current, pending); })) {

@@ -17,6 +17,7 @@ public:
   const char* open_rejection() const noexcept { return open_rejection_; }
   using InputHandler = int (*)(void*, int);
   static inline InputHandler dispatch = nullptr;
+  static inline void (*report_context)(const char*) noexcept = nullptr;
   crafting_ui::MenuView menu_view() noexcept;
   bool context_valid() noexcept;
   bool can_suspend() const noexcept;
@@ -28,6 +29,10 @@ public:
   void* object() noexcept { return initialized_ ? &input_ : nullptr; }
   bool opened() const noexcept { return initialized_; }
   bool owns_input() const noexcept;
+  void retry_context_cleanup() noexcept {
+    if (document_constructed_ && !input_.context)
+      close_pad_context();
+  }
   static bool focused() noexcept;
   static bool buttons_held(bool* known = nullptr) noexcept;
   static bool callback_is_top(std::uint32_t callback) noexcept;
@@ -45,7 +50,14 @@ private:
     virtual int handle(int key) noexcept;
     bool active = false;
     bool fault = false;
+    std::uint32_t context = 0;
   } input_{};
+  // The engine constructs this detached document. Its default HandleEvent
+  // passes every event to input_, including outside a station dialogue.
+  alignas(4) std::array<std::uint8_t, native_menu::document_size> document_{};
+  bool document_constructed_ = false, document_quarantined_ = false;
+  const char* open_pad_context() noexcept;
+  void close_pad_context() noexcept;
   alignas(4) std::array<std::uint8_t, native_menu::view_size> view_{};
   std::uint32_t parent_{}, hero_{}, world_{};
   std::uint32_t paused_game_{}, previous_callback_{};

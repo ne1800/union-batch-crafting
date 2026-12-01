@@ -60,6 +60,7 @@ static void install(bool execute) noexcept {
   WriteFile(log_file, header, static_cast<DWORD>(std::strlen(header)), &written, nullptr);
   log_bytes = written;
   ubc::NativeSelectionUi::dispatch = handle_menu_input;
+  ubc::NativeSelectionUi::report_context = [](const char* name) noexcept { event(name); };
   ubc::ui_code::configure(module, strict_engine_code, log_engine_change);
 #ifdef UBC_PLAYER_RELEASE
   if (campaign == ubc::player_campaign::Mode::notice)
