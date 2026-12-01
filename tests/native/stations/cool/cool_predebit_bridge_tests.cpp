@@ -1001,7 +1001,8 @@ void finish_result(Host& h) {
     expect(!cool_host::wait_for_receipt(1) && h.result.permits_next() &&
                !h.result.acknowledge_quantity_receipt(success.receipt) && h.originals == 1,
            "Timeout retires the undisplayed receipt without acknowledging or repeating the job");
-    expect(h.start_next_batch(), "A new order is possible after the resume deadline");
+    cool_host::set_focus(true);
+    expect(h.start_next_batch(), "A new order is possible after focus returns following timeout");
     return;
   }
   cool_host::damage_actor();
