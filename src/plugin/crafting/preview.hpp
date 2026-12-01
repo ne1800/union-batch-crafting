@@ -2,6 +2,7 @@
 #pragma once
 #include "ubc/engine/read_group.hpp"
 #include "ubc/engine/windows_module_identity.hpp"
+#include "ubc/ui/alchemy_preview_pages.hpp"
 #include "ubc/ui/crafting_preview_cache.hpp"
 
 namespace ubc_native {
@@ -26,6 +27,14 @@ inline bool copy_grind_display(void*, std::uint32_t address, void* out, std::siz
   }
 }
 inline constexpr ubc::ReadOnlyMemory grind_display_memory{nullptr, copy_grind_display};
+// Only a synchronous L'Hiver catalogue capture can supply these pages. The
+// preview recorder above this source still sees each original field request.
+inline thread_local ubc::AlchemyPreviewPages* alchemy_pages = nullptr;
+inline constexpr ubc::ReadOnlyMemory catalogue_memory{
+    nullptr, [](void*, std::uint32_t address, void* out, std::size_t size) noexcept {
+      return alchemy_pages ? alchemy_pages->copy(address, out, size)
+                           : live_memory.copy(address, out, size);
+    }};
 inline constexpr ubc::ReadOnlyMemory grind_recording_memory{
     nullptr, [](void*, std::uint32_t address, void* out, std::size_t size) noexcept {
       return ubc::WorldNodeReads::copy(grind_display_memory, address, out, size);
@@ -45,7 +54,7 @@ struct PreviewRecording {
       : cache(target), key(inputs),
         reads(cache.begin(inputs.owner.kind == ubc::crafting_catalog::Station::grind
                               ? grind_recording_memory
-                              : live_memory)) {
+                              : catalogue_memory)) {
     active = this;
   }
   ~PreviewRecording() { active = nullptr; }
@@ -53,7 +62,7 @@ struct PreviewRecording {
   PreviewRecording& operator=(const PreviewRecording&) = delete;
 
   static bool copy(void*, std::uint32_t address, void* output, std::size_t size) noexcept {
-    return (active ? active->reads : live_memory).copy(address, output, size);
+    return (active ? active->reads : catalogue_memory).copy(address, output, size);
   }
   static void observe_dialog(const ubc::SelectionDialog& dialog) noexcept {
     if (active && !active->dialog_change)

@@ -464,8 +464,35 @@ bool active_spirit_admission(const Context& c) noexcept {
          spirit_writer_scope->call.symbol == static_cast<int>(spirit_active_job.callback) &&
          spirit_writer_scope->call.caller == bc::info_call_return && current_info_effect(c);
 }
+static Capture capture_catalogue(const Context& c, const GrindPreviewLease* shared_grind,
+                                 ubc::BowMenuTrace* trace) noexcept;
 Capture capture(const Context& c, const GrindPreviewLease* shared_grind,
                 ubc::BowMenuTrace* trace) noexcept {
+  if (alchemy_pages) {
+    auto* outer = alchemy_pages;
+    alchemy_pages = nullptr;
+    const auto nested = capture_catalogue(c, shared_grind, trace);
+    alchemy_pages = outer;
+    return nested;
+  }
+  if (!dndr_active && c.kind == cat::Station::alchemy && frame_depth == 1 && !native_update &&
+      !update_depth && !info_depth && !choice_depth && !station_depth && !collection_depth) {
+    // All reads run on the bound game thread. Each call, including the fresh
+    // post-close capture, starts with an empty set of observations.
+    static ubc::AlchemyPreviewPages pages;
+    pages.begin(grind_display_memory);
+    alchemy_pages = &pages;
+    const auto candidate = capture_catalogue(c, shared_grind, trace);
+    alchemy_pages = nullptr;
+    if (pages.verify())
+      return candidate;
+    if (PreviewRecording::active)
+      PreviewRecording::active->cache.abort_recording({"capture", "alchemy_changed"});
+  }
+  return capture_catalogue(c, shared_grind, trace);
+}
+static Capture capture_catalogue(const Context& c, const GrindPreviewLease* shared_grind,
+                                 ubc::BowMenuTrace* trace) noexcept {
   const bool outer = frame_depth == 1 && !update_depth && !info_depth && !choice_depth;
   const bool callback = native_update && update_depth == 1 && info_depth + choice_depth <= 1;
   const bool boundary = (outer || callback) && !station_depth && !collection_depth;

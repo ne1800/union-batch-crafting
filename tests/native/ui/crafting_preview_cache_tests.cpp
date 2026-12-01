@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "ubc/ui/alchemy_preview_pages.hpp"
 #include "ubc/ui/crafting_preview_cache.hpp"
 #include "ubc/core/crafting_session.hpp"
 #define UBC_CRAFTING_FIXTURE_ONLY
@@ -49,6 +50,49 @@ struct Preview {
     cache->finish(key, available);
   }
 };
+
+void alchemy_pages() {
+  struct Source {
+    std::array<std::uint8_t, 8192> bytes{};
+    bool unreadable = false, sparse = false;
+    unsigned reads = 0;
+  } source;
+  const ubc::ReadOnlyMemory memory{
+      &source, [](void* ctx, std::uint32_t address, void* out, std::size_t n) noexcept {
+        auto& store = *static_cast<Source*>(ctx);
+        if (address < 4096 || address - 4096 + n > store.bytes.size() || store.unreadable ||
+            (store.sparse && n > 8))
+          return false;
+        ++store.reads;
+        std::memcpy(out, store.bytes.data() + address - 4096, n);
+        return true;
+      }};
+  auto pages = std::make_unique<ubc::AlchemyPreviewPages>();
+  std::array<std::uint8_t, 8> out{};
+  pages->begin(memory);
+  check(pages->copy(4100, out.data(), 3) && pages->copy(4096, out.data(), 3) && source.reads == 1,
+        "alchemy disjoint fields share a protected observation");
+  source.bytes[3] = 9;
+  check(pages->copy(4098, out.data(), 4) && source.reads == 2 && out[1] == 9,
+        "alchemy overlapping requests resample and tolerate unobserved changes");
+  check(pages->copy(8190, out.data(), 8) && pages->verify(), "alchemy cross-page seal");
+  source.bytes[4096] = 1;
+  check(!pages->verify(), "alchemy seal detects a change on the second page");
+  pages->begin(memory);
+  check(pages->copy(4096, out.data(), 3), "alchemy new capture starts fresh");
+  source.bytes[1] = 2;
+  check(pages->copy(4097, out.data(), 1) && out[0] == 2 && !pages->verify(),
+        "alchemy returns a changed live byte and rejects the candidate");
+  pages->begin(memory);
+  check(pages->copy(4096, out.data(), 1), "alchemy readable before unmapping");
+  source.unreadable = true;
+  check(!pages->verify(), "alchemy unreadable at publication");
+  source.unreadable = false;
+  source.sparse = true;
+  pages->begin(memory);
+  check(pages->copy(4097, out.data(), 1) && out[0] == 2 && pages->verify(),
+        "alchemy falls back to the exact readable field");
+}
 
 void dependencies() {
   Preview p;
@@ -256,6 +300,7 @@ void confirmation() {
 } // namespace
 
 int main() {
+  alchemy_pages();
   dependencies();
   consecutive_misses();
   capacity();
