@@ -6,9 +6,9 @@ Gothic II: Night of the Raven / Die Nacht des Raben, Windows x86, 2.6 fix, Union
 
 ## Campaign compatibility · Kampagnenverträglichkeit
 
-**0.0.72** ran from the Workshop archive with Union 1.0m. In German Night of the Raven, one order made two honey tobaccos and the complete inventory matched. The second alchemy menu did not open after the flasks were used up, so Escape was not tested there. In Marcello L’Hiver DE 2.0.4, the grindstone menu opened in both plugin orders. The test tools stopped before submitting either order. The L’Hiver alchemy and bow menus, the visual comparison, world input isolation and physical controller operation remain unverified.
+**0.0.72** ran from the Workshop archive with Union 1.0m. Marcello L’Hiver DE 2.0.4 produced two sharpened rough two-handers and two swamp tobaccos with matching inventories. At the bow bench, Escape returned to the original dialogue. Movement, camera, inventory and weapon controls stayed blocked until the menu closed. In German Night of the Raven, two runs each produced two honey tobaccos with matching inventories. Escape returned to the original dialogue both times. The post-cancel inventory and normal game exit remain unverified there. Physical controller testing is pending.
 
-**0.0.72** lief aus dem Workshop-Archiv mit Union 1.0m. In der deutschen Nacht des Raben stellte ein Auftrag zwei Honigtabake her. Das vollständige Inventar stimmte. Nach Verbrauch der Flaschen öffnete sich das zweite Alchemiemenü nicht, der Esc-Abbruch blieb offen. In Marcello L’Hiver DE 2.0.4 öffnete der Schleifstein bei beiden Pluginreihenfolgen das Mengenmenü. Die Testwerkzeuge brachen jeweils vor dem Auftrag ab. L’Hiver-Alchemie und Bogenbank, Bildvergleich, Sperre der Spieleingaben und die physische Controllerbedienung sind noch offen.
+**0.0.72** lief mit Union 1.0m aus dem Workshop-Archiv. In Marcello L’Hiver DE 2.0.4 entstanden zwei geschärfte grobe Zweihänder und zwei Sumpftabake. Beide Inventarbilanzen stimmten. An der Bogenbank führte Esc in den Originaldialog zurück. Bewegung, Kamera, Inventar und Waffe blieben bis zum Schließen des Menüs gesperrt. In der deutschen Nacht des Raben entstanden in zwei Läufen jeweils zwei Honigtabake mit korrekter Bilanz. Esc führte beide Male in den Originaldialog. Die Bilanz nach dem Abbruch und das reguläre Spielende sind dort offen. Der physische Controller ist noch zu prüfen.
 
 **0.0.71** was tested from the Workshop archive in Marcello L’Hiver DE 2.0.4. The grindstone sharpened two rough two-handers. The alchemy menu opened in the same run, but the test stopped before submitting its order. With ScreenInfo loaded at a different address and in a different plugin order, both menus opened and the alchemy table produced two swamp tobaccos. The complete inventory matched after each completed order.
 
@@ -24,7 +24,7 @@ Für die tolerante Prüfung lud eine Test-VDF mit neuerem Archivzeitstempel eine
 
 | File / Datei | SHA-256 |
 | --- | --- |
-| Player DLL / Spieler-DLL (0.0.72) | `2014430a1eede87d8a9edb667ddbfc3a51ff7fefe52a1237c0cd2358a32d3b26` |
+| Player DLL / Spieler-DLL (0.0.72) | `d10c31395c36249d72150ef7428fbfcf9c6fead5675f589c59ba055fea5452e8` |
 | Player DLL / Spieler-DLL (0.0.71) | `3a4f8c44c00ec9b8c0e73deecdc2de4aeca5aa0d9ef070fb953fc141f76712d1` |
 | Player DLL / Spieler-DLL (0.0.70) | `8b345b38679082577d55e5537cd9387a3794228711d8879a583110593f0b634b` |
 | In-game test DLL / Im Spiel getestete DLL (0.0.70 code, 0.0.69 resource) | `79a96186c0878a3a49ac0b7f64df8be522d82c7db1b46ecc19716f9ef852a151` |
