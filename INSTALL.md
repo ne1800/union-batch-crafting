@@ -24,9 +24,12 @@ Close Gothic. To override the defaults, edit `system/Gothic.INI` beside `Gothic2
 [UNIONBATCHCRAFTING]
 Enabled=1
 Language=auto
+MenuStyle=gothic
 TolerantScripts=1
 StrictEngineCode=0
 ```
+
+`MenuStyle=gothic` is the default. The recipe menu uses the game's inventory frames and gold selection. The product shows the yield (+) and the ingredients show the cost (−) for the selected quantity. Small layouts give the product priority. The text balance stays available when a model is missing. Set `MenuStyle=classic` for the previous appearance. Unrecognized values are logged and use `gothic`.
 
 `Enabled=0` turns the plugin off. Removing the key or setting it to 1 enables it. For the quantity menu, `auto` detects German game text and otherwise uses English. Choose `de` or `en` to force a language.
 

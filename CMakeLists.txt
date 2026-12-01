@@ -743,7 +743,13 @@ if(WIN32)
     add_crafting_plugin(UnionBatchCraftingExtended "${version_resource}")
     function(add_player_plugin target)
         add_crafting_plugin(${target} "${version_resource}")
-        target_sources(${target} PRIVATE src/plugin/crafting/dndr_forge.cpp)
+        target_sources(
+            ${target}
+            PRIVATE
+                src/plugin/crafting/dndr_forge.cpp
+                src/ui/native_menu_design.cpp
+        )
+        target_compile_definitions(${target} PRIVATE UBC_GOTHIC_MENU)
         target_link_libraries(
             ${target}
             PRIVATE shell32 ubc_player_configuration

@@ -146,7 +146,7 @@ bool valid_success(const NativeCraftingSuccess& value) noexcept {
 }
 
 bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, bool execution,
-             unsigned width, unsigned height, const Table& text) noexcept {
+             unsigned width, unsigned height, const Table& text, bool gothic) noexcept {
   frame = {};
   if (!dimensions(width, height) || !valid_crafting_snapshot(session.preview()))
     return false;
@@ -159,8 +159,8 @@ bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, b
   // the two-column threshold and cap longer lines as the interface scales up.
   const auto list_pixels =
       static_cast<unsigned>(wide_right - marker_gap - left - 220) * width / 8192;
-  const std::size_t list_limit = narrow ? full - 2 : std::min(40u, list_pixels / 26);
-  const int first_y = narrow ? 1000 : 1250, footer_y = narrow ? 2200 : 7400;
+  const std::size_t list_limit = narrow ? full - (gothic ? 9 : 2) : std::min(40u, list_pixels / 26);
+  const int first_y = narrow ? 1000 : 1250, footer_y = narrow ? 2200 : (gothic ? 6960 : 7400);
   const int entry_step = narrow ? 300 : 400;
   const auto page_size = 1u + static_cast<unsigned>((footer_y - 220 - first_y) / entry_step);
   char line[192]{};
@@ -218,7 +218,9 @@ bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, b
     return false;
   std::snprintf(line, sizeof(line), text[L::list_range], view.count ? view.first + 1 : 0,
                 view.first + view.count, session.visible_count());
-  if (!append(frame, left, footer_y, line, list_limit))
+  const int counter_x = gothic && narrow ? 4310 : left;
+  const int counter_y = gothic ? (narrow ? 650 : 7390) : footer_y;
+  if (!append(frame, counter_x, counter_y, line, list_limit))
     return false;
   const auto* d = selected ? crafting_catalog::find(selected->id) : nullptr;
   if (!wrapped(frame, right, narrow ? 2500 : 700, d ? text.recipe(d->id) : text[L::select_recipe],
@@ -238,6 +240,7 @@ bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, b
               mark(CraftingMenuRow::quantity)))
     return false;
   const int cell_width = width < 1000 ? 850 : 570;
+  const bool compact_details = gothic && narrow;
   const char* names[] = {"1", "5", "10", text[L::max_short]};
   for (unsigned i = 0; i < 4; ++i) {
     const int x = right + static_cast<int>(i) * cell_width;
@@ -250,7 +253,7 @@ bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, b
                          mark(CraftingMenuRow::steps, i)))
       return false;
   }
-  int y = narrow ? 4070 : 2850;
+  int y = compact_details ? 4060 : (narrow ? 4070 : 2850);
   std::size_t material_count = 0;
   if (selected && d && d->grind && selected->grind.known) {
     const auto progress =
@@ -262,7 +265,7 @@ bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, b
       std::snprintf(line, sizeof(line), text[L::grind_skill], selected->grind.skill);
     if (!append(frame, right, y, line, detail_limit))
       return false;
-    y += 320;
+    y += compact_details ? 345 : 320;
   }
   if (selected && d)
     for (std::size_t i = 0; i < selected->target_count; ++i)
@@ -306,9 +309,12 @@ bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, b
       else
         std::snprintf(line, sizeof(line), "%s%s", text.item(row.symbol),
                       row.unit_output ? text[L::output_suffix] : "");
-      const bool long_name = std::strlen(line) > detail_limit;
+      const std::size_t name_limit =
+          compact_details ? std::min<std::size_t>(width / 22, 38) : detail_limit;
+      const int text_step = compact_details ? 330 : 260;
+      const bool long_name = std::strlen(line) > name_limit;
       if (long_name) {
-        if (!wrapped(frame, right, y, line, detail_limit, 260))
+        if (!wrapped(frame, right, y, line, name_limit, text_step))
           return false;
       } else if (!append(frame, right, y, line, detail_limit))
         return false;
@@ -343,17 +349,25 @@ bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, b
       else
         std::snprintf(line, sizeof(line), "%lld - %lld = %lld", static_cast<long long>(p.available),
                       static_cast<long long>(p.required), static_cast<long long>(p.ready_storage));
-      const int extra_name_line = long_name ? 260 : 0;
-      if (!append(frame, right, y + detail_step + extra_name_line, line, detail_limit))
-        return false;
-      y += material_step + extra_name_line;
+      if (compact_details) {
+        const auto balance_limit = std::min<std::size_t>(width / 25, 38);
+        if (!wrapped(frame, 4770, y, line, balance_limit, text_step))
+          return false;
+        y += text_step + (long_name || std::strlen(line) > balance_limit ? text_step : 0);
+      } else {
+        const int extra_name_line = long_name ? 260 : 0;
+        if (!append(frame, right, y + detail_step + extra_name_line, line, detail_limit))
+          return false;
+        y += material_step + extra_name_line;
+      }
     }
   const auto action_reason = crafting_display_reason(session.reason(), session.selected());
   const auto action_text = block_text(action_reason, text);
   const char* reason = action_text.detail;
   if (!session.quantity() && session.selected() && action_reason == CraftingBlockReason::none)
     reason = text[L::one_batch];
-  if (!wrapped(frame, right, narrow ? 6950 : 6160, reason, detail_limit, 240))
+  if (!wrapped(frame, right, compact_details ? 6640 : (narrow ? 6950 : 6160), reason, detail_limit,
+               compact_details ? 330 : 240))
     return false;
   const bool specific = action_reason != CraftingBlockReason::none &&
                         action_reason != CraftingBlockReason::unavailable;
@@ -365,8 +379,8 @@ bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, b
                 specific ? " " : "", suffix);
   if (!choice(frame, right, narrow ? 7410 : 6980, action, detail_limit,
               mark(CraftingMenuRow::manufacture)) ||
-      !choice(frame, right, narrow ? 7640 : 7400, text[L::original_controls], detail_limit,
-              mark(CraftingMenuRow::original)))
+      !choice(frame, compact_details ? 4810 : right, narrow ? (gothic ? 7410 : 7640) : 7400,
+              text[L::original_controls], detail_limit, mark(CraftingMenuRow::original)))
     return false;
   const auto keys = key_hint(menu.row());
   std::snprintf(line, sizeof(line), text[full == 40 ? L::controls_short : L::controls],
@@ -383,7 +397,7 @@ bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, b
     status = text[L::stock_changed];
   else if (session.issue() == SelectionIssue::focus_lost)
     status = text[L::focus_lost];
-  if (!append(frame, 300, 7860, status, full))
+  if (!append(frame, 300, gothic && narrow ? 7890 : 7860, status, full))
     return false;
   frame.valid = true;
   return true;
@@ -470,6 +484,7 @@ bool compose_script_notice(Frame& frame, unsigned width, unsigned height, const 
 #include <windows.h>
 #include "ubc/engine/windows_probe.hpp"
 #include "native_code_policy.hpp"
+#include "native_menu_design.hpp"
 namespace ubc {
 namespace {
 namespace m = native_menu;
@@ -481,17 +496,7 @@ void* pointer(std::uintptr_t address) noexcept {
              ? reinterpret_cast<void*>(result)
              : nullptr;
 }
-class Text {
-public:
-  explicit Text(const char* value) {
-    reinterpret_cast<m::StringConstructor>(m::string_ctor)(data_.bytes.data(), value);
-  }
-  ~Text() { reinterpret_cast<m::ObjectFunction>(m::string_dtor)(data_.bytes.data()); }
-  const void* get() const noexcept { return data_.bytes.data(); }
-
-private:
-  m::StringStorage data_{};
-};
+using menu_design::Text;
 constexpr ReadOnlyMemory engine_code{nullptr, w::copy_engine_code};
 bool shift() noexcept {
   auto* input = pointer(m::input_pointer);
@@ -602,6 +607,9 @@ bool NativeCraftingUi::open(BowMenuTrace* trace, BowMenuTrace* opened_trace) noe
   }
   if (!window_.open(trace, opened_trace))
     return false;
+#ifdef UBC_GOTHIC_MENU
+  menu_design::open();
+#endif
   mode_ = Mode::selection;
   menu_.reset();
   dismiss_ = false;
@@ -659,6 +667,9 @@ bool NativeCraftingUi::open_failure(unsigned active, unsigned total) noexcept {
     return owns_input();
   if (!notice_window())
     return false;
+#ifdef UBC_GOTHIC_MENU
+  menu_design::clear();
+#endif
   mode_ = Mode::failure;
   active_recipes_ = active;
   script_total_ = total;
@@ -686,6 +697,9 @@ bool NativeCraftingUi::open_success(const NativeCraftingSuccess& value) noexcept
   success_ = value;
   last_receipt_ = value.receipt;
   submitted_receipt_ = 0;
+#ifdef UBC_GOTHIC_MENU
+  menu_design::clear();
+#endif
   mode_ = Mode::success;
   dismiss_ = false;
   text_view_rejected_ = false;
@@ -694,6 +708,9 @@ bool NativeCraftingUi::open_success(const NativeCraftingSuccess& value) noexcept
   return true;
 }
 void NativeCraftingUi::close() noexcept {
+#ifdef UBC_GOTHIC_MENU
+  menu_design::close();
+#endif
   window_.close();
   text_view_rejected_ = false;
   text_rejection_ = nullptr;
@@ -731,7 +748,7 @@ int NativeCraftingUi::handle(CraftingSession& session, int key,
     *diagnostic = observed;
   return 1;
 }
-bool NativeCraftingUi::submit() noexcept {
+bool NativeCraftingUi::submit([[maybe_unused]] bool design) noexcept {
   if (!opened() || !frame_.valid || text_view_rejected_)
     return false;
   const char* mismatch = crafting_ui::verify_strings(engine_code);
@@ -745,15 +762,40 @@ bool NativeCraftingUi::submit() noexcept {
   text_rejection_ = nullptr;
   bool submitted = false;
   const bool returned = ui_code::attempt([&] {
-    submitted = menu_view().submit([this](void* view) {
+    submitted = menu_view().submit([this, design](void* view) {
+#ifndef UBC_GOTHIC_MENU
+      (void)design;
+#endif
       reinterpret_cast<m::ObjectFunction>(m::view_clear_printwin)(view);
+#ifdef UBC_GOTHIC_MENU
+      if (design) {
+        auto* layer = menu_design::prepare(view, frame_);
+        if (layer != view) {
+          view = layer;
+          reinterpret_cast<m::ObjectFunction>(m::view_clear_printwin)(view);
+        }
+      }
+      bool highlighted = false;
+#endif
       Text font("FONT_OLD_10_WHITE.TGA");
       reinterpret_cast<m::ViewSetFont>(m::view_set_font)(view, font.get());
       for (std::size_t i = 0; i < frame_.count; ++i) {
         const auto& line = frame_.lines[i];
+#ifdef UBC_GOTHIC_MENU
+        const bool accent = design && menu_design::highlight(line);
+        if (accent != highlighted) {
+          Text next_font(accent ? "FONT_OLD_10_WHITE_HI.TGA" : "FONT_OLD_10_WHITE.TGA");
+          reinterpret_cast<m::ViewSetFont>(m::view_set_font)(view, next_font.get());
+          highlighted = accent;
+        }
+#endif
         Text text(line.text.data());
         reinterpret_cast<m::ViewPrint>(m::view_print)(view, line.x, line.y, text.get());
       }
+#ifdef UBC_GOTHIC_MENU
+      if (design)
+        menu_design::captions(view);
+#endif
     });
   });
   text_view_rejected_ = !returned || !submitted;
@@ -766,10 +808,22 @@ bool NativeCraftingUi::render(const CraftingSession& session, bool execution_ena
     return render_failure();
   if (mode_ == Mode::success)
     return render_success();
-  return update_size() &&
-         crafting_ui::compose(frame_, session, menu_, execution_enabled, width_, height_,
-                              window_.texts()) &&
-         submit();
+  if (!update_size())
+    return false;
+#ifdef UBC_GOTHIC_MENU
+  menu_design::render_size(width_, height_);
+  menu_design::begin(session, width_, height_);
+  const bool gothic = menu_design::active();
+#else
+  constexpr bool gothic = false;
+#endif
+  const bool rendered = crafting_ui::compose(frame_, session, menu_, execution_enabled, width_,
+                                             height_, window_.texts(), gothic) &&
+                        submit(true);
+#ifdef UBC_GOTHIC_MENU
+  menu_design::end();
+#endif
+  return rendered;
 }
 #ifdef UBC_ENABLE_DNDR
 bool NativeCraftingUi::station_action(int key, CraftingMenuAction& result) noexcept {
