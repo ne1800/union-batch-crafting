@@ -137,7 +137,10 @@ cpath::Verification destroy_verified_path(const cpath::OwnedPatches& patches,
   return proof;
 }
 cpath::Verification cool_runtime_path(bool predebit) noexcept {
-  if (!cool_ready || !cool_destroy_installed || !cool_remove_observer.owns_patch())
+  if (!cool_ready || !cool_destroy_installed ||
+      !PreviewRecording::probe(
+          [](std::uintptr_t, std::uintptr_t) noexcept { return cool_remove_observer.owns_patch(); },
+          0, 0, "cool.remove_observer"))
     return {false, cpath::Issue::ownership, cabi::destroy_entry};
   return destroy_verified_path(cool_owned_patches(), nullptr, predebit);
 }
