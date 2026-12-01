@@ -179,6 +179,7 @@ foreach(
     engine/vob_locator_compat
     engine/vob_inventory_insert_compat
     engine/zbug_end_compat
+    engine/union_shared_hook
     catalogs/anvil_recipe_catalog
     stations/anvil/anvil_recipe_runtime
     stations/anvil/anvil_recipe_navigation
@@ -461,6 +462,7 @@ if(UBC_SANITIZE AND NOT WIN32)
         ubc_vob_locator_compat_tests
         ubc_vob_inventory_insert_compat_tests
         ubc_zbug_end_compat_tests
+        ubc_union_shared_hook_tests
         ubc_anvil_recipe_catalog_tests
         ubc_anvil_recipe_runtime_tests
         ubc_anvil_recipe_navigation_tests
