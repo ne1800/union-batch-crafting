@@ -157,6 +157,7 @@ static void install_crafting_hooks() noexcept {
   std::array<bool, sites.size()> direct_sites{};
   direct_sites.fill(true);
   add_hook_shared = false;
+  add_observer_disabled = false;
   if (shared_hooks_requested) {
     const auto shared_issue = shared_add_hook.install_call_patch(
         reinterpret_cast<void*>(a::add_hook.address), reinterpret_cast<void*>(&observe_add));
@@ -167,14 +168,24 @@ static void install_crafting_hooks() noexcept {
       char fields[96]{};
       std::snprintf(fields, sizeof(fields), R"(,"reason":"%s")", uh::issue_name(shared_issue));
       event("hooks_shared_fallback", static_cast<int>(shared_issue), 0, fields);
+      if (shared_issue == uh::Issue::handle_unrecoverable) {
+        // Create returned a handle that cannot be safely passed to Disable().
+        // Disable only dialogue observation for this session without layering a
+        // strict E9 patch over 0x0068f710 and without rejecting the whole plugin.
+        add_observer_disabled = true;
+        direct_sites[1] = false;
+      }
     }
   }
-  if (!add_hook_shared) {
+  if (!add_hook_shared && !add_observer_disabled) {
     const ubc::ReadOnlyMemory engine_code{nullptr, w::copy_engine_code};
     if (!uh::verify_strict_add_callsites(engine_code)) {
+      // A foreign CallPatch occupies AddChoice. Log diagnostics and disable only
+      // observe_add so dialogue stations fall back to the original dialogue while
+      // the rest of the plugin (including non-dialogue stations) continues as in 0.0.74.
       event("hooks_strict_callsite_mismatch");
-      event("hooks_rejected");
-      return;
+      add_observer_disabled = true;
+      direct_sites[1] = false;
     }
   }
   if (!hooks.prepare(destinations, direct_sites)) {
@@ -184,7 +195,9 @@ static void install_crafting_hooks() noexcept {
   }
   UbcFrameContinuation = hooks.original(0);
   UbcAfterFrame = after_frame;
-  original_add = add_hook_shared ? nullptr : reinterpret_cast<a::AddChoice>(hooks.original(1));
+  original_add = (add_hook_shared || add_observer_disabled)
+                     ? nullptr
+                     : reinterpret_cast<a::AddChoice>(hooks.original(1));
   original_clear = reinterpret_cast<a::FastObject>(hooks.original(2));
   original_update = reinterpret_cast<a::FastObject>(hooks.original(3));
   original_resolve = reinterpret_cast<a::ResolveInfo>(hooks.original(4));
@@ -266,10 +279,12 @@ static void leave_world(InventoryLoad load = InventoryLoad::none) {
       close_ui(context());
     }
     success_pending = false;
-    flush_shared_add_stats();
-    rows.begin(0, false);
-    choice_collection = false;
-    choice_count = 0;
+    if (add_hook_shared) {
+      flush_shared_add_stats();
+      rows.begin(0, false);
+      choice_collection = false;
+      choice_count = 0;
+    }
 #ifdef UBC_ENABLE_DNDR
     if (dndr_active)
       forge_leave_world();
@@ -311,7 +326,7 @@ extern "C" unsigned __cdecl UbcSelectionProbeVersion() { return 4; }
 extern "C" int __cdecl UbcSelectionProbeHooksInstalled() {
   return static_cast<int>(InterlockedCompareExchange(&installed, 0, 0));
 }
-BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved) {
+BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
   if (reason == DLL_PROCESS_ATTACH) {
     module = instance;
     const auto error = GetLastError();
@@ -362,13 +377,11 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved) {
     }
 #endif
     SetLastError(error);
-  } else if (reason == DLL_PROCESS_DETACH) {
-    if (reserved == nullptr)
-      teardown_shared_add_hook("process_detach", false);
-    if (log_file != INVALID_HANDLE_VALUE) {
-      CloseHandle(log_file);
-      log_file = INVALID_HANDLE_VALUE;
-    }
+  } else if (reason == DLL_PROCESS_DETACH && log_file != INVALID_HANDLE_VALUE) {
+    // Once hooks are installed, this DLL is pinned with GET_MODULE_HANDLE_EX_FLAG_PIN;
+    // symmetric shared-hook teardown runs on the engine thread in Game_Exit().
+    CloseHandle(log_file);
+    log_file = INVALID_HANDLE_VALUE;
   }
   return TRUE;
 }

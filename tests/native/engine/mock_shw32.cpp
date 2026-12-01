@@ -146,8 +146,8 @@ mock_create_impl(void* from, void* to, const UnionCore::HookType* type) {
     return nullptr;
 
   auto* info = new UnionCore::HookInformation{};
-  info->type =
-      (req == UnionCore::Hook_Detours) ? UnionCore::Hook_Detours : UnionCore::Hook_CallPatch;
+  info->type = (req == UnionCore::Hook_Detours || state.fail_mode == 5) ? UnionCore::Hook_Detours
+                                                                        : UnionCore::Hook_CallPatch;
   state.allocated_infos.push_back(info);
 
   if (state.fail_mode == 4) {

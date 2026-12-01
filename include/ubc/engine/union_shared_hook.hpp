@@ -56,7 +56,7 @@ inline constexpr std::array<std::uint32_t, 20> kKnownAddChoiceReturns{{
 }};
 
 inline constexpr std::size_t kMaxCodePinSize = 64;
-inline constexpr std::size_t kMaxStackScanWords = 1024;
+inline constexpr std::size_t kMaxStackScanWords = 192;
 inline constexpr std::size_t kMaxBacktraceFrames = 16;
 
 // Numeric HookType values observed in shw32.dll (Union 1.0m, x86).
@@ -128,6 +128,8 @@ enum class Issue : int {
   return_address_invalid = 11,
   callsite_not_patched = 12,
   pin_failed = 13,
+  unexpected_hook_type = 14,
+  handle_unrecoverable = 15,
 };
 
 inline constexpr const char* issue_name(Issue issue) noexcept {
@@ -160,6 +162,10 @@ inline constexpr const char* issue_name(Issue issue) noexcept {
     return "callsite_not_patched";
   case Issue::pin_failed:
     return "pin_failed";
+  case Issue::unexpected_hook_type:
+    return "unexpected_hook_type";
+  case Issue::handle_unrecoverable:
+    return "handle_unrecoverable";
   }
   return "unknown";
 }
@@ -195,7 +201,10 @@ inline constexpr std::uint32_t create_rva = 0x00008cb0u;
 inline constexpr std::uint32_t get_return_address_rva = 0x00008a80u;
 inline constexpr std::uint32_t disable_rva = 0x00008c40u;
 
-// Prologue bytes verified against Union 1.0m shw32.dll (preferred base 0x10000000).
+// Non-executable verification byte patterns (fingerprints) measured offline from
+// Union 1.0m shw32.dll (preferred base 0x10000000) solely to authenticate the
+// loaded binary version and detect in-memory tampering before runtime binding.
+// These arrays are read-only matching data, not copied or executable code.
 // Offsets 6 and 24 in Create are IMAGE_REL_BASED_HIGHLOW relocations.
 inline constexpr std::array<std::uint8_t, 32> create_bytes{{
     0x55, 0x8b, 0xec, 0x6a, 0xff, 0x68, 0xf4, 0x04, 0x07, 0x10, 0x64, 0xa1, 0x00, 0x00, 0x00, 0x00,
@@ -203,13 +212,13 @@ inline constexpr std::array<std::uint8_t, 32> create_bytes{{
 }};
 inline constexpr std::array<std::uint16_t, 2> create_relocations{{6u, 24u}};
 
-// Complete GetReturnAddress body (32 bytes, 0 relocations).
+// Verification byte pattern for GetReturnAddress (32 bytes, 0 relocations).
 inline constexpr std::array<std::uint8_t, 32> get_return_address_bytes{{
     0x8b, 0x01, 0x85, 0xc0, 0x75, 0x0b, 0x8b, 0x41, 0x04, 0x8b, 0x08, 0x8b, 0x51, 0x04, 0x8b, 0x02,
     0xc3, 0x83, 0xf8, 0x01, 0x75, 0xfa, 0x8b, 0x41, 0x04, 0x8b, 0x08, 0xe9, 0x00, 0x90, 0x02, 0x00,
 }};
 
-// Complete Disable body (56 bytes, 0 relocations).
+// Verification byte pattern for Disable (56 bytes, 0 relocations).
 inline constexpr std::array<std::uint8_t, 56> disable_bytes{{
     0x8b, 0x01, 0x85, 0xc0, 0x75, 0x12, 0x8b, 0x41, 0x04, 0x8b, 0x08, 0x8b, 0x51, 0x04,
     0x52, 0xe8, 0x9c, 0x6d, 0x05, 0x00, 0x83, 0xc4, 0x04, 0xc3, 0x83, 0xf8, 0x01, 0x75,
@@ -392,26 +401,87 @@ inline bool verify_strict_add_callsites(const ReadOnlyMemory& mem) noexcept {
   return verify_add_callsites_target(mem, kAddChoiceTarget);
 }
 
+// Layout inspection result for Union 1.0m's 8-byte HookInformation handle.
+// Distinguishes handles that can be safely passed to shw32!Disable from handles
+// where calling Disable() would dereference a null/invalid pointer and crash.
+enum class HandleLayout {
+  valid = 0,
+  unexpected_type_disableable = 1,
+  unrecoverable = 2,
+};
+
+// Inspect Union 1.0m's 8-byte HookInformation layout before calling GetReturnAddress()
+// or Disable(). Catches inner shi_malloc(4) OOM (holder == nullptr), already-disabled
+// CallPatch handles (*holder == nullptr), broken Detours CHookInfo::info pointers,
+// and unexpected HookType values.
+inline HandleLayout inspect_hook_information_layout(const ReadOnlyMemory& mem,
+                                                    std::uint32_t info_address,
+                                                    HookType expected_type) noexcept {
+  if (!info_address)
+    return HandleLayout::unrecoverable;
+  std::array<std::uint8_t, 8> raw{};
+  if (!mem.copy(info_address, raw.data(), raw.size()))
+    return HandleLayout::unrecoverable;
+  const auto type = detail::u32(raw.data());
+  const auto holder = detail::u32(raw.data() + 4);
+  const bool is_detours = type == static_cast<std::uint32_t>(HookType::detours);
+  const bool is_call_patch = type == static_cast<std::uint32_t>(HookType::call_patch);
+  if ((!is_detours && !is_call_patch) || !holder)
+    return HandleLayout::unrecoverable;
+  std::array<std::uint8_t, 4> inner{};
+  if (!mem.copy(holder, inner.data(), inner.size()))
+    return HandleLayout::unrecoverable;
+  const auto inner_ptr = detail::u32(inner.data());
+  if (!inner_ptr)
+    return HandleLayout::unrecoverable;
+  if (is_detours) {
+    // shw32!Disable for Type==0 reads (*CHookInfo**)->info at offset +4.
+    std::array<std::uint8_t, 8> chook{};
+    if (!mem.copy(inner_ptr, chook.data(), chook.size()) || detail::u32(chook.data() + 4) == 0u)
+      return HandleLayout::unrecoverable;
+  }
+  const bool type_matches = (expected_type == HookType::call_patch && is_call_patch) ||
+                            (expected_type == HookType::detours && is_detours) ||
+                            (expected_type == HookType::auto_mode && (is_detours || is_call_patch));
+  return type_matches ? HandleLayout::valid : HandleLayout::unexpected_type_disableable;
+}
+
+inline bool verify_hook_information_layout(const ReadOnlyMemory& mem, std::uint32_t info_address,
+                                           HookType expected_type) noexcept {
+  return inspect_hook_information_layout(mem, info_address, expected_type) == HandleLayout::valid;
+}
+
 // Portable handle state machine for UnionCore::HookInformation.
 // Enforces:
 // - at most one Disable() call per installed handle (prevents Type==1 nullptr crash);
 // - zero GetReturnAddress() calls after Disable();
 // - dynamic GetReturnAddress() on every call (never cached);
-// - rollback via Disable() if post-install validation fails.
+// - safe rollback via Disable() whenever handle layout allows it;
+// - quarantine (no Disable(), no further install) if Create returned an unrecoverable handle.
 template <typename Api> class SharedHookHandle {
 public:
-  // Optional hooks for post-create handle validation and call-site verification.
-  template <typename HandleCheck, typename PostInstallCheck>
-  Issue install(const Api& api, void* from, void* to, HookType type, HandleCheck&& handle_ok,
+  template <typename HandleInspect, typename PostInstallCheck>
+  Issue install(const Api& api, void* from, void* to, HookType type, HandleInspect&& handle_inspect,
                 PostInstallCheck&& post_install_ok) noexcept {
+    if (quarantined_.load(std::memory_order_acquire))
+      return Issue::handle_unrecoverable;
     if (!api.ready() || !from || !to)
       return Issue::create_failed;
     if (handle_.load(std::memory_order_acquire) != nullptr)
       return Issue::create_failed;
     HookType requested = type;
     const HookInformation* info = api.create(from, to, &requested);
-    if (!info || !handle_ok(info, requested))
+    if (!info)
       return Issue::create_failed;
+    const HandleLayout layout = handle_inspect(info, requested);
+    if (layout == HandleLayout::unexpected_type_disableable) {
+      api.disable(info);
+      return Issue::unexpected_hook_type;
+    }
+    if (layout != HandleLayout::valid) {
+      quarantined_.store(true, std::memory_order_release);
+      return Issue::handle_unrecoverable;
+    }
     void* next = api.get_return_address(info);
     if (!next || next == to) {
       api.disable(info);
@@ -430,7 +500,8 @@ public:
 
   Issue install(const Api& api, void* from, void* to, HookType type) noexcept {
     return install(
-        api, from, to, type, [](const HookInformation*, HookType) noexcept { return true; },
+        api, from, to, type,
+        [](const HookInformation*, HookType) noexcept { return HandleLayout::valid; },
         [](const HookInformation*, void*) noexcept { return true; });
   }
 
@@ -455,6 +526,7 @@ public:
   }
 
   bool active() const noexcept { return handle_.load(std::memory_order_acquire) != nullptr; }
+  bool quarantined() const noexcept { return quarantined_.load(std::memory_order_acquire); }
   HookType type() const noexcept { return installed_type_; }
 
 private:
@@ -462,48 +534,26 @@ private:
   void* self_handler_ = nullptr;
   HookType installed_type_ = HookType::call_patch;
   std::atomic<const HookInformation*> handle_{nullptr};
+  std::atomic<bool> quarantined_{false};
 };
-
-// Verify the 8-byte Union 1.0m HookInformation layout before dereferencing it via
-// GetReturnAddress() or Disable(). Catches inner shi_malloc(4) OOM (holder == nullptr)
-// and already-disabled CallPatch handles (*holder == nullptr).
-inline bool verify_hook_information_layout(const ReadOnlyMemory& mem, std::uint32_t info_address,
-                                           HookType expected_type) noexcept {
-  if (!info_address)
-    return false;
-  std::array<std::uint8_t, 8> raw{};
-  if (!mem.copy(info_address, raw.data(), raw.size()))
-    return false;
-  const auto type = detail::u32(raw.data());
-  const auto holder = detail::u32(raw.data() + 4);
-  if (expected_type == HookType::call_patch &&
-      type != static_cast<std::uint32_t>(HookType::call_patch))
-    return false;
-  if (expected_type == HookType::detours && type != static_cast<std::uint32_t>(HookType::detours))
-    return false;
-  if (expected_type == HookType::auto_mode &&
-      type != static_cast<std::uint32_t>(HookType::detours) &&
-      type != static_cast<std::uint32_t>(HookType::call_patch))
-    return false;
-  if (!holder)
-    return false;
-  std::array<std::uint8_t, 4> inner{};
-  return mem.copy(holder, inner.data(), inner.size()) && detail::u32(inner.data()) != 0u;
-}
 
 // Caller identification for observe_add.
 // Strict mode preserves the existing direct _ReturnAddress() check unchanged.
-// Shared mode adds a three-stage resolution for foreign outer hooks:
+// Shared mode adds a fail-closed multi-stage resolution for foreign outer hooks:
 //   1. Direct hit (UBC outermost, identical to strict mode); direct other engine
 //      callers are rejected immediately without stack inspection.
 //   2. Foreign executable MEM_IMAGE caller check.
 //   3a. Bounded frame-pointer backtrace (preferred, immune to stale stack values);
 //       the first frame inside Gothic2.exe is authoritative.
-//   3b. Bounded stack scan fallback (up to kMaxStackScanWords DWORDs) only when
-//       FPO prevented backtrace from reaching Gothic2.exe, matching the first
-//       known AddChoice return address on the stack.
-//   4. Strict context confirmation (active collection, matching view/manager,
-//      number == 0, readable SelectionInfo or ChoiceSnapshot) for chained hits.
+//   3b. Tightly bounded stack scan fallback (up to kMaxStackScanWords DWORDs)
+//       ONLY when backtrace yielded no engine frame AND the AddChoice E8 call site
+//       targets a foreign executable MEM_IMAGE. Skips observe_add's own argument
+//       slot, requires the pushed AddChoice number word (0) immediately above the
+//       return address, scans the full window and fails closed on any conflicting
+//       known AddChoice return address (stale value protection).
+//   4. Strict context confirmation (depth==1, active collection, matching view
+//      and manager->view, before==count, number==0, readable SelectionInfo or
+//      ChoiceSnapshot, and no duplicate info instance) for all chained hits.
 enum class CallerKind : int {
   rejected = 0,
   info = 1,
@@ -521,6 +571,7 @@ enum class CallerSource : int {
   stack_other_add_caller = 7,
   stack_not_found = 8,
   context_rejected = 9,
+  stack_ambiguous = 10,
 };
 
 inline constexpr const char* caller_kind_name(CallerKind kind) noexcept {
@@ -557,6 +608,8 @@ inline constexpr const char* caller_source_name(CallerSource source) noexcept {
     return "stack_not_found";
   case CallerSource::context_rejected:
     return "context_rejected";
+  case CallerSource::stack_ambiguous:
+    return "stack_ambiguous";
   }
   return "none";
 }
@@ -569,16 +622,22 @@ struct AddCallContext {
   int number = 0;
   bool info_readable = false;
   bool choice_readable = false;
+  unsigned collection_depth = 1u;
+  bool before_matches_count = true;
+  bool info_not_duplicate = true;
 };
 
 struct CallerProbeInput {
   std::uint32_t direct_caller = 0;
   bool strict_mode = true;
   bool foreign_image_caller = false;
+  bool callsite_targets_foreign_image = false;
   const std::uint32_t* backtrace = nullptr;
   std::size_t backtrace_count = 0;
   const std::uint32_t* stack_words = nullptr;
   std::size_t stack_word_count = 0;
+  std::size_t stack_scan_start = 1u; // index 0 is observe_add's own stack arg (number)
+  std::uint32_t expected_number = 0u;
   std::uint32_t engine_begin = kEngineImageBase;
   std::uint32_t engine_end = kEngineImageEnd;
   std::uint32_t info_return = selection_abi::info_add_return;
@@ -633,18 +692,49 @@ inline CallerResolution resolve_add_caller_candidate(const CallerProbeInput& in)
     }
   }
 
-  // Stage 3b: bounded stack scan fallback when FPO broke the frame chain.
-  if (in.stack_words && in.stack_word_count) {
+  // Stage 3b: tightly bounded stack scan fallback when FPO prevented backtrace
+  // from reaching the engine image. Requires a live foreign E8 call-site redirect,
+  // skips observe_add's own stack argument at index 0, requires the matching pushed
+  // number argument immediately above the return slot, and fails closed if two
+  // distinct known AddChoice return addresses appear in the window (stale value).
+  if (in.callsite_targets_foreign_image && in.stack_words &&
+      in.stack_word_count > in.stack_scan_start + 1u) {
     const std::size_t limit = (std::min)(in.stack_word_count, kMaxStackScanWords);
-    for (std::size_t i = 0; i < limit; ++i) {
+    std::uint32_t matched_return = 0u;
+    CallerKind matched_kind = CallerKind::rejected;
+    bool matched_other = false;
+    std::uint32_t other_return = 0u;
+
+    for (std::size_t i = in.stack_scan_start; i + 1u < limit; ++i) {
       const auto word = in.stack_words[i];
-      if (word == in.info_return)
-        return {CallerKind::info, CallerSource::stack_scan, word, true};
-      if (word == in.choice_return)
-        return {CallerKind::choice, CallerSource::stack_scan, word, true};
-      if (is_known_add_return(word, in.known_add_returns, in.known_add_return_count))
-        return {CallerKind::rejected, CallerSource::stack_other_add_caller, word, true};
+      const bool is_info = word == in.info_return;
+      const bool is_choice = word == in.choice_return;
+      const bool is_other =
+          !is_info && !is_choice &&
+          is_known_add_return(word, in.known_add_returns, in.known_add_return_count);
+      if (!is_info && !is_choice && !is_other)
+        continue;
+      // Both Gothic2.exe AddChoice call sites push 0 (number) directly before `call`.
+      if (in.stack_words[i + 1u] != in.expected_number)
+        continue;
+      if (is_other) {
+        if (matched_return != 0u)
+          return {CallerKind::rejected, CallerSource::stack_ambiguous, word, true};
+        matched_other = true;
+        if (!other_return)
+          other_return = word;
+        continue;
+      }
+      if (matched_other || (matched_return != 0u && matched_return != word))
+        return {CallerKind::rejected, CallerSource::stack_ambiguous, word, true};
+      matched_return = word;
+      matched_kind = is_info ? CallerKind::info : CallerKind::choice;
     }
+
+    if (matched_other)
+      return {CallerKind::rejected, CallerSource::stack_other_add_caller, other_return, true};
+    if (matched_return != 0u)
+      return {matched_kind, CallerSource::stack_scan, matched_return, true};
   }
 
   return {CallerKind::rejected, CallerSource::stack_not_found, in.direct_caller, true};
@@ -654,15 +744,15 @@ inline CallerResolution confirm_add_caller_context(const CallerResolution& candi
                                                    const AddCallContext& ctx) noexcept {
   if (!candidate.chained || candidate.kind == CallerKind::rejected)
     return candidate;
+  const bool common = ctx.collection_depth == 1u && ctx.view_matches_rows &&
+                      ctx.view_matches_manager && ctx.before_matches_count && ctx.number == 0;
   if (candidate.kind == CallerKind::info) {
-    const bool ok = ctx.info_open && ctx.view_matches_rows && ctx.view_matches_manager &&
-                    ctx.number == 0 && ctx.info_readable;
+    const bool ok = common && ctx.info_open && ctx.info_readable && ctx.info_not_duplicate;
     return ok ? candidate
               : CallerResolution{CallerKind::rejected, CallerSource::context_rejected,
                                  candidate.engine_return, true};
   }
-  const bool ok = ctx.choice_open && ctx.view_matches_rows && ctx.view_matches_manager &&
-                  ctx.number == 0 && ctx.choice_readable;
+  const bool ok = common && ctx.choice_open && ctx.choice_readable;
   return ok ? candidate
             : CallerResolution{CallerKind::rejected, CallerSource::context_rejected,
                                candidate.engine_return, true};

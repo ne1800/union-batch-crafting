@@ -575,44 +575,105 @@ void test_shared_hook_lifecycle_and_safety() {
     provider.return_self_next = false;
     const auto post_fail = hook.install(
         api, &origin_marker, &handler_a, uh::HookType::call_patch,
-        [](const uh::HookInformation*, uh::HookType) noexcept { return true; },
+        [](const uh::HookInformation*, uh::HookType) noexcept { return uh::HandleLayout::valid; },
         [](const uh::HookInformation*, void*) noexcept { return false; });
     check(post_fail == uh::Issue::callsite_not_patched,
           "failed post-install check returns callsite_not_patched");
-    check(!hook.active() && provider.disable_calls == 3,
+    check(!hook.active() && !hook.quarantined() && provider.disable_calls == 3,
           "failed post-install check rolls back via Disable");
+
+    // N1: unexpected type whose handle layout still permits safe Disable() -> rolls back!
+    const auto unexpected_type = hook.install(
+        api, &origin_marker, &handler_a, uh::HookType::call_patch,
+        [](const uh::HookInformation*, uh::HookType) noexcept {
+          return uh::HandleLayout::unexpected_type_disableable;
+        },
+        [](const uh::HookInformation*, void*) noexcept { return true; });
+    check(unexpected_type == uh::Issue::unexpected_hook_type,
+          "N1: unexpected disableable handle returns unexpected_hook_type");
+    check(!hook.active() && !hook.quarantined() && provider.disable_calls == 4,
+          "N1: unexpected disableable handle rolls back cleanly via Disable");
+
+    // N1: unrecoverable handle layout (e.g., inner OOM holder==nullptr) -> NEVER calls Disable(),
+    // quarantines the SharedHookHandle and refuses subsequent install attempts.
+    const auto disables_before_unrec = provider.disable_calls;
+    const auto unrec = hook.install(
+        api, &origin_marker, &handler_a, uh::HookType::call_patch,
+        [](const uh::HookInformation*, uh::HookType) noexcept {
+          return uh::HandleLayout::unrecoverable;
+        },
+        [](const uh::HookInformation*, void*) noexcept { return true; });
+    check(unrec == uh::Issue::handle_unrecoverable,
+          "N1: unrecoverable handle returns handle_unrecoverable");
+    check(!hook.active() && hook.quarantined() && provider.disable_calls == disables_before_unrec,
+          "N1: unrecoverable handle skips Disable and quarantines hook");
+
+    const auto creates_before_retry = provider.create_calls;
+    check(hook.install(api, &origin_marker, &handler_a, uh::HookType::call_patch) ==
+              uh::Issue::handle_unrecoverable,
+          "N1: quarantined hook refuses subsequent installs");
+    check(provider.create_calls == creates_before_retry,
+          "N1: quarantined hook does not call Create again");
     check(!provider.crash_detected, "no crash in any failure rollback");
   }
 
-  // 3. HookInformation 8-byte layout validation (inner OOM / null holder detection).
+  // 3. HookInformation 8-byte layout inspection (inner OOM / Detours CHookInfo / type checks).
   {
     Memory mem;
     mem.add(0x30000000u, 0x100u);
+    mem.add(0x31000000u, 0x100u);
     mem.write_u32(0x30000010u, 1u);          // Type = Hook_CallPatch
     mem.write_u32(0x30000014u, 0x30000040u); // holder
     mem.write_u32(0x30000040u, 0x31000000u); // *holder != nullptr
-    check(uh::verify_hook_information_layout(mem.reader(), 0x30000010u, uh::HookType::call_patch),
+    check(uh::inspect_hook_information_layout(mem.reader(), 0x30000010u,
+                                              uh::HookType::call_patch) == uh::HandleLayout::valid,
           "valid CallPatch HookInformation layout passes");
 
     mem.write_u32(0x30000040u, 0u); // *holder == nullptr (disabled/corrupt)
-    check(!uh::verify_hook_information_layout(mem.reader(), 0x30000010u, uh::HookType::call_patch),
-          "null *holder rejected before GetReturnAddress");
+    check(
+        uh::inspect_hook_information_layout(mem.reader(), 0x30000010u, uh::HookType::call_patch) ==
+            uh::HandleLayout::unrecoverable,
+        "null *holder classified as unrecoverable");
 
     mem.write_u32(0x30000014u, 0u); // holder == nullptr (inner shi_malloc(4) OOM)
-    check(!uh::verify_hook_information_layout(mem.reader(), 0x30000010u, uh::HookType::call_patch),
-          "null holder (OOM) rejected before GetReturnAddress");
+    check(
+        uh::inspect_hook_information_layout(mem.reader(), 0x30000010u, uh::HookType::call_patch) ==
+            uh::HandleLayout::unrecoverable,
+        "null holder (OOM) classified as unrecoverable");
 
-    mem.write_u32(0x30000010u, 0u); // Type == Detours while CallPatch expected
+    // Unknown Type (99) -> unrecoverable.
+    mem.write_u32(0x30000010u, 99u);
     mem.write_u32(0x30000014u, 0x30000040u);
     mem.write_u32(0x30000040u, 0x31000000u);
-    check(!uh::verify_hook_information_layout(mem.reader(), 0x30000010u, uh::HookType::call_patch),
-          "unexpected Detours type rejected when CallPatch requested");
+    check(
+        uh::inspect_hook_information_layout(mem.reader(), 0x30000010u, uh::HookType::call_patch) ==
+            uh::HandleLayout::unrecoverable,
+        "unknown HookType classified as unrecoverable");
+
+    // Type == Detours with null CHookInfo::info -> unrecoverable.
+    mem.write_u32(0x30000010u, 0u);
+    mem.write_u32(0x31000000u, 1u); // refcount
+    mem.write_u32(0x31000004u, 0u); // THookInfo* == nullptr
+    check(
+        uh::inspect_hook_information_layout(mem.reader(), 0x30000010u, uh::HookType::call_patch) ==
+            uh::HandleLayout::unrecoverable,
+        "Detours handle with null CHookInfo::info classified as unrecoverable");
+
+    // Type == Detours with valid CHookInfo::info while CallPatch requested -> disableable!
+    mem.write_u32(0x31000004u, 0x31000080u); // non-null THookInfo*
+    check(
+        uh::inspect_hook_information_layout(mem.reader(), 0x30000010u, uh::HookType::call_patch) ==
+            uh::HandleLayout::unexpected_type_disableable,
+        "unexpected Detours type with valid CHookInfo classified as disableable");
+    check(uh::inspect_hook_information_layout(mem.reader(), 0x30000010u, uh::HookType::detours) ==
+              uh::HandleLayout::valid,
+          "valid Detours handle passes when Detours requested");
   }
 }
 
 void test_caller_identification() {
-  const uh::AddCallContext valid_info{true, false, true, true, 0, true, false};
-  const uh::AddCallContext valid_choice{false, true, true, true, 0, false, true};
+  const uh::AddCallContext valid_info{true, false, true, true, 0, true, false, 1u, true, true};
+  const uh::AddCallContext valid_choice{false, true, true, true, 0, false, true, 1u, true, true};
 
   // 1. Strict mode preserves exact legacy _ReturnAddress() check.
   {
@@ -647,9 +708,10 @@ void test_caller_identification() {
     check(r.kind == uh::CallerKind::info && r.source == uh::CallerSource::direct && !r.chained,
           "shared mode direct info hit (L1: UBC outermost)");
 
-    std::array<std::uint32_t, 1> stale{{ubc::selection_abi::info_add_return}};
+    std::array<std::uint32_t, 4> stale{{0u, ubc::selection_abi::info_add_return, 0u, 0u}};
     in.direct_caller = 0x00661c76u; // END fallback caller in Gothic2.exe
     in.foreign_image_caller = false;
+    in.callsite_targets_foreign_image = true;
     in.stack_words = stale.data();
     in.stack_word_count = stale.size();
     r = uh::resolve_add_caller(in, valid_info);
@@ -671,6 +733,7 @@ void test_caller_identification() {
     in.strict_mode = false;
     in.direct_caller = 0x50001020u;
     in.foreign_image_caller = true;
+    in.callsite_targets_foreign_image = true;
     in.backtrace = bt.data();
     in.backtrace_count = bt.size();
     auto r = uh::resolve_add_caller(in, valid_info);
@@ -684,7 +747,7 @@ void test_caller_identification() {
 
     // Backtrace hits another engine frame (e.g. 0x661c76 or Update 0x74c117) first:
     // must reject immediately and NOT fall back to stack scan even if stale 0x661b72 exists!
-    std::array<std::uint32_t, 1> stale{{ubc::selection_abi::info_add_return}};
+    std::array<std::uint32_t, 4> stale{{0u, ubc::selection_abi::info_add_return, 0u, 0u}};
     bt[2] = 0x00661c76u;
     in.stack_words = stale.data();
     in.stack_word_count = stale.size();
@@ -694,16 +757,19 @@ void test_caller_identification() {
           "backtrace finding another engine caller rejects without stack-scan fallback");
   }
 
-  // 4. Shared mode: FPO fallback (backtrace does not reach Gothic2.exe) -> bounded stack scan.
+  // 4. Shared mode: hardened FPO stack scan (C1 stale-value & fail-closed checks).
   {
     std::array<std::uint32_t, 2> fpo_bt{{0x50001020u, 0x50001080u}};
-    std::vector<std::uint32_t> stack(350, 0xdeadbeefu);
-    stack[300] = ubc::selection_abi::info_add_return;
+    std::vector<std::uint32_t> stack(uh::kMaxStackScanWords, 0xdeadbeefu);
+    stack[0] = 0u; // observe_add's own stack argument `number`
+    stack[96] = ubc::selection_abi::info_add_return;
+    stack[97] = 0u; // Gothic2.exe pushed `number = 0` directly before call
 
     uh::CallerProbeInput in{};
     in.strict_mode = false;
     in.direct_caller = 0x50001020u;
     in.foreign_image_caller = true;
+    in.callsite_targets_foreign_image = true;
     in.backtrace = fpo_bt.data();
     in.backtrace_count = fpo_bt.size();
     in.stack_words = stack.data();
@@ -711,31 +777,96 @@ void test_caller_identification() {
 
     auto r = uh::resolve_add_caller(in, valid_info);
     check(r.kind == uh::CallerKind::info && r.source == uh::CallerSource::stack_scan && r.chained,
-          "FPO stack scan finds info_add_return across large foreign frame");
+          "C1: FPO stack scan accepts unique {info_add_return, 0} within tight window");
 
-    // Other AddChoice caller (0x661c76 / 0x66266a) closer to top of stack blocks stale 0x661b72!
-    stack[40] = 0x00661c76u;
+    // Without live foreign E8 call-site redirect, FPO stack scan is refused.
+    in.callsite_targets_foreign_image = false;
     r = uh::resolve_add_caller(in, valid_info);
-    check(r.kind == uh::CallerKind::rejected &&
-              r.source == uh::CallerSource::stack_other_add_caller,
-          "closer non-info AddChoice return blocks older stale info_add_return on stack");
+    check(r.kind == uh::CallerKind::rejected && r.source == uh::CallerSource::stack_not_found,
+          "C1: FPO stack scan blocked when E8 callsite does not target foreign image");
+    in.callsite_targets_foreign_image = true;
 
-    stack[40] = ubc::selection_abi::choice_add_return;
-    r = uh::resolve_add_caller(in, valid_choice);
-    check(r.kind == uh::CallerKind::choice && r.source == uh::CallerSource::stack_scan && r.chained,
-          "FPO stack scan finds closer choice_add_return ahead of older info_add_return");
+    // Isolated stale info_add_return WITHOUT pushed number==0 immediately above -> ignored.
+    stack[97] = 0x12345678u;
+    r = uh::resolve_add_caller(in, valid_info);
+    check(r.kind == uh::CallerKind::rejected && r.source == uh::CallerSource::stack_not_found,
+          "C1: stale info_add_return without matching number==0 slot ignored");
+    stack[97] = 0u;
 
-    // Beyond kMaxStackScanWords -> rejected.
+    // Stale info_add_return at index 0 (observe_add's own argument slot) -> ignored.
+    {
+      std::vector<std::uint32_t> slot0(32, 0xdeadbeefu);
+      slot0[0] = ubc::selection_abi::info_add_return;
+      slot0[1] = 0u;
+      auto in0 = in;
+      in0.stack_words = slot0.data();
+      in0.stack_word_count = slot0.size();
+      r = uh::resolve_add_caller(in0, valid_info);
+      check(r.kind == uh::CallerKind::rejected && r.source == uh::CallerSource::stack_not_found,
+            "C1: stack_words[0] (own argument slot) is never scanned as return address");
+    }
+
+    // C1 core stale-value case: stale {0x661b72, 0} inside foreign hook frame AHEAD OF
+    // the real {0x661c76, 0} END-line return -> MUST fail closed (stack_ambiguous)!
+    {
+      std::vector<std::uint32_t> stale_ahead(uh::kMaxStackScanWords, 0xdeadbeefu);
+      stale_ahead[0] = 0u;
+      stale_ahead[12] = ubc::selection_abi::info_add_return; // stale value in hook locals
+      stale_ahead[13] = 0u;
+      stale_ahead[48] = 0x00661c76u; // actual END caller return above the foreign frame
+      stale_ahead[49] = 0u;
+      auto in_stale = in;
+      in_stale.stack_words = stale_ahead.data();
+      in_stale.stack_word_count = stale_ahead.size();
+      r = uh::resolve_add_caller(in_stale, valid_info);
+      check(r.kind == uh::CallerKind::rejected && r.source == uh::CallerSource::stack_ambiguous,
+            "C1: stale {info_add_return, 0} ahead of real {0x661c76, 0} fails closed");
+    }
+
+    // Stale {0x661b72, 0} AND {0x661d8b, 0} in the same tight window -> fails closed!
+    {
+      std::vector<std::uint32_t> mixed(uh::kMaxStackScanWords, 0xdeadbeefu);
+      mixed[0] = 0u;
+      mixed[12] = ubc::selection_abi::info_add_return;
+      mixed[13] = 0u;
+      mixed[48] = ubc::selection_abi::choice_add_return;
+      mixed[49] = 0u;
+      auto in_mixed = in;
+      in_mixed.stack_words = mixed.data();
+      in_mixed.stack_word_count = mixed.size();
+      r = uh::resolve_add_caller(in_mixed, valid_info);
+      check(r.kind == uh::CallerKind::rejected && r.source == uh::CallerSource::stack_ambiguous,
+            "C1: conflicting info+choice returns in stack window fail closed");
+    }
+
+    // Only another AddChoice caller {0x661c76, 0} -> stack_other_add_caller.
+    {
+      std::vector<std::uint32_t> other(64, 0xdeadbeefu);
+      other[0] = 0u;
+      other[20] = 0x00661c76u;
+      other[21] = 0u;
+      auto in_other = in;
+      in_other.stack_words = other.data();
+      in_other.stack_word_count = other.size();
+      r = uh::resolve_add_caller(in_other, valid_info);
+      check(r.kind == uh::CallerKind::rejected &&
+                r.source == uh::CallerSource::stack_other_add_caller,
+            "C1: non-info AddChoice caller {0x661c76, 0} rejected");
+    }
+
+    // Beyond tightened kMaxStackScanWords (192 DWORDs) -> rejected.
     std::vector<std::uint32_t> deep(uh::kMaxStackScanWords + 16u, 0x11111111u);
+    deep[0] = 0u;
     deep[uh::kMaxStackScanWords + 4u] = ubc::selection_abi::info_add_return;
+    deep[uh::kMaxStackScanWords + 5u] = 0u;
     in.stack_words = deep.data();
     in.stack_word_count = deep.size();
     r = uh::resolve_add_caller(in, valid_info);
     check(r.kind == uh::CallerKind::rejected && r.source == uh::CallerSource::stack_not_found,
-          "stack scan respects kMaxStackScanWords bound");
+          "C1: stack scan respects tightened kMaxStackScanWords bound");
   }
 
-  // 5. Context confirmation for chained callers.
+  // 5. Context confirmation for chained callers (including depth, count, duplicate checks).
   {
     std::array<std::uint32_t, 2> bt{{0x50001020u, ubc::selection_abi::info_add_return}};
     uh::CallerProbeInput in{};
@@ -770,6 +901,21 @@ void test_caller_identification() {
     check(uh::resolve_add_caller(in, bad).source == uh::CallerSource::context_rejected,
           "chained info rejected when text-0x30 is not a valid SelectionInfo");
 
+    bad = valid_info;
+    bad.collection_depth = 2u;
+    check(uh::resolve_add_caller(in, bad).source == uh::CallerSource::context_rejected,
+          "chained info rejected on nested collection_depth!=1");
+
+    bad = valid_info;
+    bad.before_matches_count = false;
+    check(uh::resolve_add_caller(in, bad).source == uh::CallerSource::context_rejected,
+          "chained info rejected when view count before != rows.count");
+
+    bad = valid_info;
+    bad.info_not_duplicate = false;
+    check(uh::resolve_add_caller(in, bad).source == uh::CallerSource::context_rejected,
+          "chained info rejected on duplicate SelectionInfo instance");
+
     bt[1] = ubc::selection_abi::choice_add_return;
     auto bad_c = valid_choice;
     bad_c.choice_open = false;
@@ -780,6 +926,11 @@ void test_caller_identification() {
     bad_c.choice_readable = false;
     check(uh::resolve_add_caller(in, bad_c).source == uh::CallerSource::context_rejected,
           "chained choice rejected when ChoiceSnapshot is invalid");
+
+    bad_c = valid_choice;
+    bad_c.before_matches_count = false;
+    check(uh::resolve_add_caller(in, bad_c).source == uh::CallerSource::context_rejected,
+          "chained choice rejected when view count before != choice_count");
   }
 }
 

@@ -1282,12 +1282,15 @@ void __fastcall observe_clear(void* view, void* unused) {
   if (own) {
     ++collection_depth;
     rows.begin(reinterpret_cast<std::uint32_t>(view),
-               caller == a::info_clear_return && collection_depth == 1);
-    if (caller != a::info_clear_return)
+               !add_observer_disabled && caller == a::info_clear_return && collection_depth == 1);
+    if (add_observer_disabled)
+      rows.reject("info.add_disabled", 0, 1);
+    else if (caller != a::info_clear_return)
       rows.reject("info.clear_caller", a::info_clear_return, caller);
     else if (collection_depth != 1)
       rows.reject("info.clear_depth", 1, collection_depth);
-    choice_collection = caller == a::choice_clear_return && collection_depth == 1;
+    choice_collection =
+        !add_observer_disabled && caller == a::choice_clear_return && collection_depth == 1;
     choice_count = 0;
   }
   SetLastError(error);
@@ -1331,6 +1334,15 @@ static void record_shared_add_caller(const uh::CallerResolution& resolved) noexc
 }
 void __fastcall observe_add(void* view, void* text, int number) {
   const auto error = GetLastError();
+  if (add_observer_disabled) {
+    // Defense-in-depth for quarantined/disabled observation: never touch rows or
+    // choice_collection; forward straight to the unpatched engine AddChoice.
+    auto* const target =
+        original_add ? original_add : reinterpret_cast<a::AddChoice>(a::add_hook.address);
+    SetLastError(error);
+    target(view, text, number);
+    return;
+  }
   const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
   const bool own = own_thread();
   const auto address = reinterpret_cast<std::uint32_t>(view);
@@ -1359,19 +1371,36 @@ void __fastcall observe_add(void* view, void* text, int number) {
     } else {
       const auto candidate = uh::resolve_live_add_caller_candidate(
           module, static_cast<std::uint32_t>(caller), _AddressOfReturnAddress(), false);
-      if (candidate.kind == uh::CallerKind::info && text_address >= 0x30)
+      bool info_not_duplicate = true;
+      if (candidate.kind == uh::CallerKind::info && text_address >= 0x30) {
         info = ubc::read_selection_info(memory, text_address - 0x30);
+        if (info.valid) {
+          for (std::size_t i = 0; i < rows.count; ++i) {
+            if (rows.rows[i].instance == info.instance) {
+              info_not_duplicate = false;
+              break;
+            }
+          }
+        }
+      }
       if (candidate.kind == uh::CallerKind::choice)
         choice = ubc::read_choice(memory, s::information_manager, text_address);
       std::uint32_t manager_view = 0;
       const bool manager_ok = read(s::information_manager + a::manager_choice, manager_view);
+      const bool before_matches_count =
+          before >= 0 && (candidate.kind == uh::CallerKind::info
+                              ? static_cast<std::size_t>(before) == rows.count
+                              : static_cast<std::size_t>(before) == choice_count);
       const uh::AddCallContext ctx{rows.valid,
                                    choice_collection,
                                    rows.view == address,
                                    manager_ok && manager_view == address,
                                    number,
                                    info.valid,
-                                   choice.valid && before >= 0 && choice.index == before};
+                                   choice.valid && before >= 0 && choice.index == before,
+                                   collection_depth,
+                                   before_matches_count,
+                                   info_not_duplicate};
       resolved = uh::confirm_add_caller_context(candidate, ctx);
       record_shared_add_caller(resolved);
     }
