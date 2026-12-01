@@ -508,20 +508,34 @@ static bool observe_script_notice(std::uint32_t game, bool& pending) noexcept {
 #endif
 void __fastcall after_frame(void* game, void* manager) {
   const auto error = GetLastError();
+  const auto thread = static_cast<LONG>(GetCurrentThreadId());
+  if (!ReadAcquire(&installed)) {
+    SetLastError(error);
+    return;
+  }
+  // An existing owner can retire a pending document even during world teardown.
+  const auto owner = ReadAcquire(&engine_thread);
+  if (owner == thread) {
+    ui.retry_context_cleanup();
+#ifdef UBC_ENABLE_DNDR
+    if (dndr_active)
+      retry_forge_context_cleanup();
+#endif
+  }
   std::uint32_t current = 0, owned = 0;
-  if (!InterlockedCompareExchange(&installed, 0, 0) || !read(a::game_pointer, current) ||
+  if ((owner && owner != thread) || !read(a::game_pointer, current) ||
       current != reinterpret_cast<std::uintptr_t>(game) ||
       !field(reinterpret_cast<std::uint32_t>(manager), 0xc, owned) || owned != current) {
     SetLastError(error);
     return;
   }
-  const auto thread = static_cast<LONG>(GetCurrentThreadId());
-  const auto owner = InterlockedCompareExchange(&engine_thread, thread, 0);
-  if ((owner && owner != thread) || disabled) {
+  const auto bound = owner ? owner : InterlockedCompareExchange(&engine_thread, thread, 0);
+  if ((bound && bound != thread) || disabled) {
     SetLastError(error);
     return;
   }
-  ui.retry_context_cleanup();
+  static const bool prewarmed = (ubc::NativeSelectionUi::prewarm_gamepad(), true);
+  (void)prewarmed;
 #ifdef UBC_PLAYER_RELEASE
   if (script_notice.handle(
           [&](bool& pending) { return observe_script_notice(current, pending); })) {

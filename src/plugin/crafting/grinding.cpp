@@ -191,6 +191,12 @@ bool matches_grind_preview_scope(void* object,
 bool grind_after_private_copy(void*, const shpreview::FrameObservation& expected) noexcept {
   return grind_thread_bound(expected.current_thread) && bc::idle_for_preview();
 }
+// Between ledger reads the two evaluations run only local C++ on the bound
+// thread. Every call out to the live source is bracketed by full observations.
+bool grind_before_private_read(void*, const shpreview::FrameObservation& expected) noexcept {
+  const auto thread = grind_preview_current_thread();
+  return thread == expected.current_thread && grind_thread_bound(thread) && bc::idle_for_preview();
+}
 bool grind_preview_station_path(const Context& c) noexcept {
   return cool_runtime_path().valid && end_path(c.station).valid &&
          matches_station_profile(c.station, cat::Station::grind);
@@ -250,7 +256,7 @@ GrindPreviewLease::GrindPreviewLease(const Context& c, bool include_selection) n
   const bool captured = grind_preview_reader->capture_selection(
       PreviewRecording::active ? memory : grind_recording_memory,
       {&grind_preview_scope, observe_grind_preview_scope, matches_grind_preview_scope,
-       grind_after_private_copy},
+       grind_after_private_copy, grind_before_private_read},
       expected, before, choice);
   statistics = grind_preview_reader->statistics();
   if (!captured) {

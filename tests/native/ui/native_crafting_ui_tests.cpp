@@ -19,6 +19,105 @@ namespace m = ubc::native_menu;
 
 #include "call_only_guard_tests.hpp"
 
+void test_gamepad_context() {
+  struct Engine {
+    bool loaded = false, verified = true, mapped = true, safe = true, ctor = true,
+         registration = true, detachable = true, dtor = true;
+    unsigned acquires = 0, current_checks = 0, constructors = 0, detaches = 0, destructors = 0;
+    std::vector<std::string> events;
+    bool present() const { return loaded; }
+    bool acquire() {
+      ++acquires;
+      return verified;
+    }
+    bool current() {
+      ++current_checks;
+      return mapped;
+    }
+    bool available() const { return safe; }
+    bool construct() {
+      ++constructors;
+      return ctor;
+    }
+    bool enable() const { return registration; }
+    unsigned address() const { return 0x4000; }
+    bool detach_and_release() {
+      ++detaches;
+      return detachable;
+    }
+    bool destroy() {
+      ++destructors;
+      return dtor;
+    }
+    void report(const char* name) { events.emplace_back(name); }
+  } engine;
+  ui::GamepadIdentity identity;
+  ui::GamepadContext pad;
+  std::uint32_t owner = 0;
+  auto open = [&] { return pad.open_pad_context(engine, identity, owner); };
+  check(std::string_view(open()) == "ui_gamepad_absent" && !open() && !engine.acquires,
+        "absence is reported once and does not consume the identity attempt");
+  engine.loaded = true;
+  engine.verified = false;
+  check(std::string_view(open()) == "ui_gamepad_unverified" && !identity.known_gamepad(engine) &&
+            engine.acquires == 1 && !engine.current_checks,
+        "unverified module is never registered or hashed twice");
+  identity = {};
+  engine.verified = true;
+  check(identity.known_gamepad(engine), "startup can identify the loaded module");
+  engine.mapped = false;
+  check(std::string_view(open()) == "ui_gamepad_unverified" && !engine.constructors,
+        "opening rechecks the warmed mapping");
+  engine.mapped = true;
+  engine.safe = false;
+  check(std::string_view(open()) == "ui_gamepad_context_unavailable" && !engine.constructors,
+        "unavailable document code or callback list prevents construction");
+  engine.safe = true;
+  check(std::string_view(open()) == "ui_gamepad_document_context" && owner == engine.address() &&
+            engine.acquires == 2,
+        "verified current identity opens the context");
+  pad.retry_context_cleanup(engine);
+  check(!engine.detaches, "active context survives frame cleanup");
+  engine.detachable = false;
+  pad.close_pad_context(engine, owner);
+  check(!owner && engine.detaches == 1 && !engine.destructors &&
+            std::string_view(open()) == "ui_gamepad_context_unavailable" &&
+            engine.constructors == 1,
+        "pending document cannot be reconstructed or destroyed");
+  for (int i = 0; i < 10; ++i)
+    pad.retry_context_cleanup(engine);
+  check(engine.detaches == 2 && engine.events.size() == 1, "failed retries back off");
+  engine.detachable = true;
+  pad.retry_context_cleanup(engine);
+  pad.retry_context_cleanup(engine);
+  check(engine.detaches == 3 && engine.destructors == 1 &&
+            engine.events == std::vector<std::string>{"ui_gamepad_context_cleanup_pending",
+                                                      "ui_gamepad_context_cleanup_complete"},
+        "successful retry destroys once and reports recovery");
+  engine.dtor = false;
+  engine.registration = false;
+  check(std::string_view(open()) == "ui_gamepad_context_unavailable" && !owner &&
+            engine.destructors == 2 &&
+            engine.events.back() == "ui_gamepad_context_cleanup_unverified",
+        "failed registration attempts teardown and quarantines a faulted destructor");
+  pad.close_pad_context(engine, owner);
+  for (int i = 0; i < 128; ++i)
+    pad.retry_context_cleanup(engine);
+  check(std::string_view(open()) == "ui_gamepad_context_unavailable" && engine.constructors == 2 &&
+            engine.destructors == 2,
+        "quarantined storage is never retried or reused");
+  ui::GamepadContext fresh;
+  engine.ctor = false;
+  check(std::string_view(fresh.open_pad_context(engine, identity, owner)) ==
+            "ui_gamepad_context_unavailable",
+        "constructor fault quarantines its storage");
+  engine.ctor = true;
+  check(std::string_view(fresh.open_pad_context(engine, identity, owner)) ==
+                "ui_gamepad_context_unavailable" &&
+            engine.constructors == 3 && !owner,
+        "partially constructed document is never reconstructed");
+}
+
 void test_callback_teardown_state() {
   using State = ui::CallbackState;
   struct List {
@@ -257,6 +356,7 @@ void test_menu_code_guards() {
   check_table(ui::string_sites.data(), ui::string_sites.size());
   check_table(ui::language_sites.data(), ui::language_sites.size());
   check_table(ui::callback_cleanup_sites.data(), ui::callback_cleanup_sites.size());
+  check_table(ui::document_sites.data(), ui::document_sites.size());
 
   const ubc::ReadOnlyMemory empty{
       nullptr, [](void*, std::uint32_t, void*, std::size_t) noexcept { return false; }};
@@ -373,6 +473,7 @@ int test_local_exe_code_guards(const char* path) {
   mutate_table(ui::string_sites.data(), ui::string_sites.size());
   mutate_table(ui::language_sites.data(), ui::language_sites.size());
   mutate_table(ui::callback_cleanup_sites.data(), ui::callback_cleanup_sites.size());
+  mutate_table(ui::document_sites.data(), ui::document_sites.size());
   std::printf("native_crafting_ui local exe code guards: %u checks, %u failures\n", checks,
               failures);
   return failures ? EXIT_FAILURE : EXIT_SUCCESS;
@@ -897,6 +998,7 @@ int main(int argc, [[maybe_unused]] char** argv) {
   test_child_membership();
   test_menu_view();
   test_callback_teardown_state();
+  test_gamepad_context();
   test_call_only_guards();
   test_owned_view_contract();
   test_menu_code_guards();

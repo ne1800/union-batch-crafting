@@ -26,6 +26,7 @@ void require(bool condition, const char* name) {
 }
 void check(const void* data, std::size_t size, const char* expected) {
   ubc::Sha256 whole;
+  whole.update_words(nullptr, 0);
   whole.update(nullptr, 0);
   whole.update(data, size);
   require(hex(whole.finish()) == expected, "complete message");

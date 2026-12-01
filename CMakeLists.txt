@@ -23,6 +23,12 @@ add_executable(ubc_core_tests tests/native/core/core_tests.cpp)
 target_include_directories(ubc_core_tests PRIVATE include)
 add_executable(ubc_sha256_tests tests/native/core/sha256_tests.cpp)
 target_include_directories(ubc_sha256_tests PRIVATE include)
+add_executable(ubc_sha256_portable_tests tests/native/core/sha256_tests.cpp)
+target_include_directories(ubc_sha256_portable_tests PRIVATE include)
+target_compile_definitions(
+    ubc_sha256_portable_tests
+    PRIVATE UBC_SHA256_PORTABLE_ONLY
+)
 add_executable(ubc_menu_model_tests tests/native/ui/menu_model_tests.cpp)
 target_include_directories(ubc_menu_model_tests PRIVATE include)
 add_executable(
@@ -85,6 +91,7 @@ add_test(
 )
 add_test(NAME core COMMAND ubc_core_tests)
 add_test(NAME sha256 COMMAND ubc_sha256_tests)
+add_test(NAME sha256_portable COMMAND ubc_sha256_portable_tests)
 add_test(NAME menu_model COMMAND ubc_menu_model_tests)
 add_test(NAME station_snapshot COMMAND ubc_station_snapshot_tests)
 add_test(NAME runtime_script COMMAND ubc_runtime_script_tests)
@@ -396,6 +403,7 @@ if(UBC_SANITIZE AND NOT WIN32)
     )
     foreach(
         target
+        ubc_sha256_portable_tests
         ubc_station_snapshot_tests
         ubc_runtime_script_tests
         ubc_hand_snapshot_tests

@@ -36,6 +36,7 @@ public:
   void* object() noexcept { return window_.object(); }
   bool opened() const noexcept { return window_.opened(); }
   bool owns_input() const noexcept { return window_.owns_input(); }
+  void retry_context_cleanup() noexcept { window_.retry_context_cleanup(); }
   static bool focused() noexcept { return NativeSelectionUi::focused(); }
   static bool buttons_held() noexcept { return NativeSelectionUi::buttons_held(); }
   static bool callback_is_top(std::uint32_t callback) noexcept {

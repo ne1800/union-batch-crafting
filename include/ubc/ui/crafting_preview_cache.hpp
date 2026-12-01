@@ -139,7 +139,8 @@ public:
   void abort_recording(Miss reason) noexcept {
     if (recording_)
       miss_ = reason;
-    invalidate();
+    // The active adapter must still forward reads until finish() releases it.
+    ready_ = recording_ = false;
   }
 
   void finish(const CraftingPreviewKey& key, bool quantity_available,
