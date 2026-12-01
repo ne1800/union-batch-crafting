@@ -17,6 +17,7 @@
 #include <intrin.h>
 #include <memory>
 #include "../../helpers/cool_predebit_host_calls.hpp"
+#include "../../helpers/selection_ui_host.hpp"
 #include "ubc/stations/station_end_contract.hpp"
 
 namespace bridge_test {
@@ -26,6 +27,7 @@ constexpr DWORD incoming = 0x12345678, removed = 0x23456789, original_error = 0x
 constexpr DWORD native_fault = 0xe042bb01, reader_fault = 0xe042bb02, restore_fault = 0xe042bb03;
 enum class Mode {
   normal,
+  leave_world,
   null_return,
   item_noop,
   wrong_info,
@@ -982,6 +984,13 @@ void finish_result(Host& h) {
              success.quantity_receipt_required && !h.result.permits_next(),
          "exakte Menge 2 bleibt bis zur eigenen Textquittung gesperrt");
   const auto notice = ubc::crafting_ui::success_notice(success);
+  if (mode == Mode::leave_world) {
+    expect(cool_host::leave_open_receipt() && h.result.state() == State::idle &&
+               h.result.permits_next() && !h.result.acknowledge_quantity_receipt(success.receipt) &&
+               h.originals == 1,
+           "world exit retires the open receipt, balances its pause and never repeats the order");
+    return;
+  }
   ubc::crafting_ui::Frame rendered;
   const auto failed = ubc::crafting_ui::submit_success(
       rendered, notice, 1280, 720, ubc::ui_text::de::table, [](const auto&) { return false; });
@@ -990,6 +999,12 @@ void finish_result(Host& h) {
              !h.result.permits_next(),
          "fehlende oder fremde Ausgabe liefert keine Quittung");
   const bool lost_during_render = mode == Mode::null_return;
+  if (mode == Mode::post_split_focus) {
+    expect(!cool_host::open_receipt() && !h.result.permits_next(),
+           "a receipt verified without focus waits before its first open");
+    cool_host::set_focus(true);
+  }
+  expect(cool_host::open_receipt(), "verified receipt opens before the input interruption");
   expect(!cool_host::submit_notice(lost_during_render || mode == Mode::item_noop,
                                    mode != Mode::item_noop, lost_during_render) &&
              !h.result.permits_next(),
@@ -1366,11 +1381,17 @@ run_predebit_host(int argc, char** argv, unsigned char* storage, std::size_t siz
   bridge_test::CallSites calls;
   if (!calls.reserve(storage, size))
     return 3;
-  const PE exe(argv[2], ubc::station_abi::executable_sha256),
-      zbug(argv[4], ubc::zbug_end_compat::zbug_file_sha256),
+  PE exe(argv[2], ubc::station_abi::executable_sha256);
+  const PE zbug(argv[4], ubc::zbug_end_compat::zbug_file_sha256),
       core(argv[5], ubc::zbug_end_compat::union_file_sha256), crt(argv[6], n::dep::crt_sha256),
       zpe(argv[7], n::dep::parser_extender_sha256), renderer(argv[8], renderer_code::file_sha256);
   const Dat dat(argv[3]);
+  selection_host::test_window({&exe,
+                               [](void* ctx, std::uint32_t at, void* out, std::size_t n) noexcept {
+                                 std::memcpy(out, static_cast<const PE*>(ctx)->at(at, n), n);
+                                 return true;
+                               }},
+                              bridge_test::expect);
   if (!calls.create(exe))
     return 3;
   bridge_test::mode = bridge_test::Mode::deferred_preview;
@@ -1382,6 +1403,7 @@ run_predebit_host(int argc, char** argv, unsigned char* storage, std::size_t siz
     bridge_test::one(exe, dat, zbug, core, crt, zpe, renderer);
   }
   pre::runtime_ready = false;
+  cool_host::test_frame_cleanup(bridge_test::expect);
   std::printf(
       "cool_predebit_bridge: Versandzustand und isolierter Writer, %u Fälle, %u Prüfungen, %u Fehler\n",
       static_cast<unsigned>(bridge_test::Mode::deferred_preview) + 1, station_test::checks,

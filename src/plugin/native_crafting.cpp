@@ -177,6 +177,8 @@ extern "C" __declspec(dllexport) void __cdecl Game_Init() {
     install(true);
   SetLastError(error);
 }
+#endif
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_COOL_PREDEBIT_HOST_TEST)
 // Union emits these while the old world and its dialogue are still available.
 static void leave_world() {
   const auto error = GetLastError();

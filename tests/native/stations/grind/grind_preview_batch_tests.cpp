@@ -11,6 +11,22 @@
 #include <memory>
 #include <optional>
 
+namespace ubc::grind_preview_batch::detail {
+struct ReadSetFixture {
+  static auto next(const ReadSet& ledger) { return ledger.next_span_; }
+  static void use_private_check(FrameSource& source, FrameSource::Check check) {
+    source.before_private_read = source.after_private_copy = check;
+  }
+};
+// Ordinary evaluators cannot install the grind adapter's lightweight pre-read check.
+template <class T, class = void> constexpr bool exposes_pre_read = false;
+template <class T>
+constexpr bool exposes_pre_read<T, std::void_t<decltype(&T::before_private_read)>> = true;
+static_assert(!exposes_pre_read<FrameSource>);
+static_assert(!std::is_constructible_v<FrameSource, void*, FrameSource::Observe, FrameSource::Check,
+                                       FrameSource::Check, FrameSource::Check>);
+} // namespace ubc::grind_preview_batch::detail
+
 namespace preview_test {
 using namespace grind_runtime_test;
 namespace batch = ubc::grind_preview_batch;
@@ -197,26 +213,51 @@ void grouped_source_reads() {
     check(!input.copy(0x100f, bytes.data(), 5) && ledger->issue() == batch::Issue::overlap,
           "both sources reject a conflicting earlier dependency even within a sampled object");
   }
-  for (unsigned mode = 0; mode < 3; ++mode) {
-    Source source;
-    source.sparse = mode == 1;
-    source.move = mode == 2;
-    for (unsigned i = 0; i < 8; ++i) {
-      source.bytes[16 * i] = 3;
-      source.bytes[16 * i + 8] = static_cast<std::uint8_t>(16 * (i + 1));
-      source.bytes[16 * i + 9] = 0x10;
-    }
-    source.bytes[7 * 16 + 9] = source.bytes[7 * 16 + 8] = 0;
-    const auto memory = source.memory();
-    ubc::WorldNodeReads chain;
-    for (unsigned i = 0; i < 8; ++i) {
-      std::array<std::uint8_t, 12> actual{};
-      check(ubc::WorldNodeReads::copy(memory, 0x1000u + i * 16, actual.data(), actual.size()) &&
-                !std::memcmp(actual.data(), source.bytes.data() + i * 16, actual.size()),
-            "validated chain, changed plan and sparse fallback return the exact node");
-    }
-    check(mode != 0 || source.calls == 3,
-          "eight nodes use one exact read and two protected samples");
+  for (unsigned mode = 0; mode < 4; ++mode) {
+    const auto capture = [&](bool grouped) {
+      Source source;
+      source.sparse = mode == 1;
+      source.move = mode == 2;
+      for (unsigned i = 0; i < 8; ++i) {
+        source.bytes[16 * i] = 3;
+        if (i != 7) {
+          source.bytes[16 * i + 8] = static_cast<std::uint8_t>(16 * (i + 1));
+          source.bytes[16 * i + 9] = 0x10;
+        }
+      }
+      const ubc::ReadOnlyMemory nodes{
+          &source, [](void* ctx, std::uint32_t at, void* out, std::size_t n) noexcept {
+            return ubc::WorldNodeReads::copy(static_cast<Source*>(ctx)->memory(), at, out, n);
+          }};
+      auto ledger = std::make_unique<Ledger>();
+      Frames frame;
+      check(ledger->begin(nodes, frame.source(), frame.value, 7), "node recording starts");
+      for (unsigned pass = 0; pass < 2; ++pass) {
+        std::optional<ubc::WorldNodeReads> chain;
+        if (grouped)
+          chain.emplace();
+        for (unsigned i = 0; i < 8; ++i) {
+          std::array<std::uint8_t, 12> actual{};
+          check(ledger->memory().copy(0x1000u + i * 16, actual.data(), actual.size()) &&
+                    !std::memcmp(actual.data(), source.bytes.data() + i * 16, actual.size()),
+                "each recorded and replayed node has the exact bytes");
+        }
+        if (!pass)
+          check(ledger->freeze(), "node replay starts");
+      }
+      check(mode != 0 || source.calls == (grouped ? 3u : 8u),
+            "eight nodes use one exact read and two protected samples on the grouped path");
+      if (mode == 3)
+        ++source.bytes[7 * 16 + 11];
+      const bool published = ledger->seal() && ledger->published();
+      return std::make_tuple(published, ledger->issue(), ledger->receipt());
+    };
+    const auto exact = capture(false);
+    check(std::get<0>(exact) == (mode != 3) &&
+              std::get<1>(exact) == (mode == 3 ? batch::Issue::changed : batch::Issue::none) &&
+              (std::get<2>(exact) != ubc::lhiver::Digest{}) == (mode != 3) &&
+              exact == capture(true),
+          "node gathering, sparse fallback and a changed plan preserve the complete exact receipt");
   }
 }
 void grouped_seal_matches_exact() {
@@ -263,11 +304,11 @@ void private_read_gates() {
   fill(image, 0x1000, 8);
   Frames frame;
   auto source = frame.source();
-  source.before_private_read =
-      source.after_private_copy = [](void* ctx, const batch::FrameObservation& expected) noexcept {
+  batch::detail::ReadSetFixture::use_private_check(
+      source, [](void* ctx, const batch::FrameObservation& expected) noexcept {
         const auto& f = *static_cast<const Frames*>(ctx);
         return f.readable && f.value.current_thread == expected.current_thread;
-      };
+      });
   auto ledger = std::make_unique<Ledger>();
   auto begin = [&] { return ledger->begin(image.memory(), source, frame.value, 7); };
   std::uint8_t byte{};
@@ -291,10 +332,14 @@ void private_read_gates() {
 void seal_boundaries() {
   struct Source {
     std::vector<std::pair<std::uint32_t, std::size_t>> calls;
+    std::uint32_t changed = 0;
     ubc::ReadOnlyMemory memory() {
       return {this, [](void* ctx, std::uint32_t at, void* out, std::size_t size) noexcept {
-                static_cast<Source*>(ctx)->calls.emplace_back(at, size);
+                auto& source = *static_cast<Source*>(ctx);
+                source.calls.emplace_back(at, size);
                 std::memset(out, 42, size);
+                if (source.changed >= at && source.changed - at < size)
+                  static_cast<std::uint8_t*>(out)[source.changed - at] ^= 1;
                 return true;
               }};
     }
@@ -303,16 +348,20 @@ void seal_boundaries() {
   auto ledger = std::make_unique<Ledger>();
   Frames frame;
   std::array<std::uint8_t, 4> bytes{};
-  ledger->begin(raw, frame.source(), frame.value, 7);
-  for (unsigned pass = 0; pass < 2; ++pass) {
-    for (const auto& range :
-         {std::pair{0x1ffcu, 4u}, {0x2000u, 2u}, {0x2000u, 4u}, {UINT32_MAX, 1u}})
-      check(ledger->memory().copy(range.first, bytes.data(), range.second),
-            "exact page ends, same start with different length, and final address are readable");
-    if (!pass)
-      check(ledger->freeze(), "boundary cases freeze");
-  }
-  source.calls.clear();
+  const auto replay = [&] {
+    source.changed = 0;
+    check(ledger->begin(raw, frame.source(), frame.value, 7), "boundary recording starts");
+    for (unsigned pass = 0; pass < 2; ++pass) {
+      for (const auto& range :
+           {std::pair{0x1ffcu, 4u}, {0x2000u, 2u}, {0x2000u, 4u}, {UINT32_MAX, 1u}})
+        check(ledger->memory().copy(range.first, bytes.data(), range.second),
+              "exact page ends, same start with different length, and final address are readable");
+      if (!pass)
+        check(ledger->freeze(), "boundary cases freeze");
+    }
+    source.calls.clear();
+  };
+  replay();
   check(ubc::seal_grind_preview(*ledger, raw, nullptr) && ledger->published() &&
             source.calls == decltype(source.calls){{0x1ffc, 4}, {0x2000, 4}, {UINT32_MAX, 1}},
         "adjacent pages remain separate in the seal without an active recording");
@@ -321,6 +370,15 @@ void seal_boundaries() {
   check(!view.read(view.context, UINT32_MAX, bytes.data(), 2) &&
             ledger->issue() == batch::Issue::bounds && source.calls.size() == 3,
         "two bytes at UINT32_MAX fail before accessing the source");
+  for (auto [address, first_difference] : {std::pair{0x1fffu, 1u}, {0x2000u, 2u}, {0x2003u, 3u}}) {
+    replay();
+    source.changed = address;
+    check(!ubc::seal_grind_preview(*ledger, raw, nullptr) &&
+              ledger->issue() == batch::Issue::changed && !ledger->published() &&
+              ledger->receipt() == ubc::lhiver::Digest{} &&
+              ledger->statistics().final_reads == first_difference,
+          "page edges and the longer same-start span reject the first affected dependency");
+  }
   for (auto issue : {batch::Issue::scope, batch::Issue::replay_changed, batch::Issue::reentry}) {
     auto cache = std::make_unique<ubc::CraftingPreviewCache>();
     const auto recording = cache->begin(raw);
@@ -665,9 +723,10 @@ void low_level() {
             "contained but never-recorded request has no fallback");
     }
     if (mode == 1) {
-      check(m.copy(0x1010, value.data(), 8) && m.copy(0x1000, value.data(), 8) && !ledger->seal() &&
-                ledger->issue() == Issue::replay_changed,
-            "same bytes in different replay order reject");
+      check(m.copy(0x1010, value.data(), 8) && value.front() == 16 &&
+                m.copy(0x1000, value.data(), 8) && value.front() == 0 && !ledger->seal() &&
+                ledger->issue() == Issue::replay_changed && !ledger->published(),
+            "out-of-order hits return their own bytes but cannot publish a reordered trace");
     }
     if (mode == 2) {
       check(m.copy(0x1000, value.data(), 8) && !ledger->seal() &&
@@ -691,6 +750,29 @@ void low_level() {
                           : mode == 4 ? 4u
                                       : 2u),
           "no replay error falls back to original memory");
+  }
+  {
+    Image image;
+    fill(image, 0x1000, 8);
+    Frames frame;
+    auto ledger = std::make_unique<Ledger>();
+    auto begin = [&] { return ledger->begin(image.memory(), frame.source(), frame.value, 7); };
+    const auto m = ledger->memory();
+    std::array<std::uint8_t, 4> bytes{};
+    check(begin() && m.copy(0x1000, bytes.data(), 4) && m.copy(0x1004, bytes.data(), 4) &&
+              ledger->freeze() && m.copy(0x1000, bytes.data(), 4) &&
+              batch::detail::ReadSetFixture::next(*ledger) == 1,
+          "the next replay candidate is the second four-byte span");
+    bytes.fill(0xff);
+    check(!m.copy(0x1004, bytes.data(), 2) && bytes.front() == 0xff &&
+              ledger->issue() == Issue::replay_miss && !ledger->published() && image.reads == 2,
+          "matching the next address alone cannot replay an unrecorded length");
+    *image.at(0x1004, 1) = 42;
+    check(begin() && batch::detail::ReadSetFixture::next(*ledger) == 0 &&
+              m.copy(0x1004, bytes.data(), 2) && bytes.front() == 42 && ledger->freeze() &&
+              m.copy(0x1004, bytes.data(), 2) && ledger->seal() && ledger->published() &&
+              ledger->statistics().first_reads == 1,
+          "begin resets the failed cursor and records fresh bytes and lengths on the same ledger");
   }
   {
     Image image;

@@ -4,6 +4,10 @@
 #include "ubc/stations/grind/grind_destroy_observation.hpp"
 #include <algorithm>
 
+namespace ubc_native {
+struct GrindFrameSource;
+}
+
 // Completed preview copy. No Writer entry and no ABA evidence.
 namespace ubc::grind_preview_batch {
 // Fixed contract based on run 0.0.34: 10967 ranges/205195 bytes in all
@@ -32,18 +36,32 @@ struct FrameObservation {
   std::uint64_t input_serial = 0;
   bool active_scope = false;
 };
+namespace detail {
+class ReadSet;
+struct ReadSetFixture;
+} // namespace detail
 struct FrameSource {
+  using Observe = bool (*)(void*, FrameObservation&) noexcept;
+  using Check = bool (*)(void*, const FrameObservation&) noexcept;
+  constexpr FrameSource(void* object = nullptr, Observe observation = nullptr,
+                        Check match = nullptr, Check after = nullptr) noexcept
+      : context(object), observe(observation), matches(match), after_private_copy(after) {}
   void* context = nullptr;
-  bool (*observe)(void*, FrameObservation&) noexcept = nullptr;
+  Observe observe = nullptr;
   // Compare a validated observation in place on hot private-copy reads.
-  bool (*matches)(void*, const FrameObservation&) noexcept = nullptr;
+  Check matches = nullptr;
   // After an internal memcpy, owner-thread fields cannot have changed since
   // current(). A native source may recheck just the independently mutable gates.
-  bool (*after_private_copy)(void*, const FrameObservation&) noexcept = nullptr;
+  Check after_private_copy = nullptr;
+
+private:
+  friend struct ::ubc_native::GrindFrameSource;
+  friend class detail::ReadSet;
+  friend struct detail::ReadSetFixture;
   // Only for a synchronous evaluator that cannot call the engine between
   // ledger reads. Check the actual caller and all concurrently mutable gates.
   // Source calls and public phase boundaries still require a full observation.
-  bool (*before_private_read)(void*, const FrameObservation&) noexcept = nullptr;
+  Check before_private_read = nullptr;
 };
 enum class Issue {
   idle,
@@ -216,6 +234,7 @@ public:
   const lhiver::Digest& receipt() const noexcept { return receipt_; }
 
 private:
+  friend struct ReadSetFixture;
   bool after_private_copy() noexcept {
     if (!frames_.after_private_copy)
       return current();

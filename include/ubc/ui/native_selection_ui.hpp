@@ -51,6 +51,13 @@ private:
     bool fault = false;
     std::uint32_t context = 0;
   } input_{};
+#if defined(_WIN32) && defined(_M_IX86)
+  static_assert(std::is_same_v<decltype(&Input::handle), int (__thiscall Input::*)(int) noexcept>);
+#ifdef UBC_COMPILER_INPUT_HANDLE_SLOT
+  static_assert(UBC_COMPILER_INPUT_HANDLE_SLOT == 0,
+                "Gothic calls Input::handle through slot zero");
+#endif
+#endif
   // The engine constructs this detached document. Its default HandleEvent
   // passes every event to input_, including outside a station dialogue.
   alignas(4) std::array<std::uint8_t, native_menu::document_size> document_{};
