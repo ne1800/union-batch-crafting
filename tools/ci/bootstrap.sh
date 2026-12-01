@@ -60,3 +60,30 @@ cp /var/lib/pacman/sync/*.db "$cache/sync/"
 echo "$snapshot" >"$cache/snapshot"
 git config --global --add safe.directory "$PWD"
 mise trust
+
+# Retry provisioning only. The caller runs each check once after this succeeds.
+retry_install() {
+  local attempt
+  for attempt in 1 2 3; do
+    "$@" && return 0
+    if ((attempt == 3)); then
+      return 1
+    fi
+    echo "Tool installation failed (attempt $attempt/3), retrying" >&2
+    sleep $((attempt * 10))
+  done
+}
+
+case "$1" in
+  lint | portable | sanitizers | windows) retry_install mise install ;;
+esac
+if [[ "$1" == lint ]]; then
+  # System hooks manage these two packages outside prek's hook environments.
+  # Read the pins from the hook commands so Renovate updates both consumers.
+  jactionlint=$(sed -n 's/^ *entry: mise x \(jactionlint@[^ ]*\) -- .*/\1/p' .pre-commit-config.yaml)
+  renovate=$(sed -n 's/^ *entry: mise x -- npm exec .* --package=\(renovate@[^ ]*\) -- .*/\1/p' .pre-commit-config.yaml)
+  retry_install mise install "${jactionlint:?missing jactionlint hook pin}"
+  retry_install mise x -- npm exec --yes --ignore-scripts --package="${renovate:?missing Renovate hook pin}" -- node --version
+  # Includes the shfmt release asset fetched when its Python hook is built.
+  retry_install mise x -- prek prepare-hooks
+fi
