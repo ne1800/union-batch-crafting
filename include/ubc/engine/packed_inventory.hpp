@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <string_view>
 
 namespace ubc {
 
@@ -122,6 +123,9 @@ template <std::size_t N> constexpr std::array<std::int32_t, N> unknown_amounts()
   return result;
 }
 } // namespace packed_detail
+
+// Only an entered engine call can leave the inventory uncertain.
+enum class InventoryPreparation { untouched, prepared, original, uncertain };
 
 template <std::size_t Capacity> struct PackedInventorySnapshotT {
   bool header_known = false;
@@ -284,6 +288,44 @@ inline Part<Capacity> read_list(const ReadOnlyMemory& memory, std::uint32_t curr
   return result;
 }
 
+struct PackEntry {
+  std::string_view name{};
+  std::uint32_t amount = 0;
+  bool active = false;
+};
+inline Issue next_entry(const std::uint8_t* bytes, std::uint32_t length, std::uint32_t& pos,
+                        PackEntry& entry) noexcept {
+  const auto start = pos;
+  if (pos >= length || !first_name_char(bytes[pos]))
+    return Issue::invalid_syntax;
+  while (pos < length && name_char(bytes[pos]))
+    ++pos;
+  entry.name = {reinterpret_cast<const char*>(bytes + start), pos - start};
+  if (pos == length || bytes[pos++] != ':')
+    return Issue::invalid_syntax;
+  if (pos == length || bytes[pos] < '0' || bytes[pos] > '9')
+    return Issue::invalid_amount;
+  std::uint32_t amount = 0;
+  while (pos < length && bytes[pos] >= '0' && bytes[pos] <= '9') {
+    const auto digit = static_cast<std::uint32_t>(bytes[pos++] - '0');
+    if (amount > (static_cast<std::uint32_t>(max_amount) - digit) / 10) {
+      return Issue::amount_overflow;
+    }
+    amount = amount * 10 + digit;
+  }
+  if (!amount)
+    return Issue::invalid_amount;
+  entry.active = pos < length && bytes[pos] == 'E';
+  if (entry.active)
+    ++pos;
+  if (pos < length && bytes[pos] != ',')
+    return Issue::invalid_syntax;
+  if (pos < length && ++pos == length)
+    return Issue::invalid_syntax;
+  entry.amount = amount;
+  return Issue::none;
+}
+
 template <std::size_t Capacity>
 inline Part<Capacity> read_pack(const ReadOnlyMemory& memory, std::uint32_t pointer,
                                 std::uint32_t length, const PackedInventoryTarget* targets,
@@ -333,60 +375,23 @@ inline Part<Capacity> read_pack(const ReadOnlyMemory& memory, std::uint32_t poin
       result.issue = Issue::packed_entry_limit;
       return result;
     }
-    const auto start = pos;
-    if (!first_name_char(bytes[pos])) {
-      result.issue = Issue::invalid_syntax;
+    PackEntry entry;
+    result.issue = next_entry(bytes.data(), length, pos, entry);
+    if (result.issue != Issue::none)
       return result;
-    }
-    while (pos < length && name_char(bytes[pos]))
-      ++pos;
-    const auto name_length = pos - start;
-    if (pos == length || bytes[pos++] != ':') {
-      result.issue = Issue::invalid_syntax;
-      return result;
-    }
-    if (pos == length || bytes[pos] < '0' || bytes[pos] > '9') {
-      result.issue = Issue::invalid_amount;
-      return result;
-    }
-    std::uint32_t amount = 0;
-    while (pos < length && bytes[pos] >= '0' && bytes[pos] <= '9') {
-      const auto digit = static_cast<std::uint32_t>(bytes[pos++] - '0');
-      if (amount > (static_cast<std::uint32_t>(max_amount) - digit) / 10) {
-        result.issue = Issue::amount_overflow;
-        return result;
-      }
-      amount = amount * 10 + digit;
-    }
-    if (!amount) {
-      result.issue = Issue::invalid_amount;
-      return result;
-    }
-    const bool active = pos < length && bytes[pos] == 'E';
-    if (active)
-      ++pos;
-    if (pos < length && bytes[pos] != ',') {
-      result.issue = Issue::invalid_syntax;
-      return result;
-    }
     for (std::size_t i = 0; i < target_count; ++i) {
-      if (lengths[i] != name_length ||
-          std::memcmp(bytes.data() + start, targets[i].name, name_length))
+      if (entry.name != std::string_view(targets[i].name, lengths[i]))
         continue;
-      if (amount > static_cast<std::uint32_t>(max_amount - result.sums[i])) {
+      if (entry.amount > static_cast<std::uint32_t>(max_amount - result.sums[i])) {
         result.issue = Issue::packed_overflow;
         return result;
       }
-      result.sums[i] += static_cast<std::int32_t>(amount);
+      result.sums[i] += static_cast<std::int32_t>(entry.amount);
       ++result.occurrences[i];
-      result.active[i] = result.active[i] || active;
+      result.active[i] = result.active[i] || entry.active;
     }
-    result.any_active = result.any_active || active;
+    result.any_active = result.any_active || entry.active;
     ++result.count;
-    if (pos < length && ++pos == length) {
-      result.issue = Issue::invalid_syntax;
-      return result;
-    }
   }
   result.known = true;
   return result;

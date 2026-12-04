@@ -185,10 +185,11 @@ struct LateBowTarget {
   Image& image;
   std::uint32_t operand, replacement;
   bool changed = false;
+  std::uint32_t trigger = renderer_base + renderer_code::ranges[0].rva;
   static bool read(void* context, std::uint32_t address, void* output, std::size_t size) noexcept {
     auto& state = *static_cast<LateBowTarget*>(context);
     // The renderer check runs between the two full item path checks.
-    if (!state.changed && address == renderer_base + renderer_code::ranges[0].rva) {
+    if (!state.changed && address == state.trigger) {
       state.image.put(state.operand, state.replacement);
       state.changed = true;
     }
@@ -280,6 +281,19 @@ void runtime_files(const char* exe_file, const char* archive_file, const char* z
       f.image.put(in.modules.zbug.base + 0x45174, in.modules.union_core.base + 0x35450);
     if (fault == 13)
       *f.image.at(in.modules.zbug.base + 0xc242, 1) ^= 1;
+    if (fault == 5) {
+      namespace native = ubc::bow_item_native;
+      const auto cookie_address = in.modules.zbug.base + ubc::grind_zbug_unpack::cookie_rva;
+      std::uint32_t saved = 0;
+      check(f.image.memory().copy(cookie_address, &saved, sizeof(saved)) && saved, "live wrapper cookie");
+      LateBowTarget changed{f.image, cookie_address, saved == 1 ? 2u : 1u, false,
+                            in.modules.zbug.base + 0xc1d0};
+      const auto result = native::detail::packed_wrapper({&changed, LateBowTarget::read},
+                                                         in.modules.zbug, in.modules.union_core);
+      check(changed.changed && result.issue == native::Issue::changed,
+            "a different nonzero cookie during helper verification invalidates the wrapper");
+      f.image.put(cookie_address, saved);
+    }
     if (fault == 0) {
       namespace native = ubc::bow_item_native;
       native::BowDispatch tobacco; // Measured full packed stock before the mod's honey tobacco
