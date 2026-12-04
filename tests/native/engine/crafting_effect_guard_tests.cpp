@@ -193,6 +193,14 @@ public:
 };
 class CraftingGuardUi : public NativeCraftingUi {
 public:
+  static inline unsigned unpack_prints = 0;
+  static inline bool screen_available = true;
+  static const char* show_original_hint(ui_text::Label label,
+                                        ui_text::Language* = nullptr) noexcept {
+    if (label == ui_text::Label::inventory_unpack_locked && screen_available)
+      ++unpack_prints;
+    return screen_available ? nullptr : "ui_progress_view_rejected";
+  }
   static bool focused() noexcept { return crafting_guard_test::inject_contracts; }
   bool open(BowMenuTrace* = nullptr, BowMenuTrace* = nullptr) noexcept {
     if (!crafting_guard_test::ui_open_ok)
@@ -402,7 +410,9 @@ bool crafting_guard_copy_memory(void* user, std::uint32_t value, void* out,
 #define plan_quantity crafting_guard_plan_quantity
 #define verify_path crafting_guard_verify_path
 #define WriteFile crafting_guard_test::diagnostic_write_file
+#define UBC_LOAD_HOST_TEST
 #include "../helpers/crafting_native_fixture.hpp"
+#undef UBC_LOAD_HOST_TEST
 #undef target_matches
 #undef WriteFile
 #undef verify_path
@@ -1245,6 +1255,84 @@ void selection_view_cases(Fixture& f) {
                 input_calls == 1,
             "original choice callback receives the next input after rejection");
     }
+  }
+}
+
+void* __thiscall fault_create(void*, const void*) {
+  RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, nullptr);
+  return nullptr;
+}
+void __thiscall fault_category(void*) { RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, nullptr); }
+
+void inventory_unpack_cases(Fixture& f) {
+  using Result = ubc::InventoryPreparation;
+  using Screen = ubc::CraftingGuardUi;
+  check(!inventory_unpack::create(fault_create, nullptr, nullptr) &&
+            !inventory_unpack::category(fault_category, nullptr),
+        "both engine call boundaries catch a Windows access violation");
+  check(f.reset(0x2001) && f.native_phase(), "verified subsequent saw order is available");
+  const auto request = handoff.request();
+  const ubc::CraftingResultBinding binding{
+      generation,         frame, rows.generation, end_sequence, request.key.world, request.key.hero,
+      request.key.station};
+  handoff = {};
+  auto station = context();
+  station.dialog.open = false;
+  check(finish_inventory_preparation(station, Result::original) && result_guard.permits_next() &&
+            original_station == station.station,
+        "before-call rejection yields only the visit");
+  Screen::screen_available = false;
+  check(finish_inventory_preparation(station, Result::uncertain) && adapter_failed() &&
+            result_guard.state() == ubc::CraftingResultState::failed &&
+            !result_guard.begin(request, binding),
+        "uncertain unpack blocks a subsequent order");
+  Screen::screen_available = true;
+  const auto now = GetTickCount64() + 500;
+  show_unpack_notice(station, now);
+  check(Screen::unpack_prints == 1 && !ui.opened(), "pending warning prints without a dialogue");
+  show_unpack_notice(station, now + 5100);
+  show_unpack_notice({}, now + 5101);
+  show_unpack_notice(station, now + 5102);
+  check(Screen::unpack_prints == 1, "an unreadable frame does not start another visit");
+  auto away = station;
+  away.valid = false;
+  away.station = 0;
+  show_unpack_notice(away, now + 5103);
+  show_unpack_notice(station, now + 5104);
+  check(Screen::unpack_prints == 2, "reentering the same station repeats the screen warning");
+  Game_LoadBegin_SaveGame();
+  Game_LoadBegin_ChangeLevel();
+  Game_LoadEnd_SaveGame();
+  check(adapter_failed(), "travel cancels a stale load and keeps the inventory lock");
+  Game_LoadBegin_SaveGame();
+  Game_LoadEnd_NewGame();
+  check(adapter_failed(), "begin alone and an unmatched end retain the lock");
+  Game_LoadEnd_SaveGame();
+  check(!adapter_failed() && result_guard.begin(request, binding),
+        "completed save load admits the same order even with reused addresses");
+  result_guard = {};
+  finish_inventory_preparation(station, Result::uncertain);
+  Game_LoadBegin_NewGame();
+  check(adapter_failed(), "new game keeps the lock until completion");
+  Game_LoadEnd_NewGame();
+  check(!adapter_failed(), "a completed new game clears the unpack lock");
+  result_guard.fail(ubc::CraftingResultIssue::restore);
+  Game_LoadBegin_SaveGame();
+  Game_LoadEnd_SaveGame();
+  check(adapter_failed(), "loading preserves an independent writer failure");
+  for (const bool unpack_first : {false, true}) {
+    result_guard = {};
+    if (unpack_first)
+      finish_inventory_preparation(station, Result::uncertain);
+    result_guard.fail(ubc::CraftingResultIssue::restore);
+    if (!unpack_first)
+      finish_inventory_preparation(station, Result::uncertain);
+    check(result_guard.unpack_locked(), "unpack warning survives a concurrent writer failure");
+    Game_LoadBegin_NewGame();
+    Game_LoadEnd_NewGame();
+    check(!result_guard.unpack_locked() && adapter_failed() &&
+              result_guard.issue() == ubc::CraftingResultIssue::restore,
+          "independent failure survives loading in either order");
   }
 }
 
@@ -3937,6 +4025,7 @@ int main(int argc, char** argv) {
   original_resolve = counted_resolve;
   original_choice_event = counted_input;
   selection_view_cases(f);
+  inventory_unpack_cases(f);
   screen_init_guard_cases(f);
   install_gate_cases(f);
   original_three_cases(f);
