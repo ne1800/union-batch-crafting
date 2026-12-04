@@ -429,6 +429,24 @@ int test_local_exe_code_guards(const char* path) {
     return true;
   };
   const ubc::ReadOnlyMemory mem{&image, read};
+  // The global screen and the menu window have distinct primary vtables.
+  const auto screen_type = [&](std::uint32_t table, std::string_view expected) {
+    std::uint32_t locator = 0, descriptor = 0;
+    std::array<char, 32> name{};
+    return mem.copy(table - 4, &locator, sizeof(locator)) &&
+           mem.copy(locator + 12, &descriptor, sizeof(descriptor)) &&
+           mem.copy(descriptor + 8, name.data(), name.size()) && expected.size() < name.size() &&
+           !std::memcmp(name.data(), expected.data(), expected.size()) &&
+           name[expected.size()] == 0;
+  };
+  check(m::supports_screen_text(m::screen_view_vtable) &&
+            screen_type(m::screen_view_vtable, ".?AVzCView@@"),
+        "screen progress accepts the engine screen");
+  check(m::supports_screen_text(m::menu_view_vtable) &&
+            screen_type(m::menu_view_vtable, ".?AVzCViewWindow@@"),
+        "screen progress accepts the original menu window");
+  check(!m::supports_screen_text(0) && !m::supports_screen_text(m::menu_view_vtable + 4),
+        "screen progress rejects missing and unknown view types");
   check(ui::verify_open(mem) == nullptr, "all pre-open functions match the real Gothic2.exe");
   check(ui::verify_backdrop(mem) == nullptr, "all backdrop functions match the real Gothic2.exe");
   check(ui::verify_strings(mem) == nullptr, "both zSTRING functions match the real Gothic2.exe");

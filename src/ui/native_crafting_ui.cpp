@@ -893,7 +893,7 @@ const char* NativeCraftingUi::show_station_progress(unsigned completed, unsigned
 const char* NativeCraftingUi::print_screen_text(const char* line) noexcept {
   auto* screen = pointer(m::screen_pointer);
   if (!screen || !w::readable(screen, 4) ||
-      m::read<std::uintptr_t>(screen, 0) != m::menu_view_vtable ||
+      !m::supports_screen_text(m::read<std::uintptr_t>(screen, 0)) ||
       crafting_ui::verify_strings(engine_code) ||
       crafting_ui::verify_code(engine_code, crafting_ui::text_sites))
     return "ui_progress_view_rejected";
