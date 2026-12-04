@@ -35,7 +35,7 @@ Install **Union 1.0m** and close the game. Download the player ZIP from the **Gi
 
 ### Campaigns and script mods
 
-- **Night of the Raven without a campaign mod.** The German 2.6 scripts from Gothic II: Gold Classic support the alchemy table (20 potion and specialty recipes plus three tobacco blends), the anvil (five regular and eight ore weapons), the forge, the frying pan and the stove. With zGamepad 1.0.0.1 loaded, the forge heats one piece of raw steel at a time. Outside Marcello, the plugin stays idle with other script sets.
+- **Night of the Raven without a campaign mod.** The German 2.6 scripts from Gothic II: Gold Classic support the alchemy table (20 potion and specialty recipes plus three tobacco blends), the anvil (five regular and eight ore weapons), the forge, the frying pan and the stove. With zGamepad 1.0.0.1, the forge quantity menu also works with the D-pad and A. Outside Marcello, the plugin stays idle with other script sets.
 - **Marcello L’Hiver DE 2.0.4.** There are 98 recipe profiles across nine stations. With Marcello selected, `TolerantScripts=1` checks a changed script set recipe by recipe. Matching recipes get quantity selection. The others keep their original dialogue. [Tested stations and quantities](docs/STATIONS.md#coverage)
 
 <a id="union-plugins"></a>

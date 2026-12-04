@@ -50,7 +50,7 @@ Blocked recipes show the reason in brackets, such as “[missing ingredients]”
 
 In German 2.6, the alchemy table offers 20 potion and specialty recipes and three tobacco blends. The anvil supports five regular and eight ore weapons. The forge, frying pan and stove offer one, a custom quantity or the maximum. Each piece plays its original animation.
 
-With zGamepad 1.0.0.1 loaded, using the forge immediately starts heating one piece of cold raw steel. The quantity menu and its cancel action are unavailable at the forge with this setup.
+At the forge with zGamepad 1.0.0.1, A opens the quantity menu. Use the D-pad to select the amount, then A to confirm or B to cancel. Movement controls resume when you leave the menu.
 
 Cancelling in the quantity menu costs nothing. Once the animation has reserved an item, pressing F8 in Marvin mode can cost one cold raw steel at the forge or one raw meat at the stove. A hard interruption of the stove animation can also consume the reserved meat.
 
@@ -97,7 +97,7 @@ The quantity menu offers 1, 5, 10, maximum and custom steps up to the material l
 | Cooling tub (1) | Cool hot blades | ×2/1/MAX 3, including the last two stored blades together |
 | Grindstone (22) | Grind weapons | All 22 profiles: rough sword ×1/2/5/MAX 3; fine sword, ruby blade and paladin’s two-hander ×1; paladin’s sword, all six blessed ore blades (1H/2H raw, blessed/order, Innos’ Wrath, Holy Executioner), rough two-hander, rough bastard sword, two-hander and all eight dragon hunter’s ore weapons (ore longsword through great ore dragon slayer) ×2 each. |
 
-The campfire also offers the original 1/5/10/all choices for ordinary meat. Choosing END before selecting a quantity preserves stock. This dialogue is separate from the nine stations with a quantity menu.
+The campfire also offers the original 1/5/10/all choices for ordinary meat. Choosing END before selecting a quantity preserves stock. The original can also offer mushroom ragout when the save meets its requirements. This dialogue is separate from the nine stations with a quantity menu.
 
 **Untested profiles.** None. All 98 integrated profiles across all nine stations have been verified with in-game orders.
 
@@ -125,9 +125,9 @@ The 0.0.43 build also passed cooling at 2/1/maximum 3 and rough swords at 1/2/pr
 
 After a verified order the receipt shows the output and updated stocks. Reopening the same station retains the recipe and resets quantity to one. Ammunition quantities count bundles. Three ordinary bundles make 90 arrows or bolts. Original work sequences and learning requirements apply.
 
-The catalogue includes 13 additional alchemy recipes, five ordinary anvil weapons, eight ore weapons and both original spirit potion outputs. The learned branch determines the output. Changing branches discards an open order. Both potion stocks are checked afterwards. Crafting requires a match to the recipe's verified material and station conditions. Additional alchemy accounts for the reserved laboratory flask and every other required flask. Hot steel split between listed and packed stacks remains blocked. The corresponding original selection is available.
+The catalogue includes 13 additional alchemy recipes, five ordinary anvil weapons, eight ore weapons and both original spirit potion outputs. The learned branch determines the output. Changing branches discards an open order. Both potion stocks are checked afterwards. Crafting requires a match to the recipe's verified material and station conditions. Additional alchemy accounts for the reserved laboratory flask and every other required flask. When the anvil shows unclear stock for hot steel split between listed and packed stacks, open and close the regular inventory, then reopen the anvil. This made a two-sword order available in the tested save. The original selection is also available.
 
-The bow bench supports 20 upgrades. “parts for” is the material limit. The menu checks the actual inventory path for the selected quantity before confirmation. Changing the quantity requires a new check. Craft stays locked until it passes. Equipped base weapons remain blocked until unequipped. The UI distinguishes minimum stock from consumption when the original requires different values. Two dragon hunter crossbows need at least 24 raw steel on hand but consume 20 steel and 24 leather.
+The bow bench supports 20 upgrades. “parts for” is the material limit. The menu checks the actual inventory path for the selected quantity before confirmation. Changing the quantity requires a new check. Craft stays locked until it passes. With zBugFixes and a packed inventory, Craft can stay locked even with enough parts. Opening and closing the regular inventory before using the bench enabled a two-shortbow order in the tested save. Equipped base weapons remain blocked until unequipped. The UI distinguishes minimum stock from consumption when the original requires different values. Two dragon hunter crossbows need at least 24 raw steel on hand but consume 20 steel and 24 leather.
 
 <a id="evidence"></a>
 

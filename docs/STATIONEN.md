@@ -50,7 +50,7 @@ Bei gesperrten Rezepten steht der Grund in eckigen Klammern, etwa „[Zutaten fe
 
 In der deutschen Fassung 2.6 bietet der Alchemietisch 20 Trank- und Sonderrezepte sowie drei Tabaksorten. Der Amboss unterstützt fünf normale und acht Erzwaffen. An Esse, Pfanne und Herd kannst du ein Stück, eine freie Menge oder das Maximum wählen. Jedes Stück durchläuft die Originalanimation.
 
-Mit geladenem zGamepad 1.0.0.1 beginnt die Esse beim Benutzen sofort, ein Stück kalten Rohstahl zu erhitzen. Die Mengenwahl und der Abbruch über das Mengenmenü entfallen an der Esse.
+An der Esse öffnet A mit zGamepad 1.0.0.1 die Mengenwahl. Stelle die Menge mit dem Steuerkreuz ein. A bestätigt den Auftrag, B bricht ab. Nach dem Menü kannst du die Figur wieder bewegen.
 
 Ein Abbruch im Mengenmenü kostet nichts. Hat die Animation bereits einen Gegenstand reserviert, kann F8 im Marvin-Modus an der Esse einen kalten Rohstahl und am Herd ein rohes Fleisch kosten. Auch ein harter Abbruch der Herdanimation kann das reservierte Fleisch verbrauchen.
 
@@ -97,7 +97,7 @@ Die Mengenwahl bietet 1, 5, 10, Maximum und freie Schritte bis zur Materialgrenz
 | Kühlwanne (1) | Heiße Klingen abkühlen | ×2/1/MAX 3, auch die letzten zwei Lagerklingen gemeinsam |
 | Schleifstein (22) | Waffen schleifen | Alle 22 Profile: grobes Schwert ×1/2/5/MAX 3; edles Schwert, Rubinklinge und Paladin-Zweihänder ×1; Paladinschwert, alle sechs gesegneten Erzklingen (1H/2H roh, gesegnet/Ordensschwert, Innos Zorn, Heiliger Vollstrecker), grober Zweihänder, grobes Bastardschwert, Zweihänder sowie alle acht Drachenjäger-Erzwaffen (Erz-Langschwert bis großer Erz-Drachentöter) jeweils ×2. |
 
-Zusätzlich bietet das Lagerfeuer für gewöhnliches Fleisch den Originaldialog mit 1/5/10/alle. ENDE vor der Auswahl erhält den Bestand. Dieser Originaldialog steht zusätzlich zu den neun Stationen mit Mengenmenü zur Verfügung.
+Zusätzlich bietet das Lagerfeuer für gewöhnliches Fleisch den Originaldialog mit 1/5/10/alle. ENDE vor der Auswahl erhält den Bestand. Wenn die Voraussetzungen im Spielstand erfüllt sind, bietet das Original auch Pilzragout an. Dieser Originaldialog steht zusätzlich zu den neun Stationen mit Mengenmenü zur Verfügung.
 
 **Offene Profile.** Keine. Alle 98 integrierten Profile an allen neun Stationen sind durch Aufträge im Spiel belegt.
 
@@ -147,13 +147,16 @@ Auftrag. Beide Trankbestände werden anschließend kontrolliert. Ein Rezept wird
 nur freigegeben, wenn der aktuelle Spielzustand
 seinen geprüften Material- und Stationsbedingungen entspricht. Zusatzalchemie
 rechnet auch die reservierte Laborflasche und die übrigen benötigten Flaschen
-vollständig ab. Gemischt gelisteter und gepackter heißer Stahl bleibt vorerst
-gesperrt; eine passende Originalauswahl bleibt erreichbar.
+vollständig ab. Zeigt der Amboss bei teils gelistetem, teils gepacktem heißem Stahl
+„Vorrat unklar“, öffne und schließe das normale Inventar und rufe den Amboss erneut auf.
+Im geprüften Spielstand ließen sich danach zwei Schwerter herstellen.
+Die Originalauswahl ist ebenfalls erreichbar.
 
 An der Bogenbank sind 20 Verbesserungen angebunden. „Teile für“ bezeichnet
 die rechnerische Materialgrenze. Die gewählte Menge wird vor der Bestätigung
 zusätzlich auf ihren tatsächlichen Inventarpfad geprüft. Ein Mengenwechsel
-verlangt eine neue Prüfung; bei fehlendem Beleg bleibt „Herstellen“ gesperrt.
+verlangt eine neue Prüfung. Mit zBugFixes und gepacktem Inventar kann „Herstellen“
+trotz ausreichender Teile gesperrt bleiben. Im geprüften Spielstand ließen sich nach einmaligem Öffnen und Schließen des normalen Inventars zwei Kurzbögen verbessern.
 Ausgerüstete Ausgangswaffen bleiben gesperrt, bis sie abgelegt werden.
 Falls das Original unterschiedliche Mindestbestände und Verbrauchsmengen
 verlangt, zeigt die Oberfläche beide Werte getrennt. Beispielsweise benötigen

@@ -6,6 +6,14 @@ Gothic II: Night of the Raven / Die Nacht des Raben, Windows x86, 2.6 fix, Union
 
 ## Campaign compatibility · Kampagnenverträglichkeit
 
+**0.0.76** ran from the Workshop archive in both campaigns. At the city forge in German Night of the Raven 2.6, one order heated two pieces of raw steel. Cancel preserved the full inventory. The hero stayed still during menu input and could move again after closing it. The test used a virtual controller with zGamepad 1.0.0.1 and keyboard input without zGamepad.
+
+In one Marcello L’Hiver DE 2.0.4 save, all nine quantity menus opened and showed all 64 supported recipes available in the original menus. The stove, forge, anvil, bow bench, cooling tub and grindstone each completed an order of two with a full inventory check. At the anvil and bow bench, opening and closing the regular inventory first cleared a stock-related block. Cancelling preserved the full inventory at the alchemy table, leather bench and saw. The original campfire cooked two individual portions.
+
+**0.0.76** lief in beiden Kampagnen aus dem Workshop-Archiv. An der Stadt-Esse der deutschen Nacht des Raben 2.6 erhitzte ein Auftrag zwei Rohstähle. Ein Abbruch erhielt das vollständige Inventar. Bei der Menübedienung blieb der Held stehen und konnte sich nach dem Schließen wieder bewegen. Mit zGamepad 1.0.0.1 wurde ein virtueller Controller verwendet, ohne zGamepad die Tastatur.
+
+In einem Stand von Marcello L’Hiver DE 2.0.4 öffneten alle neun Mengenmenüs. Sie zeigten alle 64 unterstützten Rezepte, die das Original in diesem Stand anbot. Herd, Esse, Amboss, Bogenbank, Kühlwanne und Schleifstein schlossen je einen Auftrag ×2 mit vollständiger Inventarbilanz ab. An Amboss und Bogenbank half einmaliges Öffnen und Schließen des normalen Inventars. An Alchemietisch, Lederbank und Säge blieb beim Abbrechen das gesamte Inventar erhalten. Das originale Lagerfeuer briet zwei einzelne Portionen.
+
 **0.0.75** ran from the Workshop archive in Marcello L’Hiver DE 2.0.4 with zGamepad and in German Night of the Raven 2.6. In a twelve-slot L’Hiver save, all twelve known alchemy recipes passed the slot and recipe checks. All 436 inventory entries matched after each order of two swamp tobaccos, two swampweed reefers or two pieces of leather from sheepskins. The saw produced 60 bolts from two bundles. Night of the Raven produced two honey tobaccos and preserved the inventory on cancel.
 
 On a virtual controller, D-pad Right and A each opened the quantity control. B returned to the recipe list. A displayed the shortage on a recipe with missing ingredients. Fast alchemy navigation kept the menu open. The specific retry timing is covered by a native regression test and did not recur in the game runs. Physical controller confirmation is pending.
@@ -31,6 +39,7 @@ Der längste Frame der neun gemessenen Menübesuche dauerte einschließlich Vorb
 
 | File / Datei | SHA-256 |
 | --- | --- |
+| Player DLL / Spieler-DLL (0.0.76) | `4d576ab69d2631bb932b7c05add1968e8148c166b68acab130c4b6c6d8bd58a8` |
 | Player DLL / Spieler-DLL (0.0.75) | `e277a0fdc7fc7274989353dde4860c7f095fd42b8a3becaa263f5e6b14683351` |
 | Player DLL / Spieler-DLL (0.0.74) | `eebe3b0d9cc4fa2c451410d853be24e6b4fba88a762c80428edadbdf8a4270c1` |
 
