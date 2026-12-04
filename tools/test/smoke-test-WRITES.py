@@ -771,12 +771,21 @@ def main() -> None:
                 mock_obs = mock_union / "ubc_test_add_observer.dll"
                 shutil.copy2(build / "ubc_mock_shw32.dll", mock_shw)
                 shutil.copy2(build / "ubc_test_add_observer.dll", mock_obs)
+                instances = []
+                for name, count in (("observer_middle", 3), ("observer_outer", 4)):
+                    instance = mock_union / (name + ".dll")
+                    shutil.copy2(mock_obs, instance)
+                    config = "[UBC_TEST_ADD_OBSERVER]\nMode=auto\nRemoveAfter="
+                    (payload / (name + ".ini")).write_text(config + str(count) + "\n")
+                    instance.with_suffix(".ini").write_text(config + "1\n")
+                    instances.append(windows_path(instance))
                 print(
                     run(
                         [
                             str(payload / "ubc_windows_union_shared_hook_tests.exe"),
                             windows_path(mock_shw),
                             windows_path(mock_obs),
+                            *instances,
                         ]
                     ),
                     flush=True,
