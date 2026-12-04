@@ -194,11 +194,14 @@ public:
 class CraftingGuardUi : public NativeCraftingUi {
 public:
   static inline unsigned unpack_prints = 0;
+  static inline unsigned hook_conflict_prints = 0;
   static inline bool screen_available = true;
   static const char* show_original_hint(ui_text::Label label,
                                         ui_text::Language* = nullptr) noexcept {
     if (label == ui_text::Label::inventory_unpack_locked && screen_available)
       ++unpack_prints;
+    if (label == ui_text::Label::menu_hook_conflict && screen_available)
+      ++hook_conflict_prints;
     return screen_available ? nullptr : "ui_progress_view_rejected";
   }
   static bool focused() noexcept { return crafting_guard_test::inject_contracts; }
@@ -1306,6 +1309,23 @@ void* __thiscall fault_create(void*, const void*) {
   return nullptr;
 }
 void __thiscall fault_category(void*) { RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, nullptr); }
+
+void hook_conflict_hint_case(Fixture& f) {
+  check(f.reset(0x2001) && f.native_phase(), "original dialogue hint fixture");
+  using Screen = ubc::CraftingGuardUi;
+  ScreenNotice notice{context(), true};
+  const auto draw = [&](ULONGLONG time) {
+    draw_screen_notice(notice, ubc::ui_text::Label::menu_hook_conflict, "ui_original_hint", time);
+  };
+  Screen::screen_available = false;
+  draw(100);
+  Screen::screen_available = true;
+  draw(350);
+  draw(5349);
+  draw(5350);
+  check(Screen::hook_conflict_prints == 2 && !notice.pending && !ui.opened(),
+        "the conflict hint retries and redraws for five seconds with original input ownership");
+}
 
 void inventory_unpack_cases(Fixture& f) {
   using Result = ubc::InventoryPreparation;
@@ -4068,6 +4088,7 @@ int main(int argc, char** argv) {
   original_resolve = counted_resolve;
   original_choice_event = counted_input;
   shared_add_fallback_cases(f);
+  hook_conflict_hint_case(f);
   selection_view_cases(f);
   inventory_unpack_cases(f);
   screen_init_guard_cases(f);

@@ -6,7 +6,7 @@ namespace {
 // A rejected view also defers notices until the player leaves this station.
 std::uint32_t rejected_view_station = 0;
 Context checked_anvil{}, checked_grind{};
-struct UnpackNotice {
+struct ScreenNotice {
   Context visit{};
   bool pending = false;
   ULONGLONG visible_since = 0, retry_at = 0;
@@ -525,32 +525,37 @@ void original_hint(const Context& c, ubc::ui_text::Label reason) noexcept {
 
 // Screen text belongs to the game screen, even when the original dialogue owns input.
 // Redraw for a readable interval. A missing screen or focus leaves the notice pending.
+static void draw_screen_notice(ScreenNotice& notice, ubc::ui_text::Label label, const char* shown,
+                               ULONGLONG now) noexcept {
+  if (!notice.pending || now < notice.retry_at)
+    return;
+  if (!ubc::NativeCraftingUi::focused()) {
+    notice.visible_since = 0;
+    return;
+  }
+  if (notice.visible_since && now - notice.visible_since >= 5000) {
+    notice.pending = false;
+    return;
+  }
+  const auto* issue = ubc::NativeCraftingUi::show_original_hint(label, &notice.language);
+  if (issue) {
+    if (!notice.retry_at)
+      event(issue);
+    notice.retry_at = now + 250;
+    notice.visible_since = 0;
+  } else if (!notice.visible_since) {
+    notice.visible_since = now;
+    event(shown, static_cast<int>(notice.visit.kind));
+  }
+}
+
 void show_unpack_notice(const Context& c, ULONGLONG now) noexcept {
   if (left_station(unpack_notice.visit, c))
     unpack_notice.visit = {};
   if (c.valid && !unpack_notice.visit.station)
     unpack_notice = {c, true};
-  if (!unpack_notice.pending || now < unpack_notice.retry_at)
-    return;
-  if (!ubc::NativeCraftingUi::focused()) {
-    unpack_notice.visible_since = 0;
-    return;
-  }
-  if (unpack_notice.visible_since && now - unpack_notice.visible_since >= 5000) {
-    unpack_notice.pending = false;
-    return;
-  }
-  const auto* issue = ubc::NativeCraftingUi::show_original_hint(
-      ubc::ui_text::Label::inventory_unpack_locked, &unpack_notice.language);
-  if (issue) {
-    if (!unpack_notice.retry_at)
-      event(issue);
-    unpack_notice.retry_at = now + 250;
-    unpack_notice.visible_since = 0;
-  } else if (!unpack_notice.visible_since) {
-    unpack_notice.visible_since = now;
-    event("ui_unpack_locked", static_cast<int>(unpack_notice.visit.kind));
-  }
+  draw_screen_notice(unpack_notice, ubc::ui_text::Label::inventory_unpack_locked,
+                     "ui_unpack_locked", now);
 }
 
 bool finish_inventory_preparation(const Context& c, ubc::InventoryPreparation result) noexcept {
@@ -1244,18 +1249,29 @@ void __fastcall after_frame(void* game, void* manager) {
     }
     // A settled, supported station can still lack a readable page or catalogue.
     // Allow ordinary opening frames to settle before yielding the visit.
-    static Context waiting{};
+    static ScreenNotice waiting{};
     static ULONGLONG waiting_since = 0;
     if (!ui.opened() && !original_station && !handoff.active() && !success_pending &&
         !adapter_failed() && !tobacco_owner.ticket && c.valid && c.dialog.waiting &&
         c.dialog.open && !c.dialog.done && !c.dialog.hidden) {
-      if (!same_context(waiting, c)) {
-        waiting = c;
-        waiting_since = GetTickCount64();
-      } else if (GetTickCount64() - waiting_since >= 3000) {
-        original_hint(c, view_unavailable ? ubc::ui_text::Label::menu_unavailable_view
-                                          : ubc::ui_text::Label::menu_unavailable_catalogue);
-        waiting = {};
+      const auto now = GetTickCount64();
+      if (!same_context(waiting.visit, c)) {
+        waiting = {c, true};
+        waiting_since = now;
+      } else if (now - waiting_since >= 3000) {
+        if (add_observer_disabled && !shared_hooks_requested && !bow_at_station) {
+          if (ubc::NativeSelectionUi::callback_is_top(c.dialog.view + a::view_callback))
+            draw_screen_notice(waiting, ubc::ui_text::Label::menu_hook_conflict, "ui_original_hint",
+                               now);
+          else
+            waiting.visible_since = 0;
+          if (!waiting.pending)
+            original_station = c.station;
+        } else {
+          original_hint(c, view_unavailable ? ubc::ui_text::Label::menu_unavailable_view
+                                            : ubc::ui_text::Label::menu_unavailable_catalogue);
+          waiting = {};
+        }
       }
     } else {
       waiting = {};
