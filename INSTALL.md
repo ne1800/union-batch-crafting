@@ -37,6 +37,8 @@ StrictEngineCode=0
 
 **Other Union plugins.** The crafting menu uses its own window. With `StrictEngineCode=0` (default), it accepts recognized redirects from other plugins and checks that it owns the window before taking input. If another plugin occupies a required hook, the original dialogue stays available. Set `StrictEngineCode=1` to require the previously verified function versions. Inventory operations retain their own checks. [Tested plugins and load orders](TESTED-WITH.md#union-plugins)
 
+With the supported zGamepad, press A on a recipe to choose an amount. For a recipe blocked by a safety check, A opens the original dialogue. [Menu controls](docs/STATIONS.md#controls)
+
 <a id="compatibility"></a>
 
 ## Supported editions and stations

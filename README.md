@@ -6,9 +6,9 @@
 
 Choose a learned recipe at a crafting station and set how many to make. The menu shows what the order will use and what you will receive before you confirm. It supports Gothic II: Night of the Raven (German 2.6) and Marcello L’Hiver DE 2.0.4.
 
-![Gothic-style menu at the outdoor saw in the Valley of Mines. For five lots, the three item pictures show +150 arrows, −5 wood and −5 raw steel.](docs/images/quantity-menu-en.webp)
+![Gothic-style menu at the outdoor saw in the Valley of Mines. For five bundles, the three item pictures show +150 arrows, −5 wood and −5 raw steel.](docs/images/quantity-menu-en.webp)
 
-Each lot makes 30 arrows. Five lots take the arrow count from 881 to 1,031. The saw returns to your inventory when you leave the station.
+Each bundle makes 30 arrows. Five bundles take the arrow count from 881 to 1,031. The saw returns to your inventory when you leave the station.
 
 <a id="install"></a>
 

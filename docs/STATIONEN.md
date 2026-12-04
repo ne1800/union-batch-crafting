@@ -32,7 +32,11 @@ Herstellungsmenü und Quittung verwenden das eigene Fenster des Plugins. Mit gel
 
 ## Bedienung
 
-Öffne eine angebundene Station. Wähle mit Auf/Ab ein bekanntes Rezept. Mit Tab wechselst du den Bereich, mit Links/Rechts die Menge um eins. Für größere Mengen gibt es −5/+5 sowie 1/5/10/Maximum. Prüfe Bedarf und Vorschau, wähle „Herstellen“ und bestätige mit A/Enter. B/Escape geht zurück. Über „Originale Bedienung“ erreichst du die ursprüngliche Auswahl. Die vorhandene Controllerbelegung bleibt nutzbar. Die physische Bedienung an Stationen ist noch offen.
+Mit zGamepad blätterst du mit dem Steuerkreuz durch die Rezepte. A oder Rechts öffnet die Menge. Links und Rechts ändern sie um eins. Mit A wechselst du zu „Herstellen“, ein zweites A bestätigt den Auftrag. B führt zur Liste zurück. B in der Liste öffnet den Originaldialog. Für Fünferschritte wählst du mit dem Steuerkreuz −5 oder +5 und drückst A.
+
+Auf der Tastatur wählst du mit Auf/Ab ein Rezept. Enter öffnet die Menge, Tab wechselt das Feld. Links/Rechts ändert die Menge um eins, Enter bestätigt und Esc geht zurück.
+
+Scheitert eine Sicherheitsprüfung, öffnet A oder Enter auf dem Rezept den Originaldialog für die Einzelherstellung. Fehlen Zutaten, bleibt das Rezept ausgewählt und das Menü zeigt den Materialmangel an.
 
 Der Pfeil `>` zeigt das aktive Feld. Beim Einstellen der Menge markiert `[x]` das gewählte Rezept in der Liste. Bild auf erhöht die Menge um fünf, Bild ab verringert sie um fünf. Eine Zutat aus der Hand zählt zur angezeigten Verbrauchsmenge.
 
@@ -82,7 +86,7 @@ Die Mengenwahl bietet 1, 5, 10, Maximum und freie Schritte bis zur Materialgrenz
 | Herd (3) | Fleisch, Molerat- und Pilzgericht | Fleisch ×7, Moleratgericht ×2, Pilzragout ×2 |
 | Alchemietisch (23) | Heil- und Manatränke, Zusatzrezepte einschließlich Stängeln, Geisttrank, veredelter Tabak | Heilessenz ×2, Heilextrakt ×2, Heilelixier ×7, Manaessenz/-extrakt/-elixier ×2, zusammengesetzter Heil-/Manatrank ×2, Lous/Schlaf-/Fischschnaps ×2, permanente Gesundheit/Mana/Geschicklichkeit/Stärke ×2, Geschwindigkeitstrank ×2, Dracheneiertrank ×2, einfacher Stängel ×1/2/MAX 15, Grüner Novize ×2, angereicherter Geist ×1 und gewöhnlicher Geist ×2, Honig-/Sumpf-/Pilztabak ×1/2/MAX 3 |
 | Lederbank (9) | Leder aus Fellen und Häuten | Bei zwei Fellen oder Häuten pro Auftrag ergaben Schaf, Lurker, Keiler und Warg je 2 Leder, Sumpfhai 4, Schattenläufer 6 und Troll 8. Frühere Aufträge ergaben 5 Leder aus 5 Wolfsfellen und 12 aus 2 schwarzen Trollfellen. |
-| Säge (5) | Pfeile und Bolzen, auch Sondermunition | Je 2 Lose gewöhnliche Pfeile (60), Feuerpfeile (20), Magiepfeile (20), Bolzen (60) und Magiebolzen (20) |
+| Säge (5) | Pfeile und Bolzen, auch Sondermunition | Je 2 Bündel gewöhnliche Pfeile (60), Feuerpfeile (20), Magiepfeile (20), Bolzen (60) und Magiebolzen (20) |
 | Esse (2) | Rohstahl erhitzen, heiße Klingen formen | Rohstahl ×2/5, heiße Klingen ×6 |
 | Amboss (13) | Normal- und Erzwaffen | Gewöhnliches Schwert ×1/2; edles Schwert, edles Langschwert, Rubinklinge, El Bastardo und alle acht Erzwaffen (Erz-Langschwert bis großer Erz-Drachentöter) jeweils ×2 |
 | Bogenbank (20) | Bögen und Armbrüste verbessern | Alle 20 Profile: Weidenbogen, Kompositbogen, Eschenbogen, Langbogen und leichte Armbrust ×1; Kurzbogen, guter Bogen, Jagdbogen, Ulmenbogen, Buchenbogen, Knochenbogen, Eichenbogen, Kriegsbogen, Drachenbogen, Armbrust, gute Armbrust, Kriegsarmbrust, schwere Armbrust und Drachenjägerarmbrust ×2; Jagdarmbrust bei MAX 2. |
@@ -130,7 +134,7 @@ Prüfstelle und den erwarteten und beobachteten Wert.
 Nach einem vollständig geprüften Erfolg erscheint die erzeugte Menge zusammen
 mit den neuen Lagerbeständen. Beim nächsten Öffnen derselben Station bleibt
 das Rezept gewählt; die Menge beginnt wieder bei eins. Bei Munition bezeichnet
-die Menge Lose: drei gewöhnliche Lose entsprechen 90 Pfeilen bzw. Bolzen.
+die Menge Bündel. Drei gewöhnliche Bündel entsprechen 90 Pfeilen bzw. Bolzen.
 Die originale Arbeitskette und ihre Lernvoraussetzungen bleiben bestehen.
 Der Katalog umfasst 13 zusätzliche Alchemierezepte, fünf gewöhnliche Ambosswaffen und
 acht Erzwaffen sowie der Geisttrank mit seinen beiden originalen Ausgabevarianten.
