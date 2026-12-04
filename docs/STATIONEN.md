@@ -50,6 +50,8 @@ Bei gesperrten Rezepten steht der Grund in eckigen Klammern, etwa „[Zutaten fe
 
 In der deutschen Fassung 2.6 bietet der Alchemietisch 20 Trank- und Sonderrezepte sowie drei Tabaksorten. Der Amboss unterstützt fünf normale und acht Erzwaffen. An Esse, Pfanne und Herd kannst du ein Stück, eine freie Menge oder das Maximum wählen. Jedes Stück durchläuft die Originalanimation.
 
+Mit geladenem zGamepad 1.0.0.1 beginnt die Esse beim Benutzen sofort, ein Stück kalten Rohstahl zu erhitzen. Die Mengenwahl und der Abbruch über das Mengenmenü entfallen an der Esse.
+
 Ein Abbruch im Mengenmenü kostet nichts. Hat die Animation bereits einen Gegenstand reserviert, kann F8 im Marvin-Modus an der Esse einen kalten Rohstahl und am Herd ein rohes Fleisch kosten. Auch ein harter Abbruch der Herdanimation kann das reservierte Fleisch verbrauchen.
 
 <a id="configuration"></a>

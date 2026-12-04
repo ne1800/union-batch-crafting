@@ -50,6 +50,8 @@ Blocked recipes show the reason in brackets, such as “[missing ingredients]”
 
 In German 2.6, the alchemy table offers 20 potion and specialty recipes and three tobacco blends. The anvil supports five regular and eight ore weapons. The forge, frying pan and stove offer one, a custom quantity or the maximum. Each piece plays its original animation.
 
+With zGamepad 1.0.0.1 loaded, using the forge immediately starts heating one piece of cold raw steel. The quantity menu and its cancel action are unavailable at the forge with this setup.
+
 Cancelling in the quantity menu costs nothing. Once the animation has reserved an item, pressing F8 in Marvin mode can cost one cold raw steel at the forge or one raw meat at the stove. A hard interruption of the stove animation can also consume the reserved meat.
 
 <a id="configuration"></a>
