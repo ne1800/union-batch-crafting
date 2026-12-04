@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "../../helpers/equipment_slots.hpp"
 #include "ubc/stations/bow/bow_recipe_snapshot.hpp"
 #define UBC_BOW_RUNTIME_FIXTURE_ONLY
 #include "bow_recipe_runtime_tests.cpp"
@@ -173,6 +174,7 @@ int main() {
   static_assert(!std::is_copy_constructible<ubc::BowRecipeCatalogueReader>::value,
                 "own persistent workspace");
   CaptureFixture baseline;
+  equipment_test::add_equipment(baseline.image, hero);
   const auto first = capture(baseline);
   check(first.diagnostic.target_count == 42,
         "twenty old and new weapons plus two materials deduplicate once");

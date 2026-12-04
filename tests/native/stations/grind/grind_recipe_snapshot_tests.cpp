@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "../../helpers/equipment_slots.hpp"
 #include "ubc/stations/grind/grind_recipe_snapshot.hpp"
 #include "../../helpers/grind_runtime_fixture.hpp"
 
@@ -143,6 +144,7 @@ int main() {
   for (std::size_t i = 0; i < g::recipes.size(); ++i) {
     const auto& descriptor = g::recipes[i];
     CaptureFixture f;
+    equipment_test::add_equipment(f.image, hero);
     const auto* output = facts::item_for(static_cast<std::uint32_t>(descriptor.output));
     f.stock({{descriptor.input, 5}, {19000, 11}},
             std::string(output->function->name) + ":3,ITMISWORDBLADE:7");

@@ -98,10 +98,38 @@ inline HandObjectSnapshot read_object(const ReadOnlyMemory& memory, std::uint32_
   return {1, symbol, amount, object};
 }
 
-struct SlotName {
-  std::uint32_t address = 0;
-  std::uint32_t length = 0;
-  std::array<char, name_limit + 1> text{};
+// Slot addresses and names must all be readable. Only hand names and objects
+// identify the hero's hands; equipment slots can repeat as the hero changes gear.
+struct HandSlots {
+  std::size_t left = slot_limit, right = slot_limit;
+
+  bool observe(const char* name, std::size_t index) noexcept {
+    if (std::strcmp(name, "ZS_LEFTHAND") == 0)
+      return bind(left, index);
+    if (std::strcmp(name, "ZS_RIGHTHAND") == 0)
+      return bind(right, index);
+    return true;
+  }
+  template <class ObjectAt>
+  bool unique_objects(std::size_t count, ObjectAt object_at) const noexcept {
+    const auto left_object = left < count ? object_at(left) : 0;
+    const auto right_object = right < count ? object_at(right) : 0;
+    for (std::size_t i = 0; i < count; ++i) {
+      const auto object = object_at(i);
+      if (object &&
+          ((i != left && object == left_object) || (i != right && object == right_object)))
+        return false;
+    }
+    return true;
+  }
+
+private:
+  static bool bind(std::size_t& hand, std::size_t index) noexcept {
+    if (hand != slot_limit)
+      return false;
+    hand = index;
+    return true;
+  }
 };
 
 } // namespace hand_detail
@@ -125,42 +153,31 @@ inline HandsSnapshot read_hands(const ReadOnlyMemory& memory, std::uint32_t hero
   if (count && !memory.copy(data, pointers.data(), static_cast<std::size_t>(count) * 4))
     return {};
 
-  std::array<hand_detail::SlotName, hand_detail::slot_limit> seen{};
-  std::uint32_t left = 0;
-  std::uint32_t right = 0;
+  std::array<std::uint32_t, hand_detail::slot_limit> objects{};
+  hand_detail::HandSlots hands;
   for (std::size_t i = 0; i < count; ++i) {
     const auto slot = u32(pointers.data() + 4 * i);
     if (!slot)
       return {};
     for (std::size_t j = 0; j < i; ++j)
-      if (seen[j].address == slot)
+      if (u32(pointers.data() + 4 * j) == slot)
         return {};
     // Reads the name and vob pointer in a bounded slot prefix.
     std::array<std::uint8_t, 0x34> fields{};
     if (!memory.copy(slot, fields.data(), fields.size()))
       return {};
-    auto& current = seen[i];
-    current.address = slot;
-    current.length = u32(fields.data() + 0xc);
-    if (!current.length || current.length > hand_detail::name_limit ||
-        !memory.copy(u32(fields.data() + 8), current.text.data(), current.length + 1) ||
-        current.text[current.length] != '\0' ||
-        std::memchr(current.text.data(), '\0', current.length))
+    const auto length = u32(fields.data() + 0xc);
+    std::array<char, hand_detail::name_limit + 1> name{};
+    if (!length || length > hand_detail::name_limit ||
+        !memory.copy(u32(fields.data() + 8), name.data(), length + 1) || name[length] ||
+        std::memchr(name.data(), 0, length) || !hands.observe(name.data(), i))
       return {};
-    for (std::size_t j = 0; j < i; ++j)
-      if (seen[j].length == current.length &&
-          std::memcmp(seen[j].text.data(), current.text.data(), current.length) == 0)
-        return {};
-
-    // Constants also populated by EXE initialization 0x72BB20 / 0x72BB50.
-    if (current.length == 11 && std::memcmp(current.text.data(), "ZS_LEFTHAND", 11) == 0)
-      left = u32(fields.data() + 0x30);
-    if (current.length == 12 && std::memcmp(current.text.data(), "ZS_RIGHTHAND", 12) == 0)
-      right = u32(fields.data() + 0x30);
+    objects[i] = u32(fields.data() + 0x30);
   }
-  if (left && left == right)
+  if (!hands.unique_objects(count, [&](std::size_t i) { return objects[i]; }))
     return {};
-  return {hand_detail::read_object(memory, left), hand_detail::read_object(memory, right)};
+  return {hand_detail::read_object(memory, hands.left < count ? objects[hands.left] : 0),
+          hand_detail::read_object(memory, hands.right < count ? objects[hands.right] : 0)};
 }
 
 } // namespace ubc

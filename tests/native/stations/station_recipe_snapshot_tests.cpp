@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "../helpers/equipment_slots.hpp"
 #include "ubc/stations/station_recipe_snapshot.hpp"
 #include "../helpers/equipped_ingredient.hpp"
 // Our shared synthetic memory image. No test seam in production,
@@ -172,6 +173,7 @@ int main() {
                 "workspace must not be copied");
   for (const auto& recipe : c::recipes) {
     CaptureFixture f(recipe);
+    equipment_test::add_equipment(f.image, hero);
     f.plentiful();
     const auto value = capture(f);
     const auto& s = state(value, recipe.id);

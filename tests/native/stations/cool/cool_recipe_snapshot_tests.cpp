@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "../../helpers/equipment_slots.hpp"
 #include "ubc/stations/cool/cool_recipe_snapshot.hpp"
 #include "ubc/stations/cool/cool_listed_input.hpp"
 #define UBC_COOL_RUNTIME_FIXTURE_ONLY
@@ -273,6 +274,7 @@ void listed_input_tests() {
 }
 int main() {
   CaptureFixture baseline;
+  equipment_test::add_equipment(baseline.image, hero);
   const auto first = capture(baseline);
   check(first.recipe.known && first.recipe.context_matches && first.recipe.actor_matches &&
             !first.recipe.contract,

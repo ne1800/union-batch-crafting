@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "../../helpers/equipment_slots.hpp"
 // Our own memory fixture. Optional original data stays exclusively in RAM.
 #define UBC_SPIRIT_EXECUTION_TEST_EMBEDDED
 #include "spirit_execution_tests.cpp"
@@ -120,6 +121,7 @@ const ubc::RecipeMaterialRow& row(const ubc::SpiritCraftingCapture& c, int symbo
 void captures(const LocalFacts* facts = nullptr,
               const std::array<std::string, 4>* texts = nullptr) {
   Fixture f(facts, texts);
+  equipment_test::add_equipment(f.image, hero);
   auto out = reader.capture(f.image.memory(), f.input);
   CHECK(out.boundary_verified && out.context_unchanged && out.recipe.state.known &&
         out.recipe.state.branch_known);
