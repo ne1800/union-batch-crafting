@@ -8,7 +8,7 @@ Choose a learned recipe at a crafting station and set how many to make. The menu
 
 ![Gothic-style menu at the outdoor saw in the Valley of Mines. For five bundles, the three item pictures show +150 arrows, −5 wood and −5 raw steel.](docs/images/quantity-menu-en.webp)
 
-Each bundle makes 30 arrows. Five bundles take the arrow count from 881 to 1,031. The saw returns to your inventory when you leave the station.
+Each bundle makes 30 arrows. Five bundles take the arrow count from 881 to 1,031. The saw returns to your inventory when you leave the station. The footer shows the keyboard controls. [See the same menu with zGamepad](docs/STATIONS.md#controls)
 
 <a id="install"></a>
 
