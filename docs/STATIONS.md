@@ -40,6 +40,8 @@ On the keyboard, Up/Down selects a recipe, Enter opens the amount and Tab change
 
 On a recipe blocked by a safety check, A or Enter opens the original dialogue for single crafting. If ingredients are missing, the recipe stays selected and the menu shows the shortage.
 
+At the anvil and grindstone, a failed inventory check before unpacking leaves you in the original dialogue for that visit. If unpacking starts and UBC cannot verify the result, it locks quantity menus at all stations and repeats a warning on each visit. Quit without saving and load an earlier save. Loading a save or starting a new game clears this lock. Travelling to another area keeps it active.
+
 The `>` arrow marks the active control. When you edit an amount, `[x]` marks the selected recipe in the list. Page Up adds five and Page Down subtracts five. An ingredient marked as held counts toward the amount used.
 
 Blocked recipes show the reason in brackets, such as “[missing ingredients]” or “[no space]”. If you see “[equipped]”, unequip the ingredient first. The craft action shows the reason for the selected amount when known. While its availability is being checked, it shows “[locked]”.
