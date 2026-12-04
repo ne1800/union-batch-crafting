@@ -244,9 +244,10 @@ void runtime_files(const char* exe_file, const char* archive_file, const char* z
           "all real pinned bodies plus explicit synthetic RAM compose a positive item path");
   }
   // World run 5: both the zBug thunk at +0x9b00 and the Insert slot forward the call.
-  for (unsigned fault = 0; fault < 9; ++fault) {
-    const auto& d = cat::recipes[1];
-    RuntimeFixture f(exe, dat, zbug, core, crt, zpe, renderer, d, 1, fault == 5 ? 1 : 0);
+  for (unsigned fault = 0; fault < 14; ++fault) {
+    const auto& d = cat::recipes.front();
+    const bool packed = fault == 5 || fault >= 9;
+    RuntimeFixture f(exe, dat, zbug, core, crt, zpe, renderer, d, 2, packed ? 7 : 0);
     auto in = f.input();
     constexpr std::uint32_t locator_base = 0x74e20000;
     const auto& profile = ubc::vob_locator_compat::module_profiles[0];
@@ -258,6 +259,27 @@ void runtime_files(const char* exe_file, const char* archive_file, const char* z
     const auto thunk = in.modules.zbug.base + ubc::grind_zbug_unpack::thunk_rva;
     f.image.put(thunk + 11, in.modules.zbug.base + 0x11e30);
     f.image.put(ubc::vob_inventory_insert_compat::slot_address, locator_base + 0x50f50);
+    if (packed) {
+      f.image.put(in.modules.zbug.base + 0x451a8, in.modules.union_core.base + 0x35450);
+      f.image.put(in.modules.zbug.base + 0x45174, in.modules.union_core.base + 0x35460);
+      // All three ingredients are packed alongside unrelated equipment and quest items.
+      std::string contents(reinterpret_cast<const char*>(f.image.at(0x40000, 1)));
+      contents += ",WORN_RING:1E,QUEST_LETTER:1";
+      for (unsigned i = 0; i < 420; ++i)
+        contents += ",OTHER_" + std::to_string(i) + ":1";
+      text(f.image, 0x40000, contents);
+      f.image.put(hero + 0x728, static_cast<std::uint32_t>(contents.size()));
+    }
+    if (fault == 9)
+      f.image.put(thunk + 11, in.modules.zbug.base + 0x50f50);
+    if (fault == 10)
+      *f.image.at(in.modules.zbug.base + ubc::grind_zbug_unpack::wrapper_rva + 600, 1) ^= 1;
+    if (fault == 11)
+      *f.image.at(in.modules.zbug.base + 0x96eb, 1) ^= 1;
+    if (fault == 12)
+      f.image.put(in.modules.zbug.base + 0x45174, in.modules.union_core.base + 0x35450);
+    if (fault == 13)
+      *f.image.at(in.modules.zbug.base + 0xc242, 1) ^= 1;
     if (fault == 0) {
       namespace native = ubc::bow_item_native;
       native::BowDispatch tobacco; // Measured full packed stock before the mod's honey tobacco
@@ -289,12 +311,17 @@ void runtime_files(const char* exe_file, const char* archive_file, const char* z
                          fault == 7 ? ubc::grind_zbug_unpack::original_target
                                     : ubc::vob_inventory_insert_compat::original_target};
     auto memory = f.image.memory();
-    if (fault >= 7)
+    if (fault == 7 || fault == 8)
       memory = {&change, &LateBowTarget::read};
-    const auto result = runtime_reader.capture(memory, d, 1, in);
-    check(result.item_path_verified == (fault == 0),
-          "two measured forwards require intact source, mapped executable owners and empty pack");
-    if (fault >= 7)
+    const auto result = runtime_reader.capture(memory, d, 2, in);
+    check(result.item_path_verified == (fault == 0 || fault == 5),
+          "only the verified wrapper admits all three packed bow removals");
+    if (fault == 5) {
+      check(result.stock.packed_entries == 425, "every pack entry was read");
+      for (const auto& step : result.stock.removals)
+        check(step.source == path::Source::packed, "each ingredient follows its packed route");
+    }
+    if (fault == 7 || fault == 8)
       check(change.changed && result.issue == runtime::Issue::changed &&
                 result.failed_address == (fault == 7 ? thunk : slot),
             "late switch to another valid entry rejects and retains its source address");
