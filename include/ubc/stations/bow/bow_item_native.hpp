@@ -146,9 +146,33 @@ inline Check forwarded(const zbug_end_compat::Module& module,std::uint32_t sourc
   previous=target;
   return {true,Issue::none,0};
 }
-enum class PackedHasItems { original_only, observed_tobacco_wrapper };
+enum class PackedHasItems { original_only, observed_tobacco_wrapper, verified_bow_wrapper };
+inline Check packed_wrapper(const ReadOnlyMemory& memory, const zbug_end_compat::Module& module,
+                            const zbug_end_compat::Module& core) noexcept {
+  namespace z = zbug_end_compat;
+  if (!z::detail::binding_valid({module, core})) return fail(Issue::module);
+  // Tokenizer, zSTRING assignment and length accessors on the nonempty path.
+  constexpr std::array<z::CodeRange,3> helpers{{
+    {0xc1d0,307,lhiver::digest_literal("7d05132321d745b93b71e5871569a2a337d3df0ff2a8a88ad4e8d86a916c06fe"),
+     grind_zbug_unpack::wrapper_head_relocations.data(),2},
+    {0x96e0,23,lhiver::digest_literal("347dae636b2417da3f34fc0c9fc108e9fdfced84f0b93ccec49eee85701d7f41")},
+    {0x9720,21,lhiver::digest_literal("514164479a4d835f3e08adaddfac3fecd827fb4a7a1cf4be0526172fe4742e2a")}
+  }};
+  for(const auto& part : grind_zbug_unpack::code)
+    if(!z::detail::verify_code(memory,module,part).valid) return fail(Issue::code,module.base+part.rva);
+  for(const auto& part : helpers)
+    if(!z::detail::verify_code(memory,module,part).valid) return fail(Issue::code,module.base+part.rva);
+  for(unsigned pass=0;pass<2;++pass) {
+    std::uint32_t allocate=0, release=0, cookie=0;
+    if(!word(memory,module.base,0x451a8,allocate) || allocate!=core.base+0x35450 ||
+       !word(memory,module.base,0x45174,release) || release!=core.base+0x35460 ||
+       !word(memory,module.base,grind_zbug_unpack::cookie_rva,cookie) || !cookie)
+      return fail(Issue::dispatch,module.base+grind_zbug_unpack::wrapper_rva);
+  }
+  return {true,Issue::none,0};
+}
 inline Check bow_unpack(const ReadOnlyMemory& memory,const zbug_end_compat::Module& module,BowDispatch& bow,
-    PackedHasItems packed=PackedHasItems::original_only) noexcept {
+    PackedHasItems packed=PackedHasItems::original_only, const zbug_end_compat::Module* core=nullptr) noexcept {
   const auto& thunk=grind_zbug_unpack::thunk;
   const auto address=module.base+thunk.rva;
   std::array<std::uint8_t,grind_zbug_unpack::thunk.length> bytes{};
@@ -156,11 +180,15 @@ inline Check bow_unpack(const ReadOnlyMemory& memory,const zbug_end_compat::Modu
   const auto target=rs::detail::u32(bytes.data()+11);
   dep::detail::put(bytes.data()+11,grind_zbug_unpack::original_target);
   if(dep::detail::digest(bytes.data(),bytes.size())!=thunk.sha256)return fail(Issue::code,address);
-  // In tobacco world run 1, +11E30 was verified before and after the choice, even
-  // with a nonempty packed inventory. Authorization is bound to that specific file.
-  const bool known_packed=packed==PackedHasItems::observed_tobacco_wrapper&&
+  // Packed material can reach the tokenizer and the string writer in this wrapper.
+  const bool known_packed=packed!=PackedHasItems::original_only&&
     module.file_sha256==zbug_end_compat::zbug_file_sha256&&target==module.base+grind_zbug_unpack::wrapper_rva;
   if(!bow.empty_pack&&target!=grind_zbug_unpack::original_target&&!known_packed)return fail(Issue::boundary,address);
+  if(!bow.empty_pack && known_packed && packed==PackedHasItems::verified_bow_wrapper) {
+    if(!core)return fail(Issue::module);
+    const auto checked=packed_wrapper(memory,module,*core);
+    if(!checked.verified)return checked;
+  }
   return forwarded(module,address,target,grind_zbug_unpack::original_target,bow.unpack_target);
 }
 inline Check hasitems(const ReadOnlyMemory& memory,const dep::Modules& modules,
@@ -177,7 +205,7 @@ inline Check hasitems(const ReadOnlyMemory& memory,const dep::Modules& modules,
     if(!call.valid||!patched)return detail::fail(Issue::dispatch,0x6e73b0);
     for(const auto& r:zbug_ranges){
       if(bow&&r.rva==grind_zbug_unpack::thunk_rva){
-        const auto checked=bow_unpack(memory,modules.zbug,*bow,packed);
+        const auto checked=bow_unpack(memory,modules.zbug,*bow,packed,&modules.union_core);
         if(!checked.verified)return checked;
       }else if(grind_key&&r.rva==grind_zbug_unpack::thunk_rva){
         const auto current=grind_zbug_unpack::verify(memory,{modules.zbug,modules.union_core},*grind_key);
@@ -220,14 +248,14 @@ inline Check routed_code(const ReadOnlyMemory& memory,const dep::Modules& module
     const vob_inventory_insert_compat::Binding* insert_binding,
     vob_inventory_insert_compat::Verification* insert_evidence=nullptr,
     const GrindRecipeKey* grind_key=nullptr,grind_zbug_unpack::Verification* unpack_evidence=nullptr,
-    BowDispatch* bow=nullptr) noexcept {
+    BowDispatch* bow=nullptr, PackedHasItems packed=PackedHasItems::original_only) noexcept {
   if(insert_evidence)*insert_evidence={};
   if(unpack_evidence)*unpack_evidence={};
   const auto held_insert=insert_binding?*insert_binding:vob_inventory_insert_compat::Binding{};
   const auto held_key=grind_key?*grind_key:GrindRecipeKey{};
   const auto* key=grind_key?&held_key:nullptr;
   grind_zbug_unpack::Verification initial_unpack{};
-  const auto has=detail::hasitems(memory,modules,key,&initial_unpack,bow);if(!has.verified)return has;
+  const auto has=detail::hasitems(memory,modules,key,&initial_unpack,bow,packed);if(!has.verified)return has;
   // Already separated, fully verified ZBug original dispatch.
   // Its endcall evidence is not issued as a new bow end witness.
   if(!zbug_end_compat::verify(memory,{modules.zbug,modules.union_core}).valid)return detail::fail(Issue::dispatch);
@@ -266,7 +294,7 @@ inline Check routed_code(const ReadOnlyMemory& memory,const dep::Modules& module
     }
   }
   grind_zbug_unpack::Verification final_unpack{};
-  const auto final=detail::hasitems(memory,modules,key,&final_unpack,bow);
+  const auto final=detail::hasitems(memory,modules,key,&final_unpack,bow,packed);
   if(final.verified&&key&&!grind_zbug_unpack::same(initial_unpack,final_unpack))return detail::fail(Issue::changed,modules.zbug.base+grind_zbug_unpack::thunk_rva);
   if(final.verified&&insert_evidence)*insert_evidence=initial_insert;
   if(final.verified&&unpack_evidence)*unpack_evidence=initial_unpack;
@@ -311,7 +339,8 @@ inline Check verify_routed_parts(const ReadOnlyMemory& memory,const dep::Modules
     for(const auto& remove:expected.removals)if(remove.symbol==material.symbol&&material.total<static_cast<std::int32_t>(remove.amount))return detail::fail(Issue::boundary);
   }
   if(bow)bow->empty_pack=snapshot.packed_entries==0;
-  return detail::routed_code(memory,modules,nullptr,nullptr,nullptr,nullptr,bow);
+  return detail::routed_code(memory,modules,nullptr,nullptr,nullptr,nullptr,bow,
+                             detail::PackedHasItems::verified_bow_wrapper);
 }
 
 struct ConstructorEvidence {bool values_verified=false;Issue issue=Issue::none;std::uint32_t symbol=0;lhiver::Digest fingerprint{};};
