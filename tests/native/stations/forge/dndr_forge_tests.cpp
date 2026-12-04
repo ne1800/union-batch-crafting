@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "ubc/stations/forge/forge_input.hpp"
 #include "ubc/stations/forge/forge_stock.hpp"
 #include "ubc/ui/station_quantity.hpp"
 #include <cstdio>
@@ -108,6 +109,36 @@ void packed() {
   inv.packed_occurrences[0] = 2;
   REQUIRE(maximum(stock_from(inv, work, Hand::empty)) == 0);
 }
+void input_dispatch() {
+  constexpr std::uint32_t plugin = 0x10001000, menu = 0x10002000, movement = 0x695550;
+  const auto executable_module = [&](std::uint32_t address) { return address == plugin; };
+  REQUIRE(accepts_input_state(input_state, true, executable_module));
+  REQUIRE(accepts_input_state(plugin, false, executable_module));
+  REQUIRE(!accepts_input_state(plugin, true, executable_module));
+  REQUIRE(!accepts_input_state(0, false, executable_module));
+  REQUIRE(!accepts_input_state(0xdead0000, false, executable_module));
+  for (auto target : {input_state, plugin}) {
+    for (bool pressed : {false, true}) {
+      for (bool synthetic_action : {false, true}) {
+        unsigned forwarded = 0;
+        auto poll = [&](std::uint32_t caller, unsigned short key, bool choosing) {
+          if (mask_world_key(caller, key, choosing))
+            return false;
+          ++forwarded;
+          return pressed || (target == plugin && synthetic_action && key == use_key);
+        };
+        for (auto key : {1, 2, 3, 4, 5, 18, 19}) {
+          const bool raw = pressed || (target == plugin && synthetic_action && key == use_key);
+          const auto calls = forwarded;
+          REQUIRE(!poll(movement, key, true) && forwarded == calls);
+          REQUIRE(poll(menu, key, true) == raw);
+          REQUIRE(poll(movement, key, false) == raw);
+        }
+        REQUIRE(poll(movement, 8, true) == pressed);
+      }
+    }
+  }
+}
 void menu() {
   using A = ubc::CraftingMenuAction;
   ubc::StationQuantity picker;
@@ -181,6 +212,7 @@ int main() {
   replay(1, 4, INT32_MAX - 1);
   faults();
   packed();
+  input_dispatch();
   menu();
   return_focus();
 }
