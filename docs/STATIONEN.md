@@ -40,6 +40,8 @@ Auf der Tastatur wählst du mit Auf/Ab ein Rezept. Enter öffnet die Menge, Tab 
 
 Scheitert eine Sicherheitsprüfung, öffnet A oder Enter auf dem Rezept den Originaldialog für die Einzelherstellung. Fehlen Zutaten, bleibt das Rezept ausgewählt und das Menü zeigt den Materialmangel an.
 
+Scheitert die Inventarprüfung am Amboss oder Schleifstein vor dem Entpacken, bleibt für diesen Besuch der Originaldialog offen. Hat das Entpacken begonnen und kann UBC das Ergebnis nicht bestätigen, sperrt es die Mengenmenüs an allen Stationen. Bei jedem Besuch erscheint ein Hinweis. Beende das Spiel ohne zu speichern und lade einen früheren Spielstand. Die Sperre endet beim Laden eines Spielstands oder beim Start eines neuen Spiels. Ein Gebietswechsel erhält sie.
+
 Der Pfeil `>` zeigt das aktive Feld. Beim Einstellen der Menge markiert `[x]` das gewählte Rezept in der Liste. Bild auf erhöht die Menge um fünf, Bild ab verringert sie um fünf. Eine Zutat aus der Hand zählt zur angezeigten Verbrauchsmenge.
 
 Bei gesperrten Rezepten steht der Grund in eckigen Klammern, etwa „[Zutaten fehlen]“ oder „[Platz fehlt]“. Bei „[ausgerüstet]“ lege die Zutat zuerst ab. Auch bei „Herstellen“ erscheint der Grund für die gewählte Menge, sobald er bekannt ist. Während der Prüfung steht dort „[gesperrt]“.
