@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.78** The anvil and grindstone catch inventory unpacking faults. If the result is uncertain, a warning appears on station visits and quantity orders stay locked until you load a save or start a new game.
+
 - **0.0.77** In Marcello L’Hiver, you can now make swords from a split hot steel stack and upgrade bows with packed ingredients when using the tested zBugFixes version. You can go straight to either station.
 
 - **0.0.76** With zGamepad 1.0.0.1, the Night of the Raven forge can heat multiple pieces of raw steel. Cancelling leaves the inventory intact. The progress display now accepts the game screen between pieces.
@@ -57,6 +59,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.78** Amboss und Schleifstein fangen Fehler beim Entpacken des Inventars ab. Bleibt der Bestand unklar, erscheint bei Stationsbesuchen ein Warnhinweis. Mengenaufträge sind wieder möglich, sobald du einen Spielstand lädst oder ein neues Spiel startest.
 
 - **0.0.77** In Marcello L’Hiver kannst du Schwerter aus einem geteilten Stapel glühenden Rohstahls schmieden und mit der geprüften zBugFixes-Version Bögen aus gepackten Zutaten verbessern. Du kannst direkt zur jeweiligen Station gehen.
 
