@@ -33,7 +33,7 @@ struct AlchemyPreparation {
   ubc::ReadOnlyMemory source{};
   PreparedAlchemyRows rows{};
   static constexpr auto steps = tobacco::recipes.size() + 2;
-  unsigned refresh_failures = 0;
+  ubc::AlchemyRefreshRetry refresh_retry{};
   Capture catalogue{};
   std::size_t next = 0;
   std::uint64_t last = 0, input = 0;
@@ -48,10 +48,15 @@ struct AlchemyPreparation {
     return next && last < frame && frame - last == 1 && stage == purpose &&
            same_context(bound, c) && input == grind_preview_input_serial && key == preview_key(c);
   }
-  bool retry_refresh() noexcept {
-    if (++refresh_failures < 2)
+  bool superseded(const Context& c) const noexcept {
+    return usable && same_context(bound, c) &&
+           refresh_retry.interrupted(key, preview_key(c), input != grind_preview_input_serial);
+  }
+  bool retry_refresh(bool input_restart) noexcept {
+    if (refresh_retry.retry(input_restart))
       return true;
-    next = refresh_failures = 0;
+    next = 0;
+    refresh_retry = {};
     dependencies().invalidate();
     session.original(ubc::SelectionIssue::invalid_snapshot);
     return false;
@@ -69,7 +74,7 @@ struct AlchemyPreparation {
       bound = c;
       key = preview_key(c);
       if (purpose != AlchemyStage::refreshing)
-        refresh_failures = 0;
+        refresh_retry = {};
       input = grind_preview_input_serial;
       stage = purpose;
       source = dependencies().begin(catalogue_memory);
@@ -98,14 +103,21 @@ struct AlchemyPreparation {
         catalogue = capture(c, nullptr, nullptr, &rows);
       }
       const auto after = context();
-      usable &= !recording.dialog_change && same_context(c, after) && key == preview_key(after);
+      const auto actual = preview_key(after);
+      const bool input_restart =
+          purpose == AlchemyStage::refreshing &&
+          refresh_retry.interrupted(key, actual, input != grind_preview_input_serial);
+      usable &=
+          !recording.dialog_change && same_context(c, after) && (key == actual || input_restart);
     }
     if (next + 1 == steps)
       dependencies().finish(key, false);
     ++next;
     return true;
   }
-  bool publish(const Context& c) noexcept {
+  bool publish(const Context& c, bool* input_restart = nullptr) noexcept {
+    if (input_restart)
+      *input_restart = false;
     const bool complete = next == steps;
     next = 0;
     const auto actual = preview_key(c);
@@ -117,7 +129,11 @@ struct AlchemyPreparation {
         if (same_context(c, after) && actual == preview_key(after) &&
             input == grind_preview_input_serial)
           return true;
+        if (input_restart)
+          *input_restart = superseded(after);
       }
+    } else if (complete && input_restart) {
+      *input_restart = superseded(c);
     }
     const auto miss = dependencies().miss();
     char fields[144]{};
@@ -365,7 +381,7 @@ bool refresh_menu_preview(const Context& c, uidiag::Frame& diagnostic) noexcept 
     if (building || !preview_cache.reuse(session.phase(), before, grind_display_memory, true) ||
         !still_current()) {
       if (building && !alchemy_preparation.continues(c, AlchemyStage::refreshing) &&
-          !alchemy_preparation.retry_refresh()) {
+          !alchemy_preparation.retry_refresh(alchemy_preparation.superseded(c))) {
         diagnostic.captured = GetTickCount64();
         return true;
       }
@@ -373,13 +389,14 @@ bool refresh_menu_preview(const Context& c, uidiag::Frame& diagnostic) noexcept 
         diagnostic.captured = GetTickCount64();
         return false;
       }
-      if (alchemy_preparation.publish(c)) {
-        alchemy_preparation.refresh_failures = 0;
+      bool input_restart = false;
+      if (alchemy_preparation.publish(c, &input_restart)) {
+        alchemy_preparation.refresh_retry = {};
         session.refresh(alchemy_preparation.catalogue.snapshot);
       } else {
         // Retry a transient change on subsequent frames. If evidence cannot
         // stabilize, return input to the original dialogue without an order.
-        alchemy_preparation.retry_refresh();
+        alchemy_preparation.retry_refresh(input_restart);
         diagnostic.captured = GetTickCount64();
         return session.phase() == Phase::original;
       }
