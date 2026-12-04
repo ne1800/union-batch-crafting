@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.77** At the Marcello L’Hiver anvil, the quantity menu checks hot raw steel stored in both inventory forms. The bow bench checks packed ingredients with the supported zBugFixes lookup.
+
 - **0.0.76** With zGamepad 1.0.0.1, the Night of the Raven forge can heat multiple pieces of raw steel. Cancelling leaves the inventory intact. The progress display now accepts the game screen between pieces.
 
 - **0.0.75** The quantity menu now works with repeated shield slots in L’Hiver saves. It explains blocked recipes, offers original crafting when a safety check fails, and shows controller buttons with zGamepad. Changing the selection during an alchemy preview rebuild keeps the menu open. The saw counts bundles.
@@ -55,6 +57,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.77** Am Amboss in Marcello L’Hiver prüft die Mengenwahl glühenden Rohstahl, der gleichzeitig im Inventarstapel und im Packstring liegt. Die Bogenbank prüft gepackte Zutaten mit der unterstützten zBugFixes-Funktion.
 
 - **0.0.76** In „Die Nacht des Raben“ kannst du an der Esse mit zGamepad 1.0.0.1 mehrere Stücke Rohstahl erhitzen. Ein Abbruch erhält das Inventar. Die Fortschrittsanzeige zwischen den Stücken erkennt jetzt den Spielbildschirm.
 
