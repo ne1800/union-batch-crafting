@@ -1291,6 +1291,15 @@ void __fastcall observe_clear(void* view, void* unused) {
       rows.reject("info.clear_depth", 1, collection_depth);
     choice_collection =
         !add_observer_disabled && caller == a::choice_clear_return && collection_depth == 1;
+    if (add_hook_shared) {
+      auto kind = uh::CallerKind::rejected;
+      if (rows.valid)
+        kind = uh::CallerKind::info;
+      else if (choice_collection)
+        kind = uh::CallerKind::choice;
+      shared_clear_anchor =
+          uh::capture_clear_anchor(kind, __builtin_frame_address(0), _AddressOfReturnAddress());
+    }
     choice_count = 0;
   }
   SetLastError(error);
@@ -1300,6 +1309,8 @@ void __fastcall observe_clear(void* view, void* unused) {
     const auto count = integer(reinterpret_cast<std::uint32_t>(view), a::view_count);
     if (count != 0) {
       rows.reject("info.clear_count", 0, count);
+      if (add_hook_shared)
+        shared_clear_anchor = {};
       choice_collection = false;
     }
     --collection_depth;
@@ -1312,11 +1323,11 @@ static void record_shared_add_caller(const uh::CallerResolution& resolved) noexc
   case uh::CallerSource::direct:
     ++shared_add_stats.direct;
     break;
-  case uh::CallerSource::backtrace:
-    ++shared_add_stats.backtrace;
-    break;
-  case uh::CallerSource::stack_scan:
-    ++shared_add_stats.stack_scan;
+  case uh::CallerSource::frame_chain:
+    if (resolved.kind == uh::CallerKind::info)
+      ++shared_add_stats.frame_info;
+    else
+      ++shared_add_stats.frame_choice;
     break;
   default:
     ++shared_add_stats.rejected;
@@ -1370,7 +1381,8 @@ void __fastcall observe_add(void* view, void* text, int number) {
       }
     } else {
       const auto candidate = uh::resolve_live_add_caller_candidate(
-          module, static_cast<std::uint32_t>(caller), _AddressOfReturnAddress(), false);
+          module, static_cast<std::uint32_t>(caller), shared_clear_anchor,
+          __builtin_frame_address(0), _AddressOfReturnAddress());
       bool info_not_duplicate = true;
       if (candidate.kind == uh::CallerKind::info && text_address >= 0x30) {
         info = ubc::read_selection_info(memory, text_address - 0x30);

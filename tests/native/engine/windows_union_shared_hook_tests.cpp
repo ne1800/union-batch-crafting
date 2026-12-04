@@ -55,20 +55,36 @@ __declspec(noinline) void __fastcall synthetic_original_add(void* view, void* te
 }
 
 volatile int no_fold_anchor = 0;
+uh::ClearAnchor anchor{};
+std::uint32_t choice_clear_return = 0;
 
-__declspec(noinline) void invoke_info_add(void* view, void* text, int number) {
-  no_fold_anchor += 1;
+__declspec(noinline) void __cdecl synthetic_clear() {
+  const auto pc = reinterpret_cast<std::uint32_t>(_ReturnAddress());
+  const auto kind = pc == choice_clear_return ? uh::CallerKind::choice : uh::CallerKind::info;
+  anchor = uh::capture_clear_anchor(kind, __builtin_frame_address(0), _AddressOfReturnAddress());
+}
+
+// Match the info loop: EBP holds a data object from Clear through AddChoice.
+// Only the synthetic host needs this FPO fixture.
+int synthetic_manager = 0;
+__declspec(naked) void invoke_info_add(void*, void*, int) {
   __asm {
-    push number
-    mov edx, text
-    mov ecx, view
+    push ebp
+    mov ebp, offset synthetic_manager
+    call synthetic_clear
+    mov ecx, dword ptr [esp + 8]
+    mov edx, dword ptr [esp + 12]
+    push dword ptr [esp + 16]
     call synthetic_original_add
+    pop ebp
+    ret
   }
 }
 
 __declspec(noinline) void invoke_choice_add(void* view, void* text, int number) {
   no_fold_anchor += 2;
   __asm {
+    call synthetic_clear
     push number
     mov edx, text
     mov ecx, view
@@ -79,6 +95,7 @@ __declspec(noinline) void invoke_choice_add(void* view, void* text, int number) 
 __declspec(noinline) void invoke_other_add(void* view, void* text, int number) {
   no_fold_anchor += 3;
   __asm {
+    call synthetic_clear
     push number
     mov edx, text
     mov ecx, view
@@ -107,7 +124,6 @@ std::uint32_t host_end = 0;
 std::uint32_t info_call_site = 0;
 std::uint32_t choice_call_site = 0;
 std::uint32_t other_call_site = 0;
-std::array<std::uint32_t, 3> known_returns{};
 
 uh::WindowsSharedHook ubc_hook;
 uh::WindowsSharedHook ubc_outer_hook;
@@ -121,9 +137,10 @@ __declspec(noinline) void __fastcall ubc_observe_add(void* view, void* text, int
   ++ubc_hits;
   const auto caller =
       static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(_ReturnAddress()));
-  const auto cand = uh::resolve_live_add_caller_candidate(
-      host_module, caller, _AddressOfReturnAddress(), false, host_begin, host_end,
-      info_call_site + 5u, choice_call_site + 5u, known_returns.data(), known_returns.size());
+  auto* slot = _AddressOfReturnAddress();
+  const uh::CallerSites sites{host_begin, host_end, info_call_site + 5u, choice_call_site + 5u};
+  const auto cand = uh::resolve_live_add_caller_candidate(host_module, caller, anchor,
+                                                          __builtin_frame_address(0), slot, sites);
   ubc_last_resolution = uh::confirm_add_caller_context(cand, ubc_context);
   auto* next = reinterpret_cast<a::AddChoice>(ubc_hook.next_target());
   if (next)
@@ -247,7 +264,10 @@ int main(int argc, char** argv) {
         "locate all three synthetic E8 callsites in host image");
   if (!info_call_site || !choice_call_site || !other_call_site)
     return 1;
-  known_returns = {{info_call_site + 5u, choice_call_site + 5u, other_call_site + 5u}};
+  choice_clear_return = find_e8_call_to(reinterpret_cast<void*>(&invoke_choice_add),
+                                        reinterpret_cast<void*>(&synthetic_clear)) +
+                        5u;
+  check(choice_clear_return > 5u, "locate the choice Clear call in the same engine frame");
 
   // 1. Before loading shw32.dll: bind must return module_missing and NOT load anything.
   {
@@ -412,8 +432,7 @@ int main(int argc, char** argv) {
               view.count == 1 && last_original_text == &dummy_text && last_original_number == 0,
           "order 2: each participant runs once, args preserved, view.count increments by 1");
     check(ubc_last_resolution.kind == uh::CallerKind::info && ubc_last_resolution.chained &&
-              (ubc_last_resolution.source == uh::CallerSource::backtrace ||
-               ubc_last_resolution.source == uh::CallerSource::stack_scan),
+              ubc_last_resolution.source == uh::CallerSource::frame_chain,
           "order 2: UBC identifies chained info caller with Test-DLL outside");
 
     call_order.clear();
@@ -428,8 +447,7 @@ int main(int argc, char** argv) {
     ubc_context = {true, false, true, true, 0, true, false};
     invoke_other_add(&view, &dummy_text, 0);
     check(ubc_last_resolution.kind == uh::CallerKind::rejected &&
-              (ubc_last_resolution.source == uh::CallerSource::backtrace_other_engine ||
-               ubc_last_resolution.source == uh::CallerSource::stack_other_add_caller),
+              ubc_last_resolution.source == uh::CallerSource::stack_other_add_caller,
           "order 2: other engine caller rejected even with Test-DLL outside");
 
     // Context mismatch with Test-DLL outside must reject!

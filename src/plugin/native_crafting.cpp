@@ -43,12 +43,13 @@ static void flush_shared_add_stats() noexcept {
     return;
   shared_add_stats.reported_total = shared_add_stats.total;
   char fields[192]{};
-  std::snprintf(fields, sizeof(fields),
-                R"(,"direct":%u,"backtrace":%u,"stack_scan":%u,"rejected":%u,"missing_target":%u)",
-                shared_add_stats.direct, shared_add_stats.backtrace, shared_add_stats.stack_scan,
-                shared_add_stats.rejected, shared_add_stats.missing_target);
+  std::snprintf(
+      fields, sizeof(fields),
+      R"(,"direct":%u,"frame_info":%u,"frame_choice":%u,"rejected":%u,"missing_target":%u)",
+      shared_add_stats.direct, shared_add_stats.frame_info, shared_add_stats.frame_choice,
+      shared_add_stats.rejected, shared_add_stats.missing_target);
   event("hooks_shared_stats", static_cast<int>(shared_add_stats.total),
-        static_cast<int>(shared_add_stats.backtrace + shared_add_stats.stack_scan), fields);
+        static_cast<int>(shared_add_stats.frame_info + shared_add_stats.frame_choice), fields);
 }
 static void teardown_shared_add_hook(const char* reason, bool require_owner_thread) noexcept {
   if (!add_hook_shared)
@@ -281,6 +282,7 @@ static void leave_world(InventoryLoad load = InventoryLoad::none) {
     success_pending = false;
     if (add_hook_shared) {
       flush_shared_add_stats();
+      shared_clear_anchor = {};
       rows.begin(0, false);
       choice_collection = false;
       choice_count = 0;
