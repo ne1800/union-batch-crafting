@@ -127,7 +127,8 @@ void input_dispatch() {
           ++forwarded;
           return pressed || (target == plugin && synthetic_action && key == use_key);
         };
-        for (auto key : {1, 2, 3, 4, 5, 18, 19}) {
+        constexpr std::array<unsigned short, 7> keys{1, 2, 3, 4, use_key, 18, 19};
+        for (auto key : keys) {
           const bool raw = pressed || (target == plugin && synthetic_action && key == use_key);
           const auto calls = forwarded;
           REQUIRE(!poll(movement, key, true) && forwarded == calls);
