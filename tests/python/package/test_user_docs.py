@@ -17,6 +17,7 @@ CANONICAL = {de: en for en, de in PAIRS}
 # Screenshots show the menu in the language of the document that embeds them.
 LOCALIZED_ASSETS = (
     ("docs/images/quantity-menu-en.webp", "docs/images/quantity-menu-de.webp"),
+    ("docs/images/controller-menu-en.webp", "docs/images/controller-menu-de.webp"),
 )
 HEADING = re.compile(r"^(#{1,6}) (.+)$", re.M)
 ANCHOR = re.compile(r'<a id="([\w-]+)"></a>')
