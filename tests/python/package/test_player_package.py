@@ -1,10 +1,12 @@
 """Check the player archive, wrong-flavour rejection and bilingual install paths."""
 
 from pathlib import Path
+import re
 import runpy
 import struct
 import tempfile
 import unittest
+from urllib.parse import unquote, urlsplit
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -44,6 +46,14 @@ class PlayerPackage(unittest.TestCase):
                     self.assertEqual(archive.read(name), (ROOT / name).read_bytes())
                 for name in ("INSTALL.md", "INSTALL.de.md"):
                     guide = archive.read(name).decode()
+                    for target in re.findall(r"\]\(([^)\s]+)\)", guide):
+                        url = urlsplit(target)
+                        if not url.scheme and not url.netloc:
+                            self.assertIn(
+                                unquote(url.path) or name,
+                                archive.namelist(),
+                                f"{name}: {target}",
+                            )
                     for literal in (
                         MEMBER,
                         "Enabled=0",

@@ -37,7 +37,7 @@ StrictEngineCode=0
 
 **Other Union plugins.** The crafting menu uses its own window. With `StrictEngineCode=0` (default), it accepts recognized redirects from other plugins and checks that it owns the window before taking input. If another plugin occupies a required hook, the original dialogue stays available. Set `StrictEngineCode=1` to require the previously verified function versions. Inventory operations retain their own checks. [Tested plugins and load orders](TESTED-WITH.md#union-plugins)
 
-With the supported zGamepad, press A on a recipe to choose an amount. For a recipe blocked by a safety check, A opens the original dialogue. [Menu controls](docs/STATIONS.md#controls)
+With zGamepad, press A or D-pad Right on a recipe to choose an amount. D-pad Left and Right change it by one. Press A to select Craft and A again to confirm, or B to go back. If a safety check blocks the recipe, A opens the original dialogue.
 
 <a id="compatibility"></a>
 
@@ -48,7 +48,7 @@ The supported unmodded edition is German 2.6, using the loose `_work/Data/Script
 - **Night of the Raven without a campaign mod** – alchemy table (20 potion and specialty recipes, three tobacco blends), anvil (five regular and eight ore weapons), forge, frying pan and stove.
 - **Marcello L’Hiver DE 2.0.4** – 98 recipe profiles across the stove, alchemy table, leather bench, saw, forge, anvil, bow bench, cooling tub and grindstone.
 
-In Night of the Raven, the forge, frying pan and stove offer 1, a custom quantity or the maximum. Each piece plays its original animation. Cancelling in the quantity menu costs nothing. As in the original game, pressing Marvin F8 after reservation can cost one cold raw steel at the forge or one raw meat at the stove. A hard interruption of the stove animation can also consume the reserved meat.
+In Night of the Raven, the forge, frying pan and stove offer 1, a custom quantity or the maximum. Each piece plays its original animation. With zGamepad 1.0.0.1 loaded, the forge immediately heats one piece of raw steel when used. Cancelling in the quantity menu costs nothing. As in the original game, pressing Marvin F8 after reservation can cost one cold raw steel at the forge or one raw meat at the stove. A hard interruption of the stove animation can also consume the reserved meat.
 
 The plugin checks engine compatibility and the script functions and symbols needed for each recipe. A mismatch leaves the original crafting selection available. A shared engine-layout mismatch can disable the entire plugin. For a loaded plugin, `system/autorun/UnionBatchCraftingExtended.log` contains the current run's diagnostics. The autorun folder must be writable to create the log. Earlier in-game results and the scope of this build's tests are listed in [Tested with](TESTED-WITH.md).
 
