@@ -51,6 +51,20 @@ struct Preview {
   }
 };
 
+void refresh_interruptions() {
+  ubc::AlchemyRefreshRetry retry;
+  const ubc::CraftingPreviewKey started{crafting_test::key(Kind::alchemy), 3, 4, 1, 1};
+  auto current = started;
+  check(retry.retry(false), "one failed verification allows a fresh read");
+  current.selection++;
+  current.quantity++;
+  check(retry.retry(retry.interrupted(started, current, true)) && retry.failures == 1,
+        "navigation during the retry discards partial rows without spending the retry");
+  check(!retry.interrupted(started, current, false), "a selection change needs fresh input");
+  current.collection++;
+  check(!retry.retry(retry.interrupted(started, current, true)),
+        "input cannot hide a second failure in the original dialogue");
+}
 void alchemy_pages() {
   struct Source {
     std::array<std::uint8_t, 8192> bytes{};
@@ -364,6 +378,7 @@ void confirmation() {
 } // namespace
 
 int main() {
+  refresh_interruptions();
   alchemy_pages();
   dependencies();
   consecutive_misses();

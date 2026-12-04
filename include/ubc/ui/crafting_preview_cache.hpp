@@ -81,6 +81,21 @@ struct CraftingPreviewKey {
   bool operator==(const CraftingPreviewKey& b) const noexcept { return !difference(b); }
 };
 
+// A new input can supersede the selected recipe or amount while a preview
+// is being built. A changed owner, collection or original dialog is a failure.
+struct AlchemyRefreshRetry {
+  unsigned failures = 0;
+
+  static bool interrupted(const CraftingPreviewKey& started, const CraftingPreviewKey& current,
+                          bool input_changed) noexcept {
+    auto updated = started;
+    updated.selection = current.selection;
+    updated.quantity = current.quantity;
+    return input_changed && updated == current;
+  }
+  bool retry(bool superseded) noexcept { return superseded || ++failures < 2; }
+};
+
 // The session already owns its display snapshot. Remember exactly which live
 // bytes it depended on, including list links, stack amounts, script and code.
 // Recording always passes through to the original reader, even on overflow.
