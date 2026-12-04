@@ -97,6 +97,8 @@ Die Mengenwahl bietet 1, 5, 10, Maximum und freie Schritte bis zur Materialgrenz
 | Kühlwanne (1) | Heiße Klingen abkühlen | ×2/1/MAX 3, auch die letzten zwei Lagerklingen gemeinsam |
 | Schleifstein (22) | Waffen schleifen | Alle 22 Profile: grobes Schwert ×1/2/5/MAX 3; edles Schwert, Rubinklinge und Paladin-Zweihänder ×1; Paladinschwert, alle sechs gesegneten Erzklingen (1H/2H roh, gesegnet/Ordensschwert, Innos Zorn, Heiliger Vollstrecker), grober Zweihänder, grobes Bastardschwert, Zweihänder sowie alle acht Drachenjäger-Erzwaffen (Erz-Langschwert bis großer Erz-Drachentöter) jeweils ×2. |
 
+Du kannst direkt zum Amboss gehen, wenn Gothic einen Teil des heißen Rohstahls als Stapel und den Rest gepackt lagert. Mit der unterstützten zBugFixes-Version nutzt die Bogenbank auch gepackte Zutaten. Lässt sich der Vorrat nicht prüfen, bleibt der Originaldialog bedienbar.
+
 Zusätzlich bietet das Lagerfeuer für gewöhnliches Fleisch den Originaldialog mit 1/5/10/alle. ENDE vor der Auswahl erhält den Bestand. Wenn die Voraussetzungen im Spielstand erfüllt sind, bietet das Original auch Pilzragout an. Dieser Originaldialog steht zusätzlich zu den neun Stationen mit Mengenmenü zur Verfügung.
 
 **Offene Profile.** Keine. Alle 98 integrierten Profile an allen neun Stationen sind durch Aufträge im Spiel belegt.

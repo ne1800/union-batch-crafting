@@ -97,6 +97,8 @@ The quantity menu offers 1, 5, 10, maximum and custom steps up to the material l
 | Cooling tub (1) | Cool hot blades | ×2/1/MAX 3, including the last two stored blades together |
 | Grindstone (22) | Grind weapons | All 22 profiles: rough sword ×1/2/5/MAX 3; fine sword, ruby blade and paladin’s two-hander ×1; paladin’s sword, all six blessed ore blades (1H/2H raw, blessed/order, Innos’ Wrath, Holy Executioner), rough two-hander, rough bastard sword, two-hander and all eight dragon hunter’s ore weapons (ore longsword through great ore dragon slayer) ×2 each. |
 
+You can go straight to the anvil with hot raw steel stored partly in a stack and partly in Gothic’s packed inventory. The bow bench also uses packed ingredients with the supported zBugFixes version. If the stock cannot be verified, the original dialogue remains available.
+
 The campfire also offers the original 1/5/10/all choices for ordinary meat. Choosing END before selecting a quantity preserves stock. The original can also offer mushroom ragout when the save meets its requirements. This dialogue is separate from the nine stations with a quantity menu.
 
 **Untested profiles.** None. All 98 integrated profiles across all nine stations have been verified with in-game orders.

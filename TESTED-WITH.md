@@ -6,6 +6,10 @@ Gothic II: Night of the Raven / Die Nacht des Raben, Windows x86, 2.6 fix, Union
 
 ## Campaign compatibility · Kampagnenverträglichkeit
 
+**0.0.77** ran from the Workshop archive with zGamepad. In Marcello L’Hiver DE 2.0.4 with zBugFixes, the anvil made two swords from a split hot steel stack. The bow bench upgraded two shortbows with all three ingredients packed. Both started with 425 pack entries and the inventory window stayed closed. Cancelling preserved the full stock at both stations. Orders of two also passed at the alchemy table, leather bench, saw (bundles) and the German Night of the Raven 2.6 forge. Controller input was tested with a virtual pad. Confirmation on a physical controller is pending.
+
+**0.0.77** lief mit zGamepad aus dem Workshop-Archiv. In Marcello L’Hiver DE 2.0.4 mit zBugFixes entstanden am Amboss aus einem gemischten Stapel heißen Rohstahls zwei Schwerter. Die Bogenbank verbesserte mit drei gepackten Zutaten zwei Kurzbögen. Beide Aufträge begannen mit 425 Packeinträgen bei geschlossenem Inventarfenster. Der Abbruch erhielt an beiden Stationen den vollständigen Bestand. Aufträge ×2 gelangen auch an Alchemietisch, Lederbank, Säge (Bündel) und der Esse in der deutschen Nacht des Raben 2.6. Die Controllerbelege stammen von einem virtuellen Pad. Die Bestätigung am physischen Controller steht aus.
+
 **0.0.76** ran from the Workshop archive in both campaigns. At the city forge in German Night of the Raven 2.6, one order heated two pieces of raw steel. Cancel preserved the full inventory. The hero stayed still during menu input and could move again after closing it. The test used a virtual controller with zGamepad 1.0.0.1 and keyboard input without zGamepad. Confirmation on a physical controller is pending.
 
 In one Marcello L’Hiver DE 2.0.4 save, all nine quantity menus opened and showed all 64 supported recipes available in the original menus. The stove, forge, anvil, bow bench, cooling tub and grindstone each completed an order of two with a full inventory check. At the anvil and bow bench, opening and closing the regular inventory first cleared a stock-related block. Cancelling preserved the full inventory at the alchemy table, leather bench and saw. The original campfire cooked two individual portions.
@@ -39,6 +43,7 @@ Der längste Frame der neun gemessenen Menübesuche dauerte einschließlich Vorb
 
 | File / Datei | SHA-256 |
 | --- | --- |
+| Player DLL / Spieler-DLL (0.0.77) | `ee828281f9369a8c4dca63feb5bdafdf129b2c55029683277da1d849d82ef680` |
 | Player DLL / Spieler-DLL (0.0.76) | `4d576ab69d2631bb932b7c05add1968e8148c166b68acab130c4b6c6d8bd58a8` |
 | Player DLL / Spieler-DLL (0.0.75) | `e277a0fdc7fc7274989353dde4860c7f095fd42b8a3becaa263f5e6b14683351` |
 | Player DLL / Spieler-DLL (0.0.74) | `eebe3b0d9cc4fa2c451410d853be24e6b4fba88a762c80428edadbdf8a4270c1` |
