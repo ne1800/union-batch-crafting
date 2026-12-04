@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include "runtime.hpp"
+#include "forge_input_slot.hpp"
 #include "forge_profile.hpp"
 #include "ubc/engine/animation_observation.hpp"
+#include "ubc/stations/forge/forge_input.hpp"
 #include "ubc/stations/forge/forge_stock.hpp"
 #include "ubc/ui/station_quantity.hpp"
 
@@ -16,18 +18,15 @@ using Interact = void(__thiscall*)(void*, void*, int, int, int, int, int);
 using Enter = int(__thiscall*)(void*, void*, int);
 using Notify = void(__thiscall*)(void*, void*);
 constexpr Address enter = 0x721f00;
-constexpr Address input_state = 0x4d4d30, input_toggled = 0x4d5020;
-constexpr unsigned short use_key = 5;
-constexpr std::array<s::HookSite, 7> forge_sites{
+constexpr Address input_table = 0x830b64, input_toggled = 0x4d5020;
+f::InputSlot state_slot;
+Address captured_device{};
+constexpr std::array<s::HookSite, 6> forge_sites{
     {{0x6990b2, 6, 14, {{0xff, 0x90, 0xe4, 0, 0, 0, 0x85, 0xc0, 0x0f, 0x85, 0x31, 4, 0, 0}}},
      {0x74b020, 7, 14, {{0x6a, 0xff, 0x68, 0xda, 0x57, 0x82, 0, 0x64, 0xa1, 0, 0, 0, 0, 0x50}}},
      {0x720ce0, 5, 12, {{0x83, 0xec, 0x18, 0x53, 0x56, 0x8b, 0x74, 0x24, 0x24, 0x57, 0x8b, 0xf9}}},
      {0x71f210, 8, 12, {{0x53, 0x55, 0x56, 0x57, 0x8b, 0x7c, 0x24, 0x14, 0x8b, 0xf1, 0x8b, 0x06}}},
      {0x6993be, 6, 14, {{0xff, 0x90, 0xe4, 0, 0, 0, 0x85, 0xc0, 0x75, 0x78, 0x8b, 0x85, 0x2c, 1}}},
-     {input_state,
-      5,
-      13,
-      {{0xa1, 0x64, 0x1d, 0x8d, 0, 0x85, 0xc0, 0x53, 0x55, 0x56, 0x57, 0x8b, 0xd9}}},
      {input_toggled,
       5,
       13,
@@ -125,12 +124,43 @@ Address branch(Address where, std::uint8_t op) noexcept {
     return 0;
   return where + 5 + ubc::packed_detail::little_u32(bytes.data() + 1);
 }
+float __fastcall world_key_state(void*, void*, unsigned short);
+
+bool input_methods(Address& device, Address& state) noexcept {
+  Address table{}, toggled{};
+  return read(m::input_pointer, device) && read(device, table) && table == input_table &&
+         field(table, 4, state) && field(table, 12, toggled) && toggled == input_toggled;
+}
+bool accepts_state(Address state) noexcept {
+  const auto* policy = ubc::crafting_ui::active_policy;
+  return f::accepts_input_state(state, !policy || policy->strict, [policy](Address target) {
+    ubc::call_only::Module owner{};
+    const auto& check = policy->inspection;
+    return check.module && check.module(check.memory.context, target, 1, true, owner);
+  });
+}
+bool bind_input() noexcept {
+  // The target table may be redirected. Retain the original engine entry guard since a
+  // wrapper can call back into it, and strict mode promises the original engine code.
+  constexpr std::array<std::uint8_t, 13> original{
+      {0xa1, 0x64, 0x1d, 0x8d, 0, 0x85, 0xc0, 0x53, 0x55, 0x56, 0x57, 0x8b, 0xd9}};
+  std::array<std::uint8_t, original.size()> bytes{};
+  Address device{}, state{};
+  if (!input_methods(device, state) ||
+      !w::copy_engine_code(nullptr, f::input_state, bytes.data(), bytes.size()) ||
+      bytes != original)
+    return false;
+  const auto hook = addr(&world_key_state);
+  if (!state_slot.owns(state, hook) && (state_slot.next() || !accepts_state(state) ||
+                                        !state_slot.bind(input_table + 4, state, hook)))
+    return false;
+  if (active() && device != captured_device)
+    return false;
+  captured_device = device;
+  return true;
+}
 const char* profile_issue() noexcept {
   Address table{}, method{};
-  Address device{};
-  if (!read(m::input_pointer, device) || !read(device, table) || !field(table, 4, method) ||
-      method != input_state || !field(table, 12, method) || method != input_toggled)
-    return "forge_input_device_rejected";
   if (!read(mob, table) || !field(table, 0xec, method) || method != enter ||
       !field(table, 0xd0, method) || method != forge_sites[3].address ||
       !field(table, 0xe0, method) || method != 0x720f40)
@@ -158,19 +188,22 @@ const char* profile_issue() noexcept {
       !read(stub, reset) || reset != expected || branch(stub + 7, 0xe8) != 0x74a340 ||
       branch(stub + 12, 0xe9) != 0x7547a0)
     return "forge_item_patch_rejected";
-  return nullptr;
+  return bind_input() ? nullptr : "forge_input_device_rejected";
 }
 bool held(bool directions = false) noexcept {
   if (window.buttons_held())
     return true;
-  Address input{}, table{}, method{};
-  if (!read(m::input_pointer, input) || !read(input, table) || !field(table, 4, method) ||
-      !w::readable(reinterpret_cast<void*>(method), 1, true))
+  Address input{}, method{};
+  if (!input_methods(input, method))
+    return true;
+  if (state_slot.owns(method, addr(&world_key_state)))
+    method = state_slot.next();
+  else if (!accepts_state(method))
     return true;
   using KeyState = float(__thiscall*)(void*, unsigned short);
   auto state = reinterpret_cast<KeyState>(method);
   auto* device = reinterpret_cast<void*>(input);
-  if (state(device, use_key) != 0)
+  if (state(device, f::use_key) != 0)
     return true;
   if (directions)
     for (unsigned short key : {m::game_left, m::game_right, m::game_up, m::game_down,
@@ -182,23 +215,21 @@ bool held(bool directions = false) noexcept {
 // Gameplay also polls movement independently of event dispatch. Keep raw
 // key events and the plugin's own release checks available to the menu.
 bool menu_direction(Address caller, unsigned short key) noexcept {
-  // oCAIHuman's player-control methods, from Pressed through DoAI.
-  if (caller < 0x695540 || caller > 0x69c38e || !own_thread() || (!pending && !window.opened()))
-    return false;
-  return key == use_key || key == m::game_left || key == m::game_right || key == m::game_up ||
-         key == m::game_down || key == m::game_strafe_left || key == m::game_strafe_right;
+  return f::mask_world_key(caller, key, own_thread() && (pending || window.opened()));
 }
-float __fastcall world_key_state(void* device, void*, unsigned short key) {
+float __fastcall world_key_state(void* device, void* scratch, unsigned short key) {
   if (menu_direction(addr(_ReturnAddress()), key))
     return 0.0f;
-  using GetState = float(__thiscall*)(void*, unsigned short);
-  return reinterpret_cast<GetState>(forge_hooks.original(5))(device, key);
+  // The spare EDX argument preserves the original thiscall register/stack layout.
+  // A tail call leaves Gothic's caller visible to the next plugin too.
+  using Dispatch = float(__fastcall*)(void*, void*, unsigned short);
+  [[clang::musttail]] return reinterpret_cast<Dispatch>(state_slot.next())(device, scratch, key);
 }
 int __fastcall world_key_toggled(void* device, void*, unsigned short key) {
   if (menu_direction(addr(_ReturnAddress()), key))
     return 0;
   using GetToggled = int(__thiscall*)(void*, unsigned short);
-  return reinterpret_cast<GetToggled>(forge_hooks.original(6))(device, key);
+  return reinterpret_cast<GetToggled>(forge_hooks.original(5))(device, key);
 }
 bool witness(f::Witness what) noexcept {
   const auto stock = sample();
@@ -388,8 +419,7 @@ void install_forge() noexcept {
   }
   installed_forge =
       forge_hooks.prepare({addr(&primary_input), addr(&item_message), addr(&interrupted),
-                           addr(&interact), addr(&secondary_input), addr(&world_key_state),
-                           addr(&world_key_toggled)}) &&
+                           addr(&interact), addr(&secondary_input), addr(&world_key_toggled)}) &&
       forge_hooks.install(addr(&primary_input));
   event(installed_forge ? "forge_hooks_installed" : "forge_hooks_rejected");
 }
@@ -437,6 +467,10 @@ void retry_forge_context_cleanup() noexcept { window.retry_context_cleanup(); }
 void forge_frame() noexcept {
   if (!installed_forge || (!active() && !locked))
     return;
+  Address device{}, method{};
+  if (active() && (!input_methods(device, method) || device != captured_device ||
+                   !state_slot.owns(method, addr(&world_key_state))))
+    stop("input_device_changed");
   const auto tick = GetTickCount64();
   const bool down = held(!window.opened() && !pending);
   release.observe(frame, down, window.focused());
