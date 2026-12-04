@@ -37,7 +37,7 @@ StrictEngineCode=0
 
 **Andere Union-Plugins.** Das Herstellungsmenü öffnet ein eigenes Fenster. Mit `StrictEngineCode=0` (Standard) akzeptiert es bekannte Weiterleitungen anderer Plugins und prüft vor der Eingabeübernahme, ob ihm das Fenster gehört. Belegt ein anderes Plugin bereits eine benötigte Eingriffsstelle, bleibt der Originaldialog zugänglich. Mit `StrictEngineCode=1` müssen die bisher geprüften Funktionsfassungen vorliegen. Für Inventarzugriffe gelten eigene Prüfungen. [Geprüfte Plugins und Ladereihenfolgen](TESTED-WITH.md#union-plugins)
 
-Mit dem unterstützten zGamepad öffnet A auf einem Rezept die Mengenauswahl. Ist das Rezept wegen einer Sicherheitsprüfung gesperrt, öffnet A den Originaldialog. [Menübedienung](docs/STATIONEN.md#controls)
+Mit zGamepad öffnest du die Menge eines Rezepts mit A oder Steuerkreuz Rechts. Links und Rechts ändern sie um eins. Mit A wählst du „Herstellen“, ein zweites A bestätigt. B führt zurück. Ist das Rezept wegen einer Sicherheitsprüfung gesperrt, öffnet A den Originaldialog.
 
 <a id="compatibility"></a>
 
@@ -48,7 +48,7 @@ Geprüft ist die deutsche Version 2.6 mit der mitgelieferten losen `_work/Data/S
 - **Die Nacht des Raben ohne Kampagnenmod** – Alchemietisch (20 Trank- und Sonderrezepte, drei Tabaksorten), Amboss (fünf normale und acht Erzwaffen), Esse, Pfanne und Herd.
 - **Marcello L’Hiver DE 2.0.4** – 98 Rezeptprofile an Herd, Alchemietisch, Lederbank, Säge, Esse, Amboss, Bogenbank, Kühlbecken und Schleifstein.
 
-In Die Nacht des Raben bieten Esse, Pfanne und Herd die Auswahl zwischen 1, freier Menge und Maximum. Jedes Stück durchläuft seine Originalanimation. Ein Abbruch im Mengenmenü ist kostenlos. Marvin-F8 nach der Reservierung kann wie im Original an der Esse einen kalten Rohstahl und am Herd ein rohes Fleisch kosten. Auch bei einem anderen harten Abbruch der Herdanimation kann das reservierte Rohfleisch verloren gehen.
+In Die Nacht des Raben bieten Esse, Pfanne und Herd die Auswahl zwischen 1, freier Menge und Maximum. Jedes Stück durchläuft seine Originalanimation. Mit geladenem zGamepad 1.0.0.1 erhitzt die Esse beim Benutzen sofort ein Stück Rohstahl. Ein Abbruch im Mengenmenü ist kostenlos. Marvin-F8 nach der Reservierung kann wie im Original an der Esse einen kalten Rohstahl und am Herd ein rohes Fleisch kosten. Auch bei einem anderen harten Abbruch der Herdanimation kann das reservierte Rohfleisch verloren gehen.
 
 Das Plugin prüft die Kompatibilität der Engine und die für das Rezept benötigten Skriptfunktionen und Symbole. Bei Abweichungen bleibt die Originalauswahl zugänglich. Ein abweichendes gemeinsames Engine-Layout kann das ganze Plugin abschalten. Bei geladenem Plugin findest du die Diagnose des aktuellen Starts in `system/autorun/UnionBatchCraftingExtended.log`. Der autorun-Ordner muss zum Anlegen des Logs beschreibbar sein. Frühere Spielnachweise und den Prüfumfang dieser Version nennt die [Kompatibilitätsliste](TESTED-WITH.md).
 
