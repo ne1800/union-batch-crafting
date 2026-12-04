@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "../../helpers/equipment_slots.hpp"
 #define UBC_ALCHEMY_EXTRA_EXECUTION_TEST_EMBEDDED
 #include "alchemy_extra_execution_tests.cpp"
 #include "ubc/stations/alchemy/crafting_alchemy_extra_reader.hpp"
@@ -76,6 +77,7 @@ void prepared_tobacco_rows() {
   namespace tobacco = ubc::tobacco;
   for (const auto changed : {object(0) + 0x32c, right_slot + 0x30}) {
     AllFixture f;
+    equipment_test::add_equipment(f.image, hero);
     const auto& targets = tobacco::recipes[0].targets;
     f.storage({{targets[0].symbol, 6}, {targets[1].symbol, 8}}, "");
     auto cache = std::make_unique<ubc::CraftingPreviewCache>();
@@ -160,6 +162,20 @@ void reader_cases(const LocalFacts* facts = nullptr,
     const auto projected = ubc::project_capture(raw);
     CHECK(ubc::valid_crafting_snapshot(projected) &&
           equipped_test::localized(projected.recipes[ubc::crafting_catalog::alchemy_extra_begin]));
+  }
+  {
+    AllFixture shield(facts, strings_ptr);
+    equipment_test::add_equipment(shield.image, hero);
+    const auto sample = reader.capture(shield.image.memory(), shield.input);
+    CHECK(sample.capture.hands_unchanged && sample.capture.recipes[0].material.known());
+    shield.image.put(left_slot + 8, ubc::hand_detail::u32(shield.image.at(right_slot + 8, 4)));
+    shield.image.put(left_slot + 12, 12);
+    const auto rejected = reader.capture(shield.image.memory(), shield.input);
+    CHECK(rejected.diagnostic.hand_issue == ubc::StationHandReadIssue::duplicate);
+    const auto catalogue = ubc::project_capture(rejected.capture);
+    CHECK(
+        ubc::crafting_block_reason(catalogue.recipes[ubc::crafting_catalog::alchemy_extra_begin]) ==
+        ubc::CraftingBlockReason::hand_slots_unreadable);
   }
   AllFixture f(facts, strings_ptr);
   auto out = reader.capture(f.image.memory(), f.input);

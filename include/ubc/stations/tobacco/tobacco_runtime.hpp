@@ -140,6 +140,7 @@ struct Capture {
   StationRecipeHands hands{};
   bool empty_pack = false;
   bool packed_flask = false;
+  StationHandReadIssue hand_issue = StationHandReadIssue::none;
 };
 class Reader {
 public:
@@ -149,8 +150,8 @@ public:
     if (!check.equal("station.hero", true, rt::detail::context(memory, context)) ||
         !check.equal("station.lab", true, rt::detail::lab(memory, context)))
       return false;
-    const auto issue = station_recipe_snapshot_detail::begin_hands(memory, context.hero, hands_);
-    if (!check.equal("hand.read", 0, static_cast<int>(issue)))
+    out.hand_issue = station_recipe_snapshot_detail::begin_hands(memory, context.hero, hands_);
+    if (!check.equal("hand.read", 0, static_cast<int>(out.hand_issue)))
       return false;
     out.hands = hands_.before;
     const auto* entry = crafting_catalog::find(recipe.id);
@@ -209,9 +210,9 @@ public:
       if (!refundable_product)
         out.objects[is_apple ? 0 : 1] = object;
     }
-    return check.equal("hand.stable", true,
-                       issue == StationHandReadIssue::none &&
-                           station_recipe_snapshot_detail::verify_hands(memory, hands_)) &&
+    if (!station_recipe_snapshot_detail::verify_hands(memory, hands_))
+      out.hand_issue = StationHandReadIssue::changed;
+    return check.equal("hand.stable", true, out.hand_issue == StationHandReadIssue::none) &&
            check.equal("station.stable", true, rt::detail::context(memory, context));
   }
 

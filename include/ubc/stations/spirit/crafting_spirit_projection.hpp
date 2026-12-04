@@ -232,6 +232,8 @@ inline CraftingSnapshot project_capture(const SpiritCraftingCapture& source) noe
     result.hands = source.recipe.hands;
   out.material_known = branch && s.material.inventory_known && d.inventory_unchanged &&
                        d.inventory_issue == PackedInventoryIssue::none;
+  if (d.hand_issue != StationHandReadIssue::none)
+    out.capture_block = CraftingBlockReason::hand_slots_unreadable;
   out.hand_known = s.material.hand_known && hand &&
                    crafting_detail::bound_hands(cat::recipes[cat::spirit_begin], result.hands) &&
                    result.hands.left_tmp_level >= 0 && result.hands.right_tmp_level >= 0;

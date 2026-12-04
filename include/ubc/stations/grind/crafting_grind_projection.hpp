@@ -177,6 +177,8 @@ inline CraftingSnapshot project_capture(const GrindRecipeCatalogueCapture& sourc
                             d.state_after.station_postcondition();
     value.material_known = raw.material.inventory_known && d.inventory_unchanged &&
                            d.inventory_issue == PackedInventoryIssue::none;
+    if (d.hand_issue != StationHandReadIssue::none)
+      value.capture_block = CraftingBlockReason::hand_slots_unreadable;
     value.hand_known =
         d.hands_unchanged && d.hand_issue == StationHandReadIssue::none &&
         !d.hand_inventory_alias && input.station.stable_boundary_verified &&

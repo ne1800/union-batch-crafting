@@ -32,6 +32,7 @@ void capture_dndr(Capture& captured, const Context& c, bool boundary) noexcept {
     row = ubc::make_crafting_state(r.id);
     row.generation = generation;
     row.evaluated = true;
+    row.capture_block = ubc::CraftingBlockReason::unavailable;
     learned[i] = knowledge(r);
     row.knowledge_read_valid = learned[i].valid;
     row.known = learned[i].valid && learned[i].value == 1;
@@ -39,9 +40,17 @@ void capture_dndr(Capture& captured, const Context& c, bool boundary) noexcept {
   const auto branch = rt::symbol_int(memory, s::game_parser, d::bloodfly, d::layout_profile);
   static ubc::PackedInventoryWorkspace inventory;
   static ubc::station_recipe_snapshot_detail::HandWorkspace hands;
+  const auto block_slots = [&] {
+    for (auto& row : captured.snapshot.recipes)
+      if (row.evaluated)
+        row.capture_block = ubc::CraftingBlockReason::hand_slots_unreadable;
+  };
   if (ubc::station_recipe_snapshot_detail::begin_hands(memory, c.hero, hands) !=
-          ubc::StationHandReadIssue::none ||
-      !ubc::crafting_detail::bound_hands(
+      ubc::StationHandReadIssue::none) {
+    block_slots();
+    return;
+  }
+  if (!ubc::crafting_detail::bound_hands(
           cat::dndr_recipes[at_anvil ? d::alchemy_formulas.size() : 0], hands.before))
     return;
   const auto inv = ubc::read_packed_inventory<inventory_targets.size()>(
@@ -67,8 +76,11 @@ void capture_dndr(Capture& captured, const Context& c, bool boundary) noexcept {
       if (rt::detail::u32(hands.records[slot].fields.data() + 0x30) == object)
         unsafe_debit[index] = true;
   }
-  if (!ubc::station_recipe_snapshot_detail::verify_hands(memory, hands) ||
-      !same_context(c, context()))
+  if (!ubc::station_recipe_snapshot_detail::verify_hands(memory, hands)) {
+    block_slots();
+    return;
+  }
+  if (!same_context(c, context()))
     return;
   const auto final_branch = rt::symbol_int(memory, s::game_parser, d::bloodfly, d::layout_profile);
   captured.snapshot.hands = hands.before;
@@ -111,6 +123,7 @@ void capture_dndr(Capture& captured, const Context& c, bool boundary) noexcept {
       row.materials[j].consumed_reserve = row.materials[j].symbol == r.reserve;
       row.materials[j].generated_prop = at_anvil && row.materials[j].symbol == d::anvil::hammer;
     }
+    row.capture_block = ubc::CraftingBlockReason::none;
     row.hand_known = row.material_known = row.material_verified = row.contract = true;
     row.actor_known = row.actor_matches = row.context_known = row.context_matches = true;
     row.maximum = d::maximum(r, stock.data(), row.branch_known, row.branch_value);
@@ -141,9 +154,11 @@ void capture_dndr(Capture& captured, const Context& c, bool boundary) noexcept {
                                     verify_player_group(tobacco::dndr_recipes[i].id));
 #endif
       tobacco::Capture sample;
-      if (!read_tobacco_state(c, tobacco::dndr_recipes[i], script, state, sample, check) ||
-          !ubc::same_crafting_hands(captured.snapshot.hands, sample.hands))
+      if (read_tobacco_state(c, tobacco::dndr_recipes[i], script, state, sample, check) &&
+          !ubc::same_crafting_hands(captured.snapshot.hands, sample.hands)) {
         state.contract = false;
+        state.capture_block = ubc::CraftingBlockReason::hand_slots_unreadable;
+      }
     }
     if (!ubc::crafting_detail::stocks_agree(captured.snapshot))
       captured.snapshot.issue = ubc::CraftingProjectionIssue::source;

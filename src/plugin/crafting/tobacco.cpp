@@ -25,12 +25,17 @@ bool read_tobacco_state(const Context& c, const tobacco::Descriptor& d, bool scr
   state.generation = generation;
   // Neither the owner nor the child reads a learning variable. The possession check belongs to the material check.
   state.knowledge_read_valid = state.known = script;
-  if (!script ||
-      !check.equal("station.physical", true,
+  if (!script)
+    return false;
+  state.capture_block = ubc::CraftingBlockReason::unavailable;
+  if (!check.equal("station.physical", true,
                    c.valid && c.kind == cat::Station::alchemy && c.dialog.npc == c.hero &&
                        c.dialog.player == c.hero) ||
-      !tobacco_reader.capture(memory, d, extra_context(c), sample, check))
+      !tobacco_reader.capture(memory, d, extra_context(c), sample, check)) {
+    if (sample.hand_issue != ubc::StationHandReadIssue::none)
+      state.capture_block = ubc::CraftingBlockReason::hand_slots_unreadable;
     return false;
+  }
   if (!tobacco::lab_flags(memory, c.hero, true, check, dndr_active) ||
       !check.equal("station.end_path", 0, static_cast<int>(end_path(c.station).issue)))
     return false;
@@ -46,6 +51,7 @@ bool read_tobacco_state(const Context& c, const tobacco::Descriptor& d, bool scr
   if (!check.equal("actor.hero", c.hero, actor_hero) ||
       !check.equal("station.same", true, same_context(c, context())))
     return false;
+  state.capture_block = ubc::CraftingBlockReason::none;
   state.contract = state.actor_known = state.actor_matches = state.context_known =
       state.context_matches = true;
   state.material_known = state.material_verified = state.hand_known = true;
