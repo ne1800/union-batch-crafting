@@ -42,6 +42,10 @@ The Marcello setup used Union 1.0m, zGamepad 1.0.0.1, zBugFixes, Screen Info and
 
 Im Marcello-Aufbau liefen Union 1.0m, zGamepad 1.0.0.1, zBugFixes, Screen Info und New Vob Locator. Bei den Reihenfolgetests öffnete sich das Schleifsteinmenü mit Screen Info vor und nach dem Herstellungsplugin. zGamepad und zBugFixes luden in beiden Läufen davor. Im eigenen Fenster ab 0.0.72 bediente das Steuerkreuz eines virtuellen Controllers das Menü. Nach dem Schließen erschienen alle sieben Spielhinweise wieder. Die Prüfung mit einem physischen Controller steht aus.
 
+In German Night of the Raven 2.6 with zGamepad 1.0.0.1 and the 0.0.75 player plugin, both the keyboard action and A on a virtual controller started the city forge’s single-piece animation. No quantity menu opened. After leaving the forge, the two cold pieces of raw steel had become one cold piece and one hot piece. All other inventory counts matched.
+
+In der deutschen Nacht des Raben 2.6 mit zGamepad 1.0.0.1 und dem Spielerplugin 0.0.75 starteten die Tastaturaktion und A am virtuellen Controller die Einzelanimation der Stadt-Esse. Das Mengenmenü öffnete sich bei beiden Eingaben nicht. Nach dem Verlassen der Esse lagen ein kalter und ein heißer Rohstahl im Inventar. Vorher waren es zwei kalte gewesen. Alle anderen Inventarbestände stimmten überein.
+
 ## Test history · Testverlauf
 
 <details>
