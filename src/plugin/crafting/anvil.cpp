@@ -44,7 +44,7 @@ std::uint32_t bind_steel(const Context& c) noexcept {
   }
   if (!ubc::bow_item_code::observe_modules(live_memory, modules, extra_context(c)).observed)
     return reject(5);
-  for (const auto i : {5u, 8u})
+  for (const auto i : {5u, 8u, 10u, 11u, 12u, 13u, 14u})
     if (!native::detail::plain(live_memory, ubc::bow_item_code::ranges[i]).verified)
       return reject(6);
   insert::Binding binding{};
@@ -52,7 +52,8 @@ std::uint32_t bind_steel(const Context& c) noexcept {
       locator.acquire(L"UNION_VOB_LOCATOR.DLL", insert::locator_profile.image_size,
                       insert::locator_profile.file_sha256))
     binding = {{locator.base(), locator.image_size(), locator.digest(), true}, modules.union_core};
-  if (!insert::verify(live_memory, &binding).valid)
+  if (!insert::verify(live_memory, &binding).valid ||
+      !bitem::detail::output_route(live_memory, c.game))
     return reject(7);
 
   namespace render = ubc::bow_item_renderer;
