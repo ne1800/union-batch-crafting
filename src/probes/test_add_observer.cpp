@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
+#include <string_view>
 
 namespace {
 namespace a = ubc::selection_abi;
@@ -266,8 +267,20 @@ void read_config(Mode& mode_out, unsigned& remove_after_out) noexcept {
   mode_out = Mode::auto_mode;
   remove_after_out = 0u;
   wchar_t ini[32768]{};
-  if (!sibling_with_ext(self_module, ini, L".ini"))
+  wchar_t instance[32768]{};
+  if (!sibling_with_ext(self_module, instance, L".ini") || !w::sibling_path(nullptr, ini, L""))
     return;
+  // Union re-extracts the DLLs before Game_Init. Resolve the per-instance INI
+  // beside the executable, independent of the DLL directory and working directory.
+  const std::wstring_view path(instance);
+  const auto separator = path.find_last_of(L"\\/");
+  if (separator == path.npos)
+    return;
+  const auto name = path.substr(separator + 1u);
+  const auto directory = std::wcslen(ini);
+  if (name.empty() || name.size() >= std::size(ini) - directory)
+    return;
+  std::wmemcpy(ini + directory, name.data(), name.size() + 1u);
   wchar_t raw_mode[32]{};
   GetPrivateProfileStringW(L"UBC_TEST_ADD_OBSERVER", L"Mode", L"auto", raw_mode, 32, ini);
   char ascii[32]{};
@@ -309,7 +322,10 @@ UbcTestAddObserverInstallForTest(void* target, const char* mode, unsigned remove
   const auto& profile =
       profile_ptr ? *static_cast<const uh::PinProfile*>(profile_ptr) : uh::kUnion10mProfile;
   const wchar_t* mod = (module_name && *module_name) ? module_name : L"shw32.dll";
-  return install_observer(target, parse_mode(mode), remove_n, profile, mod) ? 1 : 0;
+  auto selected = parse_mode(mode);
+  if (!mode)
+    read_config(selected, remove_n);
+  return install_observer(target, selected, remove_n, profile, mod) ? 1 : 0;
 }
 
 extern "C" __declspec(dllexport) int __cdecl UbcTestAddObserverDisable() {
