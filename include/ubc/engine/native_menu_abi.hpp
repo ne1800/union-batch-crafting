@@ -66,6 +66,10 @@ inline constexpr std::uintptr_t game_pause = 0x006c8ad0;
 inline constexpr std::uintptr_t game_unpause = 0x006c8d50;
 inline constexpr std::uintptr_t callback_enable = 0x007a54e0;
 inline constexpr std::uintptr_t menu_view_vtable = 0x0083140c;
+inline constexpr std::uintptr_t screen_view_vtable = 0x0083e30c;
+constexpr bool supports_screen_text(std::uintptr_t vtable) noexcept {
+  return vtable == screen_view_vtable || vtable == menu_view_vtable;
+}
 inline constexpr std::size_t view_blit_slot = 10;
 inline constexpr std::uintptr_t view_blit = 0x007a63c0;
 // Blit passes backTex and color (alpha from +0x28) to DrawTile at
