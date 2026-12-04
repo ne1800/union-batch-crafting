@@ -569,6 +569,8 @@ static Capture capture_catalogue(const Context& c, const GrindPreviewLease* shar
         ubc::GrindCheck check;
         if (!check.equal("preview.hands", true,
                          ubc::same_crafting_hands(captured.snapshot.hands, row.hands))) {
+          if (state.contract)
+            state.capture_block = ubc::CraftingBlockReason::hand_slots_unreadable;
           state.contract = false;
           log_tobacco_check(check, state.id);
         }
@@ -628,6 +630,13 @@ static Capture capture_catalogue(const Context& c, const GrindPreviewLease* shar
           source.diagnostic.actor_unchanged,
           c.valid && boundary && c.dialog.npc == c.hero && c.dialog.player == c.hero);
   }
+  const auto block_runtime = [&] {
+    for (auto& recipe : captured.snapshot.recipes) {
+      if (recipe.contract && recipe.capture_block == ubc::CraftingBlockReason::none)
+        recipe.capture_block = ubc::CraftingBlockReason::unavailable;
+      recipe.contract = false;
+    }
+  };
   if (c.valid && (c.kind == cat::Station::alchemy || c.kind == cat::Station::leather ||
                   c.kind == cat::Station::forge || c.kind == cat::Station::anvil ||
                   c.kind == cat::Station::bow || c.kind == cat::Station::cool ||
@@ -641,8 +650,7 @@ static Capture capture_catalogue(const Context& c, const GrindPreviewLease* shar
       event("end_path_issue", issue);
     }
     if (!path.valid)
-      for (auto& state : captured.snapshot.recipes)
-        state.contract = false;
+      block_runtime();
   }
 #ifdef UBC_PLAYER_RELEASE
   for (std::size_t i = 0; i < player_recipes.size(); ++i)
@@ -659,11 +667,9 @@ static Capture capture_catalogue(const Context& c, const GrindPreviewLease* shar
     captured.snapshot.key = {};
   if ((!result_guard.permits_next() && !active_extra_admission(c) && !active_spirit_admission(c)) ||
       adapter_failed())
-    for (auto& recipe : captured.snapshot.recipes)
-      recipe.contract = false;
+    block_runtime();
   if (c.kind == cat::Station::saw && !ammo::permits_next())
-    for (auto& recipe : captured.snapshot.recipes)
-      recipe.contract = false;
+    block_runtime();
   return captured;
 }
 const ubc::CraftingState* state_for(const ubc::CraftingSnapshot& snapshot,

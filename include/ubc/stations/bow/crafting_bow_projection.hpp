@@ -67,6 +67,8 @@ inline CraftingSnapshot project_capture(const BowRecipeCatalogueCapture& source,
                             d.context_before.station_matches() && d.context_after.station_matches();
     value.material_known = s.material.inventory_known && d.inventory_unchanged &&
                            d.inventory_issue == PackedInventoryIssue::none;
+    if (d.hand_issue != StationHandReadIssue::none)
+      value.capture_block = CraftingBlockReason::hand_slots_unreadable;
     value.hand_known =
         s.material.hand_known && d.hands_unchanged && d.hand_issue == StationHandReadIssue::none;
     value.material_verified = value.material_known && value.hand_known && s.material.known() &&

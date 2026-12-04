@@ -436,6 +436,23 @@ struct CraftingGrindValues {
            skill == other.skill;
   }
 };
+enum class CraftingBlockReason {
+  none,
+  no_known_recipes,
+  contract_unverified,
+  actor_unknown,
+  actor_changed,
+  hand_unknown,
+  material_unknown,
+  material_unverified,
+  missing_material,
+  output_capacity,
+  tool_return_capacity,
+  unavailable,
+  quantity_unsupported,
+  equipped_ingredient,
+  hand_slots_unreadable
+};
 struct CraftingState {
   crafting_catalog::RecipeId id = UINT32_MAX;
   std::uint64_t generation = 0;
@@ -444,6 +461,7 @@ struct CraftingState {
        material_verified = false;
   // Display evidence only. Admission, diagnostic codes and quantity receipts use the original gates.
   bool equipped_ingredient = false;
+  CraftingBlockReason capture_block = CraftingBlockReason::none;
   // Additional routes bind physical station/production/start. Categories
   // and owner conditions remain mutable under original navigation.
   bool context_known = false, context_matches = false;
@@ -522,22 +540,6 @@ struct CraftingRequest {
   CraftingKey key{};
   CraftingState material_snapshot{};
   StationRecipeHands hands{};
-};
-enum class CraftingBlockReason {
-  none,
-  no_known_recipes,
-  contract_unverified,
-  actor_unknown,
-  actor_changed,
-  hand_unknown,
-  material_unknown,
-  material_unverified,
-  missing_material,
-  output_capacity,
-  tool_return_capacity,
-  unavailable,
-  quantity_unsupported,
-  equipped_ingredient
 };
 inline CraftingBlockReason crafting_display_reason(CraftingBlockReason reason,
                                                    const CraftingState* state) noexcept {
@@ -707,14 +709,14 @@ inline bool same_crafting_hands(const StationRecipeHands& a, const StationRecipe
 inline bool same_crafting_state(const CraftingState& a, const CraftingState& b) noexcept {
   if (a.id != b.id || a.generation != b.generation || a.evaluated != b.evaluated ||
       a.knowledge_read_valid != b.knowledge_read_valid || a.known != b.known ||
-      a.contract != b.contract || a.actor_known != b.actor_known ||
-      a.actor_matches != b.actor_matches || a.material_verified != b.material_verified ||
-      a.hand_known != b.hand_known || a.material_known != b.material_known ||
-      a.context_known != b.context_known || a.context_matches != b.context_matches ||
-      a.branch_known != b.branch_known || a.branch_value != b.branch_value ||
-      a.branch_output != b.branch_output || !(a.grind == b.grind) || a.maximum != b.maximum ||
-      a.target_count != b.target_count || a.target_count > a.materials.size() ||
-      b.target_count > b.materials.size())
+      a.capture_block != b.capture_block || a.contract != b.contract ||
+      a.actor_known != b.actor_known || a.actor_matches != b.actor_matches ||
+      a.material_verified != b.material_verified || a.hand_known != b.hand_known ||
+      a.material_known != b.material_known || a.context_known != b.context_known ||
+      a.context_matches != b.context_matches || a.branch_known != b.branch_known ||
+      a.branch_value != b.branch_value || a.branch_output != b.branch_output ||
+      !(a.grind == b.grind) || a.maximum != b.maximum || a.target_count != b.target_count ||
+      a.target_count > a.materials.size() || b.target_count > b.materials.size())
     return false;
   for (std::size_t i = 0; i < a.target_count; ++i) {
     for (std::size_t j = 0; j < i; ++j)
@@ -840,6 +842,8 @@ inline CraftingBlockReason crafting_block_reason(const CraftingState& state) noe
   const auto* d = crafting_catalog::find(state.id);
   if (!d || !state.known || !state.knowledge_read_valid)
     return Reason::no_known_recipes;
+  if (state.capture_block != Reason::none)
+    return state.capture_block;
   if (!state.contract)
     return Reason::contract_unverified;
   if (d->route != crafting_catalog::Route::base && !state.actor_known)
@@ -988,6 +992,8 @@ inline CraftingSnapshot project_capture(const RecipeCatalogueCapture& source) no
                          source.diagnostic.inventory_issue == PackedInventoryIssue::none &&
                          source.diagnostic.inventory_known && source.diagnostic.listed_known &&
                          source.diagnostic.packed_known && source.diagnostic.snapshot_unchanged;
+    if (!source.diagnostic.hands_read_valid)
+      out.capture_block = CraftingBlockReason::hand_slots_unreadable;
     out.hand_known = s.hand_known && out.material_known && source.diagnostic.hands_read_valid;
     out.material_verified =
         out.material_known && out.hand_known && diag.material_issue == RecipeMaterialIssue::none;
@@ -1066,6 +1072,8 @@ inline CraftingSnapshot project_capture(const StationRecipeCatalogueCapture& sou
     out.material_known = s.material.inventory_known &&
                          source.diagnostic.inventory_issue == PackedInventoryIssue::none &&
                          source.diagnostic.inventory_known;
+    if (source.diagnostic.hand_issue != StationHandReadIssue::none)
+      out.capture_block = CraftingBlockReason::hand_slots_unreadable;
     out.hand_known =
         s.material.hand_known && source.diagnostic.hands_unchanged && out.material_known;
     out.material_verified = out.material_known && out.hand_known &&
@@ -1229,6 +1237,8 @@ inline CraftingSnapshot project_anvil(const Source& source, const Recipes& recip
                           cb.start_smithing == 1 && ca.start_smithing == 1;
     out.material_known = s.material.inventory_known && diag.inventory_known &&
                          diag.inventory_issue == PackedInventoryIssue::none;
+    if (diag.hand_issue != StationHandReadIssue::none)
+      out.capture_block = CraftingBlockReason::hand_slots_unreadable;
     out.hand_known = s.material.hand_known && out.material_known && diag.hands_unchanged &&
                      diag.hand_issue == StationHandReadIssue::none;
     out.material_verified = out.material_known && out.hand_known &&
@@ -1357,6 +1367,8 @@ inline CraftingSnapshot project_capture(const AlchemyExtraCatalogueCapture& sour
         source.production_before >= 0 && source.production_before == source.production_after;
     out.context_matches = out.context_known && source.production_before == 4;
     out.material_known = s.material.inventory_known;
+    if (!hand_stable)
+      out.capture_block = CraftingBlockReason::hand_slots_unreadable;
     out.hand_known = s.material.hand_known && out.material_known && hand_stable &&
                      crafting_detail::extra_hand(s.hand, result.hands) &&
                      crafting_detail::bound_hands(d, result.hands);

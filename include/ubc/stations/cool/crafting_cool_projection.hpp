@@ -101,6 +101,8 @@ inline CraftingSnapshot project_capture(const CoolRecipeCatalogueCapture& source
                           d.context_before.station_matches() && d.context_after.station_matches();
   value.material_known =
       m.inventory_known && d.inventory_unchanged && d.inventory_issue == PackedInventoryIssue::none;
+  if (d.hand_issue != StationHandReadIssue::none)
+    value.capture_block = CraftingBlockReason::hand_slots_unreadable;
   value.hand_known =
       m.hand_known && d.hands_unchanged && d.hand_issue == StationHandReadIssue::none;
   value.material_verified =
