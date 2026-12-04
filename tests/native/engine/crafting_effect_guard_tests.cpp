@@ -287,6 +287,7 @@ namespace crafting_guard_anvil_runtime {
 using anvil_recipe_runtime::actor;
 using anvil_recipe_runtime::assemble;
 using anvil_recipe_runtime::context;
+using anvil_recipe_runtime::knowledge;
 using anvil_recipe_runtime::same_context_evidence;
 template <typename Contract>
 inline runtime_script::RuntimeContract verify(const ReadOnlyMemory& memory, std::uint32_t parser,

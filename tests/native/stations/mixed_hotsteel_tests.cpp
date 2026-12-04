@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-#include "ubc/stations/mixed_hotsteel.hpp"
+#include "ubc/stations/anvil/steel_unpack.hpp"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -131,6 +131,73 @@ struct Fixture {
   }
   mix::Capture capture() { return reader->capture(image.memory(), boundary); }
 };
+
+void station_entry() {
+  using namespace ubc::anvil_steel;
+  for (unsigned fault = 0; fault <= 12; ++fault) {
+    Fixture f;
+    auto visit = std::make_unique<Visit>();
+    unsigned calls = 0;
+    const std::string other = "RING:1E,QUEST_LETTER:1";
+    const auto source = fault == 1   ? other + ",ITMISWORDRAWHOT:1"
+                        : fault == 2 ? "ITMISWORDRAWHOT:1," + other
+                                     : "RING:1E,ITMISWORDRAWHOT:1,QUEST_LETTER:1";
+    f.storage({{16611, 2}, {123, 4}}, source);
+    if (fault == 3)
+      f.image.put(object(0) + 0x158, mix::item_multi | mix::item_active);
+    if (fault == 4)
+      f.image.put(slot(2) + 0x30, object(0));
+    // Another equipped object's slot, identity and flags must survive the operation.
+    if (fault != 4)
+      f.image.put(slot(2) + 0x30, object(1));
+    f.image.put(object(1) + 0x158, mix::item_active);
+    if (fault >= 11) {
+      f.image.block(object(2), 0x334);
+      f.image.put(object(2), ubc::hand_detail::item_vtable);
+      f.image.put(object(2) + 0x158, mix::item_active);
+      f.image.put(object(2) + 0x32c, 1);
+      f.image.put(object(2) + 0x330, 77);
+      f.image.put(slot(2) + 0x30, object(2));
+    }
+    auto bind = [&] { return fault == 5 ? 0u : 7u; };
+    auto current = [&] { return fault != 6 || !calls; };
+    auto unpack = [&](std::uint32_t name) {
+      CHECK(name == 7);
+      ++calls;
+      CHECK(visit->prepare(
+                f.image.memory(), hero, bind, [](auto) { return 0u; }, current) ==
+            Result::original);
+      f.storage({{16611, fault == 7 ? 2 : 3}, {123, 4}},
+                fault == 8 ? "RING:1,QUEST_LETTER:1" : other);
+      f.image.put(object(1) + 0x158, fault == 9 ? 0 : mix::item_active);
+      if (fault == 10)
+        f.image.put(slot(2) + 0x30, 0);
+      if (fault == 11)
+        f.image.put(object(2) + 0x158, 0);
+      if (fault == 12)
+        f.image.put(object(2) + 0x32c, 3);
+      return object(0);
+    };
+    const bool success = fault <= 2;
+    const bool called = success || fault >= 6;
+    const auto failure = called ? Result::uncertain : Result::original;
+    CHECK(visit->prepare(f.image.memory(), hero, bind, unpack, current) ==
+          (success ? Result::prepared : failure));
+    CHECK(calls == unsigned(called));
+    CHECK(visit->prepare(f.image.memory(), hero, bind, unpack, current) ==
+          (success ? Result::untouched : failure));
+    CHECK(calls == unsigned(called));
+    visit->leave();
+    if (called && !success) {
+      CHECK(visit->prepare(f.image.memory(), hero, bind, unpack, current) == Result::uncertain);
+      CHECK(calls == 1);
+    }
+    if (success) {
+      CHECK(visit->prepare(f.image.memory(), hero, bind, unpack, current) == Result::untouched);
+      CHECK(calls == 1);
+    }
+  }
+}
 
 // Optional original file profile. Read only via ifstream (O_RDONLY) and verify
 // the full EXE SHA before PE mapping. No dump or execution of original functions.
@@ -674,6 +741,7 @@ int main(int argc, char** argv) {
   std::unique_ptr<Original> original;
   if (argc == 2)
     original = std::make_unique<Original>(argv[1]);
+  station_entry();
   contracts();
   physical();
   stability();

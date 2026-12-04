@@ -905,13 +905,11 @@ const char* NativeCraftingUi::print_screen_text(const char* line) noexcept {
   return nullptr;
 }
 
-const char* NativeCraftingUi::show_original_hint(bool catalogue) noexcept {
+const char* NativeCraftingUi::show_original_hint(ui_text::Label reason) noexcept {
   ui_text::Language language = nullptr;
   if (!ui_code::attempt([&] { language = ui_text::read_language(); }))
     return "ui_language_fault";
-  using L = ui_text::Label;
-  return print_screen_text(ui_text::table(
-      language)[catalogue ? L::menu_unavailable_catalogue : L::menu_unavailable_view]);
+  return print_screen_text(ui_text::table(language)[reason]);
 }
 bool NativeCraftingUi::render_failure() noexcept {
   return mode_ == Mode::failure && update_size() &&

@@ -164,6 +164,7 @@ enum class Label {
   pad_dismiss,
   menu_unavailable_catalogue,
   menu_unavailable_view,
+  menu_unavailable_stock,
   unknown_item,
   batches,
   lots,
