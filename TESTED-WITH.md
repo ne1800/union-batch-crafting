@@ -6,6 +6,10 @@ Gothic II: Night of the Raven / Die Nacht des Raben, Windows x86, 2.6 fix, Union
 
 ## Campaign compatibility · Kampagnenverträglichkeit
 
+**0.0.78** ran from the Workshop archive with zGamepad. In Marcello L’Hiver DE 2.0.4 with zBugFixes, the anvil made two swords from split hot steel, the grindstone sharpened two rough swords after reloading the same save, and the saw produced 60 bolts. In German Night of the Raven 2.6, a virtual controller cancelled one forge order and heated two pieces of raw steel in the next. All four stations passed full inventory checks. A Windows test host exercised the warning and recovery after an unpacking fault. Physical controller confirmation is pending.
+
+**0.0.78** lief mit zGamepad aus dem Workshop-Archiv. In Marcello L’Hiver DE 2.0.4 mit zBugFixes fertigte der Amboss aus einem geteilten Bestand heißer Rohstähle zwei Schwerter. Nach erneutem Laden desselben Spielstands schärfte der Schleifstein zwei grobe Schwerter. Die Säge lieferte 60 Bolzen. In der deutschen Nacht des Raben 2.6 wurde an der Esse mit einem virtuellen Controller ein Auftrag abgebrochen, der nächste erhitzte zwei Rohstähle. An allen vier Stationen stimmte die vollständige Inventarbilanz. Ein Windows-Testhost prüfte Warnhinweis und Freigabe nach einem Entpackfehler. Die Bestätigung am physischen Controller steht aus.
+
 **0.0.77** ran from the Workshop archive with zGamepad. In Marcello L’Hiver DE 2.0.4 with zBugFixes, the anvil made two swords from a split hot steel stack. The bow bench upgraded two shortbows with all three ingredients packed. Both started with 425 pack entries and the inventory window stayed closed. Cancelling preserved the full stock at both stations. Orders of two also passed at the alchemy table, leather bench, saw (bundles) and the German Night of the Raven 2.6 forge. Controller input was tested with a virtual pad. Confirmation on a physical controller is pending.
 
 **0.0.77** lief mit zGamepad aus dem Workshop-Archiv. In Marcello L’Hiver DE 2.0.4 mit zBugFixes entstanden am Amboss aus einem gemischten Stapel heißen Rohstahls zwei Schwerter. Die Bogenbank verbesserte mit drei gepackten Zutaten zwei Kurzbögen. Beide Aufträge begannen mit 425 Packeinträgen bei geschlossenem Inventarfenster. Der Abbruch erhielt an beiden Stationen den vollständigen Bestand. Aufträge ×2 gelangen auch an Alchemietisch, Lederbank, Säge (Bündel) und der Esse in der deutschen Nacht des Raben 2.6. Die Controllerbelege stammen von einem virtuellen Pad. Die Bestätigung am physischen Controller steht aus.
@@ -43,6 +47,7 @@ Der längste Frame der neun gemessenen Menübesuche dauerte einschließlich Vorb
 
 | File / Datei | SHA-256 |
 | --- | --- |
+| Player DLL / Spieler-DLL (0.0.78) | `fb34254873ed7b898ff93f49774484bddf3a201c613e8d9ef851959ea9b07f7d` |
 | Player DLL / Spieler-DLL (0.0.77) | `ee828281f9369a8c4dca63feb5bdafdf129b2c55029683277da1d849d82ef680` |
 | Player DLL / Spieler-DLL (0.0.76) | `4d576ab69d2631bb932b7c05add1968e8148c166b68acab130c4b6c6d8bd58a8` |
 | Player DLL / Spieler-DLL (0.0.75) | `e277a0fdc7fc7274989353dde4860c7f095fd42b8a3becaa263f5e6b14683351` |
