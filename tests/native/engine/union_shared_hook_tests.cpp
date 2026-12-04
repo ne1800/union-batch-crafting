@@ -675,261 +675,157 @@ void test_caller_identification() {
   const uh::AddCallContext valid_info{true, false, true, true, 0, true, false, 1u, true, true};
   const uh::AddCallContext valid_choice{false, true, true, true, 0, false, true, 1u, true, true};
 
-  // 1. Strict mode preserves exact legacy _ReturnAddress() check.
-  {
-    uh::CallerProbeInput in{};
-    in.strict_mode = true;
-    in.direct_caller = ubc::selection_abi::info_add_return;
-    auto r = uh::resolve_add_caller(in, valid_info);
-    check(r.kind == uh::CallerKind::info && r.source == uh::CallerSource::direct && !r.chained,
-          "strict mode accepts direct info_add_return");
-
-    in.direct_caller = ubc::selection_abi::choice_add_return;
-    r = uh::resolve_add_caller(in, valid_choice);
-    check(r.kind == uh::CallerKind::choice && r.source == uh::CallerSource::direct && !r.chained,
-          "strict mode accepts direct choice_add_return");
-
-    std::array<std::uint32_t, 2> bt{{0x50001234u, ubc::selection_abi::info_add_return}};
-    in.direct_caller = 0x50001234u;
-    in.foreign_image_caller = true;
-    in.backtrace = bt.data();
-    in.backtrace_count = bt.size();
-    r = uh::resolve_add_caller(in, valid_info);
-    check(r.kind == uh::CallerKind::rejected && r.source == uh::CallerSource::none,
-          "strict mode rejects foreign outer hook even when engine return is on stack");
+  const uh::CallerSites sites{};
+  constexpr std::uint32_t own = 0x100000u, base = own + 0x4000u;
+  constexpr std::uint32_t inner = own + 0x1010u, middle = inner + 0x1010u, outer = middle + 0x1010u;
+  constexpr std::uint32_t foreign = 0x50000000u, handler = foreign + 0x1000u;
+  constexpr std::uint32_t manager = 0x20000000u, other = 0x00661c76u;
+  Memory mem;
+  mem.add(own, base - own);
+  for (auto pc : {sites.info_return, sites.choice_return}) {
+    mem.add(pc - 5u, 5u);
+    *mem.at(pc - 5u) = 0xe8u;
+    mem.write_u32(pc - 4u, handler - pc);
   }
+  auto image_at = [=](std::uint32_t pc) {
+    return pc >= handler && pc < handler + 0x1000u ? foreign : 0u;
+  };
+  uh::ClearAnchor anchor{uh::CallerKind::info, outer + 8u, manager};
+  auto probe = [&](std::uint32_t caller = handler + 0x20u) {
+    return uh::resolve_add_caller_candidate(sites, caller, anchor, own, own + 4u, own, base,
+                                            mem.reader(), image_at);
+  };
+  check(probe(sites.info_return).source == uh::CallerSource::direct &&
+            probe(sites.choice_return).kind == uh::CallerKind::choice,
+        "both direct sites need no foreign frames");
+  check(probe(other).source == uh::CallerSource::direct_other_engine, "direct END caller rejected");
+  check(probe(0x60000000u).source == uh::CallerSource::non_image, "non-image caller rejected");
 
-  // 2. Shared mode: direct hits and immediate rejection of other direct engine callers.
-  {
-    uh::CallerProbeInput in{};
-    in.strict_mode = false;
-    in.direct_caller = ubc::selection_abi::info_add_return;
-    auto r = uh::resolve_add_caller(in, {});
-    check(r.kind == uh::CallerKind::info && r.source == uh::CallerSource::direct && !r.chained,
-          "shared mode direct info hit (L1: UBC outermost)");
-
-    std::array<std::uint32_t, 4> stale{{0u, ubc::selection_abi::info_add_return, 0u, 0u}};
-    in.direct_caller = 0x00661c76u; // END fallback caller in Gothic2.exe
-    in.foreign_image_caller = false;
-    in.callsite_targets_foreign_image = true;
-    in.stack_words = stale.data();
-    in.stack_word_count = stale.size();
-    r = uh::resolve_add_caller(in, valid_info);
-    check(r.kind == uh::CallerKind::rejected && r.source == uh::CallerSource::direct_other_engine,
-          "shared mode rejects direct non-info/choice engine caller without scanning stack");
-
-    in.direct_caller = 0x12345678u; // heap / non-image
-    in.foreign_image_caller = false;
-    r = uh::resolve_add_caller(in, valid_info);
-    check(r.kind == uh::CallerKind::rejected && r.source == uh::CallerSource::non_image,
-          "shared mode rejects non-MEM_IMAGE foreign caller");
+  mem.write_u32(own, inner);
+  mem.write_u32(inner, middle);
+  mem.write_u32(inner + 4u, handler + 0x30u);
+  mem.write_u32(middle, outer);
+  mem.write_u32(middle + 4u, handler + 0x40u);
+  mem.write_u32(outer, manager); // No engine frame pointer to unwind beyond the return.
+  for (auto kind : {uh::CallerKind::info, uh::CallerKind::choice}) {
+    anchor.kind = kind;
+    auto pc = kind == uh::CallerKind::info ? sites.info_return : sites.choice_return;
+    auto stale = kind == uh::CallerKind::info ? sites.choice_return : sites.info_return;
+    mem.write_u32(outer + 4u, pc);
+    // Convincing return/zero pairs in foreign locals and in the enclosing engine frame.
+    for (auto address : {inner - 80u, middle - 40u, outer + 20u}) {
+      mem.write_u32(address, stale);
+      mem.write_u32(address + 4u, 0u);
+    }
+    const auto r = probe();
+    check(r.kind == kind && r.source == uh::CallerSource::frame_chain && r.chained,
+          "three 4 KiB frames resolve the real site despite nearer and outer stale returns");
   }
-
-  // 3. Shared mode: foreign outer hook via backtrace (L2).
-  {
-    std::array<std::uint32_t, 4> bt{
-        {0x50001020u, 0x51002040u, ubc::selection_abi::info_add_return, 0x00661000u}};
-    uh::CallerProbeInput in{};
-    in.strict_mode = false;
-    in.direct_caller = 0x50001020u;
-    in.foreign_image_caller = true;
-    in.callsite_targets_foreign_image = true;
-    in.backtrace = bt.data();
-    in.backtrace_count = bt.size();
-    auto r = uh::resolve_add_caller(in, valid_info);
-    check(r.kind == uh::CallerKind::info && r.source == uh::CallerSource::backtrace && r.chained,
-          "shared mode resolves info caller through outer foreign plugins via backtrace");
-
-    bt[2] = ubc::selection_abi::choice_add_return;
-    r = uh::resolve_add_caller(in, valid_choice);
-    check(r.kind == uh::CallerKind::choice && r.source == uh::CallerSource::backtrace && r.chained,
-          "shared mode resolves choice caller through outer foreign plugins via backtrace");
-
-    // Backtrace hits another engine frame (e.g. 0x661c76 or Update 0x74c117) first:
-    // must reject immediately and NOT fall back to stack scan even if stale 0x661b72 exists!
-    std::array<std::uint32_t, 4> stale{{0u, ubc::selection_abi::info_add_return, 0u, 0u}};
-    bt[2] = 0x00661c76u;
-    in.stack_words = stale.data();
-    in.stack_word_count = stale.size();
-    r = uh::resolve_add_caller(in, valid_info);
-    check(r.kind == uh::CallerKind::rejected &&
-              r.source == uh::CallerSource::backtrace_other_engine,
-          "backtrace finding another engine caller rejects without stack-scan fallback");
+  anchor.kind = uh::CallerKind::info;
+  mem.write_u32(outer + 4u, 0u);
+  check(probe().source == uh::CallerSource::stack_not_found,
+        "no engine return in the linked frames despite stale pairs on the stack");
+  mem.write_u32(outer + 4u, other);
+  check(probe().source == uh::CallerSource::stack_other_add_caller,
+        "the END caller rejects even with valid stale info/zero pairs");
+  mem.write_u32(outer + 4u, sites.info_return);
+  mem.write_u32(inner + 4u, other);
+  check(probe().source == uh::CallerSource::stack_other_add_caller,
+        "nested foreign engine call takes precedence over a suspended valid outer call");
+  mem.write_u32(inner + 4u, sites.info_return);
+  check(probe().kind == uh::CallerKind::rejected, "nested same-kind engine return at wrong slot");
+  mem.write_u32(inner + 4u, handler + 0x30u);
+  mem.write_u32(outer + 8u, 1u);
+  check(probe().kind == uh::CallerKind::rejected, "wrong engine stack argument rejected");
+  mem.write_u32(outer + 8u, 0u);
+  mem.write_u32(outer, manager + 4u);
+  check(probe().kind == uh::CallerKind::rejected, "saved engine register differs from Clear");
+  mem.write_u32(outer, manager);
+  anchor.kind = uh::CallerKind::choice;
+  check(probe().kind == uh::CallerKind::rejected, "opposite Clear kind rejected");
+  anchor.kind = uh::CallerKind::rejected;
+  check(probe().kind == uh::CallerKind::rejected, "no active Clear rejected");
+  anchor.kind = uh::CallerKind::info;
+  mem.write_u32(sites.info_return - 4u, 0x60000000u - sites.info_return);
+  check(probe().kind == uh::CallerKind::rejected, "foreign callsite target must own the outer PC");
+  mem.write_u32(sites.info_return - 4u, handler - sites.info_return);
+  for (auto broken : {0u, inner, middle + 1u, base, manager}) {
+    mem.write_u32(inner, broken);
+    check(probe().source == uh::CallerSource::stack_not_found,
+          "missing, cyclic, misaligned and out-of-stack links fail closed");
   }
+  mem.write_u32(inner, middle);
+  mem.write_u32(middle + 8u, 7u);
+  check(probe().kind == uh::CallerKind::rejected, "wrong middle observer argument rejected");
+  mem.write_u32(middle + 8u, 0u);
+  const auto saved_anchor = anchor;
+  anchor.slot = base;
+  check(probe().kind == uh::CallerKind::rejected, "Clear slot outside thread stack rejected");
+  anchor = saved_anchor;
+  mem.denied = middle + 4u;
+  check(probe().kind == uh::CallerKind::rejected, "unreadable frame rejected");
+  mem.denied = 0u;
 
-  // 4. Shared mode: hardened FPO stack scan (C1 stale-value & fail-closed checks).
+  // Context confirmation applies even after proving the engine return slot.
   {
-    std::array<std::uint32_t, 2> fpo_bt{{0x50001020u, 0x50001080u}};
-    std::vector<std::uint32_t> stack(uh::kMaxStackScanWords, 0xdeadbeefu);
-    stack[0] = 0u; // observe_add's own stack argument `number`
-    stack[96] = ubc::selection_abi::info_add_return;
-    stack[97] = 0u; // Gothic2.exe pushed `number = 0` directly before call
-
-    uh::CallerProbeInput in{};
-    in.strict_mode = false;
-    in.direct_caller = 0x50001020u;
-    in.foreign_image_caller = true;
-    in.callsite_targets_foreign_image = true;
-    in.backtrace = fpo_bt.data();
-    in.backtrace_count = fpo_bt.size();
-    in.stack_words = stack.data();
-    in.stack_word_count = stack.size();
-
-    auto r = uh::resolve_add_caller(in, valid_info);
-    check(r.kind == uh::CallerKind::info && r.source == uh::CallerSource::stack_scan && r.chained,
-          "C1: FPO stack scan accepts unique {info_add_return, 0} within tight window");
-
-    // Without live foreign E8 call-site redirect, FPO stack scan is refused.
-    in.callsite_targets_foreign_image = false;
-    r = uh::resolve_add_caller(in, valid_info);
-    check(r.kind == uh::CallerKind::rejected && r.source == uh::CallerSource::stack_not_found,
-          "C1: FPO stack scan blocked when E8 callsite does not target foreign image");
-    in.callsite_targets_foreign_image = true;
-
-    // Isolated stale info_add_return WITHOUT pushed number==0 immediately above -> ignored.
-    stack[97] = 0x12345678u;
-    r = uh::resolve_add_caller(in, valid_info);
-    check(r.kind == uh::CallerKind::rejected && r.source == uh::CallerSource::stack_not_found,
-          "C1: stale info_add_return without matching number==0 slot ignored");
-    stack[97] = 0u;
-
-    // Stale info_add_return at index 0 (observe_add's own argument slot) -> ignored.
-    {
-      std::vector<std::uint32_t> slot0(32, 0xdeadbeefu);
-      slot0[0] = ubc::selection_abi::info_add_return;
-      slot0[1] = 0u;
-      auto in0 = in;
-      in0.stack_words = slot0.data();
-      in0.stack_word_count = slot0.size();
-      r = uh::resolve_add_caller(in0, valid_info);
-      check(r.kind == uh::CallerKind::rejected && r.source == uh::CallerSource::stack_not_found,
-            "C1: stack_words[0] (own argument slot) is never scanned as return address");
-    }
-
-    // C1 core stale-value case: stale {0x661b72, 0} inside foreign hook frame AHEAD OF
-    // the real {0x661c76, 0} END-line return -> MUST fail closed (stack_ambiguous)!
-    {
-      std::vector<std::uint32_t> stale_ahead(uh::kMaxStackScanWords, 0xdeadbeefu);
-      stale_ahead[0] = 0u;
-      stale_ahead[12] = ubc::selection_abi::info_add_return; // stale value in hook locals
-      stale_ahead[13] = 0u;
-      stale_ahead[48] = 0x00661c76u; // actual END caller return above the foreign frame
-      stale_ahead[49] = 0u;
-      auto in_stale = in;
-      in_stale.stack_words = stale_ahead.data();
-      in_stale.stack_word_count = stale_ahead.size();
-      r = uh::resolve_add_caller(in_stale, valid_info);
-      check(r.kind == uh::CallerKind::rejected && r.source == uh::CallerSource::stack_ambiguous,
-            "C1: stale {info_add_return, 0} ahead of real {0x661c76, 0} fails closed");
-    }
-
-    // Stale {0x661b72, 0} AND {0x661d8b, 0} in the same tight window -> fails closed!
-    {
-      std::vector<std::uint32_t> mixed(uh::kMaxStackScanWords, 0xdeadbeefu);
-      mixed[0] = 0u;
-      mixed[12] = ubc::selection_abi::info_add_return;
-      mixed[13] = 0u;
-      mixed[48] = ubc::selection_abi::choice_add_return;
-      mixed[49] = 0u;
-      auto in_mixed = in;
-      in_mixed.stack_words = mixed.data();
-      in_mixed.stack_word_count = mixed.size();
-      r = uh::resolve_add_caller(in_mixed, valid_info);
-      check(r.kind == uh::CallerKind::rejected && r.source == uh::CallerSource::stack_ambiguous,
-            "C1: conflicting info+choice returns in stack window fail closed");
-    }
-
-    // Only another AddChoice caller {0x661c76, 0} -> stack_other_add_caller.
-    {
-      std::vector<std::uint32_t> other(64, 0xdeadbeefu);
-      other[0] = 0u;
-      other[20] = 0x00661c76u;
-      other[21] = 0u;
-      auto in_other = in;
-      in_other.stack_words = other.data();
-      in_other.stack_word_count = other.size();
-      r = uh::resolve_add_caller(in_other, valid_info);
-      check(r.kind == uh::CallerKind::rejected &&
-                r.source == uh::CallerSource::stack_other_add_caller,
-            "C1: non-info AddChoice caller {0x661c76, 0} rejected");
-    }
-
-    // Beyond tightened kMaxStackScanWords (192 DWORDs) -> rejected.
-    std::vector<std::uint32_t> deep(uh::kMaxStackScanWords + 16u, 0x11111111u);
-    deep[0] = 0u;
-    deep[uh::kMaxStackScanWords + 4u] = ubc::selection_abi::info_add_return;
-    deep[uh::kMaxStackScanWords + 5u] = 0u;
-    in.stack_words = deep.data();
-    in.stack_word_count = deep.size();
-    r = uh::resolve_add_caller(in, valid_info);
-    check(r.kind == uh::CallerKind::rejected && r.source == uh::CallerSource::stack_not_found,
-          "C1: stack scan respects tightened kMaxStackScanWords bound");
-  }
-
-  // 5. Context confirmation for chained callers (including depth, count, duplicate checks).
-  {
-    std::array<std::uint32_t, 2> bt{{0x50001020u, ubc::selection_abi::info_add_return}};
-    uh::CallerProbeInput in{};
-    in.strict_mode = false;
-    in.direct_caller = 0x50001020u;
-    in.foreign_image_caller = true;
-    in.backtrace = bt.data();
-    in.backtrace_count = bt.size();
-
+    auto resolve = [&](const uh::AddCallContext& ctx) {
+      return uh::confirm_add_caller_context(probe(), ctx);
+    };
     auto bad = valid_info;
     bad.info_open = false;
-    check(uh::resolve_add_caller(in, bad).source == uh::CallerSource::context_rejected,
+    check(resolve(bad).source == uh::CallerSource::context_rejected,
           "chained info rejected when rows collection is not open");
 
     bad = valid_info;
     bad.view_matches_rows = false;
-    check(uh::resolve_add_caller(in, bad).source == uh::CallerSource::context_rejected,
+    check(resolve(bad).source == uh::CallerSource::context_rejected,
           "chained info rejected on view!=rows.view mismatch");
 
     bad = valid_info;
     bad.view_matches_manager = false;
-    check(uh::resolve_add_caller(in, bad).source == uh::CallerSource::context_rejected,
+    check(resolve(bad).source == uh::CallerSource::context_rejected,
           "chained info rejected on view!=manager->view mismatch");
 
     bad = valid_info;
     bad.number = 1;
-    check(uh::resolve_add_caller(in, bad).source == uh::CallerSource::context_rejected,
+    check(resolve(bad).source == uh::CallerSource::context_rejected,
           "chained info rejected on number!=0");
 
     bad = valid_info;
     bad.info_readable = false;
-    check(uh::resolve_add_caller(in, bad).source == uh::CallerSource::context_rejected,
+    check(resolve(bad).source == uh::CallerSource::context_rejected,
           "chained info rejected when text-0x30 is not a valid SelectionInfo");
 
     bad = valid_info;
     bad.collection_depth = 2u;
-    check(uh::resolve_add_caller(in, bad).source == uh::CallerSource::context_rejected,
+    check(resolve(bad).source == uh::CallerSource::context_rejected,
           "chained info rejected on nested collection_depth!=1");
 
     bad = valid_info;
     bad.before_matches_count = false;
-    check(uh::resolve_add_caller(in, bad).source == uh::CallerSource::context_rejected,
+    check(resolve(bad).source == uh::CallerSource::context_rejected,
           "chained info rejected when view count before != rows.count");
 
     bad = valid_info;
     bad.info_not_duplicate = false;
-    check(uh::resolve_add_caller(in, bad).source == uh::CallerSource::context_rejected,
+    check(resolve(bad).source == uh::CallerSource::context_rejected,
           "chained info rejected on duplicate SelectionInfo instance");
 
-    bt[1] = ubc::selection_abi::choice_add_return;
+    anchor.kind = uh::CallerKind::choice;
+    mem.write_u32(outer + 4u, sites.choice_return);
     auto bad_c = valid_choice;
     bad_c.choice_open = false;
-    check(uh::resolve_add_caller(in, bad_c).source == uh::CallerSource::context_rejected,
+    check(resolve(bad_c).source == uh::CallerSource::context_rejected,
           "chained choice rejected when choice_collection is false");
 
     bad_c = valid_choice;
     bad_c.choice_readable = false;
-    check(uh::resolve_add_caller(in, bad_c).source == uh::CallerSource::context_rejected,
+    check(resolve(bad_c).source == uh::CallerSource::context_rejected,
           "chained choice rejected when ChoiceSnapshot is invalid");
 
     bad_c = valid_choice;
     bad_c.before_matches_count = false;
-    check(uh::resolve_add_caller(in, bad_c).source == uh::CallerSource::context_rejected,
+    check(resolve(bad_c).source == uh::CallerSource::context_rejected,
           "chained choice rejected when view count before != choice_count");
   }
 }
@@ -998,6 +894,14 @@ void local_contract_tests(const char* gothic_path, const char* shw32_path) {
 
   check(uh::verify_strict_add_callsites(mem.reader()),
         "local Gothic2.exe matches expected info+choice AddChoice E8 callsites");
+
+  for (auto clear_pc :
+       {ubc::selection_abi::info_clear_return, ubc::selection_abi::choice_clear_return}) {
+    std::uint32_t clear = 0;
+    check(uh::read_e8_call_target(mem.reader(), clear_pc - 5u, clear) &&
+              clear == ubc::selection_abi::clear_hook.address,
+          "local Gothic2.exe calls the observed Clear from the expected collection");
+  }
 
   ubc::Sha256 hasher;
   hasher.update(shw_raw.data(), shw_raw.size());

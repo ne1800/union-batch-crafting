@@ -413,8 +413,9 @@ extern bool shared_hooks_unknown_logged;
 extern bool add_hook_shared;
 extern bool add_observer_disabled;
 extern uh::WindowsSharedHook shared_add_hook;
+extern uh::ClearAnchor shared_clear_anchor;
 struct SharedAddStats {
-  std::uint32_t total = 0, direct = 0, backtrace = 0, stack_scan = 0, rejected = 0,
+  std::uint32_t total = 0, direct = 0, frame_info = 0, frame_choice = 0, rejected = 0,
                 missing_target = 0;
   std::uint32_t reported_total = 0;
   unsigned logged_sources = 0;

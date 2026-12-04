@@ -30,34 +30,9 @@ inline constexpr std::uint32_t kInfoAddCallSite = 0x00661b6du;
 inline constexpr std::uint32_t kChoiceAddCallSite = 0x00661d86u;
 inline constexpr std::uint32_t kAddChoiceTarget = selection_abi::add_hook.address;
 
-// All 20 direct E8 call-site return addresses to zCViewDialogChoice::AddChoice
-// (0x0068f710) in Gothic2.exe (sorted ascending).
-inline constexpr std::array<std::uint32_t, 20> kKnownAddChoiceReturns{{
-    0x00660056u,
-    0x006600f1u,
-    0x0066018cu,
-    0x00660227u,
-    0x006602c2u,
-    0x0066035du,
-    0x006603f8u,
-    0x006604b9u,
-    0x006605b2u,
-    0x006606abu,
-    0x006607a4u,
-    0x00660834u,
-    0x006608c4u,
-    0x0066093eu,
-    0x006609a9u,
-    selection_abi::info_add_return,   // 0x00661b72
-    0x00661c76u,                      // fallback "END" line when info count == 0
-    selection_abi::choice_add_return, // 0x00661d8b
-    0x0066266au,
-    0x006628cdu,
-}};
-
 inline constexpr std::size_t kMaxCodePinSize = 64;
-inline constexpr std::size_t kMaxStackScanWords = 192;
-inline constexpr std::size_t kMaxBacktraceFrames = 16;
+// Bound work by the number of linked observers, independent of their local stack sizes.
+inline constexpr unsigned kMaxObserverFrames = 32;
 
 // Numeric HookType values observed in shw32.dll (Union 1.0m, x86).
 // CallPatch is used explicitly for observe_add so CCallBack::Attach (Detours
@@ -537,81 +512,52 @@ private:
   std::atomic<bool> quarantined_{false};
 };
 
-// Caller identification for observe_add.
-// Strict mode preserves the existing direct _ReturnAddress() check unchanged.
-// Shared mode adds a fail-closed multi-stage resolution for foreign outer hooks:
-//   1. Direct hit (UBC outermost, identical to strict mode); direct other engine
-//      callers are rejected immediately without stack inspection.
-//   2. Foreign executable MEM_IMAGE caller check.
-//   3a. Bounded frame-pointer backtrace (preferred, immune to stale stack values);
-//       the first frame inside Gothic2.exe is authoritative.
-//   3b. Tightly bounded stack scan fallback (up to kMaxStackScanWords DWORDs)
-//       ONLY when backtrace yielded no engine frame AND the AddChoice E8 call site
-//       targets a foreign executable MEM_IMAGE. Skips observe_add's own argument
-//       slot, requires the pushed AddChoice number word (0) immediately above the
-//       return address, scans the full window and fails closed on any conflicting
-//       known AddChoice return address (stale value protection).
-//   4. Strict context confirmation (depth==1, active collection, matching view
-//      and manager->view, before==count, number==0, readable SelectionInfo or
-//      ChoiceSnapshot, and no duplicate info instance) for all chained hits.
-enum class CallerKind : int {
-  rejected = 0,
-  info = 1,
-  choice = 2,
-};
+// Direct calls keep their engine return address. For a foreign chain, Clear and
+// AddChoice use the same engine ESP, except for AddChoice's one pushed argument.
+// A genuine outer observer frame must return at exactly that slot.
+enum class CallerKind : int { rejected = 0, info = 1, choice = 2 };
 
 enum class CallerSource : int {
   none = 0,
   direct = 1,
-  backtrace = 2,
-  stack_scan = 3,
   direct_other_engine = 4,
   non_image = 5,
-  backtrace_other_engine = 6,
   stack_other_add_caller = 7,
   stack_not_found = 8,
   context_rejected = 9,
-  stack_ambiguous = 10,
+  frame_chain = 11,
 };
 
 inline constexpr const char* caller_kind_name(CallerKind kind) noexcept {
   switch (kind) {
-  case CallerKind::rejected:
-    return "rejected";
   case CallerKind::info:
     return "info";
   case CallerKind::choice:
     return "choice";
+  default:
+    return "rejected";
   }
-  return "rejected";
 }
 
 inline constexpr const char* caller_source_name(CallerSource source) noexcept {
   switch (source) {
-  case CallerSource::none:
-    return "none";
   case CallerSource::direct:
     return "direct";
-  case CallerSource::backtrace:
-    return "backtrace";
-  case CallerSource::stack_scan:
-    return "stack_scan";
+  case CallerSource::frame_chain:
+    return "frame_chain";
   case CallerSource::direct_other_engine:
     return "direct_other_engine";
   case CallerSource::non_image:
     return "non_image";
-  case CallerSource::backtrace_other_engine:
-    return "backtrace_other_engine";
   case CallerSource::stack_other_add_caller:
     return "stack_other_add_caller";
   case CallerSource::stack_not_found:
     return "stack_not_found";
   case CallerSource::context_rejected:
     return "context_rejected";
-  case CallerSource::stack_ambiguous:
-    return "stack_ambiguous";
+  default:
+    return "none";
   }
-  return "none";
 }
 
 struct AddCallContext {
@@ -627,23 +573,24 @@ struct AddCallContext {
   bool info_not_duplicate = true;
 };
 
-struct CallerProbeInput {
-  std::uint32_t direct_caller = 0;
-  bool strict_mode = true;
-  bool foreign_image_caller = false;
-  bool callsite_targets_foreign_image = false;
-  const std::uint32_t* backtrace = nullptr;
-  std::size_t backtrace_count = 0;
-  const std::uint32_t* stack_words = nullptr;
-  std::size_t stack_word_count = 0;
-  std::size_t stack_scan_start = 1u; // index 0 is observe_add's own stack arg (number)
-  std::uint32_t expected_number = 0u;
-  std::uint32_t engine_begin = kEngineImageBase;
-  std::uint32_t engine_end = kEngineImageEnd;
+struct ClearAnchor {
+  CallerKind kind = CallerKind::rejected;
+  std::uint32_t slot = 0;       // Clear's return slot becomes AddChoice's number argument.
+  std::uint32_t engine_ebp = 0; // The engine keeps the same object in EBP at both calls.
+};
+
+struct CallerSites {
+  std::uint32_t engine_begin = kEngineImageBase, engine_end = kEngineImageEnd;
   std::uint32_t info_return = selection_abi::info_add_return;
   std::uint32_t choice_return = selection_abi::choice_add_return;
-  const std::uint32_t* known_add_returns = kKnownAddChoiceReturns.data();
-  std::size_t known_add_return_count = kKnownAddChoiceReturns.size();
+
+  CallerKind kind(std::uint32_t pc) const noexcept {
+    if (pc == info_return)
+      return CallerKind::info;
+    if (pc == choice_return)
+      return CallerKind::choice;
+    return CallerKind::rejected;
+  }
 };
 
 struct CallerResolution {
@@ -653,91 +600,61 @@ struct CallerResolution {
   bool chained = false;
 };
 
-inline bool is_known_add_return(std::uint32_t address, const std::uint32_t* table,
-                                std::size_t count) noexcept {
-  if (!table || !count)
-    return false;
-  for (std::size_t i = 0; i < count; ++i)
-    if (table[i] == address)
-      return true;
-  return false;
-}
+// Only follow saved EBP links in the current thread's stack. Never look for
+// code-like values among locals. Stop at the first engine return, before
+// interpreting the engine's object-valued EBP as a pointer to another frame.
+template <class ImageAt>
+inline CallerResolution resolve_add_caller_candidate(
+    const CallerSites& sites, std::uint32_t caller, const ClearAnchor& anchor,
+    std::uint32_t own_frame, std::uint32_t return_slot, std::uint32_t stack_limit,
+    std::uint32_t stack_base, const ReadOnlyMemory& mem, ImageAt image_at) noexcept {
+  const auto direct = sites.kind(caller);
+  if (direct != CallerKind::rejected)
+    return {direct, CallerSource::direct, caller, false};
+  if (caller >= sites.engine_begin && caller < sites.engine_end)
+    return {CallerKind::rejected, CallerSource::direct_other_engine, caller, false};
 
-inline CallerResolution resolve_add_caller_candidate(const CallerProbeInput& in) noexcept {
-  if (in.direct_caller == in.info_return)
-    return {CallerKind::info, CallerSource::direct, in.direct_caller, false};
-  if (in.direct_caller == in.choice_return)
-    return {CallerKind::choice, CallerSource::direct, in.direct_caller, false};
-  if (in.strict_mode)
-    return {CallerKind::rejected, CallerSource::none, in.direct_caller, false};
+  auto image = image_at(caller);
+  if (!image)
+    return {CallerKind::rejected, CallerSource::non_image, caller, false};
 
-  if (in.direct_caller >= in.engine_begin && in.direct_caller < in.engine_end)
-    return {CallerKind::rejected, CallerSource::direct_other_engine, in.direct_caller, false};
-  if (!in.foreign_image_caller)
-    return {CallerKind::rejected, CallerSource::non_image, in.direct_caller, false};
+  const CallerResolution missing{CallerKind::rejected, CallerSource::stack_not_found, caller, true};
+  if (anchor.kind == CallerKind::rejected || !anchor.engine_ebp || !own_frame ||
+      own_frame < stack_limit || (own_frame | anchor.slot) % 4u || return_slot < 4u ||
+      own_frame != return_slot - 4u || anchor.slot <= return_slot || anchor.slot >= stack_base ||
+      stack_base - anchor.slot < 4u)
+    return missing;
 
-  // Stage 3a: bounded frame-pointer backtrace. First frame inside the engine
-  // image is authoritative so other engine callers cannot fall through to stack scan.
-  if (in.backtrace && in.backtrace_count) {
-    const std::size_t limit = (std::min)(in.backtrace_count, kMaxBacktraceFrames);
-    for (std::size_t i = 0; i < limit; ++i) {
-      const auto frame = in.backtrace[i];
-      if (frame < in.engine_begin || frame >= in.engine_end)
-        continue;
-      if (frame == in.info_return)
-        return {CallerKind::info, CallerSource::backtrace, frame, true};
-      if (frame == in.choice_return)
-        return {CallerKind::choice, CallerSource::backtrace, frame, true};
-      return {CallerKind::rejected, CallerSource::backtrace_other_engine, frame, true};
+  // Each foreign AddChoice observer receives [saved EBP, return PC, number].
+  std::uint32_t frame = 0;
+  if (!mem.copy(own_frame, &frame, sizeof(frame)))
+    return missing;
+  std::uint32_t lower = return_slot + 4u;
+  for (unsigned depth = 0; depth < kMaxObserverFrames; ++depth) {
+    std::array<std::uint32_t, 3> words{};
+    if (frame <= lower || frame % 4u || frame > anchor.slot - 8u ||
+        !mem.copy(frame, words.data(), sizeof(words)))
+      return missing;
+    if (words[2] != 0u)
+      return missing;
+    const auto pc = words[1];
+    if (pc >= sites.engine_begin && pc < sites.engine_end) {
+      const auto kind = sites.kind(pc);
+      if (kind == CallerKind::rejected)
+        return {kind, CallerSource::stack_other_add_caller, pc, true};
+      std::uint32_t target = 0;
+      if (kind != anchor.kind || frame + 8u != anchor.slot || words[0] != anchor.engine_ebp ||
+          pc < 5u || !read_e8_call_target(mem, pc - 5u, target) || image_at(target) != image)
+        return missing;
+      return {kind, CallerSource::frame_chain, pc, true};
     }
+    image = image_at(pc);
+    if (!image)
+      return missing;
+    lower = frame + 8u;
+    frame = words[0];
   }
-
-  // Stage 3b: tightly bounded stack scan fallback when FPO prevented backtrace
-  // from reaching the engine image. Requires a live foreign E8 call-site redirect,
-  // skips observe_add's own stack argument at index 0, requires the matching pushed
-  // number argument immediately above the return slot, and fails closed if two
-  // distinct known AddChoice return addresses appear in the window (stale value).
-  if (in.callsite_targets_foreign_image && in.stack_words &&
-      in.stack_word_count > in.stack_scan_start + 1u) {
-    const std::size_t limit = (std::min)(in.stack_word_count, kMaxStackScanWords);
-    std::uint32_t matched_return = 0u;
-    CallerKind matched_kind = CallerKind::rejected;
-    bool matched_other = false;
-    std::uint32_t other_return = 0u;
-
-    for (std::size_t i = in.stack_scan_start; i + 1u < limit; ++i) {
-      const auto word = in.stack_words[i];
-      const bool is_info = word == in.info_return;
-      const bool is_choice = word == in.choice_return;
-      const bool is_other =
-          !is_info && !is_choice &&
-          is_known_add_return(word, in.known_add_returns, in.known_add_return_count);
-      if (!is_info && !is_choice && !is_other)
-        continue;
-      // Both Gothic2.exe AddChoice call sites push 0 (number) directly before `call`.
-      if (in.stack_words[i + 1u] != in.expected_number)
-        continue;
-      if (is_other) {
-        if (matched_return != 0u)
-          return {CallerKind::rejected, CallerSource::stack_ambiguous, word, true};
-        matched_other = true;
-        if (!other_return)
-          other_return = word;
-        continue;
-      }
-      if (matched_other || (matched_return != 0u && matched_return != word))
-        return {CallerKind::rejected, CallerSource::stack_ambiguous, word, true};
-      matched_return = word;
-      matched_kind = is_info ? CallerKind::info : CallerKind::choice;
-    }
-
-    if (matched_other)
-      return {CallerKind::rejected, CallerSource::stack_other_add_caller, other_return, true};
-    if (matched_return != 0u)
-      return {matched_kind, CallerSource::stack_scan, matched_return, true};
-  }
-
-  return {CallerKind::rejected, CallerSource::stack_not_found, in.direct_caller, true};
+  return missing;
 }
 
 inline CallerResolution confirm_add_caller_context(const CallerResolution& candidate,
@@ -756,11 +673,6 @@ inline CallerResolution confirm_add_caller_context(const CallerResolution& candi
   return ok ? candidate
             : CallerResolution{CallerKind::rejected, CallerSource::context_rejected,
                                candidate.engine_return, true};
-}
-
-inline CallerResolution resolve_add_caller(const CallerProbeInput& in,
-                                           const AddCallContext& ctx) noexcept {
-  return confirm_add_caller_context(resolve_add_caller_candidate(in), ctx);
 }
 
 } // namespace ubc::union_shared_hook

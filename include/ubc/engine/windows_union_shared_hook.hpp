@@ -284,120 +284,53 @@ private:
   DWORD install_thread_ = 0;
 };
 
-// Check whether return_address lies in an executable MEM_IMAGE page of a loaded
-// foreign module (outside own_module and outside the engine image).
-inline bool is_foreign_executable_image(HMODULE own_module, std::uint32_t return_address,
-                                        std::uint32_t engine_begin = kEngineImageBase,
-                                        std::uint32_t engine_end = kEngineImageEnd) noexcept {
-  if (!return_address || (return_address >= engine_begin && return_address < engine_end))
-    return false;
-  const auto* ptr = reinterpret_cast<const void*>(static_cast<std::uintptr_t>(return_address));
+// Return the loaded module owning an executable foreign image address.
+inline std::uint32_t foreign_image_at(HMODULE own_module, std::uint32_t address,
+                                      const CallerSites& sites) noexcept {
+  if (!address || (address >= sites.engine_begin && address < sites.engine_end))
+    return 0;
+  const auto* ptr = reinterpret_cast<const void*>(address);
   MEMORY_BASIC_INFORMATION mbi{};
   if (VirtualQuery(ptr, &mbi, sizeof(mbi)) != sizeof(mbi) || mbi.State != MEM_COMMIT ||
       mbi.Type != MEM_IMAGE || (mbi.Protect & PAGE_GUARD))
-    return false;
+    return 0;
   const auto access = mbi.Protect & 0xffu;
-  const bool exec = access == PAGE_EXECUTE || access == PAGE_EXECUTE_READ ||
-                    access == PAGE_EXECUTE_READWRITE || access == PAGE_EXECUTE_WRITECOPY;
-  if (!exec)
-    return false;
-  HMODULE caller_mod = nullptr;
+  if (access != PAGE_EXECUTE && access != PAGE_EXECUTE_READ && access != PAGE_EXECUTE_READWRITE &&
+      access != PAGE_EXECUTE_WRITECOPY)
+    return 0;
+  HMODULE mod = nullptr;
   if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                          reinterpret_cast<LPCWSTR>(ptr), &caller_mod) ||
-      !caller_mod || mbi.AllocationBase != caller_mod)
-    return false;
-  if (caller_mod == own_module)
-    return false;
-  return true;
+                          reinterpret_cast<LPCWSTR>(ptr), &mod) ||
+      !mod || mod == own_module || mbi.AllocationBase != mod)
+    return 0;
+  return reinterpret_cast<std::uint32_t>(mod);
 }
 
-// Compute the bounded readable stack window immediately above _AddressOfReturnAddress().
-inline std::size_t readable_stack_window(const void* return_address_slot,
-                                         const std::uint32_t*& begin_out) noexcept {
-  begin_out = nullptr;
-  if (!return_address_slot)
-    return 0;
-  const auto* start = reinterpret_cast<const std::uint32_t*>(return_address_slot) + 1;
-  MEMORY_BASIC_INFORMATION mbi{};
-  if (VirtualQuery(start, &mbi, sizeof(mbi)) != sizeof(mbi) || mbi.State != MEM_COMMIT ||
-      (mbi.Protect & PAGE_GUARD))
-    return 0;
-  const auto access = mbi.Protect & 0xffu;
-  const bool can_read = access == PAGE_READONLY || access == PAGE_READWRITE ||
-                        access == PAGE_WRITECOPY || access == PAGE_EXECUTE_READ ||
-                        access == PAGE_EXECUTE_READWRITE || access == PAGE_EXECUTE_WRITECOPY;
-  if (!can_read)
-    return 0;
-  const auto start_addr = reinterpret_cast<std::uintptr_t>(start);
-  const auto base_addr = reinterpret_cast<std::uintptr_t>(mbi.BaseAddress);
-  if (mbi.RegionSize > UINTPTR_MAX - base_addr)
-    return 0;
-  const auto end_addr = base_addr + mbi.RegionSize;
-  if (end_addr <= start_addr)
-    return 0;
-  const std::size_t words = (end_addr - start_addr) / sizeof(std::uint32_t);
-  begin_out = start;
-  return (std::min)(words, kMaxStackScanWords);
+inline ClearAnchor capture_clear_anchor(CallerKind kind, const void* frame,
+                                        const void* return_slot) noexcept {
+  const auto slot = reinterpret_cast<std::uint32_t>(return_slot);
+  const auto fp = reinterpret_cast<std::uint32_t>(frame);
+  ClearAnchor anchor{kind, slot, 0};
+  if (kind == CallerKind::rejected || slot < 4u || fp != slot - 4u ||
+      !win_detail::copy_live(nullptr, fp, &anchor.engine_ebp, sizeof(anchor.engine_ebp)))
+    return {};
+  return anchor;
 }
 
-// Live x86 caller candidate resolution for observe_add.
-// Fast path: direct _ReturnAddress() hit incurs zero Win32 calls.
-inline CallerResolution resolve_live_add_caller_candidate(
-    HMODULE own_module, std::uint32_t direct_caller, const void* return_address_slot,
-    bool strict_mode, std::uint32_t engine_begin = kEngineImageBase,
-    std::uint32_t engine_end = kEngineImageEnd,
-    std::uint32_t info_return = selection_abi::info_add_return,
-    std::uint32_t choice_return = selection_abi::choice_add_return,
-    const std::uint32_t* known_add_returns = kKnownAddChoiceReturns.data(),
-    std::size_t known_add_return_count = kKnownAddChoiceReturns.size()) noexcept {
-  if (direct_caller == info_return)
-    return {CallerKind::info, CallerSource::direct, direct_caller, false};
-  if (direct_caller == choice_return)
-    return {CallerKind::choice, CallerSource::direct, direct_caller, false};
-  if (strict_mode)
-    return {CallerKind::rejected, CallerSource::none, direct_caller, false};
-  if (direct_caller >= engine_begin && direct_caller < engine_end)
-    return {CallerKind::rejected, CallerSource::direct_other_engine, direct_caller, false};
-
-  CallerProbeInput in{};
-  in.direct_caller = direct_caller;
-  in.strict_mode = false;
-  in.foreign_image_caller =
-      is_foreign_executable_image(own_module, direct_caller, engine_begin, engine_end);
-  in.engine_begin = engine_begin;
-  in.engine_end = engine_end;
-  in.info_return = info_return;
-  in.choice_return = choice_return;
-  in.known_add_returns = known_add_returns;
-  in.known_add_return_count = known_add_return_count;
-  if (!in.foreign_image_caller)
-    return {CallerKind::rejected, CallerSource::non_image, direct_caller, false};
-
-  std::array<void*, kMaxBacktraceFrames> raw_frames{};
-  std::array<std::uint32_t, kMaxBacktraceFrames> bt_words{};
-  const USHORT captured =
-      CaptureStackBackTrace(0, static_cast<DWORD>(raw_frames.size()), raw_frames.data(), nullptr);
-  for (USHORT i = 0; i < captured; ++i)
-    bt_words[i] = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(raw_frames[i]));
-  in.backtrace = bt_words.data();
-  in.backtrace_count = captured;
-
-  const ReadOnlyMemory live_mem{nullptr, win_detail::copy_live};
-  std::uint32_t info_e8_target = 0u, choice_e8_target = 0u;
-  const bool info_call_foreign =
-      info_return >= 5u && read_e8_call_target(live_mem, info_return - 5u, info_e8_target) &&
-      is_foreign_executable_image(own_module, info_e8_target, engine_begin, engine_end);
-  const bool choice_call_foreign =
-      choice_return >= 5u && read_e8_call_target(live_mem, choice_return - 5u, choice_e8_target) &&
-      is_foreign_executable_image(own_module, choice_e8_target, engine_begin, engine_end);
-  in.callsite_targets_foreign_image = info_call_foreign && choice_call_foreign;
-
-  const std::uint32_t* stack_begin = nullptr;
-  in.stack_word_count = readable_stack_window(return_address_slot, stack_begin);
-  in.stack_words = stack_begin;
-
-  return resolve_add_caller_candidate(in);
+inline CallerResolution resolve_live_add_caller_candidate(HMODULE own_module, std::uint32_t caller,
+                                                          const ClearAnchor& anchor,
+                                                          const void* frame,
+                                                          const void* return_slot,
+                                                          const CallerSites& sites = {}) noexcept {
+  const auto* tib = reinterpret_cast<const NT_TIB*>(NtCurrentTeb());
+  return resolve_add_caller_candidate(
+      sites, caller, anchor, reinterpret_cast<std::uint32_t>(frame),
+      reinterpret_cast<std::uint32_t>(return_slot),
+      reinterpret_cast<std::uint32_t>(tib->StackLimit),
+      reinterpret_cast<std::uint32_t>(tib->StackBase),
+      ReadOnlyMemory{nullptr, win_detail::copy_live},
+      [&](std::uint32_t pc) { return foreign_image_at(own_module, pc, sites); });
 }
 
 #endif

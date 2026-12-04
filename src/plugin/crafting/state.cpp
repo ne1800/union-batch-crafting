@@ -155,5 +155,6 @@ bool shared_hooks_unknown_logged = false;
 bool add_hook_shared = false;
 bool add_observer_disabled = false;
 uh::WindowsSharedHook shared_add_hook;
+uh::ClearAnchor shared_clear_anchor{};
 SharedAddStats shared_add_stats{};
 } // namespace ubc_native
