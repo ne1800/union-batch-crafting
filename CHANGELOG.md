@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.79** TODO: describe the change for players.
+
 - **0.0.78** The anvil and grindstone catch inventory unpacking faults. If the result is uncertain, a warning appears on station visits and quantity orders stay locked until you load a save or start a new game.
 
 - **0.0.77** In Marcello L’Hiver, you can now make swords from a split hot steel stack and upgrade bows with packed ingredients when using the tested zBugFixes version. You can go straight to either station.
@@ -59,6 +61,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.79** TODO: die Änderung für Spieler beschreiben.
 
 - **0.0.78** Amboss und Schleifstein fangen Fehler beim Entpacken des Inventars ab. Bleibt der Bestand unklar, erscheint bei Stationsbesuchen ein Warnhinweis. Mengenaufträge sind wieder möglich, sobald du einen Spielstand lädst oder ein neues Spiel startest.
 
