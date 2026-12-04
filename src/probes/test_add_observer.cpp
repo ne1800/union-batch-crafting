@@ -152,7 +152,8 @@ void __fastcall observer_add(void* view, void* text, int number) {
   }
 
   const std::int32_t after = read_view_count(view);
-  char line[320]{};
+  // Keep the test observer's live frame near 4 KiB while its next handler runs.
+  char line[4096];
   std::snprintf(
       line, sizeof(line),
       "{\"event\":\"add_call\",\"seq\":%u,\"hits\":%u,\"view\":%u,\"before\":%d,\"after\":%d,"

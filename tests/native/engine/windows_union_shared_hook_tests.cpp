@@ -57,6 +57,7 @@ __declspec(noinline) void __fastcall synthetic_original_add(void* view, void* te
 volatile int no_fold_anchor = 0;
 uh::ClearAnchor anchor{};
 std::uint32_t choice_clear_return = 0;
+std::uint32_t last_chain_bytes = 0;
 
 __declspec(noinline) void __cdecl synthetic_clear() {
   const auto pc = reinterpret_cast<std::uint32_t>(_ReturnAddress());
@@ -131,6 +132,7 @@ uh::AddCallContext ubc_context{};
 uh::CallerResolution ubc_last_resolution{};
 unsigned ubc_hits = 0;
 unsigned ubc_outer_hits = 0;
+bool sample_legacy_trace = false;
 
 __declspec(noinline) void __fastcall ubc_observe_add(void* view, void* text, int number) {
   record_order("ubc");
@@ -138,7 +140,18 @@ __declspec(noinline) void __fastcall ubc_observe_add(void* view, void* text, int
   const auto caller =
       static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(_ReturnAddress()));
   auto* slot = _AddressOfReturnAddress();
+  last_chain_bytes = anchor.slot - reinterpret_cast<std::uint32_t>(slot);
   const uh::CallerSites sites{host_begin, host_end, info_call_site + 5u, choice_call_site + 5u};
+  if (sample_legacy_trace) {
+    std::array<void*, 16> trace{};
+    const auto count =
+        CaptureStackBackTrace(0, static_cast<DWORD>(trace.size()), trace.data(), nullptr);
+    const auto end = trace.begin() + count;
+    const bool found =
+        std::find(trace.begin(), end, reinterpret_cast<void*>(sites.info_return)) != end;
+    std::printf("FPO engine: legacy trace captured %u frames, info return present=%u\n",
+                static_cast<unsigned>(count), static_cast<unsigned>(found));
+  }
   const auto cand = uh::resolve_live_add_caller_candidate(host_module, caller, anchor,
                                                           __builtin_frame_address(0), slot, sites);
   ubc_last_resolution = uh::confirm_add_caller_context(cand, ubc_context);
@@ -242,8 +255,9 @@ using TestObserverCountFn = unsigned(__cdecl*)();
 } // namespace
 
 int main(int argc, char** argv) {
-  if (argc != 3) {
-    std::fprintf(stderr, "Usage: %s <shw32.dll path> <ubc_test_add_observer.dll path>\n", argv[0]);
+  if (argc != 3 && argc != 5) {
+    std::fprintf(stderr, "Usage: %s <shw32.dll path> <inner.dll> [<middle.dll> <outer.dll>]\n",
+                 argv[0]);
     return 2;
   }
 
@@ -534,6 +548,77 @@ int main(int argc, char** argv) {
     invoke_info_add(&view, &dummy_text, 0);
     check(call_order == std::vector<std::string>({"original"}) && view.count == 4,
           "L3 call 4: restored E8 calls original directly");
+  }
+
+  // Three independently loaded observer DLLs. The middle and outer instances
+  // read different RemoveAfter values from the host executable's directory.
+  if (argc == 5) {
+    register_all_callsites();
+    HMODULE middle = LoadLibraryA(argv[3]);
+    HMODULE outer = LoadLibraryA(argv[4]);
+    if (!middle || !outer || middle == outer || middle == test_obs || outer == test_obs)
+      return 1;
+    auto install_from_ini = [&](HMODULE mod) {
+      auto install = reinterpret_cast<TestObserverInstallFn>(
+          GetProcAddress(mod, "UbcTestAddObserverInstallForTest"));
+      return install && install(reinterpret_cast<void*>(&synthetic_original_add), nullptr, 0,
+                                &dyn.profile, L"shw32.dll", record_order);
+    };
+    check(ubc_hook.install_call_patch(reinterpret_cast<void*>(&synthetic_original_add),
+                                      reinterpret_cast<void*>(&ubc_observe_add), dyn.profile, true,
+                                      info_call_site, choice_call_site, L"shw32.dll",
+                                      false) == uh::Issue::none,
+          "deep chain: install UBC");
+    check(install_from_ini(test_obs) && install_from_ini(middle) && install_from_ini(outer),
+          "deep chain: install three observer instances");
+    SyntheticView view{};
+    int text = 1;
+    original_hits = ubc_hits = 0;
+    for (unsigned i = 0; i < 5u; ++i) {
+      call_order.clear();
+      const auto kind = i == 2  ? uh::CallerKind::rejected
+                        : i % 2 ? uh::CallerKind::choice
+                                : uh::CallerKind::info;
+      ubc_context = {kind != uh::CallerKind::choice,
+                     kind == uh::CallerKind::choice,
+                     true,
+                     true,
+                     0,
+                     true,
+                     true};
+      const auto invoke = kind == uh::CallerKind::rejected ? invoke_other_add
+                          : kind == uh::CallerKind::choice ? invoke_choice_add
+                                                           : invoke_info_add;
+      sample_legacy_trace = i == 0;
+      invoke(&view, &text, 0);
+      sample_legacy_trace = false;
+      const unsigned observers = i < 3u ? 3u : 5u - i;
+      std::vector<std::string> expected(observers, "test_observer");
+      expected.insert(expected.end(), {"ubc", "original"});
+      check(call_order == expected && ubc_hits == i + 1u && original_hits == i + 1u &&
+                view.count == static_cast<int>(i + 1u),
+            "deep chain: exactly one call per remaining observer, UBC and original");
+      check(ubc_last_resolution.kind == kind &&
+                ubc_last_resolution.source == (kind == uh::CallerKind::rejected
+                                                   ? uh::CallerSource::stack_other_add_caller
+                                                   : uh::CallerSource::frame_chain),
+            "deep chain: info, choice and other caller across both removals");
+      if (i == 0) {
+        std::printf("deep chain: engine slot %u bytes above UBC\n", last_chain_bytes);
+        check(last_chain_bytes >= 3u * 4096u, "deep chain: measured three live 4 KiB frames");
+      }
+    }
+    auto hits = [](HMODULE mod) {
+      auto read =
+          reinterpret_cast<TestObserverCountFn>(GetProcAddress(mod, "UbcTestAddObserverHits"));
+      return read ? read() : 0u;
+    };
+    check(hits(middle) == 3 && hits(outer) == 4 && obs_hits() == 5,
+          "per-instance executable-side INIs remove the middle third and the outer fourth");
+    check(obs_disable() && ubc_hook.disable(), "deep chain: remove remaining observers");
+    ubc_hook.release_binding();
+    FreeLibrary(outer);
+    FreeLibrary(middle);
   }
 
   // 8. Error injection against mock shw32.dll.
