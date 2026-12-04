@@ -20,6 +20,9 @@ BOOL WINAPI test_virtual_protect(LPVOID, SIZE_T, DWORD, PDWORD) noexcept;
 #define VirtualProtect test_virtual_protect
 #include "ubc/engine/windows_probe.hpp"
 #undef VirtualProtect
+#include "../../../src/plugin/crafting/forge_input_slot.hpp"
+#include "../../../src/ui/native_code_policy.hpp"
+#include "ubc/stations/forge/forge_input.hpp"
 
 namespace {
 void* fail_write_at = nullptr;
@@ -33,6 +36,45 @@ void check(bool condition, const char* message) {
     ++failures;
     std::fprintf(stderr, "FAIL: %s\n", message);
   }
+}
+
+void forge_input_slot() {
+  namespace forge = ubc::dndr::forge;
+  using Address = forge::InputSlot::Address;
+  const auto foreign = reinterpret_cast<Address>(
+      GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetCurrentThreadId"));
+  const auto loaded_code = [](Address target) {
+    ubc::call_only::Module owner{};
+    return ubc::ui_code::module(GetModuleHandleW(nullptr), target, 1, true, owner);
+  };
+  static Address slot{};
+  const auto address = reinterpret_cast<Address>(&slot);
+  const auto hook = reinterpret_cast<Address>(&forge_input_slot);
+  check(foreign && forge::accepts_input_state(foreign, false, loaded_code),
+        "executable export of a loaded foreign module admitted");
+  check(!forge::accepts_input_state(address, false, loaded_code) &&
+            !forge::accepts_input_state(1, false, loaded_code),
+        "data and unmapped targets rejected");
+  auto* heap = VirtualAlloc(nullptr, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+  check(heap && !forge::accepts_input_state(reinterpret_cast<Address>(heap), false, loaded_code),
+        "executable private memory rejected");
+  if (heap)
+    VirtualFree(heap, 0, MEM_RELEASE);
+  forge::InputSlot binding;
+  slot = foreign;
+  check(!binding.bind(address, forge::input_state, hook) && slot == foreign && !binding.next(),
+        "concurrent owner retained on first compare-exchange");
+  MEMORY_BASIC_INFORMATION before{}, after{};
+  VirtualQuery(&slot, &before, sizeof(before));
+  check(binding.bind(address, foreign, hook) && binding.owns(slot, hook) &&
+            binding.next() == foreign,
+        "first binding retains the actual predecessor");
+  VirtualQuery(&slot, &after, sizeof(after));
+  check(before.Protect == after.Protect, "slot page protection restored");
+  slot = forge::input_state;
+  check(!binding.owns(slot, hook) && !binding.bind(address, slot, hook) &&
+            slot == forge::input_state && binding.next() == foreign,
+        "later owner detected and never overwritten");
 }
 
 struct State {
@@ -295,6 +337,7 @@ int main() {
   check(original_heads(values), "compiler emitted exact complete stub instructions");
   if (failures)
     return 4;
+  forge_input_slot();
   guard_refusal(values);
   partial_rollback(values);
   exercise(values);
