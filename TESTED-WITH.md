@@ -57,6 +57,10 @@ Der längste Frame der neun gemessenen Menübesuche dauerte einschließlich Vorb
 
 ## Tested Union plugins · Geprüfte Union-Plugins
 
+Shared dialogue hooks are experimental and off by default (`SharedHooks=0`). In the normal mode, redirecting either of the two calls that add dialogue lines leaves dialogue-based stations in the original menu. The shared mode was tested only with Union 1.0m and up to three test observers on the game thread. The tests covered removing an observer during play. Other Union versions fall back to the normal hook.
+
+Geteilte Dialog-Hooks sind experimentell und standardmäßig aus (`SharedHooks=0`). Leitet ein Plugin einen der beiden Aufrufe zum Einfügen einer Dialogzeile um, bleibt im Standardmodus an dialogbasierten Stationen das Originalmenü. Getestet wurde der geteilte Modus ausschließlich mit Union 1.0m und bis zu drei Testbeobachtern auf dem Spielthread, einschließlich des Entfernens eines Beobachters im laufenden Spiel. Andere Union-Versionen fallen auf den normalen Hook zurück.
+
 The Marcello setup used Union 1.0m, zGamepad 1.0.0.1, zBugFixes, Screen Info and New Vob Locator. In load-order tests the grindstone menu opened with Screen Info both before and after the crafting plugin. zGamepad and zBugFixes loaded before it in both runs. With the window introduced in 0.0.72, the D-pad on a virtual controller navigated the menu. After closing it, all seven gameplay hints returned. Physical controller testing is pending.
 
 Im Marcello-Aufbau liefen Union 1.0m, zGamepad 1.0.0.1, zBugFixes, Screen Info und New Vob Locator. Bei den Reihenfolgetests öffnete sich das Schleifsteinmenü mit Screen Info vor und nach dem Herstellungsplugin. zGamepad und zBugFixes luden in beiden Läufen davor. Im eigenen Fenster ab 0.0.72 bediente das Steuerkreuz eines virtuellen Controllers das Menü. Nach dem Schließen erschienen alle sieben Spielhinweise wieder. Die Prüfung mit einem physischen Controller steht aus.
