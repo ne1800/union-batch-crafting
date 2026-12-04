@@ -132,7 +132,7 @@ int main() {
               menu.on_action(Action::confirm, session) && session.quantity() == 7,
           "right skips unavailable ten and reaches proven maximum");
   }
-  for (unsigned mode = 0; mode < 4; ++mode) {
+  for (unsigned mode = 0; mode < 6; ++mode) {
     auto snapshot = example(Kind::saw);
     auto& selected = state(snapshot, 0x2001);
     if (mode == 0)
@@ -143,22 +143,31 @@ int main() {
       selected.actor_matches = false;
     if (mode == 3)
       selected.material_verified = false;
+    if (mode == 4) {
+      selected.capture_block = ubc::CraftingBlockReason::hand_slots_unreadable;
+      selected.contract = false;
+    }
+    if (mode == 5) {
+      selected.maximum = 0;
+      for (auto& row : selected.materials)
+        if (row.unit_cost)
+          row.stored = 0;
+    }
     ubc::CraftingSession session;
     ubc::CraftingMenu menu;
     std::uint64_t frame = 0;
     check(session.open(snapshot) && session.visible_count() == 5,
           "blocked known recipe stays in controller list");
     neutral(session, frame);
-    if (mode == 0 || mode == 3)
-      check(!menu.on_action(Action::confirm, session) && menu.row() == Row::recipe,
-            "unknown or zero amount cannot enter quantity controls");
-    else {
-      check(menu.on_action(Action::confirm, session) && menu.row() == Row::quantity,
-            "passive numerical preview is accessible even without runtime permission");
-      neutral(session, frame);
-      check(!menu.on_action(Action::confirm, session) && menu.row() == Row::quantity,
-            "preview cannot move to manufacture without profile or actor gate");
-    }
+    check(menu.on_action(Action::confirm, session), "blocked recipe handles confirm");
+    if (mode == 5)
+      check(session.phase() == ubc::SelectionPhase::selecting &&
+                session.issue() == ubc::SelectionIssue::missing_material &&
+                menu.row() == Row::recipe,
+            "a known shortage keeps the ingredients visible and acknowledges the press");
+    else
+      check(session.phase() == ubc::SelectionPhase::original && !session.return_ready(),
+            "a verification or capacity block returns to original controls after release");
     neutral(session, frame);
     check(!session.can_confirm(), "menu navigation never supplies missing evidence");
   }

@@ -63,24 +63,28 @@ bool choice(Frame& frame, int x, int y, const char* label, std::size_t limit,
 }
 
 struct KeyHint {
-  L confirm, navigation;
+  L confirm, navigation, pad;
 };
-KeyHint key_hint(CraftingMenuRow row) noexcept {
+KeyHint key_hint(CraftingMenuRow row, CraftingBlockReason reason) noexcept {
   switch (row) {
   case CraftingMenuRow::recipe:
-    return {L::key_choose, L::browse_recipes};
+    if (reason == CraftingBlockReason::missing_material)
+      return {L::key_material, L::browse_recipes, L::pad_material};
+    if (reason != CraftingBlockReason::none)
+      return {L::key_original, L::browse_recipes, L::pad_original};
+    return {L::key_choose, L::browse_recipes, L::pad_recipe};
   case CraftingMenuRow::quantity:
-    return {L::key_continue, L::adjust_amount};
+    return {L::key_continue, L::adjust_amount, L::pad_quantity};
   case CraftingMenuRow::presets:
-    return {L::key_preset, L::browse_buttons};
+    return {L::key_preset, L::browse_buttons, L::pad_presets};
   case CraftingMenuRow::steps:
-    return {L::key_step, L::browse_buttons};
+    return {L::key_step, L::browse_buttons, L::pad_steps};
   case CraftingMenuRow::manufacture:
-    return {L::key_confirm, L::change_field};
+    return {L::key_confirm, L::change_field, L::pad_confirm};
   case CraftingMenuRow::original:
-    return {L::key_original, L::change_field};
+    return {L::key_original, L::change_field, L::pad_original};
   }
-  return {L::key_choose, L::browse_recipes};
+  return {L::key_choose, L::browse_recipes, L::pad_recipe};
 }
 } // namespace
 
@@ -145,7 +149,8 @@ bool valid_success(const NativeCraftingSuccess& value) noexcept {
 }
 
 bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, bool execution,
-             unsigned width, unsigned height, const Table& text, bool gothic) noexcept {
+             unsigned width, unsigned height, const Table& text, bool gothic,
+             bool gamepad) noexcept {
   frame = {};
   if (!dimensions(width, height) || !valid_crafting_snapshot(session.preview()))
     return false;
@@ -382,14 +387,16 @@ bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, b
       !choice(frame, compact_details ? 4810 : right, narrow ? (gothic ? 7410 : 7640) : 7400,
               text[L::original_controls], detail_limit, mark(CraftingMenuRow::original)))
     return false;
-  const auto keys = key_hint(menu.row());
+  const auto keys = key_hint(menu.row(), CraftingMenu::recipe_reason(session));
   std::snprintf(line, sizeof(line), text[full == 40 ? L::controls_short : L::controls],
                 text[keys.confirm], text[keys.navigation]);
-  const char* status = line;
+  const char* status = gamepad ? text[keys.pad] : line;
   if (session.phase() == SelectionPhase::releasing || session.phase() == SelectionPhase::ready)
     status = text[L::release_continue];
   else if (session.phase() == SelectionPhase::original)
     status = text[L::release_back];
+  else if (session.issue() == SelectionIssue::missing_material)
+    status = text[L::missing_material];
   else if (!session.armed())
     status = text[L::release_buttons];
   else if (session.issue() == SelectionIssue::stock_changed ||
@@ -404,7 +411,7 @@ bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, b
 }
 
 bool compose_success(Frame& frame, const NativeCraftingSuccess& value, unsigned width,
-                     unsigned height, const Table& text) noexcept {
+                     unsigned height, const Table& text, bool gamepad) noexcept {
   frame = {};
   if (!dimensions(width, height) || !valid_success(value))
     return false;
@@ -444,13 +451,15 @@ bool compose_success(Frame& frame, const NativeCraftingSuccess& value, unsigned 
       return false;
     y += std::strlen(line) > limit ? 690 : 430;
   }
-  if (!wrapped(frame, 300, 6800, text[L::back_to_recipes], limit) ||
+  if (!wrapped(frame, 300, 6800, text[gamepad ? L::pad_back_to_recipes : L::back_to_recipes],
+               limit) ||
       !append(frame, 300, 7590, text[L::no_repeat], limit))
     return false;
   frame.valid = true;
   return true;
 }
-bool compose_failure(Frame& frame, unsigned width, unsigned height, const Table& text) noexcept {
+bool compose_failure(Frame& frame, unsigned width, unsigned height, const Table& text,
+                     bool gamepad) noexcept {
   frame = {};
   if (!dimensions(width, height))
     return false;
@@ -459,13 +468,13 @@ bool compose_failure(Frame& frame, unsigned width, unsigned height, const Table&
       !wrapped(frame, 300, 2000, text[L::uncertain], limit) ||
       !wrapped(frame, 300, 3100, text[L::locked_session], limit) ||
       !wrapped(frame, 300, 4350, text[L::quit_unsaved], limit) ||
-      !wrapped(frame, 300, 6600, text[L::dismiss], limit))
+      !wrapped(frame, 300, 6600, text[gamepad ? L::pad_dismiss : L::dismiss], limit))
     return false;
   frame.valid = true;
   return true;
 }
 bool compose_script_notice(Frame& frame, unsigned width, unsigned height, const Table& text,
-                           unsigned active, unsigned total) noexcept {
+                           unsigned active, unsigned total, bool gamepad) noexcept {
   frame = {};
   if (!dimensions(width, height) || !total || active > total)
     return false;
@@ -475,7 +484,7 @@ bool compose_script_notice(Frame& frame, unsigned width, unsigned height, const 
   frame.valid = wrapped(frame, 300, 800, text[L::untested_scripts], limit) &&
                 wrapped(frame, 300, 2050, count, limit) &&
                 (active == total || wrapped(frame, 300, 3300, text[L::original_dialog], limit)) &&
-                wrapped(frame, 300, 6600, text[L::dismiss], limit);
+                wrapped(frame, 300, 6600, text[gamepad ? L::pad_dismiss : L::dismiss], limit);
   return frame.valid;
 }
 } // namespace ubc::crafting_ui
@@ -484,6 +493,7 @@ bool compose_script_notice(Frame& frame, unsigned width, unsigned height, const 
 #include <windows.h>
 #include "ubc/engine/windows_probe.hpp"
 #include "native_code_policy.hpp"
+#include "native_ui_language.hpp"
 #include "native_menu_design.hpp"
 namespace ubc {
 namespace {
@@ -819,7 +829,7 @@ bool NativeCraftingUi::render(const CraftingSession& session, bool execution_ena
 #endif
   const auto draw = [&](bool styled) {
     return crafting_ui::compose(frame_, session, menu_, execution_enabled, width_, height_,
-                                window_.texts(), styled) &&
+                                window_.texts(), styled, window_.gamepad_document_context()) &&
            submit(true);
   };
   bool rendered = draw(gothic);
@@ -849,7 +859,9 @@ bool NativeCraftingUi::render_station_quantity(const StationQuantity& menu, bool
     std::snprintf(controls, sizeof(controls), text[L::controls_short], text[L::key_confirm]);
     frame_.valid = crafting_ui::choice(frame_, 2400, 3000, text[L::original_controls], 48, ">") &&
                    crafting_ui::wrapped(frame_, 1400, 4100, text[L::stove_stored_pan], 46) &&
-                   crafting_ui::wrapped(frame_, 1400, 5600, controls, 46);
+                   crafting_ui::wrapped(
+                       frame_, 1400, 5600,
+                       window_.gamepad_document_context() ? text[L::pad_original] : controls, 46);
     return submit();
   }
   std::snprintf(amount, sizeof(amount), text[L::quantity], menu.amount(), menu.maximum(), "< / >");
@@ -861,24 +873,30 @@ bool NativeCraftingUi::render_station_quantity(const StationQuantity& menu, bool
     if (!crafting_ui::choice(frame_, 2400, 3000 + 580 * static_cast<int>(i), options[i], 48,
                              menu.row() == i ? ">" : nullptr))
       return false;
-  frame_.valid = crafting_ui::wrapped(frame_, 1400, 5600, controls, 46);
+  frame_.valid = crafting_ui::wrapped(
+      frame_, 1400, 5600, window_.gamepad_document_context() ? text[L::pad_quantity] : controls,
+      46);
   return submit();
 }
 
 const char* NativeCraftingUi::show_station_progress(unsigned completed, unsigned selected,
                                                     bool cooking) noexcept {
-  auto* screen = pointer(m::screen_pointer);
-  if (!screen || !w::readable(screen, 4) ||
-      m::read<std::uintptr_t>(screen, 0) != m::menu_view_vtable ||
-      crafting_ui::verify_strings(engine_code) ||
-      crafting_ui::verify_code(engine_code, crafting_ui::text_sites))
-    return "ui_progress_view_rejected";
   char line[64]{};
   if (cooking)
     std::snprintf(line, sizeof(line), "%s %u / %u", window_.texts().recipe(0), completed, selected);
   else
     std::snprintf(line, sizeof(line), window_.texts()[ui_text::Label::steel_progress], completed,
                   selected);
+  return print_screen_text(line);
+}
+#endif
+const char* NativeCraftingUi::print_screen_text(const char* line) noexcept {
+  auto* screen = pointer(m::screen_pointer);
+  if (!screen || !w::readable(screen, 4) ||
+      m::read<std::uintptr_t>(screen, 0) != m::menu_view_vtable ||
+      crafting_ui::verify_strings(engine_code) ||
+      crafting_ui::verify_code(engine_code, crafting_ui::text_sites))
+    return "ui_progress_view_rejected";
   if (!ui_code::attempt([&] {
         Text message(line);
         reinterpret_cast<m::ViewPrint>(m::view_print)(screen, 320, 1400, message.get());
@@ -886,20 +904,30 @@ const char* NativeCraftingUi::show_station_progress(unsigned completed, unsigned
     return "ui_text_fault";
   return nullptr;
 }
-#endif
+
+const char* NativeCraftingUi::show_original_hint(bool catalogue) noexcept {
+  ui_text::Language language = nullptr;
+  if (!ui_code::attempt([&] { language = ui_text::read_language(); }))
+    return "ui_language_fault";
+  using L = ui_text::Label;
+  return print_screen_text(ui_text::table(
+      language)[catalogue ? L::menu_unavailable_catalogue : L::menu_unavailable_view]);
+}
 bool NativeCraftingUi::render_failure() noexcept {
   return mode_ == Mode::failure && update_size() &&
-         (script_total_
-              ? crafting_ui::compose_script_notice(frame_, width_, height_, window_.texts(),
-                                                   active_recipes_, script_total_)
-              : crafting_ui::compose_failure(frame_, width_, height_, window_.texts())) &&
+         (script_total_ ? crafting_ui::compose_script_notice(
+                              frame_, width_, height_, window_.texts(), active_recipes_,
+                              script_total_, window_.gamepad_document_context())
+                        : crafting_ui::compose_failure(frame_, width_, height_, window_.texts(),
+                                                       window_.gamepad_document_context())) &&
          submit();
 }
 bool NativeCraftingUi::render_success() noexcept {
   if (mode_ != Mode::success || !update_size())
     return false;
   submitted_receipt_ = crafting_ui::submit_success(
-      frame_, success_, width_, height_, window_.texts(), [this](const auto&) { return submit(); });
+      frame_, success_, width_, height_, window_.texts(), [this](const auto&) { return submit(); },
+      window_.gamepad_document_context());
   return submitted_receipt_ != 0;
 }
 } // namespace ubc

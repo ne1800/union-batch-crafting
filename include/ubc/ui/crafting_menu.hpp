@@ -73,6 +73,10 @@ public:
     const auto value = preset_value(index, maximum);
     return value && value <= maximum;
   }
+  static CraftingBlockReason recipe_reason(const CraftingSession& session) noexcept {
+    const auto* recipe = session.selected();
+    return recipe ? crafting_block_reason(*recipe) : CraftingBlockReason::no_known_recipes;
+  }
   bool on_action(CraftingMenuAction action, CraftingSession& session) noexcept {
     if (action == CraftingMenuAction::back) {
       if (session.phase() != SelectionPhase::selecting || row_ == CraftingMenuRow::recipe)
@@ -85,7 +89,11 @@ public:
     if (action == CraftingMenuAction::confirm) {
       switch (row_) {
       case CraftingMenuRow::recipe:
-        if (!session.acknowledge() || !session.maximum())
+        if (recipe_reason(session) == CraftingBlockReason::missing_material)
+          return session.acknowledge(SelectionIssue::missing_material);
+        if (recipe_reason(session) != CraftingBlockReason::none)
+          return session.back();
+        if (!session.acknowledge())
           return false;
         row_ = CraftingMenuRow::quantity;
         return true;
@@ -131,7 +139,7 @@ public:
 private:
   bool horizontal(int direction, CraftingSession& session) noexcept {
     if (row_ == CraftingMenuRow::recipe) {
-      if (direction > 0 && session.maximum()) {
+      if (direction > 0 && recipe_reason(session) == CraftingBlockReason::none) {
         row_ = CraftingMenuRow::quantity;
         return true;
       }

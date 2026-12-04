@@ -496,6 +496,19 @@ void close_rejected_view(const Context& c) noexcept {
   close_ui(c);
 }
 
+// Keep original input ownership. Print once per visit through the guarded
+// screen-text path also used for station progress.
+void original_hint(const Context& c, bool catalogue) noexcept {
+  original_station = c.station;
+  const auto current = context();
+  const bool safe = same_context(c, current) && current.dialog.open && !current.dialog.done &&
+                    !ui.opened() && ubc::NativeSelectionUi::focused() &&
+                    ubc::NativeSelectionUi::callback_is_top(current.dialog.view + a::view_callback);
+  const char* failure = safe ? ubc::NativeCraftingUi::show_original_hint(catalogue)
+                             : "ui_original_hint_context_unavailable";
+  event(failure ? failure : "ui_original_hint", static_cast<int>(c.kind), catalogue ? 1 : 0);
+}
+
 bool open_selection_ui(const Context& c, ubc::BowMenuTrace* trace = nullptr,
                        ubc::BowMenuTrace* opened_trace = nullptr) noexcept {
   if (ui.open(trace, opened_trace))
@@ -861,6 +874,7 @@ void __fastcall after_frame(void* game, void* manager) {
       rejected_view_station = 0;
     }
     const bool allow_notice = !rejected_view_station;
+    bool view_unavailable = false;
     const bool bow_at_station = bow_candidate(c);
     observe_bow_entry(c, bow_at_station);
     ubc::BowMenuTrace rejection{bow_menu_rejected, false};
@@ -1099,7 +1113,10 @@ void __fastcall after_frame(void* game, void* manager) {
               event("catalogue_unavailable", issue);
             }
           } else if (!open_selection_ui(c, bow_trace, compare ? &window_trace : nullptr)) {
-            if (!rejected_view_station) {
+            view_unavailable = true;
+            if (rejected_view_station) {
+              original_hint(c, false);
+            } else {
               const int issue = captured.issue;
               if (issue != last_capture_issue) {
                 last_capture_issue = issue;
@@ -1130,13 +1147,35 @@ void __fastcall after_frame(void* game, void* manager) {
               if (r.known) {
                 // Negative finding before this row. A reader must not serve
                 // the last recipe_available before its contract block.
-                if (!r.contract)
+                if (r.capture_block == ubc::CraftingBlockReason::hand_slots_unreadable)
+                  event("recipe_hand_slots_unreadable", static_cast<int>(r.id), 0);
+                else if (ubc::crafting_block_reason(r) ==
+                         ubc::CraftingBlockReason::contract_unverified)
                   event("recipe_contract_unverified", static_cast<int>(r.id), 0);
                 event("recipe_available", static_cast<int>(r.id), static_cast<int>(r.maximum));
               }
+          } else {
+            original_hint(c, false);
           }
         }
       }
+    }
+    // A settled, supported station can still lack a readable page or catalogue.
+    // Allow ordinary opening frames to settle before yielding the visit.
+    static Context waiting{};
+    static ULONGLONG waiting_since = 0;
+    if (!ui.opened() && !original_station && !handoff.active() && !success_pending &&
+        !adapter_failed() && !tobacco_owner.ticket && c.valid && c.dialog.waiting &&
+        c.dialog.open && !c.dialog.done && !c.dialog.hidden) {
+      if (!same_context(waiting, c)) {
+        waiting = c;
+        waiting_since = GetTickCount64();
+      } else if (GetTickCount64() - waiting_since >= 3000) {
+        original_hint(c, !view_unavailable);
+        waiting = {};
+      }
+    } else {
+      waiting = {};
     }
     // Capture and engine callbacks can change the view between the frame check and submission.
     if (ui.opened() && ui.text_view_rejected())

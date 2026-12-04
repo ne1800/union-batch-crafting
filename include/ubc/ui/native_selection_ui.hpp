@@ -30,6 +30,7 @@ public:
   void* object() noexcept { return initialized_ ? &input_ : nullptr; }
   bool opened() const noexcept { return initialized_; }
   bool owns_input() const noexcept;
+  bool gamepad_document_context() const noexcept { return input_.context != 0; }
   void retry_context_cleanup() noexcept;
   static void prewarm_gamepad() noexcept;
   static bool focused() noexcept;

@@ -684,7 +684,9 @@ void test_translations() {
         "complete recipe inventory matches the current catalogue");
   for (const auto& recipe : c::recipes) {
     check(catalogue_spelling(de.recipe(recipe.id)) == recipe.name &&
-              catalogue_spelling(de[t::unit(recipe.quantity_unit)]) == recipe.quantity_unit,
+              (t::unit(recipe.quantity_unit) == L::lots
+                   ? std::string_view(de[L::lots]) == "B\374ndel"
+                   : catalogue_spelling(de[t::unit(recipe.quantity_unit)]) == recipe.quantity_unit),
           "German names and units preserve the catalogue reference");
     for (const auto& target : recipe.targets) {
       const auto id = static_cast<std::uint32_t>(target.symbol);
@@ -931,6 +933,11 @@ void test_focus_and_controls() {
                   (size[0] == 640 || row != Row::quantity ||
                    contains(frame, (*text)[L::adjust_amount])),
               "the footer identifies confirm and back for the focused control");
+        check(ui::compose(frame, session, menu, true, size[0], size[1], *text, false, true) &&
+                  contains(frame, "A ") && contains(frame, "B ") && !contains(frame, "Tab") &&
+                  !contains(frame, "Esc") && !contains(frame, "Enter") && !contains(frame, "Pg"),
+              "document-context help names the pad controls at every focus position");
+        bounded(frame);
         check(contains(frame, "64 + 1 = 65"), "the output equation includes starting stock");
         check(menu.on_action(ubc::CraftingMenuAction::next, session),
               "Tab advances to the next control");
@@ -980,7 +987,7 @@ void test_tool_return() {
         german ? "S\xe4ge (beim Verlassen zur\374ck)" : "Saw (returned when you leave)";
     const auto draw = [&] { return ui::compose(frame, session, menu, true, 640, 480, text); };
     check(session.open(snapshot, recipe.id) && draw() && contains(frame, returned) &&
-              contains(frame, "17 + 1 = 18") && contains(frame, german ? "Lose" : "lots") &&
+              contains(frame, "17 + 1 = 18") && contains(frame, german ? "B\374ndel" : "bundles") &&
               contains(frame, german ? "Pfeil - Ausgabe" : "Arrow - output"),
           "the held saw returns to inventory once and stays separate from arrow output");
     bounded(frame);
