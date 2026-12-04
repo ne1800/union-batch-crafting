@@ -5,6 +5,7 @@
 #include "../../../src/plugin/crafting/player_contracts.cpp"
 #include "../../../src/plugin/crafting/stations.cpp"
 #include "../../../src/plugin/crafting/cooling.cpp"
+#include "../../../src/plugin/crafting/anvil.cpp"
 #include "../../../src/plugin/crafting/grinding.cpp"
 #include "../../../src/plugin/crafting/diagnostics.cpp"
 #include "../../../src/plugin/crafting/handoff.cpp"

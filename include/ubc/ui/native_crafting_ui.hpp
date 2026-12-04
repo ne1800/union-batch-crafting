@@ -78,7 +78,7 @@ public:
   bool has_valid_view() noexcept { return menu_view().get() != nullptr; }
   bool text_view_rejected() const noexcept { return text_view_rejected_; }
   const char* text_rejection() const noexcept { return text_rejection_; }
-  static const char* show_original_hint(bool catalogue) noexcept;
+  static const char* show_original_hint(ui_text::Label reason) noexcept;
   bool open_failure(unsigned active = 0, unsigned total = 0) noexcept;
   bool open_success(const NativeCraftingSuccess&) noexcept;
   bool suspend_success() noexcept;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "runtime.hpp"
+#include "ubc/stations/anvil/steel_unpack.hpp"
 
 namespace ubc_native {
 namespace {
@@ -498,15 +499,16 @@ void close_rejected_view(const Context& c) noexcept {
 
 // Keep original input ownership. Print once per visit through the guarded
 // screen-text path also used for station progress.
-void original_hint(const Context& c, bool catalogue) noexcept {
+void original_hint(const Context& c, ubc::ui_text::Label reason) noexcept {
   original_station = c.station;
   const auto current = context();
   const bool safe = same_context(c, current) && current.dialog.open && !current.dialog.done &&
                     !ui.opened() && ubc::NativeSelectionUi::focused() &&
                     ubc::NativeSelectionUi::callback_is_top(current.dialog.view + a::view_callback);
-  const char* failure = safe ? ubc::NativeCraftingUi::show_original_hint(catalogue)
+  const char* failure = safe ? ubc::NativeCraftingUi::show_original_hint(reason)
                              : "ui_original_hint_context_unavailable";
-  event(failure ? failure : "ui_original_hint", static_cast<int>(c.kind), catalogue ? 1 : 0);
+  event(failure ? failure : "ui_original_hint", static_cast<int>(c.kind),
+        reason == ubc::ui_text::Label::menu_unavailable_catalogue ? 1 : 0);
 }
 
 bool open_selection_ui(const Context& c, ubc::BowMenuTrace* trace = nullptr,
@@ -786,6 +788,13 @@ void __fastcall after_frame(void* game, void* manager) {
       disabled = true;
     const auto c = context();
     check_suspended_notice(c);
+    static Context checked_anvil{};
+    if (checked_anvil.station && c.identity_known &&
+        (c.world != checked_anvil.world || c.hero != checked_anvil.hero ||
+         (c.station_known && c.station != checked_anvil.station))) {
+      leave_anvil_inventory();
+      checked_anvil = {};
+    }
     static std::uint32_t checked_grind_station = 0;
     if (!c.station_known || c.station != checked_grind_station || c.world != observed_world ||
         c.hero != observed_hero)
@@ -1077,6 +1086,21 @@ void __fastcall after_frame(void* game, void* manager) {
           // now exists. The original dialog is still visible.
           if (!disabled && !dndr_active)
             initialize_cool(c);
+          if (!disabled && !dndr_active && c.kind == cat::Station::anvil) {
+            checked_anvil = c;
+            using Result = ubc::anvil_steel::Result;
+            const auto preparation = prepare_anvil_inventory(c);
+            if (preparation != Result::untouched) {
+              if (preparation == Result::uncertain) {
+                result_guard.fail(ubc::CraftingResultIssue::stock);
+                original_hint(c, ubc::ui_text::Label::quit_unsaved);
+              } else if (preparation == Result::original)
+                original_hint(c, ubc::ui_text::Label::menu_unavailable_stock);
+              --frame_depth;
+              SetLastError(error);
+              return;
+            }
+          }
           const auto opening_serial = grind_preview_input_serial;
           if (staging && !disabled && alchemy_preparation.advance(c, AlchemyStage::opening)) {
             --frame_depth;
@@ -1115,7 +1139,7 @@ void __fastcall after_frame(void* game, void* manager) {
           } else if (!open_selection_ui(c, bow_trace, compare ? &window_trace : nullptr)) {
             view_unavailable = true;
             if (rejected_view_station) {
-              original_hint(c, false);
+              original_hint(c, ubc::ui_text::Label::menu_unavailable_view);
             } else {
               const int issue = captured.issue;
               if (issue != last_capture_issue) {
@@ -1155,7 +1179,7 @@ void __fastcall after_frame(void* game, void* manager) {
                 event("recipe_available", static_cast<int>(r.id), static_cast<int>(r.maximum));
               }
           } else {
-            original_hint(c, false);
+            original_hint(c, ubc::ui_text::Label::menu_unavailable_view);
           }
         }
       }
@@ -1171,7 +1195,8 @@ void __fastcall after_frame(void* game, void* manager) {
         waiting = c;
         waiting_since = GetTickCount64();
       } else if (GetTickCount64() - waiting_since >= 3000) {
-        original_hint(c, !view_unavailable);
+        original_hint(c, view_unavailable ? ubc::ui_text::Label::menu_unavailable_view
+                                          : ubc::ui_text::Label::menu_unavailable_catalogue);
         waiting = {};
       }
     } else {

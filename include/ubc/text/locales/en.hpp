@@ -39,6 +39,7 @@ inline constexpr SourceRow<Label> messages[] = {
     {Label::pad_dismiss, U"A or B to close"},
     {Label::menu_unavailable_catalogue, U"Recipe list unclear. Use the original dialog."},
     {Label::menu_unavailable_view, U"Quantity menu unavailable. Use the original dialog."},
+    {Label::menu_unavailable_stock, U"Stock could not be verified. Use the original dialog."},
     {Label::hint_contract_unverified, U"[unverified]"},
     {Label::hint_actor_unknown, U"[station unclear]"},
     {Label::hint_actor_changed, U"[wrong actor]"},
