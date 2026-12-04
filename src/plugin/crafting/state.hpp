@@ -410,8 +410,8 @@ extern w::Hooks<s::HookSite, sites.size()> hooks;
 extern bool shared_hooks_requested;
 extern bool shared_hooks_unknown_value;
 extern bool shared_hooks_unknown_logged;
-extern bool add_hook_shared;
-extern bool add_observer_disabled;
+extern std::atomic_bool add_hook_shared;
+extern std::atomic_bool add_observer_disabled;
 extern uh::WindowsSharedHook shared_add_hook;
 extern uh::ClearAnchor shared_clear_anchor;
 struct SharedAddStats {

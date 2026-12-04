@@ -1258,6 +1258,49 @@ void selection_view_cases(Fixture& f) {
   }
 }
 
+void __fastcall counted_fallback_add(void* view, void* text, int number) {
+  check(GetLastError() == incoming_error && static_cast<std::uint8_t*>(view) + 1 == text &&
+            number == 7,
+        "AddChoice fallback preserves the arguments and incoming LastError");
+  put(view, a::view_count, integer(address(view), a::view_count) + 1);
+  SetLastError(original_error);
+}
+void shared_add_fallback_cases(Fixture& f) {
+  const auto engine_add = original_add;
+  check(engine_add == reinterpret_cast<a::AddChoice>(a::add_hook.address),
+        "CallPatch starts with the native AddChoice entry as its continuation");
+  check(f.reset(0x2001), "shared AddChoice fallback fixture");
+  original_add = counted_fallback_add;
+  const auto forward = [&] {
+    const int before = integer(address(f.view.data()), a::view_count);
+    SetLastError(incoming_error);
+    observe_add(f.view.data(), f.view.data() + 1, 7);
+    const auto after = GetLastError();
+    check(after == original_error && integer(address(f.view.data()), a::view_count) == before + 1,
+          "the engine receives exactly one line and supplies the outgoing LastError");
+  };
+  rows.begin(address(f.view.data()), true);
+  choice_collection = true;
+  add_hook_shared = true;
+  InterlockedExchange(&installed, 0);
+  forward();
+  check(rows.valid && choice_collection && !shared_add_stats.total,
+        "an early AddChoice only forwards before the other hooks are installed");
+  InterlockedExchange(&installed, 1);
+  forward();
+  check(!rows.valid && !choice_collection && !collection_depth &&
+            shared_add_stats.missing_target == 1 && shared_add_stats.missing_logged,
+        "a missing live target rejects the collection while preserving the original line");
+  add_hook_shared = false;
+  add_observer_disabled = true;
+  forward();
+  check(shared_add_stats.missing_target == 1 && shared_add_stats.total == 1,
+        "a stale callback after teardown forwards without collecting another row");
+  add_observer_disabled = false;
+  shared_add_stats = {};
+  original_add = engine_add;
+}
+
 void* __thiscall fault_create(void*, const void*) {
   RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, nullptr);
   return nullptr;
@@ -4024,6 +4067,7 @@ int main(int argc, char** argv) {
   original_choice = counted_choice;
   original_resolve = counted_resolve;
   original_choice_event = counted_input;
+  shared_add_fallback_cases(f);
   selection_view_cases(f);
   inventory_unpack_cases(f);
   screen_init_guard_cases(f);

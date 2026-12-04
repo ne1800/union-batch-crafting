@@ -142,7 +142,9 @@ AmmoDiagnostic ammo_diagnostic;
 Destroy original_destroy = nullptr;
 w::Hooks<s::HookSite, 1> cool_hooks(cool_sites);
 a::FastObject original_update = nullptr, original_choice = nullptr, original_clear = nullptr;
-a::AddChoice original_add = nullptr;
+// CallPatch redirects callers, leaving the engine entry callable even before Create returns.
+// Only the strict entry hook needs to replace this continuation with its trampoline.
+a::AddChoice original_add = reinterpret_cast<a::AddChoice>(a::add_hook.address);
 a::ResolveInfo original_resolve = nullptr;
 Info original_info = nullptr;
 Start original_start = nullptr;
@@ -152,8 +154,8 @@ w::Hooks<s::HookSite, sites.size()> hooks(sites);
 bool shared_hooks_requested = false;
 bool shared_hooks_unknown_value = false;
 bool shared_hooks_unknown_logged = false;
-bool add_hook_shared = false;
-bool add_observer_disabled = false;
+std::atomic_bool add_hook_shared{false};
+std::atomic_bool add_observer_disabled{false};
 uh::WindowsSharedHook shared_add_hook;
 uh::ClearAnchor shared_clear_anchor{};
 SharedAddStats shared_add_stats{};
