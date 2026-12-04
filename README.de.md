@@ -6,9 +6,9 @@
 
 Wähle an einer Werkstation ein gelerntes Rezept und stelle die Menge ein. Vor dem Bestätigen zeigt das Menü, was der Auftrag verbraucht und was du erhältst. Es unterstützt Gothic II: Die Nacht des Raben (deutsche Fassung 2.6) und Marcello L’Hiver DE 2.0.4.
 
-![Mengenmenü in Gothic-Optik an der Außensäge im Minental. Für fünf Lose zeigen die drei Gegenstandsbilder +150 Pfeile, −5 Holz und −5 Rohstahl.](docs/images/quantity-menu-de.webp)
+![Mengenmenü in Gothic-Optik an der Außensäge im Minental. Für fünf Bündel zeigen die drei Gegenstandsbilder +150 Pfeile, −5 Holz und −5 Rohstahl.](docs/images/quantity-menu-de.webp)
 
-Ein Los ergibt 30 Pfeile. Mit fünf Losen steigt der Pfeilbestand von 881 auf 1031. Beim Verlassen der Station wandert die Säge zurück ins Inventar.
+Ein Bündel ergibt 30 Pfeile. Mit fünf Bündeln steigt der Pfeilbestand von 881 auf 1031. Beim Verlassen der Station wandert die Säge zurück ins Inventar.
 
 <a id="install"></a>
 

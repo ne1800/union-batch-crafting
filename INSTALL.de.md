@@ -37,6 +37,8 @@ StrictEngineCode=0
 
 **Andere Union-Plugins.** Das Herstellungsmenü öffnet ein eigenes Fenster. Mit `StrictEngineCode=0` (Standard) akzeptiert es bekannte Weiterleitungen anderer Plugins und prüft vor der Eingabeübernahme, ob ihm das Fenster gehört. Belegt ein anderes Plugin bereits eine benötigte Eingriffsstelle, bleibt der Originaldialog zugänglich. Mit `StrictEngineCode=1` müssen die bisher geprüften Funktionsfassungen vorliegen. Für Inventarzugriffe gelten eigene Prüfungen. [Geprüfte Plugins und Ladereihenfolgen](TESTED-WITH.md#union-plugins)
 
+Mit dem unterstützten zGamepad öffnet A auf einem Rezept die Mengenauswahl. Ist das Rezept wegen einer Sicherheitsprüfung gesperrt, öffnet A den Originaldialog. [Menübedienung](docs/STATIONEN.md#controls)
+
 <a id="compatibility"></a>
 
 ## Unterstützte Fassungen und Stationen

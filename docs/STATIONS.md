@@ -32,7 +32,11 @@ The crafting menu and receipt use the plugin’s own window. With zGamepad and z
 
 ## Controls
 
-Open a supported station. Use Up/Down to select a known recipe, Tab to change focus, and Left/Right to adjust the quantity by one. Use −5/+5 or the 1/5/10/maximum presets for larger batches. Review the materials and preview, then choose Craft and confirm with A/Enter. B/Escape goes back. Choose the original controls to return to the game's selection. The menu uses the existing controller mapping. Physical controller input at a station still needs testing.
+With zGamepad, use the D-pad to browse recipes. Press A or Right to open the amount. Left and Right change it by one. Press A to move to Craft, then A again to confirm. B returns to the list and B from the list opens the original dialogue. For steps of five, select the −5 or +5 control with the D-pad and press A.
+
+On the keyboard, Up/Down selects a recipe, Enter opens the amount and Tab changes focus. Left/Right changes the amount by one. Enter confirms and Escape goes back.
+
+On a recipe blocked by a safety check, A or Enter opens the original dialogue for single crafting. If ingredients are missing, the recipe stays selected and the menu shows the shortage.
 
 The `>` arrow marks the active control. When you edit an amount, `[x]` marks the selected recipe in the list. Page Up adds five and Page Down subtracts five. An ingredient marked as held counts toward the amount used.
 
@@ -82,7 +86,7 @@ The quantity menu offers 1, 5, 10, maximum and custom steps up to the material l
 | Stove (3) | Meat, molerat dish and mushroom stew | Meat ×7, molerat dish ×2, mushroom stew ×2 |
 | Alchemy table (23) | Healing and mana potions, additional recipes including swampweed rolls, spirit potion, refined tobacco | Healing essence ×2, healing extract ×2, healing elixir ×7, mana essence/extract/elixir ×2, compound healing/mana potion ×2, Lou’s/sleep/fish booze ×2, permanent health/mana/dexterity/strength ×2, speed potion ×2, dragon egg potion ×2, simple roll ×1/2/MAX 15, Green Novice ×2, enriched spirit ×1 and ordinary spirit ×2, honey/swampweed/mushroom tobacco ×1/2/MAX 3 |
 | Leather bench (9) | Leather from hides and skins | With two hides per order, sheep, lurker, boar and warg each yielded 2 leather, swampshark 4, shadowbeast 6 and troll 8. Earlier orders yielded 5 leather from 5 wolf skins and 12 from 2 black troll hides. |
-| Saw (5) | Arrows and bolts, including special ammunition | 2 lots each of ordinary arrows (60), fire arrows (20), magic arrows (20), bolts (60) and magic bolts (20) |
+| Saw (5) | Arrows and bolts, including special ammunition | 2 bundles each of ordinary arrows (60), fire arrows (20), magic arrows (20), bolts (60) and magic bolts (20) |
 | Forge (2) | Heat raw steel, form hot blades | Raw steel ×2/5, hot blades ×6 |
 | Anvil (13) | Ordinary and ore weapons | Ordinary sword ×1/2; fine sword, fine longsword, ruby blade, El Bastardo and all eight ore weapons (ore longsword through great ore dragon slayer) ×2 each |
 | Bow bench (20) | Bow and crossbow upgrades | All 20 profiles: willow bow, composite bow, ash bow, longbow and light crossbow ×1; shortbow, fine bow, hunting bow, elm bow, beech bow, bone bow, oak bow, war bow, dragon bow, crossbow, fine crossbow, war crossbow, heavy crossbow and dragon hunter’s crossbow ×2; hunting crossbow at MAX 2. |
@@ -115,7 +119,7 @@ The 0.0.43 build also passed cooling at 2/1/maximum 3 and rough swords at 1/2/pr
 
 ## Recipes and quantities
 
-After a verified order the receipt shows the output and updated stocks. Reopening the same station retains the recipe and resets quantity to one. Ammunition quantities count lots. Three ordinary lots make 90 arrows or bolts. Original work sequences and learning requirements apply.
+After a verified order the receipt shows the output and updated stocks. Reopening the same station retains the recipe and resets quantity to one. Ammunition quantities count bundles. Three ordinary bundles make 90 arrows or bolts. Original work sequences and learning requirements apply.
 
 The catalogue includes 13 additional alchemy recipes, five ordinary anvil weapons, eight ore weapons and both original spirit potion outputs. The learned branch determines the output. Changing branches discards an open order. Both potion stocks are checked afterwards. Crafting requires a match to the recipe's verified material and station conditions. Additional alchemy accounts for the reserved laboratory flask and every other required flask. Hot steel split between listed and packed stacks remains blocked. The corresponding original selection is available.
 
