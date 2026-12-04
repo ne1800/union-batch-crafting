@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.76** The Night of the Raven forge now checks redirected controller input before opening its quantity picker.
+
 - **0.0.75** The quantity menu now works with repeated shield slots in L’Hiver saves. It explains blocked recipes, offers original crafting when a safety check fails, and shows controller buttons with zGamepad. Changing the selection during an alchemy preview rebuild keeps the menu open. The saw counts bundles.
 
 - **0.0.74** The recipe menu now uses Gothic’s inventory frames and gold selection. Item pictures show the product yield and ingredient costs for the chosen quantity. Set `MenuStyle=classic` in `Gothic.INI` to use the previous appearance. Marcello L’Hiver prepares alchemy recipes across frames and checks stock and hands again when you confirm. On the same save at 2560 × 1440, opening alchemy took 13 ms, down from 271 ms in 0.0.73. Confirming two swamp tobaccos took 16 ms, down from 651 ms. Sharpening two rough two-handers took 10 ms to confirm, down from 1,781 ms.
@@ -53,6 +55,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.76** Die Esse in Die Nacht des Raben prüft umgeleitete Controllereingaben vor dem Öffnen der Mengenauswahl.
 
 - **0.0.75** Das Mengenmenü funktioniert auch mit mehrfachen Schildplätzen in L’Hiver-Spielständen. Es erklärt gesperrte Rezepte, bietet bei fehlgeschlagenen Prüfungen die Originalherstellung an und zeigt mit zGamepad die Controllertasten. Ein Auswahlwechsel beim Neuaufbau der Alchemievorschau lässt das Menü offen. Die Säge zählt Bündel.
 
