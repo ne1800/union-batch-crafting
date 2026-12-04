@@ -4,7 +4,7 @@
 
 ## English
 
-- **Unreleased** L’Hiver accepts repeated shield and arm slots when both hands are unambiguous. The crafting menu explains unreadable equipment slots. Confirm opens the original dialogue for a blocked check and shows the shortage for missing ingredients. The zGamepad footer shows the pad controls. Changing selection during an alchemy preview rebuild preserves the retry. Saw quantities are shown in bundles.
+- **0.0.75** The quantity menu now works with repeated shield slots in L’Hiver saves. It explains blocked recipes, offers original crafting when a safety check fails, and shows controller buttons with zGamepad. Changing the selection during an alchemy preview rebuild keeps the menu open. The saw counts bundles.
 
 - **0.0.74** The recipe menu now uses Gothic’s inventory frames and gold selection. Item pictures show the product yield and ingredient costs for the chosen quantity. Set `MenuStyle=classic` in `Gothic.INI` to use the previous appearance. Marcello L’Hiver prepares alchemy recipes across frames and checks stock and hands again when you confirm. On the same save at 2560 × 1440, opening alchemy took 13 ms, down from 271 ms in 0.0.73. Confirming two swamp tobaccos took 16 ms, down from 651 ms. Sharpening two rough two-handers took 10 ms to confirm, down from 1,781 ms.
 
@@ -54,7 +54,7 @@
 
 ## Deutsch
 
-- **Unveröffentlicht** L’Hiver akzeptiert wiederholte Schild- und Armplätze, wenn beide Hände eindeutig sind. Das Mengenmenü kennzeichnet unlesbare Ausrüstungsplätze. Bestätigen öffnet bei gescheiterter Prüfung den Originaldialog und zeigt bei fehlenden Zutaten den Materialmangel. Mit zGamepad zeigt die Hilfe die Controller-Tasten. Eine neue Auswahl beim Neuaufbau der Alchemievorschau verbraucht keinen Wiederholungsversuch. Die Säge zählt Bündel.
+- **0.0.75** Das Mengenmenü funktioniert auch mit mehrfachen Schildplätzen in L’Hiver-Spielständen. Es erklärt gesperrte Rezepte, bietet bei fehlgeschlagenen Prüfungen die Originalherstellung an und zeigt mit zGamepad die Controllertasten. Ein Auswahlwechsel beim Neuaufbau der Alchemievorschau lässt das Menü offen. Die Säge zählt Bündel.
 
 - **0.0.74** Das Rezeptmenü verwendet jetzt Gothics Inventarrahmen und goldene Auswahl. Bei den Gegenstandsbildern stehen Ertrag und Verbrauch für die gewählte Menge. Mit `MenuStyle=classic` in der `Gothic.INI` lässt sich die bisherige Darstellung wählen. In Marcello L’Hiver bereitet der Alchemietisch die Rezepte über mehrere Frames vor. Beim Bestätigen prüft das Menü Bestand und Hände erneut. Im selben Spielstand bei 2560 × 1440 sank die Öffnungszeit am Alchemietisch gegenüber 0.0.73 von 271 auf 13 ms. Zwei Sumpftabake zu bestätigen dauerte 16 statt 651 ms, das Schärfen zweier grober Zweihänder 10 statt 1.781 ms.
 
