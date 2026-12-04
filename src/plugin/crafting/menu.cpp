@@ -1348,10 +1348,8 @@ void __fastcall observe_add(void* view, void* text, int number) {
   if (add_observer_disabled) {
     // Defense-in-depth for quarantined/disabled observation: never touch rows or
     // choice_collection; forward straight to the unpatched engine AddChoice.
-    auto* const target =
-        original_add ? original_add : reinterpret_cast<a::AddChoice>(a::add_hook.address);
     SetLastError(error);
-    target(view, text, number);
+    original_add(view, text, number);
     return;
   }
   const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
@@ -1435,6 +1433,7 @@ void __fastcall observe_add(void* view, void* text, int number) {
         --collection_depth;
       }
       SetLastError(error);
+      original_add(view, text, number);
       return;
     }
   }

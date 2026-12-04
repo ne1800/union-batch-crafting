@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <thread>
 #include <vector>
 
 #if !defined(_M_IX86)
@@ -412,7 +413,12 @@ int main(int argc, char** argv) {
               ubc_last_resolution.source == uh::CallerSource::direct_other_engine,
           "order 1: direct non-info/choice engine caller rejected");
 
-    check(ubc_hook.disable(), "order 1: disable UBC");
+    bool foreign_disabled = false;
+    std::thread foreign_exit([&] { foreign_disabled = ubc_hook.disable_on_owner_thread(); });
+    foreign_exit.join();
+    check(!foreign_disabled && ubc_hook.active() && ubc_hook.next_target(),
+          "a foreign exit leaves the binding and live continuation on its owner thread");
+    check(ubc_hook.disable_on_owner_thread(), "order 1: disable UBC on its owner thread");
     ubc_hook.release_binding();
     check(obs_disable() == 1, "order 1: disable Test-DLL");
 

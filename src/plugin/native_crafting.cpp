@@ -51,19 +51,17 @@ static void flush_shared_add_stats() noexcept {
   event("hooks_shared_stats", static_cast<int>(shared_add_stats.total),
         static_cast<int>(shared_add_stats.frame_info + shared_add_stats.frame_choice), fields);
 }
-static void teardown_shared_add_hook(const char* reason, bool require_owner_thread) noexcept {
-  if (!add_hook_shared)
+static void teardown_shared_add_hook(const char* reason) noexcept {
+  // Keep the binding and owner-thread statistics intact on a foreign Game_Exit.
+  if (!shared_add_hook.disable_on_owner_thread())
     return;
   flush_shared_add_stats();
-  const bool disabled_now =
-      require_owner_thread ? shared_add_hook.disable_on_owner_thread() : shared_add_hook.disable();
-  if (disabled_now) {
-    shared_add_hook.release_binding();
-    add_hook_shared = false;
-    char fields[96]{};
-    std::snprintf(fields, sizeof(fields), R"(,"reason":"%s")", reason);
-    event("hooks_shared_disabled", 0, 0, fields);
-  }
+  add_observer_disabled = true;
+  add_hook_shared = false;
+  shared_add_hook.release_binding();
+  char fields[96]{};
+  std::snprintf(fields, sizeof(fields), R"(,"reason":"%s")", reason);
+  event("hooks_shared_disabled", 0, 0, fields);
 }
 static void install_crafting_hooks() noexcept;
 static void install(bool execute) noexcept {
@@ -160,12 +158,15 @@ static void install_crafting_hooks() noexcept {
   add_hook_shared = false;
   add_observer_disabled = false;
   if (shared_hooks_requested) {
+    // Create can expose the callback immediately. Until the handle is published it
+    // forwards to the engine entry. Collection also needs the installed frame hook.
+    add_hook_shared = true;
     const auto shared_issue = shared_add_hook.install_call_patch(
         reinterpret_cast<void*>(a::add_hook.address), reinterpret_cast<void*>(&observe_add));
     if (shared_issue == uh::Issue::none) {
-      add_hook_shared = true;
       direct_sites[1] = false;
     } else {
+      add_hook_shared = false;
       char fields[96]{};
       std::snprintf(fields, sizeof(fields), R"(,"reason":"%s")", uh::issue_name(shared_issue));
       event("hooks_shared_fallback", static_cast<int>(shared_issue), 0, fields);
@@ -190,15 +191,14 @@ static void install_crafting_hooks() noexcept {
     }
   }
   if (!hooks.prepare(destinations, direct_sites)) {
-    teardown_shared_add_hook("install_rollback", false);
+    teardown_shared_add_hook("install_rollback");
     event("hooks_rejected");
     return;
   }
   UbcFrameContinuation = hooks.original(0);
   UbcAfterFrame = after_frame;
-  original_add = (add_hook_shared || add_observer_disabled)
-                     ? nullptr
-                     : reinterpret_cast<a::AddChoice>(hooks.original(1));
+  if (direct_sites[1])
+    original_add = reinterpret_cast<a::AddChoice>(hooks.original(1));
   original_clear = reinterpret_cast<a::FastObject>(hooks.original(2));
   original_update = reinterpret_cast<a::FastObject>(hooks.original(3));
   original_resolve = reinterpret_cast<a::ResolveInfo>(hooks.original(4));
@@ -215,24 +215,24 @@ static void install_crafting_hooks() noexcept {
   config.writer = execute_amount;
   config.reject_unexpected = reject_unexpected_cool_info;
   if (!cat::configure_batch_symbols(config, dndr_active)) {
-    teardown_shared_add_hook("install_rollback", false);
+    teardown_shared_add_hook("install_rollback");
     event("hooks_rejected");
     return;
   }
 #ifdef UBC_PLAYER_RELEASE
   if (!bind_script_callbacks(config)) {
-    teardown_shared_add_hook("install_rollback", false);
+    teardown_shared_add_hook("install_rollback");
     event("hooks_rejected");
     return;
   }
 #endif
   if (!bc::configure(config)) {
-    teardown_shared_add_hook("install_rollback", false);
+    teardown_shared_add_hook("install_rollback");
     event("hooks_rejected");
     return;
   }
   if (!dndr_active && !ammo::configure({nullptr, read_ammo_context, read_ammo_scope})) {
-    teardown_shared_add_hook("install_rollback", false);
+    teardown_shared_add_hook("install_rollback");
     event("hooks_rejected");
     return;
   }
@@ -248,7 +248,7 @@ static void install_crafting_hooks() noexcept {
       install_forge();
 #endif
   } else {
-    teardown_shared_add_hook("install_rollback", false);
+    teardown_shared_add_hook("install_rollback");
     event("hooks_rejected");
   }
 }
@@ -320,7 +320,7 @@ extern "C" __declspec(dllexport) void __cdecl Game_LoadBegin_ChangeLevel() { lea
 extern "C" __declspec(dllexport) void __cdecl Game_Exit() {
   const auto error = GetLastError();
   leave_world();
-  teardown_shared_add_hook("game_exit", true);
+  teardown_shared_add_hook("game_exit");
   SetLastError(error);
 }
 #endif

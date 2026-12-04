@@ -201,9 +201,7 @@ public:
   }
 
   bool disable_on_owner_thread() noexcept {
-    if (!handle_.active())
-      return false;
-    if (install_thread_ && GetCurrentThreadId() != install_thread_)
+    if (GetCurrentThreadId() != install_thread())
       return false;
     return disable();
   }
@@ -225,7 +223,7 @@ public:
 
   bool active() const noexcept { return handle_.active(); }
   bool quarantined() const noexcept { return handle_.quarantined(); }
-  DWORD install_thread() const noexcept { return install_thread_; }
+  DWORD install_thread() const noexcept { return install_thread_.load(); }
 
 private:
   Issue install_impl(void* from, void* to, HookType type, const PinProfile& profile,
@@ -281,7 +279,7 @@ private:
   HANDLE bound_file_ = INVALID_HANDLE_VALUE;
   NativeApi api_{};
   SharedHookHandle<NativeApi> handle_{};
-  DWORD install_thread_ = 0;
+  std::atomic<DWORD> install_thread_{0};
 };
 
 // Return the loaded module owning an executable foreign image address.
