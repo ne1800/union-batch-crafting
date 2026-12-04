@@ -8,7 +8,7 @@ Wähle an einer Werkstation ein gelerntes Rezept und stelle die Menge ein. Vor d
 
 ![Mengenmenü in Gothic-Optik an der Außensäge im Minental. Für fünf Bündel zeigen die drei Gegenstandsbilder +150 Pfeile, −5 Holz und −5 Rohstahl.](docs/images/quantity-menu-de.webp)
 
-Ein Bündel ergibt 30 Pfeile. Mit fünf Bündeln steigt der Pfeilbestand von 881 auf 1031. Beim Verlassen der Station wandert die Säge zurück ins Inventar.
+Ein Bündel ergibt 30 Pfeile. Mit fünf Bündeln steigt der Pfeilbestand von 881 auf 1031. Beim Verlassen der Station wandert die Säge zurück ins Inventar. Die Fußzeile zeigt die Tastaturbedienung. [So sieht das Menü mit zGamepad aus](docs/STATIONEN.md#controls)
 
 <a id="install"></a>
 
