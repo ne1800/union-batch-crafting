@@ -151,6 +151,15 @@ inline Check packed_wrapper(const ReadOnlyMemory& memory, const zbug_end_compat:
                             const zbug_end_compat::Module& core) noexcept {
   namespace z = zbug_end_compat;
   if (!z::detail::binding_valid({module, core})) return fail(Issue::module);
+  const auto dispatch = [&](std::uint32_t& cookie) {
+    std::uint32_t allocate = 0, release = 0;
+    return word(memory, module.base, 0x451a8, allocate) && allocate == core.base + 0x35450 &&
+           word(memory, module.base, 0x45174, release) && release == core.base + 0x35460 &&
+           word(memory, module.base, grind_zbug_unpack::cookie_rva, cookie) && cookie;
+  };
+  std::uint32_t before = 0, after = 0;
+  if (!dispatch(before))
+    return fail(Issue::dispatch, module.base + grind_zbug_unpack::wrapper_rva);
   // Tokenizer, zSTRING assignment and length accessors on the nonempty path.
   constexpr std::array<z::CodeRange,3> helpers{{
     {0xc1d0,307,lhiver::digest_literal("7d05132321d745b93b71e5871569a2a337d3df0ff2a8a88ad4e8d86a916c06fe"),
@@ -162,13 +171,8 @@ inline Check packed_wrapper(const ReadOnlyMemory& memory, const zbug_end_compat:
     if(!z::detail::verify_code(memory,module,part).valid) return fail(Issue::code,module.base+part.rva);
   for(const auto& part : helpers)
     if(!z::detail::verify_code(memory,module,part).valid) return fail(Issue::code,module.base+part.rva);
-  for(unsigned pass=0;pass<2;++pass) {
-    std::uint32_t allocate=0, release=0, cookie=0;
-    if(!word(memory,module.base,0x451a8,allocate) || allocate!=core.base+0x35450 ||
-       !word(memory,module.base,0x45174,release) || release!=core.base+0x35460 ||
-       !word(memory,module.base,grind_zbug_unpack::cookie_rva,cookie) || !cookie)
-      return fail(Issue::dispatch,module.base+grind_zbug_unpack::wrapper_rva);
-  }
+  if (!dispatch(after) || after != before)
+    return fail(Issue::changed, module.base + grind_zbug_unpack::wrapper_rva);
   return {true,Issue::none,0};
 }
 inline Check bow_unpack(const ReadOnlyMemory& memory,const zbug_end_compat::Module& module,BowDispatch& bow,
@@ -468,20 +472,40 @@ inline bool symbol_name(const ReadOnlyMemory& m,const rs::detail::Layout& layout
   // positive, finite buffer; also non-recipe-related instances are read.
   hash.update_words(std::array{index, s.address, s.name_data, length});return true;
 }
-inline bool resolves(const ReadOnlyMemory& m,const rs::detail::Layout& layout,std::uint32_t sorted,
-    const PackedInventoryTarget& wanted,Sha256& hash) noexcept {
-  std::size_t length=0;while(length<64&&wanted.name[length])++length;if(!length||length==64)return false;
-  std::int64_t low=0,high=static_cast<std::int64_t>(layout.count)-1;
-  for(unsigned step=0;step<32&&low<=high;++step){
-    const auto middle=static_cast<std::uint32_t>(low+(high-low)/2);std::uint32_t index=0;
-    if(!word(m,sorted,middle*4u,index)||index>=layout.count)return false;word_hash(hash,middle);word_hash(hash,index);
-    std::array<std::uint8_t,128> name{};std::uint32_t size=0;if(!symbol_name(m,layout,index,name,size,hash))return false;
-    const auto common=length<size?length:size;int comparison=std::memcmp(wanted.name,name.data(),common);
-    if(!comparison)comparison=length<size?-1:length>size?1:0;
-    if(!comparison)return index==script_addresses::live(wanted.symbol);
-    if(comparison<0)high=static_cast<std::int64_t>(middle)-1;else low=static_cast<std::int64_t>(middle)+1;
+inline std::uint32_t find_sorted_symbol(const ReadOnlyMemory& memory, const rs::detail::Layout& layout,
+                                        std::uint32_t sorted, std::string_view wanted,
+                                        Sha256& hash) noexcept {
+  std::uint32_t low = 0, high = layout.count;
+  while (low < high) {
+    // Match the engine's inclusive-interval midpoint, including even-length tables.
+    const auto middle = low + (high - low - 1) / 2;
+    std::uint32_t index = 0, size = 0;
+    std::array<std::uint8_t, 128> name{};
+    if (!word(memory, sorted, middle * 4u, index) || index >= layout.count)
+      return UINT32_MAX;
+    word_hash(hash, middle);
+    word_hash(hash, index);
+    if (!symbol_name(memory, layout, index, name, size, hash))
+      return UINT32_MAX;
+    const auto comparison = wanted.compare({reinterpret_cast<const char*>(name.data()), size});
+    if (comparison == 0)
+      return index;
+    if (comparison < 0)
+      high = middle;
+    else
+      low = middle + 1;
   }
-  return false;
+  return UINT32_MAX;
+}
+inline bool resolves(const ReadOnlyMemory& memory, const rs::detail::Layout& layout,
+                     std::uint32_t sorted, const PackedInventoryTarget& wanted, Sha256& hash) noexcept {
+  std::size_t length = 0;
+  while (length < 64 && wanted.name[length])
+    ++length;
+  if (!length || length == 64)
+    return false;
+  const auto found = find_sorted_symbol(memory, layout, sorted, {wanted.name, length}, hash);
+  return found != UINT32_MAX && found == script_addresses::live(wanted.symbol);
 }
 }
 // Canonical comparator, its current category order, all actually
