@@ -4,7 +4,7 @@
 
 ## English
 
-- **0.0.76** The Night of the Raven forge now checks redirected controller input before opening its quantity picker.
+- **0.0.76** With zGamepad 1.0.0.1, the Night of the Raven forge can heat multiple pieces of raw steel. Cancelling leaves the inventory intact. The progress display now accepts the game screen between pieces.
 
 - **0.0.75** The quantity menu now works with repeated shield slots in L’Hiver saves. It explains blocked recipes, offers original crafting when a safety check fails, and shows controller buttons with zGamepad. Changing the selection during an alchemy preview rebuild keeps the menu open. The saw counts bundles.
 
@@ -56,7 +56,7 @@
 
 ## Deutsch
 
-- **0.0.76** Die Esse in Die Nacht des Raben prüft umgeleitete Controllereingaben vor dem Öffnen der Mengenauswahl.
+- **0.0.76** In „Die Nacht des Raben“ kannst du an der Esse mit zGamepad 1.0.0.1 mehrere Stücke Rohstahl erhitzen. Ein Abbruch erhält das Inventar. Die Fortschrittsanzeige zwischen den Stücken erkennt jetzt den Spielbildschirm.
 
 - **0.0.75** Das Mengenmenü funktioniert auch mit mehrfachen Schildplätzen in L’Hiver-Spielständen. Es erklärt gesperrte Rezepte, bietet bei fehlgeschlagenen Prüfungen die Originalherstellung an und zeigt mit zGamepad die Controllertasten. Ein Auswahlwechsel beim Neuaufbau der Alchemievorschau lässt das Menü offen. Die Säge zählt Bündel.
 
