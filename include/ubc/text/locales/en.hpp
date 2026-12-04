@@ -40,6 +40,7 @@ inline constexpr SourceRow<Label> messages[] = {
     {Label::menu_unavailable_catalogue, U"Recipe list unclear. Use the original dialog."},
     {Label::menu_unavailable_view, U"Quantity menu unavailable. Use the original dialog."},
     {Label::menu_unavailable_stock, U"Stock could not be verified. Use the original dialog."},
+    {Label::menu_hook_conflict, U"Plugin conflict: quantity menu off. Try SharedHooks=1."},
     {Label::inventory_unpack_locked,
      U"Quantity menu locked. Inventory uncertain. Quit without saving."},
     {Label::hint_contract_unverified, U"[unverified]"},

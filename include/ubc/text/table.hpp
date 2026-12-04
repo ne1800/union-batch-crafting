@@ -165,6 +165,7 @@ enum class Label {
   menu_unavailable_catalogue,
   menu_unavailable_view,
   menu_unavailable_stock,
+  menu_hook_conflict,
   inventory_unpack_locked,
   unknown_item,
   batches,
