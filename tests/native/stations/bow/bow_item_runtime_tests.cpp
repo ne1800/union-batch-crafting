@@ -285,7 +285,8 @@ void runtime_files(const char* exe_file, const char* archive_file, const char* z
       namespace native = ubc::bow_item_native;
       const auto cookie_address = in.modules.zbug.base + ubc::grind_zbug_unpack::cookie_rva;
       std::uint32_t saved = 0;
-      check(f.image.memory().copy(cookie_address, &saved, sizeof(saved)) && saved, "live wrapper cookie");
+      check(f.image.memory().copy(cookie_address, &saved, sizeof(saved)) && saved,
+            "live wrapper cookie");
       LateBowTarget changed{f.image, cookie_address, saved == 1 ? 2u : 1u, false,
                             in.modules.zbug.base + 0xc1d0};
       const auto result = native::detail::packed_wrapper({&changed, LateBowTarget::read},
