@@ -6,9 +6,13 @@ Gothic II: Night of the Raven / Die Nacht des Raben, Windows x86, 2.6 fix, Union
 
 ## Campaign compatibility · Kampagnenverträglichkeit
 
-Candidate for 0.0.75. Native tests cover a twelve-slot hero with repeated shield and left-arm slots, ambiguous hands, both menu input modes and alchemy preview retries. In-game verification of this build is pending.
+**0.0.75** ran from the Workshop archive in Marcello L’Hiver DE 2.0.4 with zGamepad and in German Night of the Raven 2.6. In a twelve-slot L’Hiver save, all twelve known alchemy recipes passed the slot and recipe checks. All 436 inventory entries matched after each order of two swamp tobaccos, two swampweed reefers or two pieces of leather from sheepskins. The saw produced 60 bolts from two bundles. Night of the Raven produced two honey tobaccos and preserved the inventory on cancel.
 
-Kandidat für 0.0.75. Native Tests prüfen einen Helden mit zwölf Plätzen und wiederholten Schild- und Armplätzen, mehrdeutige Hände, beide Bedienarten und den Wiederholungsversuch der Alchemievorschau. Die Spielweltprüfung dieser Fassung steht aus.
+On a virtual controller, D-pad Right and A each opened the quantity control. B returned to the recipe list. A displayed the shortage on a recipe with missing ingredients. Fast alchemy navigation kept the menu open. The specific retry timing is covered by a native regression test and did not recur in the game runs. Physical controller confirmation is pending.
+
+**0.0.75** lief aus dem Workshop-Archiv in Marcello L’Hiver DE 2.0.4 mit zGamepad und in der deutschen Nacht des Raben 2.6. In einem L’Hiver-Stand mit zwölf Ausrüstungsplätzen bestanden alle zwölf bekannten Alchemierezepte die Platz- und Rezeptprüfungen. Nach jedem der drei Aufträge stimmten alle 436 Inventarbestände. Hergestellt wurden zwei Sumpftabake, zwei Sumpfkrautrollen und zwei Leder aus Schaffellen. Die Säge lieferte 60 Bolzen aus zwei Bündeln. In DNdR entstanden zwei Honigtabake, ein Abbruch ließ das Inventar unverändert.
+
+Am virtuellen Controller öffneten sowohl Steuerkreuz Rechts als auch A die Menge. B führte zurück zur Rezeptliste. Bei fehlenden Zutaten zeigte A den Materialmangel. Schnelle Navigation am Alchemietisch ließ das Menü offen. Der genaue Zeitpunkt des Wiederholungsversuchs ist im nativen Regressionstest abgedeckt und trat in den Weltläufen nicht erneut auf. Die Bestätigung am physischen Controller steht aus.
 
 **0.0.74** ran from the Workshop archive in Marcello L’Hiver DE 2.0.4 and German Night of the Raven 2.6. Inventory and skill changes matched each order. Cancelling preserved the full inventory. At the outdoor saw in Marcello, the English and German previews both showed 150 arrows for five wood and five raw steel. Both visits ended with Escape.
 
@@ -27,6 +31,7 @@ Der längste Frame der neun gemessenen Menübesuche dauerte einschließlich Vorb
 
 | File / Datei | SHA-256 |
 | --- | --- |
+| Player DLL / Spieler-DLL (0.0.75) | `e277a0fdc7fc7274989353dde4860c7f095fd42b8a3becaa263f5e6b14683351` |
 | Player DLL / Spieler-DLL (0.0.74) | `eebe3b0d9cc4fa2c451410d853be24e6b4fba88a762c80428edadbdf8a4270c1` |
 
 <a id="union-plugins"></a>
