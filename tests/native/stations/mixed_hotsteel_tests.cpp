@@ -191,11 +191,68 @@ void station_entry() {
     if (called && !success) {
       CHECK(visit->prepare(f.image.memory(), hero, bind, unpack, current) == Result::uncertain);
       CHECK(calls == 1);
+      visit->inventory_loaded();
+      CHECK(visit->prepare(f.image.memory(), hero, bind, unpack, current) == Result::untouched);
     }
     if (success) {
       CHECK(visit->prepare(f.image.memory(), hero, bind, unpack, current) == Result::untouched);
       CHECK(calls == 1);
     }
+  }
+}
+
+void station_entry_edges() {
+  using namespace ubc::anvil_steel;
+  for (const bool null_empty : {false, true}) {
+    Fixture f;
+    auto visit = std::make_unique<Visit>();
+    f.storage({{mix::symbol, 2}}, "ITMISWORDRAWHOT:1");
+    const auto unpack = [&](auto) {
+      f.storage({{mix::symbol, 3}}, "");
+      if (null_empty)
+        f.image.put(hero + 0x724, 0);
+      return object(0);
+    };
+    CHECK(visit->prepare(
+              f.image.memory(), hero, [] { return 7u; }, unpack, [] { return true; }) ==
+          Result::prepared);
+  }
+  for (const bool collision : {false, true}) {
+    Fixture f;
+    auto visit = std::make_unique<Visit>();
+    if (collision)
+      f.storage({{mix::symbol, 2}}, "PRE_ITMISWORDRAWHOT:2,ITMISWORDRAWHOT:1");
+    else
+      f.storage({{mix::symbol, 1}, {mix::symbol, 1}}, "ITMISWORDRAWHOT:1");
+    CHECK(visit->prepare(
+              f.image.memory(), hero, [] { return 7u; },
+              [](auto) {
+                CHECK(false);
+                return 0u;
+              },
+              [] { return true; }) == Result::original);
+    CHECK(visit->issue == Issue::representation);
+  }
+  enum class Change { return_object, head, interior };
+  for (auto change : {Change::return_object, Change::head, Change::interior}) {
+    Fixture f;
+    auto visit = std::make_unique<Visit>();
+    f.storage({{mix::symbol, 2}, {123, 4}}, "RING:1E,ITMISWORDRAWHOT:1,QUEST_LETTER:1");
+    const auto unpack = [&](auto) {
+      f.storage({{mix::symbol, 3}, {123, 4}, {777, 1}}, "RING:1E,QUEST_LETTER:1");
+      f.image.put(node(1) + 8, 0);
+      if (change == Change::head) {
+        f.image.put(hero + 0x718, node(2));
+        f.image.put(node(2) + 8, node(0));
+      } else if (change == Change::interior) {
+        f.image.put(node(0) + 8, node(2));
+        f.image.put(node(2) + 8, node(1));
+      }
+      return change == Change::return_object ? object(1) : object(0);
+    };
+    CHECK(visit->prepare(
+              f.image.memory(), hero, [] { return 7u; }, unpack, [] { return true; }) ==
+          Result::uncertain);
   }
 }
 
@@ -742,6 +799,7 @@ int main(int argc, char** argv) {
   if (argc == 2)
     original = std::make_unique<Original>(argv[1]);
   station_entry();
+  station_entry_edges();
   contracts();
   physical();
   stability();
