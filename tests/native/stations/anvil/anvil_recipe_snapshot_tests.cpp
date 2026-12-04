@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "../../helpers/equipment_slots.hpp"
 #include "ubc/stations/anvil/anvil_recipe_snapshot.hpp"
 #include "../../helpers/equipped_ingredient.hpp"
 #define UBC_ANVIL_RUNTIME_FIXTURE_ONLY
@@ -164,6 +165,7 @@ int main() {
                 "persistent reader cannot alias copied workspaces");
   {
     CaptureFixture f;
+    equipment_test::add_equipment(f.image, hero);
     f.stock({}, entry(16611, 7) + "E");
     auto raw = capture(f);
     raw.recipes[0].contract = raw.diagnostic.recipes[0].profile.matches = true;

@@ -96,6 +96,7 @@ inline StationHandReadIssue begin_hands(const ReadOnlyMemory& memory, std::uint3
     return StationHandReadIssue::header;
   if (work.count && !memory.copy(u32(work.header.data()), work.pointers.data(), work.count * 4))
     return StationHandReadIssue::slots;
+  hand_detail::HandSlots slots;
   std::uint32_t left = 0, right = 0;
   for (std::size_t i = 0; i < work.count; ++i) {
     auto& record = work.records[i];
@@ -113,30 +114,23 @@ inline StationHandReadIssue begin_hands(const ReadOnlyMemory& memory, std::uint3
         !memory.copy(u32(record.fields.data() + 8), record.name.data(), record.length + 1) ||
         record.name[record.length] || std::memchr(record.name.data(), 0, record.length))
       return StationHandReadIssue::name;
-    for (std::size_t j = 0; j < i; ++j)
-      if (record.length == work.records[j].length &&
-          std::memcmp(record.name.data(), work.records[j].name.data(), record.length) == 0)
-        return StationHandReadIssue::duplicate;
+    if (!slots.observe(record.name.data(), i))
+      return StationHandReadIssue::duplicate;
     const auto object = u32(record.fields.data() + 0x30);
-    // A hand may also not share any further, differently named slot.
-    // Unknown slot names are not evidence of separate object lifetimes.
-    if (object)
-      for (std::size_t j = 0; j < i; ++j)
-        if (u32(work.records[j].fields.data() + 0x30) == object)
-          return StationHandReadIssue::duplicate;
     const auto level = hand_detail::i32(record.fields.data() + 0x18);
-    if (record.length == 11 && std::memcmp(record.name.data(), "ZS_LEFTHAND", 11) == 0) {
+    if (i == slots.left) {
       left = object;
       work.before.left_slot_known = true;
       work.before.left_tmp_level = level;
     }
-    if (record.length == 12 && std::memcmp(record.name.data(), "ZS_RIGHTHAND", 12) == 0) {
+    if (i == slots.right) {
       right = object;
       work.before.right_slot_known = true;
       work.before.right_tmp_level = level;
     }
   }
-  if (left && left == right)
+  if (!slots.unique_objects(
+          work.count, [&](std::size_t i) { return u32(work.records[i].fields.data() + 0x30); }))
     return StationHandReadIssue::duplicate;
   work.before.hands = {hand_detail::read_object(memory, left),
                        hand_detail::read_object(memory, right)};

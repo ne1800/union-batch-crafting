@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "../../helpers/equipment_slots.hpp"
 #include "ubc/stations/spirit/spirit_recipe_snapshot.hpp"
 #define UBC_SPIRIT_RUNTIME_FIXTURE_ONLY
 #include "spirit_recipe_runtime_tests.cpp"
@@ -165,6 +166,7 @@ int main() {
   static_assert(!std::is_copy_constructible<ubc::SpiritRecipeReader>::value,
                 "reader owns one persistent workspace");
   CaptureFixture f;
+  equipment_test::add_equipment(f.image, hero);
   const auto first = capture(f);
   check(first.state.evaluated && first.state.known && first.state.branch_known &&
             first.state.output == 15739,

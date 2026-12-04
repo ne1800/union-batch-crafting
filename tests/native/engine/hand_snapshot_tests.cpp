@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-#include "ubc/engine/hand_snapshot.hpp"
+#include "ubc/stations/station_recipe_snapshot.hpp"
 
 #include <algorithm>
 #include <array>
@@ -122,6 +122,40 @@ void ordinary_cases(MemoryImage& image) {
         "INT_MAX amount is representable");
 }
 
+void shield_slots(MemoryImage& image) {
+  namespace station = ubc::station_recipe_snapshot_detail;
+  using Issue = ubc::StationHandReadIssue;
+  constexpr const char* names[]{"ZS_RIGHTHAND", "ZS_LEFTHAND", "ZS_SWORD",  "ZS_LONGSWORD",
+                                "ZS_BOW",       "ZS_CROSSBOW", "ZS_HELMET", "ZS_TORSO",
+                                "ZS_SHIELD",    "ZS_LEFTARM",  "ZS_SHIELD", "ZS_LEFTARM"};
+  populate(image, 12);
+  for (unsigned i = 0; i < 12; ++i)
+    make_slot(image, i, names[i], i == 2 || i == 4 || i == 7 || i == 8 ? item(i) : 0);
+  station::HandWorkspace work;
+  const auto both = [&](bool valid) {
+    const auto raw = ubc::read_hands(image.memory(), hero);
+    const auto issue = station::begin_hands(image.memory(), hero, work);
+    return valid ? raw.left.state == 0 && raw.right.state == 0 && issue == Issue::none &&
+                       work.before.left_slot_known && work.before.right_slot_known &&
+                       station::verify_hands(image.memory(), work)
+                 : raw.left.state < 0 && raw.right.state < 0 && issue == Issue::duplicate;
+  };
+  check(both(true), "two shield and arm pairs allow both empty hands");
+  image.put(slot(10) + 0x30, item(8));
+  check(!station::verify_hands(image.memory(), work),
+        "equipment changes still invalidate the capture");
+  check(both(true), "an object shared only between equipment slots is harmless");
+  make_slot(image, 11, "ZS_RIGHTHAND", 0);
+  check(both(false), "a second empty hand slot is ambiguous");
+  make_slot(image, 11, "ZS_LEFTARM", 0);
+  image.put(slot(0) + 0x30, item(8));
+  check(both(false), "shield aliases an earlier hand");
+  std::swap_ranges(image.bytes.begin() + array - MemoryImage::base,
+                   image.bytes.begin() + array - MemoryImage::base + 4,
+                   image.bytes.begin() + array - MemoryImage::base + 11 * 4);
+  check(both(false), "shield aliases a later hand");
+}
+
 void broken_slots(MemoryImage& image) {
   for (const auto offset : {0x9b4u, 0x9b8u}) {
     populate(image);
@@ -149,7 +183,8 @@ void broken_slots(MemoryImage& image) {
   populate(image);
   make_slot(image, 0, "OTHER", item(0));
   make_slot(image, 1, "OTHER", item(1));
-  rejected(ubc::read_hands(image.memory(), hero), "duplicate other-slot name rejected");
+  check(ubc::read_hands(image.memory(), hero).left.state == 0,
+        "duplicate equipment names permitted");
   populate(image);
   image.put(slot(1) + 0x30, item(0));
   rejected(ubc::read_hands(image.memory(), hero),
@@ -250,6 +285,7 @@ int main() {
   check(hands.left.symbol == 1000 && hands.right.symbol == 1001 && hands.right.object == item(1),
         "hand instances are canonical and native object pointers retain their identity");
   addr::active = nullptr;
+  shield_slots(image);
   broken_slots(image);
   broken_items_and_guards(image);
   std::printf("HandSnapshot: %u checks, %u failures\n", checks, failures);

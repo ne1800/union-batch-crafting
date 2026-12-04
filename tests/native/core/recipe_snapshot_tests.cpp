@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "../helpers/equipment_slots.hpp"
 #include "ubc/core/recipe_snapshot.hpp"
 #include "../helpers/equipped_ingredient.hpp"
 
@@ -674,6 +675,7 @@ void reentry() {
 void all_descriptor_costs() {
   for (const auto& descriptor : c::recipes) {
     Fixture f(descriptor.station);
+    equipment_test::add_equipment(f.image, hero);
     std::string packed;
     const auto append = [&](std::int32_t item, std::int32_t amount) {
       if (!packed.empty())
