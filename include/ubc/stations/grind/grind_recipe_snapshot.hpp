@@ -4,6 +4,7 @@
 
 #include "ubc/stations/grind/grind_recipe_material.hpp"
 #include "ubc/stations/grind/grind_item_shape.hpp"
+#include "ubc/stations/grind/grind_unpack_balance.hpp"
 #include "ubc/stations/grind/grind_recipe_runtime.hpp"
 #include "ubc/stations/station_recipe_snapshot.hpp"
 
@@ -118,23 +119,58 @@ public:
 
   // Called on entry to the original grind dialogue, before any preview starts.
   // An exclusively packed stack has no native weapon object to inspect yet.
-  bool needs_inventory_unpack(const ReadOnlyMemory& memory, std::uint32_t hero) noexcept {
+  template <class Resolve, class Unpack>
+  InventoryPreparation prepare_inventory(const ReadOnlyMemory& memory, std::uint32_t hero,
+                                         Resolve resolve, Unpack unpack) noexcept {
+    using Result = InventoryPreparation;
     if (!valid_ || capturing_ || !hero)
-      return false;
+      return Result::original;
+    CaptureScope scope(capturing_);
     const auto state = grind_recipe_runtime::state(memory, lhiver::game_parser, profiles_[0]);
-    if (!state.learned() || !state.station_postcondition())
-      return false;
+    if (!state.station_postcondition())
+      return Result::original;
+    if (!state.learned())
+      return Result::untouched;
+    packed_detail::Header header{};
+    const auto read_header = [&](auto& value) {
+      return packed_detail::at_offset(memory, hero, packed_detail::header_offset, value.data(),
+                                      value.size());
+    };
+    if (!read_header(header))
+      return Result::original;
     const auto inventory = read_packed_inventory(memory, hero, targets_, true, inventory_);
-    if (!inventory.storage_totals_known || inventory.any_active_marker ||
-        inventory.packed_entries > max_packed_inventory_nodes - inventory.listed_nodes)
-      return false;
+    if (!inventory.storage_totals_known)
+      return Result::original;
     for (const auto& recipe : grind_recipe::recipes) {
       const auto i = target_index(recipe.input);
       if (i < targets_.size() && inventory.listed_occurrences[i] == 0 &&
-          inventory.packed_occurrences[i] == 1 && inventory.packed[i] > 0)
-        return true;
+          inventory.packed_occurrences[i] == 1 && inventory.packed[i] > 0) {
+        packed_detail::Header confirmed{};
+        const auto length = packed_detail::little_u32(header.data() + 32);
+        const auto data = packed_detail::little_u32(header.data() + 28);
+        if (!data || !read_header(confirmed) || header != confirmed ||
+            inventory.any_active_marker ||
+            !balance_.capture(inventory_, inventory.listed_nodes, inventory.packed_entries, length,
+                              [&](std::string_view name) { return resolve(state.layout, name); }))
+          return Result::original;
+        const auto result = unpack([&] {
+          packed_detail::Header live{};
+          return read_header(live) && live == header &&
+                 packed_detail::compare_list(memory, inventory_, inventory.listed_nodes) ==
+                     PackedInventoryIssue::none &&
+                 packed_detail::compare_pack(memory, inventory_, data, length) ==
+                     PackedInventoryIssue::none;
+        });
+        if (result != Result::prepared)
+          return result;
+        const auto after = read_packed_inventory(memory, hero, targets_, true, inventory_);
+        return after.storage_totals_known && !after.packed_entries &&
+                       balance_.matches(inventory_, after.listed_nodes)
+                   ? Result::prepared
+                   : Result::uncertain;
+      }
     }
-    return false;
+    return Result::untouched;
   }
 
   GrindRecipeCatalogueCapture capture(const ReadOnlyMemory& memory, std::uint32_t parser,
@@ -171,11 +207,7 @@ public:
       d.issue = GrindCaptureIssue::boundary;
       return out;
     }
-    capturing_ = true;
-    struct Scope {
-      bool& active;
-      ~Scope() { active = false; }
-    } scope{capturing_};
+    CaptureScope scope(capturing_);
     d.actor_before = rt::actor(memory, parser, profiles_[0], key.hero);
     d.state_before = rt::state(memory, parser, profiles_[0]);
     packed_detail::Header initial{}, final{};
@@ -372,6 +404,11 @@ public:
   }
 
 private:
+  struct CaptureScope {
+    bool& active;
+    explicit CaptureScope(bool& value) : active(value) { active = true; }
+    ~CaptureScope() { active = false; }
+  };
   std::size_t target_index(std::int32_t symbol) const noexcept {
     for (std::size_t i = 0; i < targets_.size(); ++i)
       if (targets_[i].symbol == symbol)
@@ -385,6 +422,7 @@ private:
   std::array<grind_recipe_runtime::ProfileAssembly, grind_recipe::recipes.size()> profiles_{};
   std::array<PackedInventoryTarget, grind_recipe_target_count> targets_{};
   PackedInventoryWorkspace inventory_{};
+  GrindUnpackBalance balance_{};
   station_recipe_snapshot_detail::HandWorkspace hands_{};
   std::array<ItemFields, max_packed_inventory_nodes> fields_{};
   std::array<std::uint32_t, max_packed_inventory_nodes> objects_{};

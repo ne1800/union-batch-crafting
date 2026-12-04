@@ -17,7 +17,8 @@ enum class CraftingResultIssue {
   timeout,
   restore,
   destroy,
-  skill
+  skill,
+  inventory_unpack
 };
 enum class CraftingResultTerminal { none, ready, ended };
 struct CraftingResultBinding {
@@ -687,6 +688,10 @@ public:
     return state_ == CraftingResultState::waiting ? fail(CraftingResultIssue::timeout) : state_;
   }
   CraftingResultState fail(CraftingResultIssue issue) noexcept {
+    if (issue == CraftingResultIssue::inventory_unpack)
+      unpack_locked_ = true;
+    else if (issue_ == CraftingResultIssue::inventory_unpack)
+      issue_ = issue == CraftingResultIssue::none ? CraftingResultIssue::contract : issue;
     if (state_ != CraftingResultState::failed) {
       issue_ = issue == CraftingResultIssue::none ? CraftingResultIssue::contract : issue;
       state_ = CraftingResultState::failed;
@@ -700,6 +705,12 @@ public:
   }
   CraftingResultState state() const noexcept { return state_; }
   CraftingResultIssue issue() const noexcept { return issue_; }
+  bool unpack_locked() const noexcept { return unpack_locked_; }
+  void inventory_loaded() noexcept {
+    unpack_locked_ = false;
+    if (issue_ == CraftingResultIssue::inventory_unpack)
+      *this = {};
+  }
   bool permits_next() const noexcept {
     return state_ == CraftingResultState::idle ||
            (state_ == CraftingResultState::verified &&
@@ -855,6 +866,7 @@ private:
   StationRecipeResult<crafting_catalog::target_capacity> station_;
   crafting_result_detail::EndedGuard ended_;
   CraftingResultState state_ = CraftingResultState::idle;
+  bool unpack_locked_ = false;
   CraftingResultIssue issue_ = CraftingResultIssue::none;
   crafting_catalog::Route route_ = crafting_catalog::Route::base;
   CraftingRequest request_{};

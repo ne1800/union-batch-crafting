@@ -892,9 +892,9 @@ const char* NativeCraftingUi::show_station_progress(unsigned completed, unsigned
 #endif
 const char* NativeCraftingUi::print_screen_text(const char* line) noexcept {
   auto* screen = pointer(m::screen_pointer);
-  if (!screen || !w::readable(screen, 4) ||
-      !m::supports_screen_text(m::read<std::uintptr_t>(screen, 0)) ||
-      crafting_ui::verify_strings(engine_code) ||
+  std::uint32_t vtable = 0;
+  if (!screen || !w::copy_memory(nullptr, reinterpret_cast<std::uint32_t>(screen), &vtable, 4) ||
+      !m::supports_screen_text(vtable) || crafting_ui::verify_strings(engine_code) ||
       crafting_ui::verify_code(engine_code, crafting_ui::text_sites))
     return "ui_progress_view_rejected";
   if (!ui_code::attempt([&] {
@@ -905,10 +905,15 @@ const char* NativeCraftingUi::print_screen_text(const char* line) noexcept {
   return nullptr;
 }
 
-const char* NativeCraftingUi::show_original_hint(ui_text::Label reason) noexcept {
-  ui_text::Language language = nullptr;
-  if (!ui_code::attempt([&] { language = ui_text::read_language(); }))
-    return "ui_language_fault";
+const char* NativeCraftingUi::show_original_hint(ui_text::Label reason,
+                                                 ui_text::Language* visit_language) noexcept {
+  auto language = visit_language ? *visit_language : nullptr;
+  if (!language) {
+    if (!ui_code::attempt([&] { language = ui_text::read_language(); }) || !language)
+      language = &ui_text::en::table;
+    if (visit_language)
+      *visit_language = language;
+  }
   return print_screen_text(ui_text::table(language)[reason]);
 }
 bool NativeCraftingUi::render_failure() noexcept {

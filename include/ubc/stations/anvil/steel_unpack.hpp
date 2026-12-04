@@ -7,7 +7,7 @@ namespace mix = mixed_hotsteel;
 namespace pack = packed_detail;
 namespace slots = station_recipe_snapshot_detail;
 
-enum class Result { untouched, prepared, original, uncertain };
+using Result = InventoryPreparation;
 enum class Issue { none, inventory, representation, equipment, route, changed, result };
 
 // One visit owns the private copies. A failed native operation cannot acquire another
@@ -17,8 +17,12 @@ public:
   void leave() noexcept {
     if (outcome_ == Result::uncertain)
       return;
+    inventory_loaded();
+  }
+  void inventory_loaded() noexcept {
     attempted_ = false;
     outcome_ = Result::untouched;
+    issue = Issue::none;
   }
 
   template <class Route, class Unpack, class Current>
@@ -107,11 +111,11 @@ public:
 
     const auto merged = unpack(name);
     issue = Issue::result;
-    // The pack's zSTRING allocation can change. Owner, pack ability, list root,
-    // all list nodes, instances, flags, slot bindings and all remaining tokens must match.
-    if (!current() || !header(memory, hero, live) ||
+    // Bytes [0,20) include the sentinel's first link at +16. compare_list checks
+    // every saved next link, including the tail. The following zSTRING may reallocate.
+    if (merged != steel || !current() || !header(memory, hero, live) ||
         std::memcmp(live.data(), before_.data(), 20) != 0 ||
-        !matches(memory, stock.listed_nodes, live, remaining) || merged != steel)
+        !matches(memory, stock.listed_nodes, live, remaining))
       return outcome_ = Result::uncertain;
     issue = Issue::none;
     return outcome_ = Result::prepared;

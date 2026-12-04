@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "runtime.hpp"
+#include "inventory_unpack_windows.hpp"
 #include "ubc/stations/grind/grind_inventory_entry.hpp"
 
 namespace ubc_native {
@@ -56,30 +57,61 @@ bool grind_modules_current() noexcept {
          extra_zpe_module.current() && extra_crt_module.current() && end_zbug_module.current() &&
          end_union_module.current() && (!grind_locator_bound || grind_locator_module.current());
 }
-bool unpack_grind_inventory(const Context& c) noexcept {
+ubc::InventoryPreparation unpack_grind_inventory(const Context& c) noexcept {
   namespace inventory = ubc::grind_zbug_unpack;
   namespace entry = ubc::grind_inventory_entry;
+  using Result = ubc::InventoryPreparation;
   // Gothic II Addon oCNpcInventory::UnpackItemsInCategory(), as used by the inventory screen.
   // This is an engine operation on station entry. Never invoke it from a snapshot or writer.
-  if (!execution_enabled || dndr_active || !c.valid || c.kind != cat::Station::grind ||
-      !grind_frame_capture_quiet() || PreviewRecording::active || grind_preview_scope.active ||
-      grind_capture_leased || !grind_modules_current())
-    return false;
+  if (!execution_enabled || dndr_active || c.kind != cat::Station::grind)
+    return Result::untouched;
+  const auto current = [&] {
+    return grind_frame_capture_quiet() && !PreviewRecording::active &&
+           !grind_preview_scope.active && !grind_capture_leased && same_context(c, context());
+  };
+  if (!current())
+    return Result::original;
   std::uint32_t table = 0, length = 0;
   if (!field(c.hero, inventory::inventory_offset, table) || table != inventory::inventory_vtable ||
-      !field(c.hero, ubc::packed_detail::header_offset + 32, length) || !length ||
-      !grind_catalogue_reader.needs_inventory_unpack(live_memory, c.hero))
-    return false;
-  const auto* binding = end_compatibility();
-  if (!binding ||
-      !w::readable(reinterpret_cast<const void*>(entry::unpack.address), entry::unpack.length, true,
-                   true) ||
-      !entry::verify(live_memory, *binding))
-    return false;
-  using Unpack = void(__thiscall*)(void*);
-  reinterpret_cast<Unpack>(entry::unpack.address)(
-      reinterpret_cast<void*>(c.hero + inventory::inventory_offset));
-  return true;
+      !field(c.hero, ubc::packed_detail::header_offset + 32, length))
+    return Result::original;
+  if (!length)
+    return Result::untouched;
+  const auto resolve = [&](const rt::detail::Layout& layout, std::string_view name) {
+    std::uint32_t sorted = 0;
+    if (!field(s::game_parser, 0x24, sorted) ||
+        !rt::detail::range(sorted, std::uint64_t{layout.count} * 4))
+      return UINT32_MAX;
+    ubc::Sha256 hash;
+    const auto index =
+        ubc::bow_item_native::detail::find_sorted_symbol(live_memory, layout, sorted, name, hash);
+    rt::detail::Symbol symbol{};
+    return index != UINT32_MAX &&
+                   rt::detail::lookup_live(live_memory, layout, index, symbol) == rt::Issue::none &&
+                   symbol.type == 7
+               ? index
+               : UINT32_MAX;
+  };
+  const auto result =
+      grind_catalogue_reader.prepare_inventory(live_memory, c.hero, resolve, [&](auto unchanged) {
+        const auto* binding = end_compatibility();
+        if (!grind_modules_current() || !binding ||
+            !w::readable(reinterpret_cast<const void*>(entry::unpack.address), entry::unpack.length,
+                         true, true) ||
+            !entry::verify(live_memory, *binding) || !current() || !unchanged())
+          return Result::original;
+        if (!inventory_unpack::category(
+                reinterpret_cast<inventory_unpack::UnpackCategory>(entry::unpack.address),
+                reinterpret_cast<void*>(c.hero + inventory::inventory_offset)) ||
+            !current())
+          return Result::uncertain;
+        return Result::prepared;
+      });
+  if (result == Result::prepared)
+    event("grind_inventory_unpacked");
+  else if (result != Result::untouched)
+    event("grind_unpack_rejected", static_cast<int>(result));
+  return result;
 }
 shitem::Input grind_read_input(const ubc::GrindRecipeKey& k, bool boundary) noexcept {
   shitem::Input out{{k, GetCurrentThreadId(), boundary},
