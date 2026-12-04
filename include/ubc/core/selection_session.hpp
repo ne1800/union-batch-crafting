@@ -15,7 +15,8 @@ enum class SelectionIssue {
   context_changed,
   stock_changed,
   offer_changed,
-  focus_lost
+  focus_lost,
+  missing_material
 };
 enum class SelectionMode { info, choice };
 

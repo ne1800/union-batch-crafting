@@ -21,6 +21,8 @@ inline BlockText block_text(CraftingBlockReason reason, const ui_text::Table& te
     return {text[L::no_actor], text[L::hint_actor_unknown]};
   case CraftingBlockReason::actor_changed:
     return {text[L::wrong_actor], text[L::hint_actor_changed]};
+  case CraftingBlockReason::hand_slots_unreadable:
+    return {text[L::slots_unclear], text[L::hint_slots_unclear]};
   case CraftingBlockReason::hand_unknown:
     return {text[L::hand_not_ready], text[L::hint_hand_unknown]};
   case CraftingBlockReason::material_unknown:

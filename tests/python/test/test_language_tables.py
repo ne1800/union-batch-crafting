@@ -41,7 +41,7 @@ class LanguageTables(unittest.TestCase):
             """abgeschlossen aktuell ergebnisse essenz feuer feuerkraut
             feuerkräuter feuernessel feuernesseln feuerpfeil feuerpfeile feuerwurzel
             feuerwurzeln heilessenzen laborwasserflasche loslassen manaelixiere
-            manaessenzen manaextrakte neue ordensschwert verbessert verlassen wasser zuerst""".split()
+            manaessenzen manaextrakte neue ordensschwert steuerkreuz verbessert verlassen wasser zuerst""".split()
         )
         for file in (TEXT / "locales").glob("*.hpp"):
             source = file.read_text(encoding="utf-8")

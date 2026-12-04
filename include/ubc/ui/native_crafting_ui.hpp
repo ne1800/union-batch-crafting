@@ -49,17 +49,22 @@ struct Frame {
 bool valid_success(const NativeCraftingSuccess&) noexcept;
 NativeCraftingSuccess success_notice(const CraftingResultSuccess&) noexcept;
 bool compose(Frame&, const CraftingSession&, CraftingMenu&, bool execution_enabled, unsigned width,
-             unsigned height, const ui_text::Table& text, bool gothic = false) noexcept;
+             unsigned height, const ui_text::Table& text, bool gothic = false,
+             bool gamepad = false) noexcept;
 bool compose_success(Frame&, const NativeCraftingSuccess&, unsigned width, unsigned height,
-                     const ui_text::Table& text) noexcept;
+                     const ui_text::Table& text, bool gamepad = false) noexcept;
 template <class Submit>
 std::uint64_t submit_success(Frame& frame, const NativeCraftingSuccess& notice, unsigned width,
-                             unsigned height, const ui_text::Table& text, Submit submit) noexcept {
-  return compose_success(frame, notice, width, height, text) && submit(frame) ? notice.receipt : 0;
+                             unsigned height, const ui_text::Table& text, Submit submit,
+                             bool gamepad = false) noexcept {
+  return compose_success(frame, notice, width, height, text, gamepad) && submit(frame)
+             ? notice.receipt
+             : 0;
 }
 bool compose_script_notice(Frame&, unsigned width, unsigned height, const ui_text::Table& text,
-                           unsigned active, unsigned total) noexcept;
-bool compose_failure(Frame&, unsigned width, unsigned height, const ui_text::Table& text) noexcept;
+                           unsigned active, unsigned total, bool gamepad = false) noexcept;
+bool compose_failure(Frame&, unsigned width, unsigned height, const ui_text::Table& text,
+                     bool gamepad = false) noexcept;
 } // namespace crafting_ui
 
 // Frame composition and submission share the station-owned view and input callback.
@@ -73,6 +78,7 @@ public:
   bool has_valid_view() noexcept { return menu_view().get() != nullptr; }
   bool text_view_rejected() const noexcept { return text_view_rejected_; }
   const char* text_rejection() const noexcept { return text_rejection_; }
+  static const char* show_original_hint(bool catalogue) noexcept;
   bool open_failure(unsigned active = 0, unsigned total = 0) noexcept;
   bool open_success(const NativeCraftingSuccess&) noexcept;
   bool suspend_success() noexcept;
@@ -130,6 +136,7 @@ public:
 private:
   enum class Mode { selection, failure, success };
   crafting_ui::MenuView menu_view() noexcept;
+  static const char* print_screen_text(const char* line) noexcept;
   bool notice_window() noexcept;
   bool update_size() noexcept;
   bool submit(bool design = false) noexcept;

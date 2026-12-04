@@ -132,9 +132,11 @@ public:
       quantity_checked_ = false;
     return changed;
   }
-  bool acknowledge() noexcept {
-    const bool accepted = input_.press();
-    return accepted && phase_ == SelectionPhase::selecting;
+  bool acknowledge(SelectionIssue feedback = SelectionIssue::none) noexcept {
+    if (!input_.press() || phase_ != SelectionPhase::selecting)
+      return false;
+    issue_ = feedback;
+    return true;
   }
   bool can_confirm() const noexcept {
     const auto* state = selected();
