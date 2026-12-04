@@ -34,6 +34,8 @@ The crafting menu and receipt use the plugin’s own window. With zGamepad and z
 
 With zGamepad, use the D-pad to browse recipes. Press A or Right to open the amount. Left and Right change it by one. Press A to move to Craft, then A again to confirm. B returns to the list and B from the list opens the original dialogue. For steps of five, select the −5 or +5 control with the D-pad and press A.
 
+![The zGamepad footer reads “A next · B back · D-pad left/right ±1”. At the saw, two bundles add 60 bolts and use two wood and two raw steel.](images/controller-menu-en.webp)
+
 On the keyboard, Up/Down selects a recipe, Enter opens the amount and Tab changes focus. Left/Right changes the amount by one. Enter confirms and Escape goes back.
 
 On a recipe blocked by a safety check, A or Enter opens the original dialogue for single crafting. If ingredients are missing, the recipe stays selected and the menu shows the shortage.
