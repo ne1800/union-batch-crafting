@@ -4,7 +4,7 @@
 
 ## English
 
-- **0.0.77** At the Marcello L’Hiver anvil, the quantity menu checks hot raw steel stored in both inventory forms. The bow bench checks packed ingredients with the supported zBugFixes lookup.
+- **0.0.77** In Marcello L’Hiver, you can now make swords from a split hot steel stack and upgrade bows with packed ingredients when using the tested zBugFixes version. You can go straight to either station.
 
 - **0.0.76** With zGamepad 1.0.0.1, the Night of the Raven forge can heat multiple pieces of raw steel. Cancelling leaves the inventory intact. The progress display now accepts the game screen between pieces.
 
@@ -58,7 +58,7 @@
 
 ## Deutsch
 
-- **0.0.77** Am Amboss in Marcello L’Hiver prüft die Mengenwahl glühenden Rohstahl, der gleichzeitig im Inventarstapel und im Packstring liegt. Die Bogenbank prüft gepackte Zutaten mit der unterstützten zBugFixes-Funktion.
+- **0.0.77** In Marcello L’Hiver kannst du Schwerter aus einem geteilten Stapel glühenden Rohstahls schmieden und mit der geprüften zBugFixes-Version Bögen aus gepackten Zutaten verbessern. Du kannst direkt zur jeweiligen Station gehen.
 
 - **0.0.76** In „Die Nacht des Raben“ kannst du an der Esse mit zGamepad 1.0.0.1 mehrere Stücke Rohstahl erhitzen. Ein Abbruch erhält das Inventar. Die Fortschrittsanzeige zwischen den Stücken erkennt jetzt den Spielbildschirm.
 
