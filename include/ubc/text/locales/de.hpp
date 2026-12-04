@@ -40,6 +40,8 @@ inline constexpr SourceRow<Label> messages[] = {
     {Label::menu_unavailable_catalogue, U"Rezeptliste unklar. Originaldialog nutzen."},
     {Label::menu_unavailable_view, U"Mengenmenü nicht verfügbar. Originaldialog nutzen."},
     {Label::menu_unavailable_stock, U"Vorrat konnte nicht geprüft werden. Originaldialog nutzen."},
+    {Label::inventory_unpack_locked,
+     U"Mengenmenü gesperrt. Inventar unklar. Ohne Speichern beenden."},
     {Label::hint_contract_unverified, U"[ungeprüft]"},
     {Label::hint_actor_unknown, U"[Station unklar]"},
     {Label::hint_actor_changed, U"[falscher Akteur]"},

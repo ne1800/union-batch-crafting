@@ -178,11 +178,15 @@ extern "C" __declspec(dllexport) void __cdecl Game_Init() {
   SetLastError(error);
 }
 #endif
-#if defined(UBC_PLAYER_RELEASE) || defined(UBC_COOL_PREDEBIT_HOST_TEST)
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_COOL_PREDEBIT_HOST_TEST) ||                         \
+    defined(UBC_LOAD_HOST_TEST)
+enum class InventoryLoad { none, new_game, save_game };
+static InventoryLoad pending_load = InventoryLoad::none;
 // Union emits these while the old world and its dialogue are still available.
-static void leave_world() {
+static void leave_world(InventoryLoad load = InventoryLoad::none) {
   const auto error = GetLastError();
   if (own_thread()) {
+    pending_load = load;
     const bool retired = success_pending && retire_cool_notice(context(), "ui_receipt_world_exit");
     if (!retired && ui.opened()) {
       session.original(ubc::SelectionIssue::context_changed);
@@ -196,8 +200,28 @@ static void leave_world() {
   }
   SetLastError(error);
 }
-extern "C" __declspec(dllexport) void __cdecl Game_LoadBegin_NewGame() { leave_world(); }
-extern "C" __declspec(dllexport) void __cdecl Game_LoadBegin_SaveGame() { leave_world(); }
+static void finish_load(InventoryLoad load) {
+  const auto error = GetLastError();
+  if (own_thread() && pending_load == load) {
+    pending_load = InventoryLoad::none;
+    inventory_loaded();
+    event("inventory_load_finished", static_cast<int>(load));
+  }
+  SetLastError(error);
+}
+extern "C" __declspec(dllexport) void __cdecl Game_LoadBegin_NewGame() {
+  leave_world(InventoryLoad::new_game);
+}
+extern "C" __declspec(dllexport) void __cdecl Game_LoadEnd_NewGame() {
+  finish_load(InventoryLoad::new_game);
+}
+extern "C" __declspec(dllexport) void __cdecl Game_LoadBegin_SaveGame() {
+  leave_world(InventoryLoad::save_game);
+}
+extern "C" __declspec(dllexport) void __cdecl Game_LoadEnd_SaveGame() {
+  finish_load(InventoryLoad::save_game);
+}
+// Travelling between levels carries the inventory with the hero.
 extern "C" __declspec(dllexport) void __cdecl Game_LoadBegin_ChangeLevel() { leave_world(); }
 extern "C" __declspec(dllexport) void __cdecl Game_Exit() { leave_world(); }
 #endif

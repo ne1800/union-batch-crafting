@@ -192,29 +192,65 @@ int main() {
     const auto* input = facts::item_for(static_cast<std::uint32_t>(g::recipes[0].input));
     const std::string name = input->function->name;
     f.stock({}, name + ":5");
-    const auto needs_unpack = [&] { return reader.needs_inventory_unpack(f.image.memory(), hero); };
-    check(needs_unpack(), "a learned recipe with an exclusively packed weapon needs native items");
+    using Result = ubc::InventoryPreparation;
+    unsigned calls = 0;
+    const auto resolve = [&](const auto&, std::string_view token) -> std::uint32_t {
+      if (token == name)
+        return static_cast<std::uint32_t>(g::recipes[0].input);
+      return token == "LETTER" ? 317u : UINT32_MAX;
+    };
+    const auto prepare = [&] {
+      return reader.prepare_inventory(f.image.memory(), hero, resolve, [&](auto unchanged) {
+        check(unchanged(), "fresh inventory still matches the preflight");
+        ++calls;
+        return Result::original;
+      });
+    };
+    check(prepare() == Result::original && calls == 1, "an unbound route yields the visit");
     const auto c = capture(f);
     check(c.diagnostic.inventory_unchanged && c.recipes[0].material.rows[0].stored == 5 &&
               !c.recipes[0].binding_request.input.fields_known &&
               !c.recipes[0].binding_request.input.exact_item_type && !c.recipes[0].material.maximum,
           "Packbestand erzeugt keinen fiktiven nativen Waffenbeleg");
     f.stock({{g::recipes[0].input, 5}}, "");
-    check(!needs_unpack(), "a listed weapon does not trigger unpacking");
+    check(prepare() == Result::untouched, "a listed weapon does not trigger unpacking");
     f.stock({{g::recipes[0].input, 5}}, name + ":2");
-    check(!needs_unpack(), "a mixed weapon stack does not trigger unpacking");
+    check(prepare() == Result::untouched, "a mixed weapon stack does not trigger unpacking");
     f.stock({}, name + ":5," + name + ":1");
-    check(!needs_unpack(), "duplicate weapon stacks do not trigger unpacking");
+    check(prepare() == Result::untouched, "duplicate weapon stacks do not trigger unpacking");
     f.stock({}, name + ":5,OTHER:1E");
-    check(!needs_unpack(), "an equipped packed item stays untouched");
+    check(prepare() == Result::original, "an equipped packed item stays untouched");
     f.stock({}, "OTHER:5");
-    check(!needs_unpack(), "unrelated stock does not trigger unpacking");
+    check(prepare() == Result::untouched, "unrelated stock does not trigger unpacking");
     f.stock({}, name + ":5");
     f.image.put(hero + 0x724, 0);
-    check(!needs_unpack(), "a null pointer with a nonempty pack stays rejected");
+    check(prepare() == Result::original, "a null pointer with a nonempty pack stays rejected");
+    for (const int after : {4, 5}) {
+      f.stock({}, name + ":5");
+      const auto outcome = reader.prepare_inventory(f.image.memory(), hero, resolve, [&](auto) {
+        f.stock({{g::recipes[0].input, after}}, "");
+        return Result::prepared;
+      });
+      check(outcome == (after == 5 ? Result::prepared : Result::uncertain),
+            "category unpack must preserve the recipe stocks");
+    }
+    f.stock({}, name + ":5,UNKNOWN_ITEM:3");
+    check(prepare() == Result::original && calls == 1,
+          "an unknown packed name yields before entry");
+    for (const int foreign : {6, 7}) {
+      f.stock({{317, 2}}, name + ":5,LETTER:3,LETTER:2");
+      const auto outcome =
+          reader.prepare_inventory(f.image.memory(), hero, resolve, [&](auto unchanged) {
+            check(unchanged(), "foreign listed and packed instances are stable before entry");
+            f.stock({{g::recipes[0].input, 5}, {317, foreign}}, "");
+            return Result::prepared;
+          });
+      check(outcome == (foreign == 7 ? Result::prepared : Result::uncertain),
+            "losing one unrelated unit fails even when every grind weapon matches");
+    }
     f.stock({}, name + ":5");
     f.image.put(symbol(10501) + 0x18, 0);
-    check(!needs_unpack(), "an unlearned recipe does not trigger unpacking");
+    check(prepare() == Result::untouched && calls == 1, "no rejected check entered the engine");
   }
   {
     CaptureFixture f;

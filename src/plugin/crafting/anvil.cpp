@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "runtime.hpp"
+#include "inventory_unpack_windows.hpp"
 #include "ubc/stations/anvil/steel_unpack.hpp"
 
 namespace ubc_native {
@@ -86,6 +87,7 @@ std::uint32_t bind_steel(const Context& c) noexcept {
 } // namespace
 
 void leave_anvil_inventory() noexcept { visit.leave(); }
+void reset_anvil_inventory() noexcept { visit.inventory_loaded(); }
 
 steel::Result prepare_anvil_inventory(const Context& c) noexcept {
   if (!execution_enabled || dndr_active || c.kind != cat::Station::anvil)
@@ -99,10 +101,10 @@ steel::Result prepare_anvil_inventory(const Context& c) noexcept {
   const auto result = visit.prepare(
       live_memory, c.hero, [&] { return bind_steel(c); },
       [&](std::uint32_t name) {
-        using CreateFromPack = void*(__thiscall*)(void*, const void*);
-        return reinterpret_cast<std::uint32_t>(reinterpret_cast<CreateFromPack>(
-            create_from_pack.address)(reinterpret_cast<void*>(c.hero + zbug::inventory_offset),
-                                      reinterpret_cast<const void*>(name)));
+        return inventory_unpack::create(
+            reinterpret_cast<inventory_unpack::CreateFromPack>(create_from_pack.address),
+            reinterpret_cast<void*>(c.hero + zbug::inventory_offset),
+            reinterpret_cast<const void*>(name));
       },
       current);
   if (result == steel::Result::original || result == steel::Result::uncertain)

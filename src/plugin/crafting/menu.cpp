@@ -1,11 +1,23 @@
 // SPDX-License-Identifier: MIT
 #include "runtime.hpp"
-#include "ubc/stations/anvil/steel_unpack.hpp"
 
 namespace ubc_native {
 namespace {
 // A rejected view also defers notices until the player leaves this station.
 std::uint32_t rejected_view_station = 0;
+Context checked_anvil{}, checked_grind{};
+struct UnpackNotice {
+  Context visit{};
+  bool pending = false;
+  ULONGLONG visible_since = 0, retry_at = 0;
+  ubc::ui_text::Language language = nullptr;
+} unpack_notice;
+
+bool left_station(const Context& visit, const Context& c) noexcept {
+  return visit.station && c.identity_known &&
+         (visit.world != c.world || visit.hero != c.hero ||
+          (c.station_known && visit.station != c.station));
+}
 std::optional<std::uint64_t> receipt_suspended_at;
 constexpr std::uint64_t receipt_resume_frames = 300;
 ubc::CraftingPreviewCache preview_cache;
@@ -511,6 +523,58 @@ void original_hint(const Context& c, ubc::ui_text::Label reason) noexcept {
         reason == ubc::ui_text::Label::menu_unavailable_catalogue ? 1 : 0);
 }
 
+// Screen text belongs to the game screen, even when the original dialogue owns input.
+// Redraw for a readable interval. A missing screen or focus leaves the notice pending.
+void show_unpack_notice(const Context& c, ULONGLONG now) noexcept {
+  if (left_station(unpack_notice.visit, c))
+    unpack_notice.visit = {};
+  if (c.valid && !unpack_notice.visit.station)
+    unpack_notice = {c, true};
+  if (!unpack_notice.pending || now < unpack_notice.retry_at)
+    return;
+  if (!ubc::NativeCraftingUi::focused()) {
+    unpack_notice.visible_since = 0;
+    return;
+  }
+  if (unpack_notice.visible_since && now - unpack_notice.visible_since >= 5000) {
+    unpack_notice.pending = false;
+    return;
+  }
+  const auto* issue = ubc::NativeCraftingUi::show_original_hint(
+      ubc::ui_text::Label::inventory_unpack_locked, &unpack_notice.language);
+  if (issue) {
+    if (!unpack_notice.retry_at)
+      event(issue);
+    unpack_notice.retry_at = now + 250;
+    unpack_notice.visible_since = 0;
+  } else if (!unpack_notice.visible_since) {
+    unpack_notice.visible_since = now;
+    event("ui_unpack_locked", static_cast<int>(unpack_notice.visit.kind));
+  }
+}
+
+bool finish_inventory_preparation(const Context& c, ubc::InventoryPreparation result) noexcept {
+  using Result = ubc::InventoryPreparation;
+  if (result == Result::uncertain) {
+    result_guard.fail(ubc::CraftingResultIssue::inventory_unpack);
+    unpack_notice = {c, true};
+    show_unpack_notice(c, GetTickCount64());
+  } else if (result == Result::original)
+    original_hint(c, ubc::ui_text::Label::menu_unavailable_stock);
+  return result != Result::untouched;
+}
+
+void inventory_loaded() noexcept {
+  reset_anvil_inventory();
+  checked_anvil = checked_grind = {};
+  original_station = rejected_view_station = 0;
+  unpack_notice = {};
+  if (result_guard.unpack_locked()) {
+    result_guard.inventory_loaded();
+    event("inventory_unpack_unlocked");
+  }
+}
+
 bool open_selection_ui(const Context& c, ubc::BowMenuTrace* trace = nullptr,
                        ubc::BowMenuTrace* opened_trace = nullptr) noexcept {
   if (ui.open(trace, opened_trace))
@@ -788,17 +852,18 @@ void __fastcall after_frame(void* game, void* manager) {
       disabled = true;
     const auto c = context();
     check_suspended_notice(c);
-    static Context checked_anvil{};
-    if (checked_anvil.station && c.identity_known &&
-        (c.world != checked_anvil.world || c.hero != checked_anvil.hero ||
-         (c.station_known && c.station != checked_anvil.station))) {
+    if (left_station(checked_anvil, c)) {
       leave_anvil_inventory();
       checked_anvil = {};
     }
-    static std::uint32_t checked_grind_station = 0;
-    if (!c.station_known || c.station != checked_grind_station || c.world != observed_world ||
-        c.hero != observed_hero)
-      checked_grind_station = 0;
+    if (left_station(checked_grind, c))
+      checked_grind = {};
+    if (result_guard.unpack_locked()) {
+      show_unpack_notice(c, GetTickCount64());
+      --frame_depth;
+      SetLastError(error);
+      return;
+    }
     if (c.world != observed_world || c.hero != observed_hero) {
       observed_world = c.world;
       observed_hero = c.hero;
@@ -878,7 +943,7 @@ void __fastcall after_frame(void* game, void* manager) {
         event("failure_notice_state", failed, static_cast<int>(result_guard.issue()));
       }
     }
-    if (original_station && (!c.station_known || c.station != original_station)) {
+    if (original_station && c.station_known && c.station != original_station) {
       original_station = 0;
       rejected_view_station = 0;
     }
@@ -1063,9 +1128,9 @@ void __fastcall after_frame(void* game, void* manager) {
       } else if (!failure) {
         const auto current_page = page(c, bow_trace);
         if (ubc::valid_crafting_page(current_page)) {
-          if (c.kind == cat::Station::grind && checked_grind_station != c.station) {
-            checked_grind_station = c.station;
-            if (unpack_grind_inventory(c)) {
+          if (c.kind == cat::Station::grind && !checked_grind.station) {
+            checked_grind = c;
+            if (finish_inventory_preparation(c, unpack_grind_inventory(c))) {
               // Native inventory callbacks have run. Read the dialogue and every item afresh.
               --frame_depth;
               SetLastError(error);
@@ -1088,14 +1153,7 @@ void __fastcall after_frame(void* game, void* manager) {
             initialize_cool(c);
           if (!disabled && !dndr_active && c.kind == cat::Station::anvil) {
             checked_anvil = c;
-            using Result = ubc::anvil_steel::Result;
-            const auto preparation = prepare_anvil_inventory(c);
-            if (preparation != Result::untouched) {
-              if (preparation == Result::uncertain) {
-                result_guard.fail(ubc::CraftingResultIssue::stock);
-                original_hint(c, ubc::ui_text::Label::quit_unsaved);
-              } else if (preparation == Result::original)
-                original_hint(c, ubc::ui_text::Label::menu_unavailable_stock);
+            if (finish_inventory_preparation(c, prepare_anvil_inventory(c))) {
               --frame_depth;
               SetLastError(error);
               return;
