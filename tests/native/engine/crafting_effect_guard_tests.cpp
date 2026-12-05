@@ -1343,8 +1343,10 @@ void hook_conflict_hint_case(Fixture& f) {
 
 void alchemy_opening_after_unpack(Fixture& f) {
   using Result = ubc::InventoryPreparation;
-  check(f.reset(0x0001, 1, false), "alchemy opening fixture");
+  check(f.reset(0x0001, 1) && f.native_phase(), "alchemy opening fixture");
+  handoff = {};
   const auto c = context();
+  check(c.valid && c.kind == cat::Station::alchemy, "the native alchemy bench owns the opening");
   auto& preparation = alchemy_preparation;
   preparation.stage = AlchemyStage::opening;
   preparation.bound = c;
