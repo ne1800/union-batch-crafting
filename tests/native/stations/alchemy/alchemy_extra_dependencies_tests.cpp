@@ -880,10 +880,71 @@ void whole_local(const PE& exe) {
   old.list(3, 1, 2);
   CHECK(reader.capture(old.memory.view(), 7, {hero, item(1), 2}).stable_complete);
 }
+void optional_module_policy_cases() {
+  d::VerificationPolicy dndr_policy{true, true, true, true};
+  // Absent optional modules require completely empty Module structs; any partial
+  // or unverified module must still reject even when allow_missing_* is set.
+  {
+    Fixture f;
+    auto m = f.modules;
+    m.zbug = {};
+    m.parser_extender = {};
+    CHECK(!d::detail::modules(f.memory.view(), m).valid);
+    CHECK(d::detail::modules(f.memory.view(), m, false, dndr_policy).valid);
+    // Partial/unverified zBugFixes or zParserExtender must NEVER pass as absent.
+    m.zbug.base = 0x50000000;
+    CHECK(!d::detail::modules(f.memory.view(), m, false, dndr_policy).valid);
+    m.zbug = {};
+    m.parser_extender.image_size = d::parser_extender_size;
+    CHECK(!d::detail::modules(f.memory.view(), m, false, dndr_policy).valid);
+    m.parser_extender = {};
+    // Missing shw32.dll or msvcr100.dll is never allowed even with dndr_policy.
+    auto no_union = m;
+    no_union.union_core = {};
+    CHECK(!d::detail::modules(f.memory.view(), no_union, false, dndr_policy).valid);
+    auto no_crt = m;
+    no_crt.runtime_crt = {};
+    CHECK(!d::detail::modules(f.memory.view(), no_crt, false, dndr_policy).valid);
+  }
+  // DNdR item binding uses C_ITEM=1521, ITEM=1619 (flags=0), symbol_count>=74651.
+  {
+    Fixture f;
+    f.memory.put(ubc::lhiver::game_parser + 0x1c, ubc::dndr::layout_profile.symbol_count);
+    f.memory.put(ubc::lhiver::game_parser + 0x20, ubc::dndr::layout_profile.symbol_count);
+    f.memory.put(ubc::lhiver::game_parser + 0x50,
+                 0x10000000 + ubc::dndr::layout_profile.code_length);
+    f.memory.put(ubc::lhiver::game_parser + 0x54, ubc::dndr::layout_profile.code_length);
+    f.symbol(1521, 0x3100200, 0x3101200, "C_ITEM", 4, 0, 44, 0, 0);
+    f.symbol(1619, 0x3100300, 0x3101300, "ITEM", 7, 0, 0, 0x3100200, 0x2300000);
+    CHECK(!d::read_item_binding(f.memory.view(), ubc::lhiver::game_parser, false).known);
+    const auto bound = d::read_item_binding(f.memory.view(), ubc::lhiver::game_parser, true);
+    CHECK(bound.known && bound.symbol == 0x3100300 && bound.value == 0x2300000);
+    // Pending facts without ZPE succeeds under dndr_policy (fields_only).
+    auto m = f.modules;
+    m.zbug = {};
+    m.parser_extender = {};
+    const auto pf =
+        d::read_pending_facts(f.memory.view(), m, d::ReadDepth::fields_only, dndr_policy);
+    CHECK(pf.read_stable && pf.allocator_target_matches_export && pf.wrapper_parser_matches &&
+          pf.original_dispatch_fields_match && pf.item_known);
+    // Without dndr_policy, missing ZPE still rejects.
+    CHECK(!d::read_pending_facts(f.memory.view(), m, d::ReadDepth::fields_only).read_stable);
+  }
+  // read_objects with require_mob_binding = false enforces hero+0x964 == 0.
+  {
+    Fixture f;
+    CHECK(d::read_objects(f.memory.view(), f.context, true).stable);
+    CHECK(!d::read_objects(f.memory.view(), f.context, false).stable);
+    f.memory.put(hero + 0x964, 0);
+    CHECK(!d::read_objects(f.memory.view(), f.context, true).stable);
+    CHECK(d::read_objects(f.memory.view(), f.context, false).stable);
+  }
+}
 } // namespace
 int main(int argc, char** argv) {
   portable();
   ikarus_binding_cases();
+  optional_module_policy_cases();
   if (argc == 4 && std::string(argv[1]) == "--local-facts") {
     const PE exe(argv[2], ubc::station_abi::executable_sha256),
         zpe(argv[3], d::parser_extender_sha256);

@@ -8,6 +8,9 @@ inline constexpr long dat_size = 7587412;
 inline constexpr auto dat_digest =
     digest_literal("b9e18ac81e08f9eac5942e23adff180f8ca239730eb4c4937b87a4f5bf7beda8");
 inline constexpr unsigned hero = 1620, self = 1616, production = 1954, flask = 6906;
+inline constexpr lhiver::SymbolBinding item_class_binding{"C_ITEM", 1521, 4, 0, 44, -1};
+inline constexpr lhiver::SymbolBinding item_binding{"ITEM", 1619,  7, 0,     0,
+                                                    1521,   false, 0, false, 0};
 // On-disk facts. The Union parser may append symbols and code after loading.
 inline constexpr std::array<lhiver::Function, 95> functions{{
     {"POTIONALCHEMY_S1", 10033, 456274, 81,

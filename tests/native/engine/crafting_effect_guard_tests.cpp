@@ -1552,6 +1552,86 @@ void alchemy_pool_recording(Fixture& f) {
   preview_cache.invalidate();
 }
 
+void grind_resting_preview_recording(Fixture& f) {
+  check(f.reset(0x3001, 1) && f.native_phase(), "grind resting preview fixture");
+  put(f.symbols[1].data(), 0x18, 11);
+  f.string(f.station.data(), 0x1e0, "SMITHSHARP");
+  f.string(f.station.data(), 0x1b8, "BSSHARP");
+  f.string(f.station.data(), 0x1a4, "");
+  f.string(f.station.data(), 0x1cc, "");
+  put(f.station.data(), 0x1fc, 1);
+  put(f.station.data(), 0x200, 0);
+  check(context().valid && context().kind == cat::Station::grind,
+        "grind resting preview binds actual grind context");
+  const auto k = preview_key(context());
+  rt::detail::Layout layout{};
+  layout.table = address(f.symbol_table.data());
+  layout.count = static_cast<std::uint32_t>(f.symbol_table.size());
+  auto* self = f.symbols[9].data();
+  std::array<std::uint32_t, 5> pool{12, 4096, 0, 0, 3};
+  std::array<std::array<std::uint32_t, 3>, 6> nodes{};
+  const auto start = address(pool.data());
+  const auto rotate = [&](unsigned first, std::uint32_t count) {
+    pool[3] = count ? address(nodes[first].data()) : 0u;
+    pool[4] = count;
+    for (std::uint32_t i = 0; i < count; ++i)
+      nodes[first + i] = {i + 1 < count ? address(nodes[first + i + 1].data()) : 0u,
+                          i ? address(nodes[first + i - 1].data()) : start + 12u, 0u};
+  };
+  const auto record_and_finish = [&](AlchemyStage stage, ubc::CraftingPreviewCache& cache) {
+    put(self, 0x1c, address(f.hero.data()));
+    rotate(0, 3);
+    cache.invalidate();
+    {
+      PreviewRecording recording(cache, k, stage);
+      rt::detail::Symbol actor{};
+      check(rt::detail::lookup_frame_instance(memory, layout, 1679, actor) == rt::Issue::none &&
+                actor.offset == address(f.hero.data()),
+            "grind preview reads SELF through PreviewRecording");
+      std::uint32_t count = 0;
+      check(xdep::read_free_reserve(
+                memory, start, count, [](std::uint32_t) { return true; }, [](std::uint32_t) {},
+                3) == xdep::Issue::none &&
+                count == 3,
+            "grind preview reads 3-node free reserve through frame_pool");
+      check((memory.frame_instances() != nullptr) == (stage != AlchemyStage::confirming) &&
+                (memory.frame_pool(start, 3) != nullptr) == (stage != AlchemyStage::confirming),
+            "only resting grindstone preview enables frame_instances and frame_pool");
+      std::uint32_t hero_word = 0;
+      check(memory.copy(k.owner.hero, &hero_word, 4), "record real hero dependency");
+    }
+    cache.finish(k, stage == AlchemyStage::confirming);
+  };
+  for (const auto stage :
+       {AlchemyStage::opening, AlchemyStage::refreshing, AlchemyStage::confirming}) {
+    auto& cache = stage == AlchemyStage::confirming ? confirmation_reads : preview_cache;
+    record_and_finish(stage, cache);
+    // Rotate SELF+0x1c and free-list nodes across frames.
+    put(self, 0x1c, address(f.other_hero.data()));
+    rotate(3, 3);
+    nodes[0] = nodes[1] = nodes[2] = {};
+    const bool hit =
+        cache.verify_prepared(k, grind_display_memory, stage == AlchemyStage::confirming);
+    check(hit == (stage != AlchemyStage::confirming),
+          "resting grindstone survives volatile SELF and pool rotation while confirmation rejects");
+    if (stage != AlchemyStage::confirming) {
+      // Drop reserve below 3 -> must miss with pool.reserve.
+      rotate(3, 2);
+      check(!cache.verify_prepared(k, grind_display_memory, false) &&
+                !std::strcmp(cache.miss().field, "pool.reserve"),
+            "resting grindstone rejects when pool reserve drops below required count");
+      // Fresh recording + real stock/hero change -> must miss.
+      record_and_finish(stage, cache);
+      const auto saved = f.hero[0];
+      f.hero[0] ^= 1;
+      check(!cache.verify_prepared(k, grind_display_memory, false),
+            "real stock/hero change still invalidates resting grindstone preview");
+      f.hero[0] = saved;
+    }
+    cache.invalidate();
+  }
+}
+
 void alchemy_refresh_after_symbol_changes(Fixture& f) {
   check(f.reset(0x0001, 2) && f.native_phase() && session.open(injected, 0x0001),
         "known healing potion in the alchemy selection");
@@ -4611,6 +4691,7 @@ int main(int argc, char** argv) {
   alchemy_actor_recording(f);
   alchemy_station_reader(f);
   alchemy_pool_recording(f);
+  grind_resting_preview_recording(f);
   for (auto change :
        {AlchemyChange::stock, AlchemyChange::symbol_and_stock, AlchemyChange::lost_recipe,
         AlchemyChange::lost_input, AlchemyChange::repeated_symbol})

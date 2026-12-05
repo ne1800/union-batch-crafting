@@ -65,8 +65,9 @@ inline Check verify_externals(const ReadOnlyMemory& memory,std::uint32_t parser)
   for(unsigned pass=0;pass<2;++pass){
     for(std::size_t i=0;i<bindings.size();++i){
       const auto& b=bindings[i];rs::detail::Symbol symbol{};
+      const auto fields=rs::detail::contract_fields(memory,b.type,b.check_offset);
       if(rs::detail::check_binding(memory,layout,b)!=rs::Issue::none||
-         rs::detail::lookup(memory,layout,b.symbol,symbol)!=rs::Issue::none||
+         rs::detail::lookup(memory,layout,b.symbol,symbol,fields)!=rs::Issue::none||
          rs::detail::name_matches(memory,symbol,b.name)!=rs::Issue::none)return {false,Issue::binding,0,b.symbol};
       if(symbol.type!=b.type||symbol.flags!=b.flags||symbol.elements!=b.elements||symbol.parent||
         (b.check_offset&&symbol.offset!=static_cast<std::uint32_t>(b.offset)))return {false,Issue::binding,0,b.symbol};
@@ -88,23 +89,23 @@ struct ModuleEvidence {
 // Also observed is only this partial closure; it excludes the new
 // sort/pool/visual paths and therefore produces no execution ticket.
 inline ModuleEvidence observe_modules(const ReadOnlyMemory& memory,const dep::Modules& modules,
-    const alchemy_flask_debit::Context& context) noexcept {
-  ModuleEvidence out;out.code=dep::verify_known_code(memory,modules,dep::expected_targets);
+    const alchemy_flask_debit::Context& context,const dep::VerificationPolicy& policy={}) noexcept {
+  ModuleEvidence out;out.code=dep::verify_known_code(memory,modules,dep::expected_targets,false,policy);
   if(!out.code.known_ranges_match){out.issue=Issue::module;return out;}
-  out.dispatch=dep::read_pending_facts(memory,modules);
+  out.dispatch=dep::read_pending_facts(memory,modules,dep::ReadDepth::reviewed_entry_points,policy);
   if(!out.dispatch.read_stable||!out.dispatch.allocator_boundary_verified||!out.dispatch.wrapper_dispatch_verified||
     !out.dispatch.engine_version_verified||!out.dispatch.item_known){out.issue=Issue::dispatch;return out;}
   // read_objects checks generic Game/World/Hero/Mob/Factory and
   // oCItem ClassDef bindings. No lab/flask profile release is used.
-  out.objects=dep::read_objects(memory,context);
+  out.objects=dep::read_objects(memory,context,policy.require_mob_binding);
   if(!out.objects.stable||!out.objects.flask_class_is_vob_item){out.issue=Issue::objects;return out;}
-  const auto again=dep::read_pending_facts(memory,modules);
+  const auto again=dep::read_pending_facts(memory,modules,dep::ReadDepth::reviewed_entry_points,policy);
   if(!again.read_stable||!again.allocator_boundary_verified||!again.wrapper_dispatch_verified||
-    !again.engine_version_verified||!dep::same(again.item,out.dispatch.item)||
+    !again.engine_version_verified||!dep::same(again.item,out.dispatch.item,policy.dndr_script)||
     again.allocator_entry!=out.dispatch.allocator_entry||again.allocator_forward!=out.dispatch.allocator_forward||
     again.wrapper_record!=out.dispatch.wrapper_record||again.engine_version_entry!=out.dispatch.engine_version_entry){out.issue=Issue::changed;return out;}
-  const auto code_after=dep::verify_known_code(memory,modules,dep::expected_targets);
-  const auto objects_after=dep::read_objects(memory,context);
+  const auto code_after=dep::verify_known_code(memory,modules,dep::expected_targets,false,policy);
+  const auto objects_after=dep::read_objects(memory,context,policy.require_mob_binding);
   if(!code_after.known_ranges_match||code_after.zbug_unpack_call!=out.code.zbug_unpack_call||code_after.zpe_init_call!=out.code.zpe_init_call||
     code_after.zpe_error_call!=out.code.zpe_error_call||code_after.ikarus_handler!=out.code.ikarus_handler||
     !objects_after.stable||!objects_after.flask_class_is_vob_item||objects_after.factory!=out.objects.factory){out.issue=Issue::changed;return out;}

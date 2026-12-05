@@ -124,12 +124,14 @@ public:
   static constexpr bool diagnostic_only = false;
   enum class Phase { idle, recording, replay, checking, published, failed };
   ReadSet() noexcept = default;
+  ~ReadSet() { release_frame_owner(); }
   ReadSet(const ReadSet&) = delete;
   ReadSet& operator=(const ReadSet&) = delete;
   bool begin(const ReadOnlyMemory& original, FrameSource frames, const FrameObservation& expected,
              std::uint32_t owner) noexcept {
     if (active_ || probing_)
       return reject(Issue::reentry);
+    release_frame_owner();
     original_ = original;
     frames_ = frames;
     expected_ = expected;
@@ -137,6 +139,13 @@ public:
     next_span_ = 0;
     index_.fill(0);
     page_heads_.fill(0);
+    frame_instances_checked_ = false;
+    frame_instances_source_ = nullptr;
+    frame_pool_source_ = nullptr;
+    active_pool_source_ = nullptr;
+    pool_probe_count_ = 0;
+    frame_instances_view_ = {this, &copy_frame_instance, original.precise_parser_reads};
+    frame_pool_view_ = {this, &copy_frame_pool, original.precise_parser_reads};
     issue_ = Issue::none;
     phase_ = Phase::recording;
     trace_ = Sha256{};
@@ -145,9 +154,18 @@ public:
     receipt_ = {};
     if (!original.read || !frames.observe || !valid_frame(expected, owner))
       return reject(Issue::scope);
+    if (original.frame_instances || original.frame_pool)
+      acquire_frame_owner();
     return current();
   }
-  ReadOnlyMemory memory() noexcept { return {this, &copy, original_.precise_parser_reads}; }
+  ReadOnlyMemory memory() noexcept {
+    return {this,
+            &copy,
+            original_.precise_parser_reads,
+            original_.frame_instances ? &frame_instances : nullptr,
+            original_.record_sites,
+            original_.frame_pool ? &frame_pool : nullptr};
+  }
   bool freeze() noexcept {
     if (active_ || phase_ != Phase::recording)
       return reject(active_ ? Issue::reentry : Issue::closed);
@@ -188,15 +206,16 @@ public:
       ++statistics_.final_reads;
       statistics_.final_bytes += span.length;
       const auto issue = pages ? static_cast<Issue>(index_[max_spans + i])
-                               : sample_span(original_, span, observer);
+                               : sample_span(span_reader(i), span, observer);
       if (issue != Issue::none)
         return reject(issue);
       hash.update_words(std::array{span.address, static_cast<std::uint32_t>(span.length)});
-      hash.update(bytes_.data() + span.offset, span.length);
+      hash.update(bytes_.data() + span_offset(span), span.length);
     }
     if (!current())
       return false;
     receipt_ = hash.finish();
+    release_frame_owner();
     original_ = {};
     phase_ = Phase::published;
     return true;
@@ -224,6 +243,7 @@ public:
     if (phase_ != Phase::failed)
       issue_ = value;
     phase_ = Phase::failed;
+    release_frame_owner();
     original_ = {};
     receipt_ = {};
     return false;
@@ -259,7 +279,7 @@ private:
   }
   Issue compare_final(const Span& span, const std::uint8_t* actual,
                       SealObserver observer) const noexcept {
-    if (actual && !std::memcmp(actual, bytes_.data() + span.offset, span.length))
+    if (actual && !std::memcmp(actual, bytes_.data() + span_offset(span), span.length))
       return Issue::none;
     if (observer.mismatch)
       observer.mismatch(observer.context, span.address, span.length, actual);
@@ -288,7 +308,7 @@ private:
       const auto available = max_span_bytes - start % max_span_bytes;
       if (head.length > available) {
         index_[max_spans + index_[first]] =
-            static_cast<std::uint16_t>(sample_span(original_, head, observer));
+            static_cast<std::uint16_t>(sample_span(span_reader(index_[first]), head, observer));
         if (phase_ != Phase::checking)
           return false;
         ++first;
@@ -311,7 +331,7 @@ private:
         const auto& span = spans_[index_[first]];
         const auto issue =
             copied ? compare_final(span, scratch_.data() + (span.address - start), observer)
-                   : sample_span(original_, span, observer);
+                   : sample_span(span_reader(index_[first]), span, observer);
         index_[max_spans + index_[first]] = static_cast<std::uint16_t>(issue);
         if (phase_ != Phase::checking)
           return false;
@@ -319,13 +339,97 @@ private:
     }
     return true;
   }
+  enum class SpanSource : std::uint8_t { original = 0, frame_instances = 1, frame_pool = 2 };
+  static constexpr std::uint32_t offset_mask = (1u << 30u) - 1u;
+  static_assert(byte_capacity <= offset_mask, "span offset leaves two bits for source");
+  static constexpr std::uint32_t span_offset(const Span& s) noexcept {
+    return s.offset & offset_mask;
+  }
+  static constexpr SpanSource span_source(const Span& s) noexcept {
+    return static_cast<SpanSource>(s.offset >> 30u);
+  }
+  static constexpr std::uint32_t pack_offset(std::size_t off, SpanSource src) noexcept {
+    return static_cast<std::uint32_t>(off) | (static_cast<std::uint32_t>(src) << 30u);
+  }
+  struct PoolProbe {
+    std::uint32_t pool = 0, required = 0;
+    const ReadOnlyMemory* source = nullptr;
+  };
+  void acquire_frame_owner() noexcept {
+    if (owns_frame_owner_)
+      return;
+    previous_frame_owner_ = active_frame_owner_;
+    active_frame_owner_ = this;
+    owns_frame_owner_ = true;
+  }
+  void release_frame_owner() noexcept {
+    if (!owns_frame_owner_)
+      return;
+    if (active_frame_owner_ == this)
+      active_frame_owner_ = previous_frame_owner_;
+    previous_frame_owner_ = nullptr;
+    owns_frame_owner_ = false;
+  }
+  const ReadOnlyMemory& span_reader(std::size_t i) const noexcept {
+    const auto kind = span_source(spans_[i]);
+    if (kind == SpanSource::frame_instances && frame_instances_source_)
+      return *frame_instances_source_;
+    if (kind == SpanSource::frame_pool && frame_pool_source_)
+      return *frame_pool_source_;
+    return original_;
+  }
+  const ReadOnlyMemory* source_for(SpanSource source) const noexcept {
+    if (source == SpanSource::frame_instances)
+      return frame_instances_source_;
+    if (source == SpanSource::frame_pool)
+      return active_pool_source_;
+    return &original_;
+  }
+  static const ReadOnlyMemory* frame_instances() noexcept {
+    auto* self = active_frame_owner_;
+    if (!self || (self->phase_ != Phase::recording && self->phase_ != Phase::replay) ||
+        !self->original_.frame_instances)
+      return nullptr;
+    if (self->phase_ == Phase::recording && !self->frame_instances_checked_) {
+      self->frame_instances_checked_ = true;
+      self->frame_instances_source_ = self->original_.frame_instances();
+    }
+    return self->frame_instances_source_ ? &self->frame_instances_view_ : nullptr;
+  }
+  static const ReadOnlyMemory* frame_pool(std::uint32_t pool, std::uint32_t required) noexcept {
+    auto* self = active_frame_owner_;
+    if (!self || (self->phase_ != Phase::recording && self->phase_ != Phase::replay) ||
+        !self->original_.frame_pool)
+      return nullptr;
+    for (std::size_t i = 0; i < self->pool_probe_count_; ++i)
+      if (self->pool_probes_[i].pool == pool && self->pool_probes_[i].required == required) {
+        self->active_pool_source_ = self->pool_probes_[i].source;
+        return self->active_pool_source_ ? &self->frame_pool_view_ : nullptr;
+      }
+    if (self->phase_ != Phase::recording || self->pool_probe_count_ == self->pool_probes_.size())
+      return nullptr;
+    const auto* src = self->original_.frame_pool(pool, required);
+    self->pool_probes_[self->pool_probe_count_++] = {pool, required, src};
+    if (src && !self->frame_pool_source_)
+      self->frame_pool_source_ = src;
+    self->active_pool_source_ = src;
+    return src ? &self->frame_pool_view_ : nullptr;
+  }
   static constexpr std::size_t index_size = max_spans * 2;
   static_assert(max_spans < UINT16_MAX && (index_size & (index_size - 1)) == 0,
                 "bounded hash table");
   static bool copy(void* context, std::uint32_t address, void* output, std::size_t size) noexcept {
-    return static_cast<ReadSet*>(context)->read(address, output, size);
+    return static_cast<ReadSet*>(context)->read(address, output, size, SpanSource::original);
   }
-  bool read(std::uint32_t address, void* output, std::size_t size) noexcept {
+  static bool copy_frame_instance(void* context, std::uint32_t address, void* output,
+                                  std::size_t size) noexcept {
+    return static_cast<ReadSet*>(context)->read(address, output, size, SpanSource::frame_instances);
+  }
+  static bool copy_frame_pool(void* context, std::uint32_t address, void* output,
+                              std::size_t size) noexcept {
+    return static_cast<ReadSet*>(context)->read(address, output, size, SpanSource::frame_pool);
+  }
+  bool read(std::uint32_t address, void* output, std::size_t size, SpanSource source) noexcept {
     if (active_ || probing_)
       return reject(Issue::reentry);
     if (phase_ != Phase::recording && phase_ != Phase::replay)
@@ -354,7 +458,7 @@ private:
     // Field and list traversals often revisit spans in first-observation order.
     if (next_span_ < statistics_.spans && spans_[next_span_].address == address &&
         spans_[next_span_].length == size)
-      return copy_private(next_span_, output, size);
+      return copy_private(next_span_, output, size, source);
     std::uint32_t mixed = address ^ (static_cast<std::uint32_t>(size) * 0x9e3779b9u);
     mixed ^= mixed >> 16;
     mixed *= 0x7feb352du;
@@ -367,43 +471,56 @@ private:
         const auto& span = spans_[entry - 1u];
         if (span.address != address || span.length != size)
           continue;
-        return copy_private(entry - 1u, output, size);
+        return copy_private(entry - 1u, output, size, source);
       }
-      return first_read(address, output, size, bucket);
+      return first_read(address, output, size, bucket, source);
     }
     return reject(Issue::span_limit);
   }
-  bool copy_private(std::size_t index, void* output, std::size_t size) noexcept {
+  bool copy_private(std::size_t index, void* output, std::size_t size, SpanSource source) noexcept {
+    const auto off = span_offset(spans_[index]);
+    if (phase_ == Phase::recording && source == SpanSource::original &&
+        span_source(spans_[index]) != SpanSource::original) {
+      if (frames_.before_private_read && !current())
+        return false;
+      if (!original_.copy(spans_[index].address, scratch_.data(), size) ||
+          std::memcmp(scratch_.data(), bytes_.data() + off, size) != 0)
+        return reject(Issue::overlap);
+      spans_[index].offset = pack_offset(off, SpanSource::original);
+    }
     next_span_ = index + 1;
-    const auto* source = bytes_.data() + spans_[index].offset;
+    const auto* data = bytes_.data() + off;
     switch (size) {
     case 4:
-      std::memcpy(output, source, 4);
+      std::memcpy(output, data, 4);
       break;
     case 8:
-      std::memcpy(output, source, 8);
+      std::memcpy(output, data, 8);
       break;
     case 12:
-      std::memcpy(output, source, 12);
+      std::memcpy(output, data, 12);
       break;
     default:
-      std::memcpy(output, source, size);
+      std::memcpy(output, data, size);
       break;
     }
     return after_private_copy();
   }
-  bool first_read(std::uint32_t address, void* output, std::size_t size,
-                  std::size_t bucket) noexcept {
+  bool first_read(std::uint32_t address, void* output, std::size_t size, std::size_t bucket,
+                  SpanSource source) noexcept {
     if (phase_ == Phase::replay)
       return reject(Issue::replay_miss);
     if (statistics_.spans == max_spans)
       return reject(Issue::span_limit);
     if (size > byte_capacity - statistics_.stored_bytes)
       return reject(Issue::byte_limit);
+    const auto* reader = source_for(source);
+    if (!reader)
+      return reject(Issue::unreadable);
     const auto offset = statistics_.stored_bytes;
     ++statistics_.first_reads;
     statistics_.first_bytes += size;
-    const Span span{address, static_cast<std::uint32_t>(offset), static_cast<std::uint16_t>(size),
+    const Span span{address, pack_offset(offset, source), static_cast<std::uint16_t>(size),
                     page_heads_[page_bucket(address, span_width(size))]};
     const bool grouped = WorldNodeReads::active();
     const bool needs_exact =
@@ -412,7 +529,7 @@ private:
       ExactRead exact(needs_exact);
       if (frames_.before_private_read && !current())
         return false;
-      if (!original_.copy(address, bytes_.data() + offset, size))
+      if (!reader->copy(address, bytes_.data() + offset, size))
         return reject(Issue::unreadable);
     }
     if (phase_ != Phase::recording || !current())
@@ -420,8 +537,8 @@ private:
     if ((!grouped || needs_exact) &&
         !visit_intersections(span, [&](const Span& old, auto low, auto high) {
           ++statistics_.overlaps;
-          return !std::memcmp(bytes_.data() + span.offset + (low - span.address),
-                              bytes_.data() + old.offset + (low - old.address),
+          return !std::memcmp(bytes_.data() + span_offset(span) + (low - span.address),
+                              bytes_.data() + span_offset(old) + (low - old.address),
                               static_cast<std::size_t>(high - low));
         }))
       return reject(Issue::overlap);
@@ -501,6 +618,14 @@ private:
   std::array<std::uint16_t, index_size> index_{};
   std::array<std::uint8_t, byte_capacity> bytes_{};
   std::array<std::uint8_t, max_span_bytes> scratch_{};
+  inline static thread_local ReadSet* active_frame_owner_ = nullptr;
+  ReadSet* previous_frame_owner_ = nullptr;
+  bool owns_frame_owner_ = false, frame_instances_checked_ = false;
+  const ReadOnlyMemory *frame_instances_source_ = nullptr, *frame_pool_source_ = nullptr,
+                       *active_pool_source_ = nullptr;
+  ReadOnlyMemory frame_instances_view_{}, frame_pool_view_{};
+  std::array<PoolProbe, 8> pool_probes_{};
+  std::size_t pool_probe_count_ = 0;
 };
 
 inline bool same_item_result(const grind_item_runtime::Evidence& a,

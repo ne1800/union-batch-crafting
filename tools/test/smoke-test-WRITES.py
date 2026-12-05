@@ -292,6 +292,7 @@ def main() -> None:
     if args.crafting:
         files += [build / name for name in extra_tests]
         files.append(build / "ubc_cool_predebit_test_host.dll")
+        files.append(build / "ubc_ingredient_unpack_host_tests.exe")
         files.append(build / "ubc_windows_union_shared_hook_tests.exe")
         if (
             not (build / "ubc_mock_shw32.dll").is_file()
@@ -594,6 +595,21 @@ def main() -> None:
                 )
                 print(
                     run([str(payload / "ubc_crafting_effect_guard_tests.exe")]),
+                    flush=True,
+                )
+                dndr_dat = (
+                    args.local_facts[0].absolute().parent.parent
+                    / "_work/Data/Scripts/_compiled/GOTHIC.DAT"
+                ).resolve(strict=True)
+                print(
+                    run(
+                        [
+                            str(payload / "ubc_ingredient_unpack_host_tests.exe"),
+                            "--local-files",
+                            *cool_files,
+                            windows_path(dndr_dat),
+                        ]
+                    ),
                     flush=True,
                 )
                 for mode in (
