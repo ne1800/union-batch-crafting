@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.80** TODO: describe the change for players.
+
 - **0.0.79** Shared dialogue hooks are an experimental opt-in (`SharedHooks=1`) for Union 1.0m. With the default `SharedHooks=0`, the plugin checks both dialogue call sites. If another plugin redirects either call, affected stations keep the original menu and show a hint.
 
 - **0.0.78** The anvil and grindstone catch inventory unpacking faults. If the result is uncertain, a warning appears on station visits. Quantity orders unlock when a saved game or a new game finishes loading. Travelling between areas keeps the lock in place.
@@ -61,6 +63,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.80** TODO: die Änderung für Spieler beschreiben.
 
 - **0.0.79** Geteilte Dialog-Hooks sind mit Union 1.0m als experimentelles Opt-in verfügbar (`SharedHooks=1`). Mit dem Standardwert `SharedHooks=0` prüft das Plugin beide Dialog-Aufrufstellen. Leitet ein anderes Plugin einen der Aufrufe um, behalten betroffene Stationen das Originalmenü und zeigen einen Hinweis.
 
