@@ -1304,11 +1304,25 @@ void shared_add_fallback_cases(Fixture& f) {
   original_add = engine_add;
 }
 
+DWORD unpack_exception = 0;
 void* __thiscall fault_create(void*, const void*) {
-  RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, nullptr);
+  RaiseException(unpack_exception, 0, 0, nullptr);
   return nullptr;
 }
-void __thiscall fault_category(void*) { RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, nullptr); }
+void __thiscall fault_category(void*) { RaiseException(unpack_exception, 0, 0, nullptr); }
+
+bool unpack_fault_propagates(bool create) {
+  __try {
+    if (create)
+      inventory_unpack::create(fault_create, nullptr, nullptr);
+    else
+      inventory_unpack::category(fault_category, nullptr);
+  } __except (GetExceptionCode() == unpack_exception ? EXCEPTION_EXECUTE_HANDLER
+                                                     : EXCEPTION_CONTINUE_SEARCH) {
+    return true;
+  }
+  return false;
+}
 
 void hook_conflict_hint_case(Fixture& f) {
   check(f.reset(0x2001) && f.native_phase(), "original dialogue hint fixture");
@@ -1330,9 +1344,18 @@ void hook_conflict_hint_case(Fixture& f) {
 void inventory_unpack_cases(Fixture& f) {
   using Result = ubc::InventoryPreparation;
   using Screen = ubc::CraftingGuardUi;
-  check(!inventory_unpack::create(fault_create, nullptr, nullptr) &&
-            !inventory_unpack::category(fault_category, nullptr),
-        "both engine call boundaries catch a Windows access violation");
+  for (const DWORD code : {EXCEPTION_ACCESS_VIOLATION, EXCEPTION_IN_PAGE_ERROR}) {
+    unpack_exception = code;
+    check(!inventory_unpack::create(fault_create, nullptr, nullptr) &&
+              !inventory_unpack::category(fault_category, nullptr),
+          "both unpack calls report a memory access fault");
+  }
+  for (const DWORD code : {EXCEPTION_BREAKPOINT, EXCEPTION_SINGLE_STEP, EXCEPTION_GUARD_PAGE,
+                           EXCEPTION_STACK_OVERFLOW}) {
+    unpack_exception = code;
+    check(unpack_fault_propagates(true) && unpack_fault_propagates(false),
+          "both unpack calls propagate the original structured exception");
+  }
   check(f.reset(0x2001) && f.native_phase(), "verified subsequent saw order is available");
   const auto request = handoff.request();
   const ubc::CraftingResultBinding binding{
@@ -1379,6 +1402,16 @@ void inventory_unpack_cases(Fixture& f) {
   check(adapter_failed(), "new game keeps the lock until completion");
   Game_LoadEnd_NewGame();
   check(!adapter_failed(), "a completed new game clears the unpack lock");
+  finish_inventory_preparation(station, Result::uncertain);
+  Game_LoadBegin_NewGame();
+  Game_LoadBegin_ChangeLevel();
+  Game_LoadEnd_NewGame();
+  check(adapter_failed(), "travel interrupts a new game without unlocking the inventory");
+  Game_LoadBegin_NewGame();
+  Game_LoadEnd_NewGame();
+  check(!adapter_failed() && result_guard.begin(request, binding),
+        "the next complete new game admits an order after interrupted loading");
+  result_guard = {};
   result_guard.fail(ubc::CraftingResultIssue::restore);
   Game_LoadBegin_SaveGame();
   Game_LoadEnd_SaveGame();

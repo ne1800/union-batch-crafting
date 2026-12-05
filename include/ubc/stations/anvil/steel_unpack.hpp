@@ -27,7 +27,7 @@ public:
 
   template <class Route, class Unpack, class Current>
   Result prepare(const ReadOnlyMemory& memory, std::uint32_t hero, Route bind, Unpack unpack,
-                 Current current) noexcept {
+                 Current current) {
     if (attempted_)
       return outcome_ == Result::prepared ? Result::untouched : outcome_;
     attempted_ = true;

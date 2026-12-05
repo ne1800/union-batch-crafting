@@ -121,7 +121,7 @@ public:
   // An exclusively packed stack has no native weapon object to inspect yet.
   template <class Resolve, class Unpack>
   InventoryPreparation prepare_inventory(const ReadOnlyMemory& memory, std::uint32_t hero,
-                                         Resolve resolve, Unpack unpack) noexcept {
+                                         Resolve resolve, Unpack unpack) {
     using Result = InventoryPreparation;
     if (!valid_ || capturing_ || !hero)
       return Result::original;
