@@ -113,6 +113,61 @@ void packed_order() {
   REQUIRE(!packed("ITFOMUTTONRAW:1E").unambiguous);
   REQUIRE(!packed("", Hand::right_pan, {6719, 1}, item, pan_full.object).unambiguous);
   REQUIRE(!packed("", Hand::right_pan, {6719, 1}, raw.object, item).unambiguous);
+
+  // Realistic PutInInv behavior: packed ITFOMUTTON:3 stays in packString while piece 1 and 2
+  // create and increment a listed ITFOMUTTON stack (0+3 -> 1+3 -> 2+3).
+  auto packed_two = [&](const char* entries, Hand hand, Listed first, Listed second,
+                        std::uint32_t anchor = 0, std::uint32_t prop = 0) {
+    bytes.fill(0);
+    const auto length = std::strlen(entries);
+    put(header, hero);
+    put(header + 4, 1);
+    put(header + 20, 0x82e6f0);
+    put(header + 28, text);
+    put(header + 32, static_cast<unsigned>(length));
+    std::memcpy(bytes.data() + text, entries, length + 1);
+    std::uint32_t head = 0;
+    if (second.symbol) {
+      put(node + 16 + 4, item + 0x400);
+      put(node + 16 + 8, head);
+      put(item + 0x400 + 0x32c, second.amount);
+      put(item + 0x400 + 0x330, second.symbol);
+      head = node + 16;
+    }
+    if (first.symbol) {
+      put(node + 4, item);
+      put(node + 8, head);
+      put(item + 0x32c, first.amount);
+      put(item + 0x330, first.symbol);
+      head = node;
+    }
+    put(header + 16, head);
+    const auto inv =
+        ubc::read_packed_inventory({nullptr, read}, hero, stove_items, true, workspace);
+    return stock_from(inv, workspace, hand, stove, anchor, prop);
+  };
+  auto start_mix = packed_two("ITFOMUTTONRAW:2,ITFOMUTTON:3", Hand::empty, {}, {});
+  Order mix_order;
+  REQUIRE(maximum(start_mix, Station::stove) == 2 && mix_order.open(start_mix, 2, Station::stove));
+  for (unsigned i = 0; i < 2; ++i) {
+    const auto rem_raw = i == 0 ? Listed{6719, 1} : Listed{};
+    const auto prev_cooked = i == 0 ? Listed{} : Listed{6721, i};
+    const auto next_cooked = Listed{6721, i + 1};
+    REQUIRE(mix_order.start(start_mix));
+    auto res = packed_two("ITFOMUTTON:3", Hand::reserved, rem_raw, prev_cooked, raw.object);
+    REQUIRE(mix_order.observe(Witness::reservation, res, 10 * i));
+    auto cr = packed_two("ITFOMUTTON:3", Hand::right_pan, rem_raw, prev_cooked, raw.object,
+                         pan_full.object);
+    REQUIRE(mix_order.observe(Witness::create, cr, 10 * i + 1, mounting));
+    auto ex = packed_two("ITFOMUTTON:3", Hand::left_cooked, rem_raw, prev_cooked, cooked.object);
+    REQUIRE(mix_order.observe(Witness::exchange, ex, 10 * i + 2, rising));
+    start_mix = packed_two("ITFOMUTTON:3", Hand::empty, rem_raw, next_cooked);
+    REQUIRE(start_mix.unambiguous && start_mix.output_count == static_cast<int>(3 + i + 1));
+    REQUIRE(mix_order.observe(Witness::remove, start_mix, 10 * i + 3, rising));
+    REQUIRE(mix_order.observe(Witness::end, start_mix, 10 * i + 4));
+    REQUIRE(mix_order.observe(Witness::neutral, start_mix, 10 * i + 5));
+  }
+  REQUIRE(mix_order.completed() == 2 && !mix_order.active());
 }
 
 void stored_pans_block_orders() {
