@@ -51,6 +51,7 @@ struct AlchemyPreparation {
   Capture catalogue{};
   std::size_t next = 0;
   std::uint64_t last = 0, input = 0;
+  std::optional<std::uint64_t> recaptured_generation;
   AlchemyStage stage{};
   bool usable = false;
 
@@ -158,13 +159,15 @@ struct AlchemyPreparation {
   template <class Read> bool recapture_changed_symbol(const Context& c, Read read) noexcept {
     const auto miss = dependencies().miss();
     if (stage != AlchemyStage::refreshing || session.phase() != Phase::selecting || !usable ||
-        !same_context(bound, c) || input != grind_preview_input_serial ||
-        !(key == preview_key(c)) || std::strcmp(miss.reason, "bytes") ||
-        std::strcmp(miss.field, "parser.symbol"))
+        recaptured_generation == key.owner.generation || !same_context(bound, c) ||
+        input != grind_preview_input_serial || !(key == preview_key(c)) ||
+        std::strcmp(miss.reason, "bytes") || std::strcmp(miss.field, "parser.symbol"))
       return false;
 
-    // A parser symbol can change between the staged rows. Sample the whole catalogue
-    // on this frame and verify every dependency again before exposing the new snapshot.
+    // The first mismatch in address order is a symbol. Other dependencies, including
+    // stock, may have changed too. Read and verify them all once per menu opening.
+    recaptured_generation = key.owner.generation;
+    const auto started = grind_counter();
     {
       PreviewRecording recording(dependencies(), key);
       catalogue = read();
@@ -172,7 +175,13 @@ struct AlchemyPreparation {
     }
     dependencies().finish(key, false);
     next = steps;
-    return publish(c);
+    const bool verified = publish(c);
+    char fields[144]{};
+    std::snprintf(
+        fields, sizeof(fields), R"(,"elapsed_us":%llu,"subject":%u,"length":%u,"offset":%u)",
+        grind_microseconds(started, grind_counter()), miss.subject, miss.length, miss.offset);
+    event("catalogue_symbol_recapture", static_cast<int>(c.kind), verified, fields);
+    return verified;
   }
   Capture finish(const Context& c) noexcept {
     if (publish(c))
@@ -387,7 +396,9 @@ Capture capture_opening(const Context& c, ubc::BowMenuTrace* trace) noexcept {
   return result;
 }
 
-bool refresh_menu_preview(const Context& c, uidiag::Frame& diagnostic) noexcept {
+template <class ReadAlchemy>
+bool refresh_menu_preview(const Context& c, uidiag::Frame& diagnostic,
+                          ReadAlchemy read_alchemy) noexcept {
   const auto started = c.kind == cat::Station::grind ? grind_counter() : 0;
   const auto before = preview_key(c);
   const auto input = grind_preview_input_serial;
@@ -427,8 +438,7 @@ bool refresh_menu_preview(const Context& c, uidiag::Frame& diagnostic) noexcept 
           diagnostic.captured = GetTickCount64();
           return false;
         }
-        if (!alchemy_preparation.recapture_changed_symbol(c, [&] { return capture(c); }) ||
-            !still_current()) {
+        if (!alchemy_preparation.recapture_changed_symbol(c, read_alchemy) || !still_current()) {
           alchemy_preparation.reject_refresh();
           diagnostic.captured = GetTickCount64();
           return true;
@@ -967,7 +977,8 @@ static void run_crafting_frame() {
         diagnostic.capturing = GetTickCount64();
         // A stock or knowledge change before closing must return focus to the
         // live menu. A successful display check never supplies the restored order.
-        const bool current_preview = refresh_menu_preview(c, diagnostic);
+        const bool current_preview =
+            refresh_menu_preview(c, diagnostic, [&] { return capture(c); });
         const bool confirming =
             current_preview && session.phase() == Phase::ready && session.armed();
         const bool preparing =
