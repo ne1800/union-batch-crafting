@@ -4,7 +4,7 @@
 
 ## English
 
-- **0.0.81** In Marcello L’Hiver you can form blades from split hot steel and upgrade bows using split leather without opening your inventory first. The leather bench also accepts split sheepskins. The saw can use split cold steel while hot steel is packed.
+- **0.0.81** In Marcello L’Hiver you can form blades from split hot steel and upgrade bows using split leather without opening your inventory first. The leather bench also accepts split sheepskins. The saw can use split cold steel while hot steel is packed. The cooling tub also shows the advice to take one hot blade per visit more prominently.
 
 - **0.0.80** The anvil and grindstone now pass debugger and stack exceptions on to Windows when unpacking inventory. The cooling guide explains when selecting both remaining hot blades can cost one blade and how to avoid the extra debit. In this version, if the forge shows a maximum of zero after heating, open and close the inventory before forming blades.
 
@@ -66,7 +66,7 @@
 
 ## Deutsch
 
-- **0.0.81** In Marcello L’Hiver kannst du Klingen aus geteiltem heißem Rohstahl formen und Bögen mit geteiltem Leder verbessern, ohne vorher das Inventar zu öffnen. Die Lederbank verarbeitet auch geteilte Schafsfelle. Die Säge kann geteilten kalten Rohstahl verwenden, wenn heißer Rohstahl im Packbestand liegt.
+- **0.0.81** In Marcello L’Hiver kannst du Klingen aus geteiltem heißem Rohstahl formen und Bögen mit geteiltem Leder verbessern, ohne vorher das Inventar zu öffnen. Die Lederbank verarbeitet auch geteilte Schafsfelle. Die Säge kann geteilten kalten Rohstahl verwenden, wenn heißer Rohstahl im Packbestand liegt. An der Kühlwanne ist der Hinweis „eine heiße Klinge pro Besuch“ besser sichtbar.
 
 - **0.0.80** Amboss und Schleifstein reichen Debug- und Stapelausnahmen beim Entpacken des Inventars an Windows weiter. Die Stationsanleitung erklärt, wann beim Kühlen der letzten zwei heißen Klingen eine verloren gehen kann und wie du den Vorentzug vermeidest. Zeigt die Esse in dieser Version nach dem Erhitzen Maximum null, öffne und schließe vor dem Formen einmal das Inventar.
 
