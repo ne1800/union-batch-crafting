@@ -42,6 +42,8 @@ On a recipe blocked by a safety check, A or Enter opens the original dialogue fo
 
 In Marcello L’Hiver, you can go straight from heating steel to forming blades. If Gothic lists two hot billets and keeps one packed, the forge offers three. The bow bench also counts split leather. With two pieces listed and four packed, six pieces count towards the recipe. Split sheepskins can be turned into leather. The saw distinguishes cold steel from packed hot steel.
 
+At the grindstone, a learned recipe for a weapon you do not own shows a maximum of zero and the reason “[missing ingredients]”.
+
 At the anvil and grindstone, a failed inventory check before unpacking leaves you in the original dialogue for that visit. If any station starts unpacking and UBC cannot verify the result, it locks quantity menus at all stations and repeats a warning on each visit. Quit without saving and load an earlier save. Loading a save or starting a new game clears this lock. Travelling to another area keeps it active.
 
 The `>` arrow marks the active control. When you edit an amount, `[x]` marks the selected recipe in the list. Page Up adds five and Page Down subtracts five. An ingredient marked as held counts toward the amount used.

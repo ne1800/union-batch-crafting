@@ -42,6 +42,8 @@ Scheitert eine Sicherheitsprüfung, öffnet A oder Enter auf dem Rezept den Orig
 
 In Marcello L’Hiver kannst du nach dem Erhitzen direkt Klingen formen. Sind zwei heiße Rohstähle gelistet und einer gepackt, bietet die Esse drei an. Die Bogenbank berücksichtigt auch geteiltes Leder. Zwei gelistete und vier gepackte Stücke ergeben sechs für das Rezept. Geteilte Schafsfelle lassen sich zu Leder verarbeiten. Die Säge unterscheidet kalten Rohstahl vom gepackten heißen Rohstahl.
 
+Am Schleifstein zeigt ein gelerntes Rezept für eine Waffe, die du nicht besitzt, das Maximum null und den Grund „[Zutaten fehlen]“.
+
 Scheitert die Inventarprüfung am Amboss oder Schleifstein vor dem Entpacken, bleibt für diesen Besuch der Originaldialog offen. Hat eine Station mit dem Entpacken begonnen und kann UBC das Ergebnis nicht bestätigen, sperrt es die Mengenmenüs an allen Stationen. Bei jedem Besuch erscheint ein Hinweis. Beende das Spiel ohne zu speichern und lade einen früheren Spielstand. Die Sperre endet beim Laden eines Spielstands oder beim Start eines neuen Spiels. Ein Gebietswechsel erhält sie.
 
 Der Pfeil `>` zeigt das aktive Feld. Beim Einstellen der Menge markiert `[x]` das gewählte Rezept in der Liste. Bild auf erhöht die Menge um fünf, Bild ab verringert sie um fünf. Eine Zutat aus der Hand zählt zur angezeigten Verbrauchsmenge.
