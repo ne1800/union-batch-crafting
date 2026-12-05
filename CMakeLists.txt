@@ -693,7 +693,7 @@ if(WIN32)
         src/plugin/crafting/context.cpp
         src/plugin/crafting/player_contracts.cpp
         src/plugin/crafting/stations.cpp
-        src/plugin/crafting/anvil.cpp
+        src/plugin/crafting/ingredient_unpack.cpp
         src/plugin/crafting/cooling.cpp
         src/plugin/crafting/grinding.cpp
         src/plugin/crafting/diagnostics.cpp

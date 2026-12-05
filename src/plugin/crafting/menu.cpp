@@ -6,7 +6,7 @@ namespace ubc_native {
 namespace {
 // A rejected view also defers notices until the player leaves this station.
 std::uint32_t rejected_view_station = 0;
-Context checked_anvil{}, checked_grind{};
+Context checked_ingredients{}, checked_grind{};
 struct ScreenNotice {
   Context visit{};
   bool pending = false;
@@ -571,12 +571,13 @@ bool finish_inventory_preparation(const Context& c, ubc::InventoryPreparation re
 }
 
 void inventory_unpack::interrupted() noexcept {
+  unpack_notice = {{}, true};
   result_guard.fail(ubc::CraftingResultIssue::inventory_unpack);
 }
 
 void inventory_loaded() noexcept {
-  reset_anvil_inventory();
-  checked_anvil = checked_grind = {};
+  reset_ingredient_inventory();
+  checked_ingredients = checked_grind = {};
   original_station = rejected_view_station = 0;
   unpack_notice = {};
   if (result_guard.unpack_locked()) {
@@ -819,9 +820,9 @@ static void run_crafting_frame() {
       disabled = true;
     const auto c = context();
     check_suspended_notice(c);
-    if (left_station(checked_anvil, c)) {
-      leave_anvil_inventory();
-      checked_anvil = {};
+    if (left_station(checked_ingredients, c)) {
+      leave_ingredient_inventory();
+      checked_ingredients = {};
     }
     if (left_station(checked_grind, c))
       checked_grind = {};
@@ -1108,18 +1109,20 @@ static void run_crafting_frame() {
           // now exists. The original dialog is still visible.
           if (!disabled && !dndr_active)
             initialize_cool(c);
-          if (!disabled && !dndr_active && c.kind == cat::Station::anvil) {
-            checked_anvil = c;
-            if (finish_inventory_preparation(c, prepare_anvil_inventory(c))) {
-              return;
-            }
-          }
           const auto opening_serial = grind_preview_input_serial;
           if (staging && !disabled && alchemy_preparation.advance(c, AlchemyStage::opening)) {
             return;
           }
           const auto captured =
               staging && !disabled ? alchemy_preparation.finish(c) : capture_opening(c, bow_trace);
+          if (!disabled && c.kind != cat::Station::grind && !checked_ingredients.station) {
+            checked_ingredients = c;
+            if (finish_inventory_preparation(c,
+                                             prepare_ingredient_inventory(c, captured.snapshot))) {
+              // The recipe menu must take a fresh snapshot after a native inventory call.
+              return;
+            }
+          }
           if (bow_trace) {
             bow_trace->equal("session.generation", 1,
                              session.accepts_generation(captured.snapshot.key.generation));

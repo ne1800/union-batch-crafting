@@ -109,6 +109,34 @@ void packed() {
   inv.packed_occurrences[0] = 2;
   REQUIRE(maximum(stock_from(inv, work, Hand::empty)) == 0);
 }
+void mixed_animation_stock() {
+  static ubc::PackedInventoryWorkspace work{};
+  for (const auto& station : {smithy, pan, stove}) {
+    ubc::PackedInventorySnapshotT<3> inv;
+    inv.target_count = station.kind == Station::stove ? 3 : 2;
+    inv.storage_totals_known = inv.snapshot_unchanged = inv.stable_boundary_verified = true;
+    inv.mixed_representation[0] = true;
+    inv.listed_occurrences[0] = inv.packed_occurrences[0] = 1;
+    inv.listed[0] = 2;
+    inv.packed[0] = 1;
+    const auto ready = [&] { return stock_from(inv, work, Hand::empty, station); };
+    REQUIRE(ready().mixed_storage && maximum(ready()) == 0);
+    REQUIRE(!stock_from(inv, work, Hand::reserved, station).mixed_storage);
+    inv.mixed_representation[1] = true;
+    REQUIRE(!ready().mixed_storage);
+    inv.mixed_representation[1] = false;
+    inv.has_active_marker[0] = true;
+    REQUIRE(!ready().mixed_storage);
+    inv.has_active_marker[0] = false;
+    if (station.kind == Station::stove) {
+      inv.listed_occurrences[2] = 1;
+      REQUIRE(!ready().mixed_storage);
+      inv.listed_occurrences[2] = 0;
+    }
+    inv.packed_occurrences[0] = 0;
+    REQUIRE(!ready().mixed_storage);
+  }
+}
 void input_dispatch() {
   constexpr std::uint32_t plugin = 0x10001000, menu = 0x10002000, movement = 0x695550;
   const auto executable_module = [&](std::uint32_t address) { return address == plugin; };
@@ -213,6 +241,7 @@ int main() {
   replay(1, 4, INT32_MAX - 1);
   faults();
   packed();
+  mixed_animation_stock();
   input_dispatch();
   menu();
   return_focus();

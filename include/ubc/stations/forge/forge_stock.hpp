@@ -78,9 +78,17 @@ inline Stock stock_from(const PackedInventorySnapshotT<N>& inv,
   if (inv.target_count != (profile.kind == Station::stove ? 3u : 2u) || inv.target_count > N)
     return out;
   for (std::size_t i = 0; i < profile.items.size(); ++i)
-    if (inv.mixed_representation[i] || inv.packed_occurrences[i] > 1 ||
-        inv.listed_occurrences[i] > 1 || inv.has_active_marker[i])
+    if (inv.packed_occurrences[i] > 1 || inv.listed_occurrences[i] > 1 || inv.has_active_marker[i])
       return out;
+  if (inv.mixed_representation[0] || inv.mixed_representation[1]) {
+    const auto i = inv.mixed_representation[0] ? 0u : 1u;
+    out.mixed_storage = hand == Hand::empty && !inv.mixed_representation[1 - i] &&
+                        inv.listed_occurrences[i] == 1 && inv.packed_occurrences[i] == 1 &&
+                        inv.listed[i] > 0 && inv.packed[i] > 0 &&
+                        (profile.kind != Station::stove ||
+                         (!inv.listed_occurrences[2] && !inv.packed_occurrences[2]));
+    return out;
+  }
   // Compare all unrelated entries, including packed names, amounts and equipped markers.
   // Removing a material entry can change list links and packed-string offsets.
   Sha256 digest;

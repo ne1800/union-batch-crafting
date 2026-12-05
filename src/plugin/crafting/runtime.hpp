@@ -5,7 +5,7 @@
 namespace ubc_native {
 #ifdef UBC_ENABLE_DNDR
 void install_forge() noexcept;
-void forge_frame() noexcept;
+void forge_frame();
 void retry_forge_context_cleanup() noexcept;
 void forge_leave_world() noexcept;
 bool forge_event(void* menu, int key) noexcept;
@@ -203,10 +203,17 @@ bool grind_frame_capture_quiet() noexcept;
 std::uint64_t next_grind_serial() noexcept;
 bool grind_modules_current() noexcept;
 void initialize_grind(const Context& c) noexcept;
-void leave_anvil_inventory() noexcept;
-void reset_anvil_inventory() noexcept;
+void leave_ingredient_inventory() noexcept;
+void reset_ingredient_inventory() noexcept;
+#ifdef UBC_ENABLE_DNDR
+ubc::InventoryPreparation
+prepare_animation_inventory(const Context& c,
+                            const std::array<ubc::PackedInventoryTarget, 2>& items,
+                            bool (*station_ready)());
+#endif
 void inventory_loaded() noexcept;
-ubc::InventoryPreparation prepare_anvil_inventory(const Context& c);
+ubc::InventoryPreparation prepare_ingredient_inventory(const Context& c,
+                                                       const ubc::CraftingSnapshot& snapshot);
 ubc::InventoryPreparation unpack_grind_inventory(const Context& c);
 bool report_grind_preview(const GrindPreviewLease& value) noexcept;
 void measure_grind_preview(const Context& c) noexcept;

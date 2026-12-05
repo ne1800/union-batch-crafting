@@ -161,16 +161,16 @@ inline void number(Sha256& hash, std::uint32_t value) noexcept {
     bytes[i] = static_cast<std::uint8_t>(value >> (i * 8));
   hash.update(bytes.data(), bytes.size());
 }
-// The native search name must appear exactly once in the ENTIRE pack
-// string. Also PRE_ITMISWORDRAWHOT or ITMISWORDRAWHOT_EXTRA are collisions.
-inline bool canonical_pack(const std::uint8_t* bytes, std::uint32_t length,
-                           std::int32_t amount) noexcept {
-  constexpr std::size_t name_size = sizeof("ITMISWORDRAWHOT") - 1;
-  if (!bytes || !length || length > max_packed_inventory_bytes || amount <= 0)
+// Native lookup uses a substring. Reject prefixes and suffixes even in unrelated entries.
+inline bool canonical_pack(const std::uint8_t* bytes, std::uint32_t length, std::int32_t amount,
+                           std::string_view name = target.name) noexcept {
+  const auto name_size = name.size();
+  if (!bytes || !length || length > max_packed_inventory_bytes || amount <= 0 || !name_size ||
+      name_size > 63)
     return false;
   std::size_t position = 0, matches = 0;
   for (std::size_t at = 0; at + name_size <= length; ++at)
-    if (std::memcmp(bytes + at, target.name, name_size) == 0) {
+    if (std::memcmp(bytes + at, name.data(), name_size) == 0) {
       position = at;
       ++matches;
     }
