@@ -614,7 +614,7 @@ void show_unpack_notice(const Context& c, ULONGLONG now) noexcept {
 
 bool finish_inventory_preparation(const Context& c, ubc::InventoryPreparation result) noexcept {
   using Result = ubc::InventoryPreparation;
-  if (result == Result::prepared) {
+  if ((result = unpack_lock_test(c, result, preview_cache)) == Result::prepared) {
     // finish() has consumed the staged alchemy rows. Their recorded inventory
     // dependencies also belong to the old opening, even if the totals match.
     preview_cache.invalidate();

@@ -777,6 +777,55 @@ if(WIN32)
                 ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/dndr-test"
         )
     endif()
+    option(
+        UBC_UNPACK_LOCK_WORLD_TEST
+        "Build the opt-in unpack-lock world test DLL"
+        OFF
+    )
+    if(UBC_UNPACK_LOCK_WORLD_TEST)
+        add_player_plugin(UnionBatchCraftingUnpackLockTest)
+        target_compile_definitions(
+            UnionBatchCraftingUnpackLockTest
+            PRIVATE UBC_UNPACK_LOCK_WORLD_TEST
+        )
+        set_target_properties(
+            UnionBatchCraftingUnpackLockTest
+            PROPERTIES
+                OUTPUT_NAME UnionBatchCraftingExtended
+                RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/unpack-lock-test"
+                ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/unpack-lock-test"
+        )
+        add_executable(
+            ubc_unpack_lock_world_test_tests
+            tests/native/engine/crafting_effect_guard_tests.cpp
+            src/ui/native_crafting_ui.cpp
+            src/ui/native_selection_ui.cpp
+            src/bridges/frame_bridge.cpp
+            src/bridges/batch_call_bridge.cpp
+            src/writers/alchemy_extra_writer.cpp
+            src/bridges/alchemy_flask_debit_bridge.cpp
+            src/bridges/cool_predebit_bridge.cpp
+            src/writers/spirit_writer.cpp
+            src/bridges/spirit_flask_debit_bridge.cpp
+        )
+        target_include_directories(
+            ubc_unpack_lock_world_test_tests
+            PRIVATE include
+        )
+        target_compile_definitions(
+            ubc_unpack_lock_world_test_tests
+            PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UBC_UNPACK_LOCK_WORLD_TEST
+        )
+        target_link_libraries(
+            ubc_unpack_lock_world_test_tests
+            PRIVATE kernel32 user32
+        )
+        target_compile_options(ubc_unpack_lock_world_test_tests PRIVATE /W4 /WX)
+        target_link_options(
+            ubc_unpack_lock_world_test_tests
+            PRIVATE /Brepro /INCREMENTAL:NO
+        )
+    endif()
     add_executable(
         ubc_crafting_effect_guard_tests
         tests/native/engine/crafting_effect_guard_tests.cpp

@@ -350,6 +350,11 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
       tolerant_scripts = ubc::player_campaign::read_tolerant_scripts(ini, GetPrivateProfileIntW);
       read_shared_hooks_option(ini);
       execution_enabled = true;
+#ifdef UBC_UNPACK_LOCK_WORLD_TEST
+      inject_unpack_uncertain_once =
+          w::consume_marker(instance, L"UnionBatchCraftingExtended.enable-once",
+                            "EXTENDED_UNPACK_UNCERTAIN_ONCE_V1\n");
+#endif
     }
 #else
     if (w::target_matches()) {

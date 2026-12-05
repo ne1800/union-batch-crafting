@@ -308,4 +308,25 @@ void __fastcall observe_choice(void* manager, void* choice);
 void __fastcall observe_start(void* mob, void*, void* npc);
 void __fastcall observe_end(void* mob, void*, void* npc, int flag);
 
+#ifdef UBC_UNPACK_LOCK_WORLD_TEST
+inline bool inject_unpack_uncertain_once = false;
+template <class Cache>
+inline ubc::InventoryPreparation
+unpack_lock_test(const Context& c, ubc::InventoryPreparation result, Cache& cache) noexcept {
+  if (result == ubc::InventoryPreparation::prepared && inject_unpack_uncertain_once) {
+    inject_unpack_uncertain_once = false;
+    cache.invalidate();
+    event("unpack_uncertain_injected", static_cast<int>(c.kind));
+    return ubc::InventoryPreparation::uncertain;
+  }
+  return result;
+}
+#else
+template <class Cache>
+inline ubc::InventoryPreparation unpack_lock_test(const Context&, ubc::InventoryPreparation result,
+                                                  Cache&) noexcept {
+  return result;
+}
+#endif
+
 } // namespace ubc_native
