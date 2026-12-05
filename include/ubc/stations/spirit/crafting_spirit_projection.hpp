@@ -264,7 +264,8 @@ inline CraftingSnapshot project_capture(const RecipeCatalogueCapture& base,
   const auto& k = first.key;
   const auto& sd = spirit.recipe.diagnostic;
   // Extra rows can come from an earlier display frame. Each capture checks
-  // SELF internally. Base and spirit still share the same synchronous capture.
+  // SELF internally. Compare spirit directly to the synchronous base evidence:
+  // comparing it to the earlier extra row would bind SELF across frames again.
   const bool physical =
       staged_display && extra.actor_purpose == AlchemyExtraActorPurpose::hero_preview &&
       extra.physical_hero_preview_verified && spirit.physical_hero_preview_verified;

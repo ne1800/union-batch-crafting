@@ -362,6 +362,7 @@ inline IntegerRead read_integer(const ReadOnlyMemory& memory, const rs::detail::
       return result;
     }
     std::array<std::uint8_t, 4> bytes{};
+    ReadOrigin origin("parser.array_element", binding.symbol);
     if (!memory.copy(symbol.data + element * 4, bytes.data(), bytes.size())) {
       result.issue = rs::Issue::symbol_unreadable;
       return result;

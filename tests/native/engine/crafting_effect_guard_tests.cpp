@@ -1379,6 +1379,119 @@ void alchemy_opening_after_unpack(Fixture& f) {
   preview_cache.invalidate();
 }
 
+void alchemy_actor_recording(Fixture& f) {
+  check(f.reset(0x0001, 2) && f.native_phase(), "alchemy actor recording fixture");
+  auto& preparation = alchemy_preparation;
+  preparation = {};
+  preparation.key = preview_key(context());
+  rt::detail::Layout layout{};
+  layout.table = address(f.symbol_table.data());
+  layout.count = static_cast<std::uint32_t>(f.symbol_table.size());
+  rt::detail::Symbol actor{};
+  auto* self = f.symbols[9].data();
+  for (const auto stage :
+       {AlchemyStage::opening, AlchemyStage::refreshing, AlchemyStage::confirming}) {
+    put(self, 0x1c, address(f.hero.data()));
+    preparation.stage = stage;
+    preparation.next = 2;
+    auto& cache = preparation.dependencies();
+    preparation.source = cache.begin(catalogue_memory);
+    {
+      auto recording = preparation.record_row();
+      check(rt::detail::lookup_frame_instance(memory, layout, 1679, actor) == rt::Issue::none &&
+                actor.offset == address(f.hero.data()),
+            "read SELF through the active preparation");
+      put(self, 0x1c, address(f.other_hero.data()));
+      check(rt::detail::lookup_frame_instance(memory, layout, 1679, actor) == rt::Issue::none &&
+                actor.offset == address(f.other_hero.data()),
+            "a repeated SELF read always returns the actual instance");
+    }
+    cache.finish(preparation.key, false);
+    const bool verified = cache.verify_prepared(preparation.key, live_memory, false);
+    if (stage == AlchemyStage::confirming) {
+      const auto& miss = cache.miss();
+      check(!verified && !std::strcmp(miss.field, "parser.symbol") && miss.subject == 1679 &&
+                miss.address == address(self) && miss.length == 0x3c && miss.row == 2 &&
+                miss.reader.file && !std::strcmp(miss.reader.file, "runtime_script.hpp"),
+            "confirmation records the full SELF symbol and rejects the first binding change");
+    } else {
+      check(verified, "the four-byte display instance does not enter the inter-frame dependencies");
+      put(self, 0x20, 0);
+      check(!cache.verify_prepared(preparation.key, live_memory, false),
+            "display still rejects a changed SELF signature");
+      put(self, 0x20, (7u << 12u) | (1u << 16u));
+    }
+  }
+
+  const auto instance = address(self) + 0x1c;
+  struct MissingPage {
+    std::uint32_t instance;
+    bool exact_readable;
+  } missing{instance, false};
+  auto& pages = catalogue_page_buffer();
+  for (const bool exact : {false, true}) {
+    missing.exact_readable = exact;
+    pages.begin({&missing, [](void* raw, std::uint32_t start, void* out, std::size_t n) noexcept {
+                   const auto& hole = *static_cast<MissingPage*>(raw);
+                   if (start <= hole.instance && hole.instance - start < n &&
+                       (n == 4096 || !hole.exact_readable))
+                     return false;
+                   return live_memory.copy(start, out, n);
+                 }});
+    preparation.stage = AlchemyStage::refreshing;
+    preparation.source = preview_cache.begin(catalogue_memory);
+    alchemy_pages = &pages;
+    {
+      auto recording = preparation.record_row();
+      check(rt::detail::lookup_frame_instance(memory, layout, 1679, actor) ==
+                (exact ? rt::Issue::none : rt::Issue::symbol_unreadable),
+            "the frame-only SELF read uses the page buffer and its exact fallback");
+    }
+    alchemy_pages = nullptr;
+    check(!pages.verify(), "a missing SELF page cannot seal the synchronous capture");
+    preview_cache.invalidate();
+  }
+}
+
+void alchemy_station_reader(Fixture& f) {
+  check(f.reset(0x0001, 2) && f.native_phase(), "alchemy station reader fixture");
+  const auto c = context();
+  alignas(4) std::array<std::uint8_t, 0x48> other_position{};
+  alignas(4) std::array<std::uint32_t, 2> link{address(other_position.data()), 0};
+  put(f.station_node.data(), 4, address(link.data()));
+  put(other_position.data(), 0x44, address(f.other_hero.data()));
+  auto& preparation = alchemy_preparation;
+  preparation = {};
+  preparation.key = preview_key(c);
+  preparation.stage = AlchemyStage::refreshing;
+  preparation.source = preview_cache.begin(catalogue_memory);
+  preparation.next = 2;
+  {
+    auto recording = preparation.record_row();
+    check(station_owns(c.station, c.hero), "a second NPC can share the hero's station");
+    put(other_position.data(), 0x44, c.hero);
+    check(!station_owns(c.station, c.hero), "a duplicate hero cannot identify the owner");
+  }
+  const auto miss = preview_cache.miss();
+  check(!std::strcmp(miss.field, "station.users.npc") && miss.row == 2 &&
+            miss.address == address(other_position.data()) + 0x44 && miss.before != miss.after &&
+            miss.reader.file && miss.reader.line && miss.reader.column,
+        "station ownership retains the first mismatching field, caller and row");
+  diagnostic_probe = true;
+  log_file = reinterpret_cast<HANDLE>(1);
+  char target[120]{};
+  std::snprintf(target, sizeof(target), R"("address":%u,"before":%llu,"after":%llu,"row":2)",
+                static_cast<unsigned>(miss.address), static_cast<unsigned long long>(miss.before),
+                static_cast<unsigned long long>(miss.after));
+  check(!preparation.publish(c) &&
+            std::strstr(diagnostic_log, R"("event":"catalogue_prepare_retry")") &&
+            std::strstr(diagnostic_log, R"("field":"station.users.npc")") &&
+            std::strstr(diagnostic_log, R"("reader":"alchemy_flask_runtime.hpp:)") &&
+            std::strstr(diagnostic_log, target),
+        "the retry event identifies the caller and target with both differing bytes");
+  put(f.station_node.data(), 4, 0);
+}
+
 void alchemy_refresh_after_symbol_changes(Fixture& f) {
   check(f.reset(0x0001, 2) && f.native_phase() && session.open(injected, 0x0001),
         "known healing potion in the alchemy selection");
@@ -1523,9 +1636,13 @@ void alchemy_refresh_menu_case(Fixture& f, AlchemyChange change) {
               session.selected()->materials[0].stored == live.stock,
           "the verified replacement includes the simultaneous stock change");
     if (change == AlchemyChange::repeated_symbol) {
+      diagnostic_probe = true;
+      log_file = reinterpret_cast<HANDLE>(1);
       exhaust();
-      check(session.phase() == Phase::original && captures == 1,
-            "a second exhausted retry in this opening cannot start another full read");
+      check(session.phase() == Phase::original && captures == 1 &&
+                std::strstr(diagnostic_log, R"("event":"catalogue_recapture_limit")") &&
+                std::strstr(diagnostic_log, R"("subject":42,"length":4,"offset":0)"),
+            "a second exhausted retry logs the limit without starting another full read");
       ++generation;
       injected.key.generation = generation;
       for (auto& state : injected.recipes)
@@ -4359,6 +4476,8 @@ int main(int argc, char** argv) {
   inventory_unpack_cases(f);
   alchemy_opening_after_unpack(f);
   alchemy_refresh_after_symbol_changes(f);
+  alchemy_actor_recording(f);
+  alchemy_station_reader(f);
   for (auto change :
        {AlchemyChange::stock, AlchemyChange::symbol_and_stock, AlchemyChange::lost_recipe,
         AlchemyChange::lost_input, AlchemyChange::repeated_symbol})

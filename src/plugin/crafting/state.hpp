@@ -423,10 +423,13 @@ struct SharedAddStats {
 };
 extern SharedAddStats shared_add_stats;
 
-template <class T> bool read(std::uint32_t address, T& out) noexcept {
-  return memory.copy(address, &out, sizeof(out));
+template <class T>
+bool read(std::uint32_t address, T& out, ubc::ReadSite site = ubc::ReadSite::here()) noexcept {
+  return memory.copy(address, &out, sizeof(out), site);
 }
-template <class T> bool field(std::uint32_t object, std::uint32_t offset, T& out) noexcept {
-  return object && offset <= UINT32_MAX - object && read(object + offset, out);
+template <class T>
+bool field(std::uint32_t object, std::uint32_t offset, T& out,
+           ubc::ReadSite site = ubc::ReadSite::here()) noexcept {
+  return object && offset <= UINT32_MAX - object && read(object + offset, out, site);
 }
 } // namespace ubc_native

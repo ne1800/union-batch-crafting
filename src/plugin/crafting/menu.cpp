@@ -40,7 +40,6 @@ ubc::CraftingPreviewKey preview_key(const Context& c) noexcept {
 
 // Each tobacco path may walk the world list. Prepare one row per game
 // frame and seal the union of the exact byte and module dependencies before use.
-enum class AlchemyStage { opening, confirming, refreshing };
 struct AlchemyPreparation {
   Context bound{};
   ubc::CraftingPreviewKey key{};
@@ -57,6 +56,11 @@ struct AlchemyPreparation {
 
   ubc::CraftingPreviewCache& dependencies() noexcept {
     return stage == AlchemyStage::confirming ? confirmation_reads : preview_cache;
+  }
+
+  PreviewRecording record_row() noexcept {
+    dependencies().record_row(static_cast<int>(next));
+    return {dependencies(), key, source, stage};
   }
 
   bool continues(const Context& c, AlchemyStage purpose) const noexcept {
@@ -98,8 +102,7 @@ struct AlchemyPreparation {
     if (next == steps)
       return false;
     {
-      PreviewRecording recording(dependencies(), key, source);
-      recording.resting_alchemy = purpose != AlchemyStage::confirming;
+      auto recording = record_row();
       if (next < rows.tobacco.size()) {
         const auto start = grind_counter();
         rows.tobacco[next] = checked_catalogue_read([&] { return capture_tobacco_row(c, next); });
@@ -149,10 +152,18 @@ struct AlchemyPreparation {
       *input_restart = superseded(c);
     }
     const auto miss = dependencies().miss();
-    char fields[192]{};
-    std::snprintf(fields, sizeof(fields),
-                  R"(,"reason":"%s","field":"%s","subject":%u,"length":%u,"offset":%u)",
-                  miss.reason, miss.field, miss.subject, miss.length, miss.offset);
+    char reader[96]{};
+    if (miss.reader.file)
+      std::snprintf(reader, sizeof(reader), "%s:%u:%u", miss.reader.file, miss.reader.line,
+                    miss.reader.column);
+    const auto* field = reader[0] && !std::strcmp(miss.field, "context") ? reader : miss.field;
+    char fields[360]{};
+    std::snprintf(
+        fields, sizeof(fields),
+        R"(,"reason":"%s","field":"%s","subject":%u,"length":%u,"offset":%u,"reader":"%s","address":%u,"before":%llu,"after":%llu,"row":%d)",
+        miss.reason, field, miss.subject, miss.length, miss.offset, reader[0] ? reader : field,
+        static_cast<unsigned>(miss.address), static_cast<unsigned long long>(miss.before),
+        static_cast<unsigned long long>(miss.after), miss.row);
     event("catalogue_prepare_retry", static_cast<int>(c.kind), static_cast<int>(stage), fields);
     dependencies().invalidate();
     return false;
@@ -176,8 +187,8 @@ struct AlchemyPreparation {
     // stock, may have changed too. Read and verify them all once per menu opening.
     const auto started = grind_counter();
     {
-      PreviewRecording recording(dependencies(), key);
-      recording.resting_alchemy = true;
+      PreviewRecording recording(dependencies(), key, dependencies().begin(catalogue_memory),
+                                 AlchemyStage::refreshing);
       catalogue = read();
       usable = !recording.dialog_change && ubc::valid_crafting_snapshot(catalogue.snapshot);
     }

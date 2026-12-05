@@ -154,9 +154,9 @@ namespace detail {
 inline Check ok() noexcept { return {true, Issue::none, 0}; }
 inline Check fail(Issue why, std::uint32_t address = 0) noexcept { return {false, why, address}; }
 inline bool range(std::uint32_t a, std::size_t n) noexcept { return script::detail::range(a, n); }
-inline bool word(const ReadOnlyMemory& m, std::uint32_t a, std::uint32_t o,
-                 std::uint32_t& out) noexcept {
-  return runtime::detail::word(m, a, o, out);
+inline bool word(const ReadOnlyMemory& m, std::uint32_t a, std::uint32_t o, std::uint32_t& out,
+                 ReadSite site = ReadSite::here()) noexcept {
+  return runtime::detail::word(m, a, o, out, site);
 }
 inline void put(std::uint8_t* p, std::uint32_t n) noexcept {
   for (unsigned i = 0; i < 4; ++i)
@@ -795,7 +795,9 @@ class ListReader {
       }
       std::array<std::uint32_t, 5> pool{};
       for (std::uint32_t i = 0; i < pool.size(); ++i) {
-        if (!word(m, pool_address, i * 4u, pool[i])) {
+        constexpr const char* pool_fields[] = {"pool.node_size", "pool.block_size", "pool.blocks",
+                                               "pool.free_head", "pool.free_count"};
+        if (!word(m, pool_address, i * 4u, pool[i], ReadSite::here(pool_fields[i]))) {
           out.issue = Issue::unreadable;
           return out;
         }
@@ -811,7 +813,8 @@ class ListReader {
       auto free = pool[3], back = pool_address + 12;
       for (unsigned i = 0; i < 2; ++i) {
         std::uint32_t next = 0, previous = 0;
-        if (!add_node(free) || !word(m, free, 0, next) || !word(m, free, 4, previous)) {
+        if (!add_node(free) || !word(m, free, 0, next, ReadSite::here("pool.free_next")) ||
+            !word(m, free, 4, previous, ReadSite::here("pool.free_previous"))) {
           out.issue = Issue::unreadable;
           return out;
         }
@@ -834,7 +837,7 @@ class ListReader {
       }
       if (free) {
         std::uint32_t previous = 0;
-        if (!add_node(free) || !word(m, free, 4, previous)) {
+        if (!add_node(free) || !word(m, free, 4, previous, ReadSite::here("pool.free_previous"))) {
           out.issue = Issue::unreadable;
           return out;
         }
@@ -850,8 +853,10 @@ class ListReader {
       for (unsigned index = 0; index < 2; ++index) {
         std::uint32_t header = 0;
         std::array<std::uint8_t, 12> fields{};
-        if (!word(m, q.expected_world, index ? 0x6288u : 0x6280u, header) || !add_node(header) ||
-            !m.copy(header, fields.data(), fields.size())) {
+        if (!word(m, q.expected_world, index ? 0x6288u : 0x6280u, header,
+                  ReadSite::here(index ? "world.items.head" : "world.vobs.head")) ||
+            !add_node(header) ||
+            !m.copy(header, fields.data(), fields.size(), ReadSite::here("world.list.header"))) {
           out.issue = Issue::unreadable;
           return out;
         }
@@ -867,7 +872,8 @@ class ListReader {
             out.issue = Issue::list;
             return out;
           }
-          if (!add_node(node) || !m.copy(node, fields.data(), fields.size())) {
+          if (!add_node(node) ||
+              !m.copy(node, fields.data(), fields.size(), ReadSite::here("world.list.node"))) {
             out.issue = Issue::unreadable;
             return out;
           }
