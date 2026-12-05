@@ -4,7 +4,7 @@
 
 ## English
 
-- **0.0.83** TODO: describe the change for players.
+- **0.0.83** At the alchemy table, the recipe menu can keep your selection when script data changes during a stock check. It rechecks the full recipe list once per opening.
 
 - **0.0.82** The grindstone shows “[missing ingredients]” when a learned recipe requires a weapon you do not own. Recipe stations can check several split ingredient stacks in one visit. At the cooling tub, the hint introduced in 0.0.81 advises taking one hot blade per visit.
 
@@ -70,7 +70,7 @@
 
 ## Deutsch
 
-- **0.0.83** TODO: die Änderung für Spieler beschreiben.
+- **0.0.83** Am Alchemietisch kann die Rezeptauswahl offen bleiben, wenn sich während der Bestandsprüfung Skriptdaten ändern. Das Menü prüft die vollständige Rezeptliste dafür einmal pro Öffnung neu.
 
 - **0.0.82** Am Schleifstein erscheint „[Zutaten fehlen]“, wenn du die Waffe für ein gelerntes Rezept nicht besitzt. Rezeptstationen können mehrere geteilte Zutatenstapel in einem Besuch prüfen. An der Kühlwanne empfiehlt der seit 0.0.81 besser sichtbare Hinweis eine heiße Klinge pro Wannenbesuch.
 
