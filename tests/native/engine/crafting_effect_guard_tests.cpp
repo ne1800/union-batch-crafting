@@ -1420,18 +1420,9 @@ void alchemy_refresh_after_symbol_changes(Fixture& f) {
   check(!preparation.recapture_changed_symbol(c, current),
         "a newer input cannot reuse the old selection");
   --grind_preview_input_serial;
-  preparation.catalogue.issue = 73;
-  check(preparation.recapture_changed_symbol(c, current) && preparation.catalogue.issue != 73 &&
-            session.refresh(preparation.catalogue.snapshot) &&
-            session.phase() == Phase::selecting && session.selected()->id == 0x0001 &&
-            !script_calls && !writer_routes,
-        "one fully verified current catalogue preserves selection without sending an order");
   preview_cache.invalidate({"unreadable", "parser.symbol"});
   check(!preparation.recapture_changed_symbol(c, current),
         "an unreadable symbol keeps the rejection");
-  preview_cache.invalidate({"bytes", "inventory.stock"});
-  check(!preparation.recapture_changed_symbol(c, current),
-        "an inventory mismatch keeps the rejection");
   preview_cache.invalidate({"bytes", "parser.symbol"});
   check(!preparation.recapture_changed_symbol(c,
                                               [&] {
@@ -1441,12 +1432,120 @@ void alchemy_refresh_after_symbol_changes(Fixture& f) {
                                               }) &&
             !std::strcmp(preview_cache.miss().reason, "bytes"),
         "a dependency that also changes within the current frame cannot be published");
+  preparation.recaptured_generation.reset();
   check(!preparation.recapture_changed_symbol(c, [] { return Capture{}; }),
         "a fresh invalid catalogue cannot be published");
   preparation.reject_refresh();
   check(session.phase() == Phase::original && !script_calls && !writer_routes,
         "failed recovery leaves the native effect untouched");
   frame_depth = 0;
+}
+
+enum class AlchemyChange { stock, symbol_and_stock, lost_recipe, lost_input, repeated_symbol };
+
+void alchemy_refresh_menu_case(Fixture& f, AlchemyChange change) {
+  check(f.reset(0x0001, 2) && f.native_phase() && session.open(injected, 0x0001),
+        "open the healing potion for a staged menu refresh");
+  handoff = {};
+  frame_depth = 1;
+  native_update = false;
+  update_depth = 0;
+  ui_created = ui_owned = true;
+  borrowed_context = context();
+  const auto c = borrowed_context;
+  extra_catalogue_reader.emplace(GetCurrentThreadId());
+  spirit_catalogue_reader.emplace(GetCurrentThreadId());
+  tobacco_list.emplace(GetCurrentThreadId());
+  auto& preparation = alchemy_preparation;
+  preparation = {};
+  preparation.bound = c;
+  preparation.key = preview_key(c);
+  preparation.stage = AlchemyStage::refreshing;
+  preparation.input = grind_preview_input_serial;
+  const auto* gate = preview_gate(c);
+  check(!gate && staged_alchemy(c), gate ? gate : "exercise the active alchemy menu path");
+  struct {
+    std::uint32_t symbol = 42;
+    std::int32_t stock;
+  } live{42, session.selected()->materials[0].stored};
+
+  const auto read_stock = [&](const ubc::ReadOnlyMemory& source, std::int32_t& stock) {
+    ubc::ReadOrigin origin("inventory.stock");
+    return source.copy(address(&live.stock), &stock, sizeof(stock));
+  };
+  const auto read_symbol = [&](const ubc::ReadOnlyMemory& source) {
+    ubc::ReadOrigin origin("parser.symbol", 42);
+    std::uint32_t observed = 0;
+    return source.copy(address(&live.symbol), &observed, sizeof(observed));
+  };
+  unsigned captures = 0;
+  const auto read = [&] {
+    ++captures;
+    Capture result;
+    result.snapshot = injected;
+    for (auto& state : result.snapshot.recipes)
+      if (state.id == 0x0001) {
+        check(read_symbol(memory) && read_stock(memory, state.materials[0].stored),
+              "read the current symbol and inventory count together");
+        if (change == AlchemyChange::lost_recipe)
+          state.known = false;
+      }
+    if (change == AlchemyChange::lost_input)
+      ui_owned = false;
+    return result;
+  };
+  uidiag::Frame diagnostic{};
+  const auto exhaust = [&] {
+    // Resume each staged attempt on its publication frame.
+    for (unsigned attempt = 0; attempt < 2; ++attempt) {
+      auto source = preview_cache.begin(grind_display_memory);
+      std::int32_t stored = 0;
+      check(read_symbol(source) && read_stock(source, stored), "record both staged dependencies");
+      preview_cache.finish(preparation.key, false);
+      ++live.stock;
+      if (change != AlchemyChange::stock)
+        ++live.symbol;
+      preparation.usable = true;
+      preparation.next = preparation.steps;
+      preparation.last = frame++;
+      check(refresh_menu_preview(c, diagnostic, read) == (attempt == 1),
+            "complete the refresh only after the staged retry");
+    }
+  };
+  exhaust();
+  if (change == AlchemyChange::stock || change == AlchemyChange::lost_recipe ||
+      change == AlchemyChange::lost_input) {
+    check(session.phase() == Phase::original && captures == (change != AlchemyChange::stock),
+          "stock alone, a vanished recipe or a lost input owner returns to the original dialogue");
+  } else {
+    check(captures == 1 && session.phase() == Phase::selecting &&
+              session.selected()->materials[0].stored == live.stock,
+          "the verified replacement includes the simultaneous stock change");
+    if (change == AlchemyChange::repeated_symbol) {
+      exhaust();
+      check(session.phase() == Phase::original && captures == 1,
+            "a second exhausted retry in this opening cannot start another full read");
+    } else {
+      preparation.stage = AlchemyStage::confirming;
+      preparation.next = preparation.steps;
+      preparation.catalogue.issue = 73;
+      auto source = confirmation_reads.begin(grind_display_memory);
+      std::int32_t stored = 0;
+      check(read_stock(source, stored), "record a separate current confirmation");
+      confirmation_reads.finish(preparation.key, false);
+      ++live.stock;
+      check(preparation.finish(c).issue != 73 &&
+                !std::strcmp(confirmation_reads.miss().field, "inventory.stock"),
+            "changed stock at confirmation discards the prepared order and reads afresh");
+    }
+  }
+  check(!script_calls && !writer_routes, "a preview refresh cannot run a crafting effect");
+  frame_depth = 0;
+  ui_created = ui_owned = false;
+  tobacco_list.reset();
+  spirit_catalogue_reader.reset();
+  extra_catalogue_reader.reset();
+  preview_cache.invalidate();
 }
 
 void inventory_unpack_cases(Fixture& f) {
@@ -3326,6 +3425,8 @@ void grind_station_context_cases(Fixture& f) {
   check(!shpreview::detail::valid_frame(observed, k.thread),
         "recursive frame is not outer preview scope");
   frame_depth = 1;
+  native_update = false;
+  update_depth = 0;
   ui_created = ui_owned = true;
   grind_ui_trace_active = false;
   for (unsigned i = 0; i < 100; ++i)
@@ -4247,6 +4348,10 @@ int main(int argc, char** argv) {
   inventory_unpack_cases(f);
   alchemy_opening_after_unpack(f);
   alchemy_refresh_after_symbol_changes(f);
+  for (auto change :
+       {AlchemyChange::stock, AlchemyChange::symbol_and_stock, AlchemyChange::lost_recipe,
+        AlchemyChange::lost_input, AlchemyChange::repeated_symbol})
+    alchemy_refresh_menu_case(f, change);
   screen_init_guard_cases(f);
   install_gate_cases(f);
   original_three_cases(f);
