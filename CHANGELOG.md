@@ -6,7 +6,7 @@
 
 - **0.0.79** Shared dialogue hooks are an experimental opt-in (`SharedHooks=1`) for Union 1.0m. With the default `SharedHooks=0`, the plugin checks both dialogue call sites. If another plugin redirects either call, affected stations keep the original menu and show a hint.
 
-- **0.0.78** The anvil and grindstone catch inventory unpacking faults. If the result is uncertain, a warning appears on station visits and quantity orders stay locked until you load a save or start a new game.
+- **0.0.78** The anvil and grindstone catch inventory unpacking faults. If the result is uncertain, a warning appears on station visits. Quantity orders unlock when a saved game or a new game finishes loading. Travelling between areas keeps the lock in place.
 
 - **0.0.77** In Marcello L’Hiver, you can now make swords from a split hot steel stack and upgrade bows with packed ingredients when using the tested zBugFixes version. You can go straight to either station.
 
@@ -64,7 +64,7 @@
 
 - **0.0.79** Geteilte Dialog-Hooks sind mit Union 1.0m als experimentelles Opt-in verfügbar (`SharedHooks=1`). Mit dem Standardwert `SharedHooks=0` prüft das Plugin beide Dialog-Aufrufstellen. Leitet ein anderes Plugin einen der Aufrufe um, behalten betroffene Stationen das Originalmenü und zeigen einen Hinweis.
 
-- **0.0.78** Amboss und Schleifstein fangen Fehler beim Entpacken des Inventars ab. Bleibt der Bestand unklar, erscheint bei Stationsbesuchen ein Warnhinweis. Mengenaufträge sind wieder möglich, sobald du einen Spielstand lädst oder ein neues Spiel startest.
+- **0.0.78** Amboss und Schleifstein fangen Fehler beim Entpacken des Inventars ab. Bleibt der Bestand unklar, erscheint bei Stationsbesuchen ein Warnhinweis. Mengenaufträge sind wieder möglich, sobald ein Spielstand oder ein neues Spiel vollständig geladen ist. Bei einem Gebietswechsel bleibt die Sperre bestehen.
 
 - **0.0.77** In Marcello L’Hiver kannst du Schwerter aus einem geteilten Stapel glühenden Rohstahls schmieden und mit der geprüften zBugFixes-Version Bögen aus gepackten Zutaten verbessern. Du kannst direkt zur jeweiligen Station gehen.
 

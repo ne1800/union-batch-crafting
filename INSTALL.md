@@ -40,7 +40,7 @@ SharedHooks=0
 
 **Shared dialogue hooks.** With the default `SharedHooks=0`, the plugin checks both calls that add lines to the original dialogue. If either call points elsewhere, dialogue-based stations keep the original menu for that session. The log records `hooks_strict_callsite_mismatch`. A hint at the affected dialogue suggests trying `SharedHooks=1`.
 
-`SharedHooks=1` is an experimental opt-in. It shares the dialogue observer through Union's hook manager. It was tested only with Union 1.0m and up to three test observers. Other Union versions fall back to the normal hook and its two call checks. Unrecognized values are logged once and use the default. [Tested plugins and load orders](TESTED-WITH.md#union-plugins)
+`SharedHooks=1` is an experimental opt-in. It shares the dialogue observer through Union's hook manager. It was tested only with Union 1.0m and up to three test observers. If Union calls `Game_Exit` on a different thread from the one that installed the shared hook, the hook stays active until the game process exits. Other Union versions fall back to the normal hook and its two call checks. Unrecognized values are logged once and use the default. [Tested plugins and load orders](TESTED-WITH.md#union-plugins)
 
 With zGamepad, press A or D-pad Right on a recipe to choose an amount. D-pad Left and Right change it by one. Press A to select Craft and A again to confirm, or B to go back. If a safety check blocks the recipe, A opens the original dialogue.
 
