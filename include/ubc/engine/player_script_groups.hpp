@@ -125,9 +125,11 @@ struct Groups {
         layout.table_capacity != result.table_capacity ||
         layout.code_capacity != result.code_capacity)
       return false;
-    const auto lookup = [&](std::uint32_t name, rt::detail::Symbol& value) {
+    const auto lookup = [&](std::uint32_t name, rt::detail::Symbol& value,
+                            rt::detail::SymbolFields fields) {
       const auto& saved = workspace.names[name];
-      return rt::detail::lookup_live(memory, layout, saved.live_index, value) == rt::Issue::none &&
+      return rt::detail::lookup_live(memory, layout, saved.live_index, value, fields) ==
+                 rt::Issue::none &&
              saved.symbol.address == value.address &&
              rt::detail::name_matches(memory, value, profile->names[name].text) == rt::Issue::none;
     };
@@ -140,7 +142,8 @@ struct Groups {
         const auto& match = workspace.functions[index];
         rt::detail::Symbol symbol{};
         sr::FunctionMatch current{};
-        if (!lookup(record.name, symbol) ||
+        if (!lookup(record.name, symbol,
+                    rt::detail::contract_fields(memory, record.type, record.type == 5)) ||
             sr::detail::check_function(memory, layout, context, record, symbol, current) !=
                 sr::Issue::none ||
             current.live_start != match.live_start ||
@@ -150,7 +153,8 @@ struct Groups {
       for (std::size_t i = 0; i < share.data_count; ++i) {
         const auto& record = profile->data[share.data[i]];
         rt::detail::Symbol symbol{};
-        if (!lookup(record.name, symbol) ||
+        if (!lookup(record.name, symbol,
+                    rt::detail::contract_fields(memory, record.type, record.check_offset)) ||
             sr::detail::check_data(memory, workspace, record, symbol) != sr::Issue::none)
           return false;
       }

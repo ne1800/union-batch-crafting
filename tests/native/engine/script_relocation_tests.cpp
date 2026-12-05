@@ -257,6 +257,23 @@ void test_player_boundaries(bool moved) {
               addr::reference(callbacks.symbols[1]) == static_cast<int>(item),
           "CallFunc only registers live, active function entries");
   require(groups.verify(live.memory(), potion), "group and station verified before a writer");
+  {
+    auto display = live.memory();
+    static const ubc::ReadOnlyMemory* frame = nullptr;
+    frame = &display;
+    display.precise_parser_reads = []() noexcept { return true; };
+    display.frame_instances = []() noexcept { return frame; };
+    const auto instance = live.symbol_address(live.index.at("ITPO_HEALTH"));
+    live.image.deny(instance + 0x1c, 4);
+    require(groups.verify(display, potion) && !groups.verify(live.memory(), potion),
+            "the player group checks the constructor signature in the resting display");
+    live.image.denied.clear();
+    live.image.deny(instance + 0x18, 4);
+    require(!groups.verify(display, potion),
+            "the display still binds the relocated constructor entry");
+    live.image.denied.clear();
+    frame = nullptr;
+  }
   rt::detail::Layout layout{};
   rt::detail::Symbol slot{};
   const ubc::lhiver::Profile layout_profile{t::Built::parser, 0, 0, {}, nullptr, 0, nullptr, 0};

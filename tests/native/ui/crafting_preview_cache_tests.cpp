@@ -229,6 +229,20 @@ void capacity() {
 
 void changed_keys() {
   Preview p;
+  p.capture();
+  ++p.key.selection;
+  auto reads = p.cache->begin(p.inputs.memory());
+  std::uint32_t actor = 0;
+  {
+    ubc::ReadOrigin origin("parser.symbol", 1679);
+    check(reads.copy(32, &actor, sizeof(actor)), "record a dependency in the new selection");
+    ++p.inputs.bytes[32];
+    check(reads.copy(32, &actor, sizeof(actor)), "return the changed value to the reader");
+  }
+  p.cache->finish(p.key, false);
+  check(!p.cache->verify_prepared(p.key, p.inputs.memory(), false) &&
+            !std::strcmp(p.cache->miss().reason, "bytes") && p.cache->miss().subject == 1679,
+        "a prior selection cannot hide the first failure of the current preparation");
   const auto misses = [&](auto change) {
     auto other = p.key;
     change(other);

@@ -126,7 +126,7 @@ inline CraftingSnapshot project_capture(const CraftingGuardCapture&,
 inline CraftingSnapshot project_capture(const CraftingGuardCapture&,
                                         const CraftingBaseAlchemyEvidence&,
                                         const AlchemyExtraCatalogueCapture&,
-                                        const SpiritCraftingCapture&) noexcept {
+                                        const SpiritCraftingCapture&, bool) noexcept {
   // This material seam has no shared raw reader evidence.
   return {};
 }
@@ -1432,8 +1432,9 @@ void alchemy_refresh_after_symbol_changes(Fixture& f) {
                                               }) &&
             !std::strcmp(preview_cache.miss().reason, "bytes"),
         "a dependency that also changes within the current frame cannot be published");
-  preparation.recaptured_generation.reset();
-  check(!preparation.recapture_changed_symbol(c, [] { return Capture{}; }),
+  check(!preparation.recaptured_generation &&
+            !preparation.recapture_changed_symbol(c, [] { return Capture{}; }) &&
+            !preparation.recaptured_generation,
         "a fresh invalid catalogue cannot be published");
   preparation.reject_refresh();
   check(session.phase() == Phase::original && !script_calls && !writer_routes,
@@ -1525,6 +1526,16 @@ void alchemy_refresh_menu_case(Fixture& f, AlchemyChange change) {
       exhaust();
       check(session.phase() == Phase::original && captures == 1,
             "a second exhausted retry in this opening cannot start another full read");
+      ++generation;
+      injected.key.generation = generation;
+      for (auto& state : injected.recipes)
+        state.generation = generation;
+      check(session.open(injected, 0x0001), "open the same recipe in the next generation");
+      preparation.key = preview_key(c);
+      exhaust();
+      check(session.phase() == Phase::selecting && captures == 2 &&
+                preparation.recaptured_generation == generation,
+            "a new opening restores one verified full read without resetting the preparation");
     } else {
       preparation.stage = AlchemyStage::confirming;
       preparation.next = preparation.steps;

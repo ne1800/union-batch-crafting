@@ -308,6 +308,52 @@ void test_symbol_and_name_ranges() {
   }
 }
 
+void test_display_instance_fields() {
+  Fixture f;
+  auto display = f.image.memory();
+  static Image frame_image;
+  static const auto frame_source = frame_image.memory();
+  display.precise_parser_reads = []() noexcept { return true; };
+  display.frame_instances = []() noexcept { return &frame_source; };
+  rs::detail::Layout layout{};
+  require(rs::detail::read_layout(display, parser, f.expected, layout) == Issue::none,
+          "read display symbol table");
+  unsigned index = 4;
+  for (const char* name : {"SELF", "OTHER", "VICTIM", "ITEM"}) {
+    profile::SymbolBinding binding{name, index, 7, 1, 0, 1};
+    f.make_symbol(index, name, 0, 7, 1, 0, 19, symbol_address(1));
+    const auto offset = symbol_address(index) + 0x1c;
+    f.image.denied = offset;
+    f.image.denied_size = 4;
+    require(rs::detail::check_binding(display, layout, binding) == Issue::none,
+            "an unbound instance value is outside the display signature");
+    rs::detail::Symbol current{};
+    for (unsigned actor : {19u, 32u, 0u}) {
+      frame_image.put(offset, actor);
+      require(rs::detail::lookup_frame_instance(display, layout, index, current) == Issue::none &&
+                  current.offset == actor && current.parent == symbol_address(1),
+              "each capture sees the current instance and its bound signature");
+    }
+    frame_image.denied = offset;
+    frame_image.denied_size = 4;
+    require(rs::detail::lookup_frame_instance(display, layout, index, current) ==
+                Issue::symbol_unreadable,
+            "the actor must be readable inside the capture");
+    frame_image.denied_size = 0;
+    require(rs::detail::lookup_frame_instance(f.image.memory(), layout, index, current) ==
+                Issue::symbol_unreadable,
+            "an original call still reads the entire live instance");
+    binding.check_offset = true;
+    require(rs::detail::check_binding(display, layout, binding) == Issue::symbol_unreadable,
+            "a fixed offset is always a dependency");
+    binding.check_offset = false;
+    f.image.put(symbol_address(index) + 0x38, 0);
+    require(rs::detail::check_binding(display, layout, binding) == Issue::symbol_parent,
+            "a changed instance parent still invalidates the displayed contract");
+    ++index;
+  }
+}
+
 void test_display_layout_fields() {
   Fixture f;
   auto memory = f.image.memory();
@@ -842,6 +888,7 @@ int main() {
   test_symbol_and_name_ranges();
   test_signatures_and_hashes();
   test_display_layout_fields();
+  test_display_instance_fields();
   test_instance_constructor_identity();
   test_bindings_and_dynamic_values();
   test_invalid_profile();

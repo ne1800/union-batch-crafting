@@ -275,6 +275,13 @@ struct Symbol {
 
 enum class SymbolFields { all, signature_without_offset, name };
 
+inline SymbolFields contract_fields(const ReadOnlyMemory& memory, std::uint32_t type,
+                                    bool checks_offset) noexcept {
+  return type == 7 && !checks_offset && memory.frame_instances && memory.frame_instances()
+             ? SymbolFields::signature_without_offset
+             : SymbolFields::all;
+}
+
 inline Issue lookup_live(const ReadOnlyMemory& memory, const Layout& layout, std::uint32_t index,
                          Symbol& symbol, SymbolFields fields = SymbolFields::all) noexcept {
   if (index >= layout.count)
@@ -325,6 +332,21 @@ inline Issue lookup(const ReadOnlyMemory& memory, const Layout& layout, std::uin
   const auto issue = lookup_live(memory, layout, bound->live, symbol, fields);
   return issue == Issue::none && symbol.address != bound->object ? Issue::changed_during_read
                                                                  : issue;
+}
+
+inline Issue lookup_frame_instance(const ReadOnlyMemory& memory, const Layout& layout,
+                                   std::uint32_t index, Symbol& symbol) noexcept {
+  const auto* frame = memory.frame_instances ? memory.frame_instances() : nullptr;
+  if (!frame)
+    return lookup(memory, layout, index, symbol);
+  const auto issue = lookup(memory, layout, index, symbol, SymbolFields::signature_without_offset);
+  if (issue != Issue::none)
+    return issue;
+  std::array<std::uint8_t, 4> instance{};
+  if (!frame->copy(symbol.address + 0x1c, instance.data(), instance.size()))
+    return Issue::symbol_unreadable;
+  symbol.offset = u32(instance.data());
+  return Issue::none;
 }
 
 inline Issue name_matches(const ReadOnlyMemory& memory, const Symbol& symbol,
@@ -419,7 +441,8 @@ inline Issue check_function(const ReadOnlyMemory& memory, const Layout& layout,
 inline Issue check_binding(const ReadOnlyMemory& memory, const Layout& layout,
                            const lhiver::SymbolBinding& binding) noexcept {
   Symbol symbol{};
-  auto issue = lookup(memory, layout, binding.symbol, symbol);
+  auto issue = lookup(memory, layout, binding.symbol, symbol,
+                      contract_fields(memory, binding.type, binding.check_offset));
   if (issue != Issue::none)
     return issue;
   if (script_addresses::active && static_cast<unsigned char>(binding.name[0]) == 0xff) {

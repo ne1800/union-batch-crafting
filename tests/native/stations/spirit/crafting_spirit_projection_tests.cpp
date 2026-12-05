@@ -342,8 +342,8 @@ struct MergeCapture {
   ubc::CraftingBaseAlchemyEvidence evidence{};
   ubc::AlchemyExtraCatalogueCapture extra{};
   ubc::SpiritCraftingCapture spirit{};
-  ubc::CraftingSnapshot project() const {
-    return ubc::project_capture(base, evidence, extra, spirit);
+  ubc::CraftingSnapshot project(bool staged_display = false) const {
+    return ubc::project_capture(base, evidence, extra, spirit, staged_display);
   }
 };
 MergeCapture merged(bool entry = false, bool foreign_self = false, std::int32_t branch = 1,
@@ -440,6 +440,24 @@ void merge() {
           !p.recipes[ubc::crafting_catalog::spirit_begin].branch_known);
   }
   const auto good = merged();
+  {
+    auto c = good;
+    c.extra = merged(false, true).extra;
+    CHECK(ubc::valid_crafting_snapshot(c.project(true)));
+    CHECK(!ubc::valid_crafting_snapshot(c.project()));
+    ++c.extra.actor_after.self_symbol.offset;
+    CHECK(!ubc::valid_crafting_snapshot(c.project(true)));
+    c.extra = merged(false, true).extra;
+    ++c.extra.actor_before.self_symbol.parent;
+    ++c.extra.actor_after.self_symbol.parent;
+    CHECK(!ubc::valid_crafting_snapshot(c.project(true)));
+    c.extra = good.extra;
+    c.spirit = merged(false, true).spirit;
+    CHECK(!ubc::valid_crafting_snapshot(c.project(true)));
+    c = merged(true);
+    c.extra = merged(true, true).extra;
+    CHECK(!ubc::valid_crafting_snapshot(c.project(true)));
+  }
   for (unsigned change = 0; change < 36; ++change) {
     auto c = good;
     switch (change) {

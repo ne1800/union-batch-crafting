@@ -571,7 +571,8 @@ inline ItemBinding read_item_binding(const ReadOnlyMemory& m, std::uint32_t pars
         script::detail::check_binding(m, layout, runtime::flask_bindings[5]) !=
             script::Issue::none ||
         script::detail::check_binding(m, layout, item_binding) != script::Issue::none ||
-        script::detail::lookup(m, layout, item_binding.symbol, s) != script::Issue::none ||
+        script::detail::lookup_frame_instance(m, layout, item_binding.symbol, s) !=
+            script::Issue::none ||
         script::detail::stable_layout(m, parser, runtime::flask_profile, layout) !=
             script::Issue::none)
       return {};
