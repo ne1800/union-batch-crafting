@@ -1492,6 +1492,66 @@ void alchemy_station_reader(Fixture& f) {
   put(f.station_node.data(), 4, 0);
 }
 
+void alchemy_pool_recording(Fixture& f) {
+  check(f.reset(0x0001, 2) && f.native_phase(), "alchemy free list fixture");
+  auto& preparation = alchemy_preparation;
+  preparation = {};
+  preparation.key = preview_key(context());
+  std::array<std::uint32_t, 5> pool{12, 4096, 0, 0, 2};
+  std::array<std::array<std::uint32_t, 3>, 4> nodes{};
+  const auto start = address(pool.data());
+  const auto rotate = [&](unsigned first) {
+    pool[3] = address(nodes[first].data());
+    nodes[first] = {address(nodes[first + 1].data()), start + 12, 0};
+    nodes[first + 1] = {0, pool[3], 0};
+  };
+  for (const auto stage : {AlchemyStage::refreshing, AlchemyStage::confirming}) {
+    rotate(0);
+    preparation.stage = stage;
+    auto& cache = preparation.dependencies();
+    preparation.source = cache.begin(catalogue_memory);
+    {
+      auto recording = preparation.record_row();
+      std::uint32_t count = 0, size = 0;
+      check(memory.copy(start, &size, 4) && size == 12 &&
+                xdep::read_free_reserve(
+                    memory, start, count, [](std::uint32_t) { return true; },
+                    [](std::uint32_t) {}) == xdep::Issue::none &&
+                count == 2,
+            "capture the actual free-list links and capacity");
+    }
+    cache.finish(preparation.key, false);
+    rotate(2);
+    nodes[0] = {};
+    check(cache.verify_prepared(preparation.key, live_memory, false) ==
+              (stage == AlchemyStage::refreshing),
+          "only a resting display can reuse a different valid reserve");
+    if (stage == AlchemyStage::refreshing) {
+      nodes[3][1] = 0;
+      check(!cache.verify_prepared(preparation.key, live_memory, false) &&
+                !std::strcmp(cache.miss().field, "pool.reserve"),
+            "a broken backlink invalidates the available reserve across frames");
+    }
+  }
+  rotate(0);
+  pool[4] = 1;
+  check(!xdep::has_free_reserve(live_memory, start), "one live node cannot satisfy the reserve");
+  pool[4] = 2;
+  auto& pages = catalogue_page_buffer();
+  pages.begin(live_memory);
+  preparation.stage = AlchemyStage::refreshing;
+  preparation.source = preview_cache.begin(catalogue_memory);
+  alchemy_pages = &pages;
+  {
+    auto recording = preparation.record_row();
+    check(xdep::has_free_reserve(memory, start), "the first pool observation is usable");
+    rotate(2);
+  }
+  alchemy_pages = nullptr;
+  check(!pages.verify(), "a head change within one capture invalidates its page seal");
+  preview_cache.invalidate();
+}
+
 void alchemy_refresh_after_symbol_changes(Fixture& f) {
   check(f.reset(0x0001, 2) && f.native_phase() && session.open(injected, 0x0001),
         "known healing potion in the alchemy selection");
@@ -4478,6 +4538,7 @@ int main(int argc, char** argv) {
   alchemy_refresh_after_symbol_changes(f);
   alchemy_actor_recording(f);
   alchemy_station_reader(f);
+  alchemy_pool_recording(f);
   for (auto change :
        {AlchemyChange::stock, AlchemyChange::symbol_and_stock, AlchemyChange::lost_recipe,
         AlchemyChange::lost_input, AlchemyChange::repeated_symbol})
