@@ -124,9 +124,15 @@ gehört zur Stationsanimation. In der Weltabnahme sank der Lagerbestand von
 zwei heißen auf null, der kalte Bestand stieg von sechs auf acht.
 Nach dem regulären Stationsende erschien eine Mengenquittung.
 
-Bei abweichender Bilanz sperrt die Mod den Folgeauftrag. Fällt die
-Animationssteuerung (AniCtrl) erst nach dem Vorentzug aus, kann eine heiße
-Lagerklinge verbraucht bleiben. Getestet mit Union/Shw32
+Liegen genau zwei heiße Klingen im Lager und wählst du beide, prüft UBC die
+Animationssteuerung (AniCtrl) und entnimmt eine Klinge. Gothic erzeugt dann
+zwei kalte Klingen und verbraucht die zweite heiße am Ende der Animation.
+Fällt AniCtrl zwischen der ersten Entnahme und der Herstellung aus, kannst
+du eine heiße Klinge verlieren, ohne eine kalte zu erhalten. Bei unklarem
+Bestand sperrt UBC Folgeaufträge. Kühlst du pro Besuch eine Klinge, entfällt
+der Vorentzug.
+
+Getestet mit Union/Shw32
 (`78d9312f…742888`) und zBugFixes (`50c3dc66…11963`).
 Neue Dateistände werden im Log vermerkt.
 

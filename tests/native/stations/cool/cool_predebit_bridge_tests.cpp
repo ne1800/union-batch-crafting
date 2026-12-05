@@ -1234,6 +1234,8 @@ void one(const PE& exe, const Dat& dat, const PE& zbug, const PE& core, const PE
   __asm {mov esp_before,esp}
   DWORD exception = 0;
   void* value = nullptr;
+  const auto hot_before = u32(h.fixture.image.at(hot_object + 0x32c, 4));
+  const auto cold_before = u32(h.fixture.image.at(cold_object + 0x32c, 4));
   SetLastError(incoming);
   const auto normal = invoke(h, exception, value);
   const auto error = GetLastError();
@@ -1263,6 +1265,12 @@ void one(const PE& exe, const Dat& dat, const PE& zbug, const PE& core, const PE
             !h.originals && h.operand() == 1 &&
             h.result.state() == ubc::CraftingResultState::failed && !h.result.cool_witness().valid,
         "später Dispatchverlust sperrt vor Remove oder erlaubt nur die Rückführung des bereits begonnenen Entzugs");
+    const auto hot_after = u32(h.fixture.image.at(hot_object + 0x32c, 4));
+    const auto cold_after = u32(h.fixture.image.at(cold_object + 0x32c, 4));
+    expect(
+        hot_before == 2 && hot_after == hot_before - unsigned(removed_once) &&
+            cold_after == cold_before && !h.result.permits_next() && !cool_host::submit_notice(),
+        "animation failure preserves both stocks before the debit and leaves exactly one hot blade spent after it");
     active = nullptr;
     return;
   }
