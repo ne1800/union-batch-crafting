@@ -182,6 +182,10 @@ public:
   // only our own hidden-to-open transition is expected; selection stays exact.
   bool verify_prepared(const CraftingPreviewKey& actual, const ReadOnlyMemory& live,
                        bool restored) noexcept {
+    // A failed recording never publishes its key. Preserve its first failed
+    // dependency instead of comparing the previous selection to this one.
+    if (!ready_)
+      return false;
     auto expected = key_;
     if (restored && expected.dialog.hidden && !expected.dialog.open) {
       expected.dialog.hidden = false;

@@ -317,10 +317,14 @@ inline std::int32_t signed_value(std::uint32_t value) noexcept {
     return static_cast<std::int32_t>(value);
   return -1 - static_cast<std::int32_t>(UINT32_MAX - value);
 }
-inline bool same_symbol(const rs::detail::Symbol& a, const rs::detail::Symbol& b) noexcept {
+inline bool same_symbol_signature(const rs::detail::Symbol& a,
+                                  const rs::detail::Symbol& b) noexcept {
   return a.address == b.address && a.name_data == b.name_data && a.name_length == b.name_length &&
-         a.data == b.data && a.offset == b.offset && a.elements == b.elements && a.type == b.type &&
-         a.flags == b.flags && a.parent == b.parent;
+         a.data == b.data && a.elements == b.elements && a.type == b.type && a.flags == b.flags &&
+         a.parent == b.parent;
+}
+inline bool same_symbol(const rs::detail::Symbol& a, const rs::detail::Symbol& b) noexcept {
+  return a.offset == b.offset && same_symbol_signature(a, b);
 }
 inline IntegerRead read_integer(const ReadOnlyMemory& memory, const rs::detail::Layout& layout,
                                 const lhiver::SymbolBinding& binding,
@@ -459,7 +463,9 @@ inline runtime_script::Issue instance(const ReadOnlyMemory& memory,
   if (!binding || binding->type != 7 || binding->flags != 1 || binding->elements ||
       binding->parent_index != 1537 || binding->check_value || binding->check_offset)
     return rs::Issue::invalid_profile;
-  auto issue = rs::detail::lookup(memory, layout, index, symbol);
+  auto issue = index == lhiver::self_symbol
+                   ? rs::detail::lookup_frame_instance(memory, layout, index, symbol)
+                   : rs::detail::lookup(memory, layout, index, symbol);
   if (issue != rs::Issue::none)
     return issue;
   issue = rs::detail::name_matches(memory, symbol, binding->name);
@@ -507,11 +513,15 @@ inline ActorEvidence actor_once(const ReadOnlyMemory& memory, std::uint32_t pars
   return value;
 }
 } // namespace detail
-inline bool same_actor_evidence(const ActorEvidence& a, const ActorEvidence& b) noexcept {
+inline bool same_actor_binding(const ActorEvidence& a, const ActorEvidence& b) noexcept {
   return a.read_valid && b.read_valid && a.requires_self == b.requires_self && a.hero == b.hero &&
-         a.self == b.self && runtime_script::detail::same_layout(a.layout, b.layout) &&
+         runtime_script::detail::same_layout(a.layout, b.layout) &&
          detail::same_symbol(a.hero_symbol, b.hero_symbol) &&
-         (!a.requires_self || detail::same_symbol(a.self_symbol, b.self_symbol));
+         (!a.requires_self || detail::same_symbol_signature(a.self_symbol, b.self_symbol));
+}
+inline bool same_actor_evidence(const ActorEvidence& a, const ActorEvidence& b) noexcept {
+  return same_actor_binding(a, b) && a.self == b.self &&
+         (!a.requires_self || a.self_symbol.offset == b.self_symbol.offset);
 }
 
 // Two fully bound read passes; used on the same idle game thread.

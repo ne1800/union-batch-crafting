@@ -250,7 +250,8 @@ inline CraftingSnapshot project_capture(const SpiritCraftingCapture& source) noe
 inline CraftingSnapshot project_capture(const RecipeCatalogueCapture& base,
                                         const CraftingBaseAlchemyEvidence& evidence,
                                         const AlchemyExtraCatalogueCapture& extra,
-                                        const SpiritCraftingCapture& spirit) noexcept {
+                                        const SpiritCraftingCapture& spirit,
+                                        bool staged_display = false) noexcept {
   namespace detail = crafting_spirit_detail;
   namespace cat = crafting_catalog;
   namespace rt = spirit_recipe_runtime;
@@ -262,6 +263,13 @@ inline CraftingSnapshot project_capture(const RecipeCatalogueCapture& base,
   };
   const auto& k = first.key;
   const auto& sd = spirit.recipe.diagnostic;
+  // Extra rows can come from an earlier display frame. Each capture checks
+  // SELF internally. Base and spirit still share the same synchronous capture.
+  const bool physical =
+      staged_display && extra.actor_purpose == AlchemyExtraActorPurpose::hero_preview &&
+      extra.physical_hero_preview_verified && spirit.physical_hero_preview_verified;
+  const auto across_rows =
+      physical ? station_recipe_runtime::same_actor_binding : rt::same_actor_evidence;
   if (!valid_crafting_snapshot(first) || !valid_crafting_snapshot(second) || !(k == second.key) ||
       !detail::base_evidence(k, evidence) || evidence.serial != extra.serial ||
       extra.serial != spirit.serial ||
@@ -274,10 +282,10 @@ inline CraftingSnapshot project_capture(const RecipeCatalogueCapture& base,
       extra.production_before != sd.context_before.production ||
       extra.production_after != sd.context_after.production || !extra.actor_unchanged ||
       !detail::actor(extra.actor_before, extra.actor_after, k.hero) ||
-      !rt::same_actor_evidence(evidence.actor_before, extra.actor_before) ||
-      !rt::same_actor_evidence(evidence.actor_after, extra.actor_after) ||
-      !rt::same_actor_evidence(extra.actor_before, sd.actor_before) ||
-      !rt::same_actor_evidence(extra.actor_after, sd.actor_after) ||
+      !across_rows(evidence.actor_before, extra.actor_before) ||
+      !across_rows(evidence.actor_after, extra.actor_after) ||
+      !rt::same_actor_evidence(evidence.actor_before, sd.actor_before) ||
+      !rt::same_actor_evidence(evidence.actor_after, sd.actor_after) ||
       extra.actor_purpose != spirit.actor_purpose ||
       extra.physical_hero_preview_verified != spirit.physical_hero_preview_verified)
     return fail(CraftingProjectionIssue::context);

@@ -556,7 +556,10 @@ static Capture capture_catalogue(const Context& c, const GrindPreviewLease* shar
             grt::same_actor_evidence(base_evidence.actor_before, base_evidence.actor_after);
         base_evidence.boundary_verified =
             shared_input.boundary.verified && base_evidence.context_unchanged;
-        captured.snapshot = ubc::project_capture(source, base_evidence, extra, spirit);
+        const auto* recording = PreviewRecording::active;
+        const bool staged_display = prepared && recording && recording->resting_alchemy;
+        captured.snapshot =
+            ubc::project_capture(source, base_evidence, extra, spirit, staged_display);
       } else
         captured.snapshot = ubc::project_capture(source, extra);
     }

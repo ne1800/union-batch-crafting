@@ -37,6 +37,10 @@ struct ReadOnlyMemory {
   // Full live readers retain their original contiguous observation.
   bool (*precise_parser_reads)() noexcept = nullptr;
 
+  // The resting alchemy display can check temporary script instances within
+  // one capture without making their values dependencies of subsequent frames.
+  const ReadOnlyMemory* (*frame_instances)() noexcept = nullptr;
+
   bool copy(std::uint32_t address, void* output, std::size_t size) const noexcept {
     if (!address || !read || (size && !output))
       return false;

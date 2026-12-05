@@ -99,6 +99,7 @@ struct AlchemyPreparation {
       return false;
     {
       PreviewRecording recording(dependencies(), key, source);
+      recording.resting_alchemy = purpose != AlchemyStage::confirming;
       if (next < rows.tobacco.size()) {
         const auto start = grind_counter();
         rows.tobacco[next] = checked_catalogue_read([&] { return capture_tobacco_row(c, next); });
@@ -159,23 +160,32 @@ struct AlchemyPreparation {
   template <class Read> bool recapture_changed_symbol(const Context& c, Read read) noexcept {
     const auto miss = dependencies().miss();
     if (stage != AlchemyStage::refreshing || session.phase() != Phase::selecting || !usable ||
-        recaptured_generation == key.owner.generation || !same_context(bound, c) ||
-        input != grind_preview_input_serial || !(key == preview_key(c)) ||
-        std::strcmp(miss.reason, "bytes") || std::strcmp(miss.field, "parser.symbol"))
+        !same_context(bound, c) || input != grind_preview_input_serial ||
+        !(key == preview_key(c)) || std::strcmp(miss.reason, "bytes") ||
+        std::strcmp(miss.field, "parser.symbol"))
       return false;
+    if (recaptured_generation == key.owner.generation) {
+      char fields[112]{};
+      std::snprintf(fields, sizeof(fields), R"(,"subject":%u,"length":%u,"offset":%u)",
+                    miss.subject, miss.length, miss.offset);
+      event("catalogue_recapture_limit", static_cast<int>(c.kind), 1, fields);
+      return false;
+    }
 
     // The first mismatch in address order is a symbol. Other dependencies, including
     // stock, may have changed too. Read and verify them all once per menu opening.
-    recaptured_generation = key.owner.generation;
     const auto started = grind_counter();
     {
       PreviewRecording recording(dependencies(), key);
+      recording.resting_alchemy = true;
       catalogue = read();
       usable = !recording.dialog_change && ubc::valid_crafting_snapshot(catalogue.snapshot);
     }
     dependencies().finish(key, false);
     next = steps;
     const bool verified = publish(c);
+    if (verified)
+      recaptured_generation = key.owner.generation;
     char fields[144]{};
     std::snprintf(
         fields, sizeof(fields), R"(,"elapsed_us":%llu,"subject":%u,"length":%u,"offset":%u)",
