@@ -683,6 +683,77 @@ inline bool same_list_evidence(const ListEvidence& a, const ListEvidence& b) noe
          a.target_index == b.target_index && a.amount == b.amount && a.refcount == b.refcount &&
          a.issue == b.issue && same(a.whole_world, b.whole_world);
 }
+
+// The two world lists can each need one free node. Validate their current
+// links and the successor backlink without assuming that removal frees a node.
+template <class AddNode, class HashWord>
+inline Issue read_free_reserve(const ReadOnlyMemory& memory, std::uint32_t pool_address,
+                               std::uint32_t& count, AddNode add_node,
+                               HashWord hash_word) noexcept {
+  using detail::word;
+  const auto* frame = memory.frame_pool ? memory.frame_pool(pool_address) : nullptr;
+  const auto& m = frame ? *frame : memory;
+  std::uint32_t head = 0;
+  if (!word(m, pool_address, 12, head, ReadSite::here("pool.free_head")) ||
+      !word(m, pool_address, 16, count, ReadSite::here("pool.free_count")))
+    return Issue::unreadable;
+  if (!head || count < 2 || count > INT32_MAX)
+    return Issue::whole_stack;
+  hash_word(head);
+  hash_word(count);
+  auto free = head, back = pool_address + 12;
+  for (unsigned i = 0; i < 2; ++i) {
+    std::uint32_t next = 0, previous = 0;
+    if (!add_node(free) || !word(m, free, 0, next, ReadSite::here("pool.free_next")) ||
+        !word(m, free, 4, previous, ReadSite::here("pool.free_previous"))) {
+      return Issue::unreadable;
+    }
+    if (previous != back) {
+      return Issue::whole_stack;
+    }
+    hash_word(next);
+    hash_word(previous);
+    back = free;
+    free = next;
+  }
+  if (count == 2 && free) {
+    return Issue::whole_stack;
+  }
+  if (count > 2 && !free) {
+    return Issue::whole_stack;
+  }
+  if (free) {
+    std::uint32_t previous = 0;
+    if (!add_node(free) || !word(m, free, 4, previous, ReadSite::here("pool.free_previous"))) {
+      return Issue::unreadable;
+    }
+    if (previous != back) {
+      return Issue::whole_stack;
+    }
+    hash_word(previous);
+  }
+  return Issue::none;
+}
+
+// A prepared display needs a usable reserve, even if another allocation
+// replaces the actual free nodes. The full capture also checks every alias
+// against the hero inventory and the world lists before any order can run.
+inline bool has_free_reserve(const ReadOnlyMemory& memory, std::uint32_t pool) noexcept {
+  std::array<std::uint32_t, 3> nodes{};
+  unsigned used = 0;
+  const auto distinct = [&](std::uint32_t node) noexcept {
+    if (node % 4 || !detail::range(node, 12) || used == nodes.size())
+      return false;
+    for (unsigned i = 0; i < used; ++i)
+      if (std::uint64_t{node} < std::uint64_t{nodes[i]} + 12 &&
+          std::uint64_t{nodes[i]} < std::uint64_t{node} + 12)
+        return false;
+    nodes[used++] = node;
+    return true;
+  };
+  std::uint32_t count = 0;
+  return read_free_reserve(memory, pool, count, distinct, [](std::uint32_t) {}) == Issue::none;
+}
 // No pack-data assumption: the order must additionally bind the
 // complete previous stock/slot inventory. This reader proves
 // only the native linear list path, even through non-cost items.
@@ -793,63 +864,26 @@ class ListReader {
                        current.symbol, current.flags})
           hash_word(v);
       }
-      std::array<std::uint32_t, 5> pool{};
+      std::array<std::uint32_t, 3> pool{};
+      constexpr const char* pool_fields[] = {"pool.node_size", "pool.block_size", "pool.blocks"};
       for (std::uint32_t i = 0; i < pool.size(); ++i) {
-        constexpr const char* pool_fields[] = {"pool.node_size", "pool.block_size", "pool.blocks",
-                                               "pool.free_head", "pool.free_count"};
         if (!word(m, pool_address, i * 4u, pool[i], ReadSite::here(pool_fields[i]))) {
           out.issue = Issue::unreadable;
           return out;
         }
         hash_word(pool[i]);
       }
-      // Two already-existing free nodes suffice for both world lists.
-      // The just-freed inventory node is conservatively NOT assumed
-      // as additional reserve; no Allocator/Growth exception path.
-      if (pool[0] != 12 || pool[1] != 4096 || pool[4] < 2 || pool[4] > INT32_MAX || !pool[3]) {
+      if (pool[0] != 12 || pool[1] != 4096) {
         out.issue = Issue::whole_stack;
         return out;
       }
-      auto free = pool[3], back = pool_address + 12;
-      for (unsigned i = 0; i < 2; ++i) {
-        std::uint32_t next = 0, previous = 0;
-        if (!add_node(free) || !word(m, free, 0, next, ReadSite::here("pool.free_next")) ||
-            !word(m, free, 4, previous, ReadSite::here("pool.free_previous"))) {
-          out.issue = Issue::unreadable;
-          return out;
-        }
-        if (previous != back) {
-          out.issue = Issue::whole_stack;
-          return out;
-        }
-        hash_word(next);
-        hash_word(previous);
-        back = free;
-        free = next;
-      }
-      if (pool[4] == 2 && free) {
-        out.issue = Issue::whole_stack;
+      std::uint32_t free_count = 0;
+      out.issue = read_free_reserve(m, pool_address, free_count, add_node, hash_word);
+      if (out.issue != Issue::none)
         return out;
-      }
-      if (pool[4] > 2 && !free) {
-        out.issue = Issue::whole_stack;
-        return out;
-      }
-      if (free) {
-        std::uint32_t previous = 0;
-        if (!add_node(free) || !word(m, free, 4, previous, ReadSite::here("pool.free_previous"))) {
-          out.issue = Issue::unreadable;
-          return out;
-        }
-        if (previous != back) {
-          out.issue = Issue::whole_stack;
-          return out;
-        }
-        hash_word(previous);
-      }
       WholeWorldEvidence current;
       current.world = q.expected_world;
-      current.pool_free_count = pool[4];
+      current.pool_free_count = free_count;
       for (unsigned index = 0; index < 2; ++index) {
         std::uint32_t header = 0;
         std::array<std::uint8_t, 12> fields{};

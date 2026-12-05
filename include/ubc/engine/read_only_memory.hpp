@@ -70,6 +70,9 @@ struct ReadOnlyMemory {
   const ReadOnlyMemory* (*frame_instances)() noexcept = nullptr;
 
   bool (*record_sites)() noexcept = nullptr;
+  // A resting display may retain a live reserve check in place of exact
+  // inter-frame free-list addresses. Full readers use their original source.
+  const ReadOnlyMemory* (*frame_pool)(std::uint32_t) noexcept = nullptr;
 
   bool copy(std::uint32_t address, void* output, std::size_t size,
             ReadSite site = ReadSite::here()) const noexcept {

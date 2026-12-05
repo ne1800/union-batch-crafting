@@ -2,6 +2,7 @@
 #pragma once
 #include "ubc/engine/read_group.hpp"
 #include "ubc/engine/windows_module_identity.hpp"
+#include "ubc/stations/alchemy/alchemy_extra_dependencies.hpp"
 #include "ubc/ui/alchemy_preview_pages.hpp"
 #include "ubc/ui/crafting_preview_cache.hpp"
 
@@ -85,7 +86,8 @@ struct PreviewRecording {
   }
 };
 inline constexpr ubc::ReadOnlyMemory memory{
-    nullptr, PreviewRecording::copy,
+    nullptr,
+    PreviewRecording::copy,
     []() noexcept {
       const auto* recording = PreviewRecording::active;
       return recording && (recording->key.owner.kind == ubc::crafting_catalog::Station::grind ||
@@ -99,6 +101,17 @@ inline constexpr ubc::ReadOnlyMemory memory{
     []() noexcept {
       return PreviewRecording::active &&
              PreviewRecording::active->key.owner.kind == ubc::crafting_catalog::Station::alchemy;
+    },
+    [](std::uint32_t pool) noexcept -> const ubc::ReadOnlyMemory* {
+      if (!PreviewRecording::active || !PreviewRecording::active->resting_alchemy)
+        return nullptr;
+      const bool available = PreviewRecording::probe(
+          [](std::uintptr_t base, std::uintptr_t) noexcept {
+            return ubc::alchemy_extra_dependencies::has_free_reserve(
+                catalogue_memory, static_cast<std::uint32_t>(base));
+          },
+          pool, 0, "pool.reserve");
+      return available ? &catalogue_memory : nullptr;
     }};
 
 // All crafting module identities live for the lifetime of the adapter. Their
