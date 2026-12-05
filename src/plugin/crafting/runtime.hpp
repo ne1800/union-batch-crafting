@@ -206,8 +206,8 @@ void initialize_grind(const Context& c) noexcept;
 void leave_anvil_inventory() noexcept;
 void reset_anvil_inventory() noexcept;
 void inventory_loaded() noexcept;
-ubc::InventoryPreparation prepare_anvil_inventory(const Context& c) noexcept;
-ubc::InventoryPreparation unpack_grind_inventory(const Context& c) noexcept;
+ubc::InventoryPreparation prepare_anvil_inventory(const Context& c);
+ubc::InventoryPreparation unpack_grind_inventory(const Context& c);
 bool report_grind_preview(const GrindPreviewLease& value) noexcept;
 void measure_grind_preview(const Context& c) noexcept;
 ubc::CraftingSnapshot capture_grind(const Context& c, bool boundary,

@@ -57,7 +57,7 @@ bool grind_modules_current() noexcept {
          extra_zpe_module.current() && extra_crt_module.current() && end_zbug_module.current() &&
          end_union_module.current() && (!grind_locator_bound || grind_locator_module.current());
 }
-ubc::InventoryPreparation unpack_grind_inventory(const Context& c) noexcept {
+ubc::InventoryPreparation unpack_grind_inventory(const Context& c) {
   namespace inventory = ubc::grind_zbug_unpack;
   namespace entry = ubc::grind_inventory_entry;
   using Result = ubc::InventoryPreparation;

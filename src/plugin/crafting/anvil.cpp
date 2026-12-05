@@ -89,7 +89,7 @@ std::uint32_t bind_steel(const Context& c) noexcept {
 void leave_anvil_inventory() noexcept { visit.leave(); }
 void reset_anvil_inventory() noexcept { visit.inventory_loaded(); }
 
-steel::Result prepare_anvil_inventory(const Context& c) noexcept {
+steel::Result prepare_anvil_inventory(const Context& c) {
   if (!execution_enabled || dndr_active || c.kind != cat::Station::anvil)
     return steel::Result::untouched;
   const auto current = [&] {
