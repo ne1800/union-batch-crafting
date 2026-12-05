@@ -4,7 +4,7 @@
 
 ## English
 
-- **0.0.80** TODO: describe the change for players.
+- **0.0.80** The anvil and grindstone now pass debugger and stack exceptions on to Windows when unpacking inventory. The cooling guide explains when selecting both remaining hot blades can cost one blade and how to avoid the extra debit.
 
 - **0.0.79** Shared dialogue hooks are an experimental opt-in (`SharedHooks=1`) for Union 1.0m. With the default `SharedHooks=0`, the plugin checks both dialogue call sites. If another plugin redirects either call, affected stations keep the original menu and show a hint.
 
@@ -64,7 +64,7 @@
 
 ## Deutsch
 
-- **0.0.80** TODO: die Änderung für Spieler beschreiben.
+- **0.0.80** Amboss und Schleifstein reichen Debug- und Stapelausnahmen beim Entpacken des Inventars an Windows weiter. Die Stationsanleitung erklärt, wann beim Kühlen der letzten zwei heißen Klingen eine verloren gehen kann und wie du den Vorentzug vermeidest.
 
 - **0.0.79** Geteilte Dialog-Hooks sind mit Union 1.0m als experimentelles Opt-in verfügbar (`SharedHooks=1`). Mit dem Standardwert `SharedHooks=0` prüft das Plugin beide Dialog-Aufrufstellen. Leitet ein anderes Plugin einen der Aufrufe um, behalten betroffene Stationen das Originalmenü und zeigen einen Hinweis.
 
