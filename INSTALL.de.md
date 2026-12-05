@@ -40,7 +40,7 @@ SharedHooks=0
 
 **Geteilte Dialog-Hooks.** Mit dem Standardwert `SharedHooks=0` prüft das Plugin beide Aufrufe, die dem Originaldialog Zeilen hinzufügen. Zeigt einer davon auf ein anderes Ziel, behalten dialogbasierte Stationen für diese Sitzung ihr Originalmenü. Im Log steht `hooks_strict_callsite_mismatch`. Ein Hinweis am betroffenen Dialog empfiehlt, `SharedHooks=1` zu versuchen.
 
-`SharedHooks=1` schaltet die experimentelle gemeinsame Dialogbeobachtung über den Hook-Verwalter von Union ein. Getestet wurde sie ausschließlich mit Union 1.0m und bis zu drei Testbeobachtern. Andere Union-Versionen fallen auf den normalen Hook mit der Prüfung beider Aufrufstellen zurück. Unbekannte Werte werden einmal protokolliert und verwenden den Standard. [Geprüfte Plugins und Ladereihenfolgen](TESTED-WITH.md#union-plugins)
+`SharedHooks=1` schaltet die experimentelle gemeinsame Dialogbeobachtung über den Hook-Verwalter von Union ein. Getestet wurde sie ausschließlich mit Union 1.0m und bis zu drei Testbeobachtern. Ruft Union `Game_Exit` auf einem anderen Thread auf als dem, der den geteilten Hook installiert hat, bleibt der Hook bis zum Ende des Spielprozesses aktiv. Andere Union-Versionen fallen auf den normalen Hook mit der Prüfung beider Aufrufstellen zurück. Unbekannte Werte werden einmal protokolliert und verwenden den Standard. [Geprüfte Plugins und Ladereihenfolgen](TESTED-WITH.md#union-plugins)
 
 Mit zGamepad öffnest du die Menge eines Rezepts mit A oder Steuerkreuz Rechts. Links und Rechts ändern sie um eins. Mit A wählst du „Herstellen“, ein zweites A bestätigt. B führt zurück. Ist das Rezept wegen einer Sicherheitsprüfung gesperrt, öffnet A den Originaldialog.
 
