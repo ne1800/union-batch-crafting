@@ -28,6 +28,8 @@ These module fingerprints identify the Marcello L’Hiver DE 2.0.4 test setup wi
 
 The crafting menu and receipt use the plugin’s own window. With zGamepad and zBugFixes loaded, the grindstone menu opened with Screen Info both before and after Union Batch Crafting in the load order. In the virtual-controller test, the D-pad navigated the menu and the gameplay hints returned after closing it. [Tested versions and load orders](../TESTED-WITH.md#union-plugins)
 
+Newer or unlisted versions of these plugins, `zParserExtender` or the DX11 renderer (`g2a_avx2.dll`) do not block crafting. The plugin logs them once as untested (`module_untested`), checks only the call targets it actually uses against loaded executable images (including foreign entry hooks), and enforces the same inventory pre-checks and post-order balances. Only unresolvable calls, non-image targets, or failed pre-checks fall back to the original dialogue; an uncertain balance locks quantity menus until a save is loaded.
+
 <a id="controls"></a>
 
 ## Controls
@@ -103,7 +105,7 @@ The quantity menu offers 1, 5, 10, maximum and custom steps up to the material l
 | Cooling tub (1) | Cool hot blades | ×2/1/MAX 3, including the last two stored blades together |
 | Grindstone (22) | Grind weapons | All 22 profiles: rough sword ×1/2/5/MAX 3; fine sword, ruby blade and paladin’s two-hander ×1; paladin’s sword, all six blessed ore blades (1H/2H raw, blessed/order, Innos’ Wrath, Holy Executioner), rough two-hander, rough bastard sword, two-hander and all eight dragon hunter’s ore weapons (ore longsword through great ore dragon slayer) ×2 each. |
 
-You can go straight to the anvil with hot raw steel stored partly in a stack and partly in Gothic’s packed inventory. The bow bench also uses packed ingredients with the supported zBugFixes version. If the stock cannot be verified, the original dialogue remains available.
+You can go straight to the anvil with hot raw steel stored partly in a stack and partly in Gothic’s packed inventory. The bow bench also uses packed ingredients with zBugFixes (tested with the version listed above; newer versions are checked functionally and logged as untested). If the stock cannot be verified, the original dialogue remains available.
 
 The campfire also offers the original 1/5/10/all choices for ordinary meat. Choosing END before selecting a quantity preserves stock. The original can also offer mushroom ragout when the save meets its requirements. This dialogue is separate from the nine stations with a quantity menu.
 
