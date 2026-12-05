@@ -6,11 +6,21 @@ Gothic II: Night of the Raven / Die Nacht des Raben, Windows x86, 2.6 fix, Union
 
 ## Campaign compatibility · Kampagnenverträglichkeit
 
-**0.0.83 release candidate, partial alchemy test.** With the Workshop archive, zGamepad and zBugFixes in Marcello L’Hiver DE 2.0.4, the engine combined both split herb stacks in the same frame. The first went from 1 listed + 570 packed to 571 listed, the second from 1 + 303 to 304 listed. Both healing potion recipes showed 27. The menu remained open after the script instance changed. Cancelling a quantity of two preserved all 436 inventory totals and the flask held at the table. Reopening the quantity row showed two again. The two-potion order and the anvil, forge and cooling tub regressions are pending.
+**0.0.83** ran from the Workshop archive with zGamepad in Marcello L’Hiver DE 2.0.4 (with zBugFixes) and German Night of the Raven 2.6. In one visit to the alchemy table, the engine combined both split herb stacks in the same frame (1 + 570 → 571 and 1 + 303 → 304). Both healing potion recipes showed 27. After the script actor changed, one full catalogue refresh took 31.613 ms and the menu remained usable. Cancelling a quantity of two preserved all 436 inventory totals and the held flask. Reopening kept the quantity at two. The order produced two healing extracts and matched the preview. On returning to the table, the player left through the two focused original dialogue rows, “ZURÜCK” and “ENDE”. The full inventory was identical afterwards.
 
-**Versionskandidat 0.0.83, Teilprüfung Alchemie.** Mit Workshop-Archiv, zGamepad und zBugFixes in Marcello L’Hiver DE 2.0.4 führte die Engine im selben Frame beide Pflanzenbestände zusammen. Aus 1 gelistet + 570 gepackt wurden 571 gelistete Heilpflanzen, aus 1 + 303 wurden 304 gelistete Heilkräuter. Beide Heiltrankrezepte zeigten 27. Nach der Änderung der Skriptinstanz blieb die Auswahl offen. Esc bei Menge zwei erhielt alle 436 Inventarbestände und die Flasche in der Hand am Tisch. Beim erneuten Öffnen stand die Menge weiterhin auf zwei. Der Auftrag für zwei Heiltränke und die Regressionen an Amboss, Esse und Kühlwanne sind offen.
+**0.0.83** lief aus dem Workshop-Archiv mit zGamepad in Marcello L’Hiver DE 2.0.4 (mit zBugFixes) und in der deutschen Nacht des Raben 2.6. Bei einem Besuch am Alchemietisch führte die Engine beide geteilten Pflanzenbestände im selben Frame zusammen (1 + 570 → 571 und 1 + 303 → 304). Beide Heiltrankrezepte zeigten 27. Nach einem Wechsel des Skriptakteurs dauerte der einmalige Vollabgleich 31,613 ms und das Menü blieb bedienbar. Esc bei Menge zwei erhielt alle 436 Inventarbestände und die Flasche in der Hand. Beim Wiederöffnen blieb die Menge auf zwei. Der Auftrag ergab wie vorausgeschaut zwei Extrakte der Heilung. Beim nächsten Tischbesuch verließ der Held den Originaldialog über die jeweils fokussierten Zeilen „ZURÜCK“ und „ENDE“. Sein Gesamtinventar war danach identisch.
 
-SHA-256 (player DLL used in this partial test · Spieler-DLL im Teiltest) `d728ca88d7412fc9810d6f794626145812b38e64872454e6606d1789816b5ca9`.
+Every order below was checked against the free hero’s full inventory. In Night of the Raven the virtual gamepad first cancelled a quantity of two with B, preserving the inventory, then confirmed two with A. · Jeder Auftrag wurde am vollständigen Inventar des freien Helden geprüft. In der Nacht des Raben brach das virtuelle Pad zunächst Menge zwei mit B bei unverändertem Bestand ab und bestätigte anschließend zwei mit A.
+
+| Save and order / Spielstand und Auftrag | Inventory before → after / Bestand vorher → nachher |
+| --- | --- |
+| L’Hiver 18 · Healing potion level 2 / Heiltrank Stufe 2 ×2 | Healing herb / Heilkraut 304 → 302, knotweed / Feldknöterich 131 → 129, flasks / Laborwasserflaschen 27 → 25, healing extracts / Extrakte der Heilung 17 → 19 |
+| L’Hiver 18 · Heat steel for the anvil / Rohstahl für den Amboss erhitzen ×2 | Raw steel / Rohstahl 9 → 7, hot steel / glühender Rohstahl 1 → 3 |
+| L’Hiver 18 · Forge swords at the anvil / Schwerter am Amboss schmieden ×2 | Hot steel / glühender Rohstahl 3 → 1, swords / Schwerter 4 → 6 |
+| L’Hiver 14 · Heat steel / Rohstahl erhitzen ×2 | Raw steel / Rohstahl 10 → 8, hot steel / glühender Rohstahl 1 → 3 |
+| L’Hiver 14 · Form blades at the forge / Klingen an der Esse formen ×2 | Hot steel / glühender Rohstahl 3 → 1, hot blades / glühende Klingen 0 → 2 |
+| L’Hiver 14 · Cool blades in the tub / Klingen in der Wanne kühlen ×2 | Hot blades / glühende Klingen 2 → 0, blades / Klingen 6 → 8 |
+| Night of the Raven 20 / DNdR 20 · Heat steel with a virtual gamepad / Rohstahl mit virtuellem Pad erhitzen ×2 | Raw steel / Rohstahl 2 → 0, hot steel / glühender Rohstahl 0 → 2 |
 
 **0.0.82** ran from the Workshop archive with zGamepad. In two Marcello L’Hiver DE 2.0.4 saves with zBugFixes, the grindstone showed the missing-ingredient reason for each of the eight absent ore weapons and sharpened two rough swords. The anvil made two swords, the alchemy table completed an order of two, and the forge and cooling tub formed and cooled two blades. In German Night of the Raven 2.6, the forge heated two billets after a cancelled order. Full inventory comparisons matched at every station. The multi-ingredient case passed native tests. Its two-stack setup remains unconfirmed in the game.
 
@@ -73,6 +83,7 @@ Der längste Frame der neun gemessenen Menübesuche dauerte einschließlich Vorb
 
 | File / Datei | SHA-256 |
 | --- | --- |
+| Player DLL / Spieler-DLL (0.0.83) | `d728ca88d7412fc9810d6f794626145812b38e64872454e6606d1789816b5ca9` |
 | Player DLL / Spieler-DLL (0.0.82) | `7fad780dc57667aca5f307eadbbf6e96f673d6162ddd2dbc25db22f8e2958710` |
 | Player DLL / Spieler-DLL (0.0.81) | `4f2e7ce70c967811b0fc9ff40473123156c21893be3b6fdf1f51238f88f54eda` |
 | Player DLL / Spieler-DLL (0.0.80) | `ab490634ec91674595dad1362e5e909020c68b768067cfa439aa8e89bb97ac22` |
