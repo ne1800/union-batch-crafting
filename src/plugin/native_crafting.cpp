@@ -274,6 +274,8 @@ static void leave_world(InventoryLoad load = InventoryLoad::none) {
   const auto error = GetLastError();
   if (own_thread()) {
     pending_load = load;
+    if (load != InventoryLoad::none)
+      event("inventory_load_begin", static_cast<int>(load));
     const bool retired = success_pending && retire_cool_notice(context(), "ui_receipt_world_exit");
     if (!retired && ui.opened()) {
       session.original(ubc::SelectionIssue::context_changed);
@@ -316,7 +318,13 @@ extern "C" __declspec(dllexport) void __cdecl Game_LoadEnd_SaveGame() {
   finish_load(InventoryLoad::save_game);
 }
 // Travelling between levels carries the inventory with the hero.
-extern "C" __declspec(dllexport) void __cdecl Game_LoadBegin_ChangeLevel() { leave_world(); }
+extern "C" __declspec(dllexport) void __cdecl Game_LoadBegin_ChangeLevel() {
+  const auto error = GetLastError();
+  if (own_thread())
+    event("inventory_change_level", static_cast<int>(pending_load));
+  leave_world();
+  SetLastError(error);
+}
 extern "C" __declspec(dllexport) void __cdecl Game_Exit() {
   const auto error = GetLastError();
   leave_world();
