@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "runtime.hpp"
+#include "inventory_unpack_windows.hpp"
 #include "forge_input_slot.hpp"
 #include "forge_profile.hpp"
 #include "ubc/engine/animation_observation.hpp"
@@ -215,7 +216,8 @@ bool held(bool directions = false) noexcept {
 // Gameplay also polls movement independently of event dispatch. Keep raw
 // key events and the plugin's own release checks available to the menu.
 bool menu_direction(Address caller, unsigned short key) noexcept {
-  return f::mask_world_key(caller, key, own_thread() && (pending || window.opened()));
+  return f::mask_world_key(
+      caller, key, own_thread() && !result_guard.unpack_locked() && (pending || window.opened()));
 }
 float __fastcall world_key_state(void* device, void* scratch, unsigned short key) {
   if (menu_direction(addr(_ReturnAddress()), key))
@@ -267,9 +269,10 @@ int __fastcall occupancy(void* object, void*, void* npc) {
   const auto error = GetLastError();
   // Only these two keyboard/gamepad action branches go on to reserve the item.
   // AI, reachability checks, NPC decisions and the original entry keep their answer.
-  const auto* profile = !actual && own_thread() && addr(npc) == observed_hero
-                            ? station_profile(addr(object))
-                            : nullptr;
+  const auto* profile =
+      !actual && own_thread() && !result_guard.unpack_locked() && addr(npc) == observed_hero
+          ? station_profile(addr(object))
+          : nullptr;
   if (!profile) {
     SetLastError(error);
     return actual;
@@ -307,11 +310,12 @@ int __fastcall occupancy(void* object, void*, void* npc) {
           return actual;
         }
         opening_stock = sample();
-        if (f::material_maximum(opening_stock)) {
+        if (f::material_maximum(opening_stock) || opening_stock.mixed_storage) {
           const auto max = f::maximum(opening_stock, station->kind);
           pending = locked = consume = true;
           closing = false;
-          chooser.open(max);
+          if (!opening_stock.mixed_storage)
+            chooser.open(max);
           last_tick = GetTickCount64();
           station_event("use_captured", opening_stock.input_count, static_cast<int>(max));
         } else
@@ -464,7 +468,7 @@ void forge_leave_world() noexcept {
   }
 }
 void retry_forge_context_cleanup() noexcept { window.retry_context_cleanup(); }
-void forge_frame() noexcept {
+void forge_frame() {
   if (!installed_forge || (!active() && !locked))
     return;
   Address device{}, method{};
@@ -492,6 +496,26 @@ void forge_frame() noexcept {
     if (!ready_place()) {
       stop("place_changed");
       return;
+    }
+    if (opening_stock.mixed_storage) {
+      auto c = context();
+      c.station = mob;
+      c.kind = station->kind == f::Station::forge ? cat::Station::forge : cat::Station::stove;
+      const auto ready = [] {
+        return world_ok() && ready_place() && station_profile(mob) == station &&
+               ubc::NativeSelectionUi::callback_is_top(callback) && !profile_issue();
+      };
+      const auto result = prepare_animation_inventory(c, station->items, ready);
+      if (result == ubc::InventoryPreparation::uncertain)
+        inventory_unpack::interrupted();
+      opening_stock = sample();
+      const auto max = f::maximum(opening_stock, station->kind);
+      if (result != ubc::InventoryPreparation::prepared || !ready() || !max) {
+        passthrough = true;
+        stop("stock_unavailable");
+        return;
+      }
+      chooser.open(max);
     }
     if (!window.open() ||
         !window.render_station_quantity(chooser, station->kind != f::Station::forge)) {

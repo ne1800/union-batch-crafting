@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: MIT
+#include "runtime.hpp"
+#include "inventory_unpack_windows.hpp"
+#include "ubc/stations/ingredient_unpack.hpp"
+#include "ubc/stations/ingredient_constructor.hpp"
+#include "ubc/stations/ingredient_targets.hpp"
+#include "ubc/stations/player_recipe_contract.hpp"
+
+namespace ubc_native {
+namespace {
+namespace stock = ubc::ingredient_unpack;
+namespace native = ubc::bow_item_native;
+namespace insert = ubc::vob_inventory_insert_compat;
+namespace zbug = ubc::grind_zbug_unpack;
+constexpr xdep::CodeRange create_from_pack{
+    0x70f860, 137,
+    ubc::lhiver::digest_literal("3fd09c02c42ee8b02d7ffc970a93005c9347e9f7599c84c460c15716f8474ec1"),
+    xdep::RangeKind::complete_function};
+stock::Visit visit;
+CraftingModule locator, renderer;
+
+bool recipe_uses(const Context& c, const ubc::CraftingSnapshot& snapshot,
+                 const ubc::PackedInventoryTarget& target,
+                 const ubc::StationRecipeHands& hands) noexcept {
+  // Bind the live item name and a learned recipe that actually consumes it.
+  const auto fresh = capture(c);
+  if (!(fresh.snapshot.key == snapshot.key) ||
+      fresh.snapshot.issue != ubc::CraftingProjectionIssue::none)
+    return false;
+  for (const auto& row : fresh.snapshot.recipes) {
+    if (!row.evaluated || !row.known)
+      continue;
+    const auto* recipe = cat::find(row.id);
+    if (!recipe || !stock::applies(row, *recipe, snapshot.key) ||
+        !cat::units(recipe->costs, target.symbol) || !player_group_active(row.id) ||
+        !ubc::crafting_detail::bound_hands(*recipe, hands))
+      continue;
+    if (dndr_active ? !ubc::verify_dndr_contracts(memory).matches
+                    : !ubc::verify_marcello_recipe(memory, *recipe))
+      continue;
+    if (recipe->bow &&
+        !native::verify_constructor_values(live_memory, *recipe->bow).values_verified)
+      continue;
+    return true;
+  }
+  return false;
+}
+
+template <class Recipe>
+std::uint32_t bind_ingredient(const Context& c, Recipe recipe,
+                              const ubc::PackedInventoryTarget& target, std::uint32_t category,
+                              std::uint32_t flags, const ubc::StationRecipeHands& hands) noexcept {
+  const auto reject = [&](int stage) {
+    if (c.kind == cat::Station::anvil)
+      event("anvil_unpack_route_rejected", stage);
+    else
+      event("ingredient_unpack_route_rejected", stage, target.symbol);
+    return 0u;
+  };
+  const auto* item = stock::constructor(dndr_active, target.symbol);
+  if (!item || category != item->category || (flags & ~category) != ubc::mixed_hotsteel::item_multi)
+    return reject(11);
+  const auto& layout = dndr_active ? ubc::dndr::layout_profile : ubc::lhiver::profile;
+  const auto name = [&] {
+    return stock::verified_constructor(live_memory, layout, *item, dndr_active ? 1521 : 1584,
+                                       target.name);
+  };
+  const auto address = name();
+  if (!address)
+    return reject(12);
+  if (!recipe(target, hands))
+    return reject(8);
+  const auto modules_ready = initialize_item_modules();
+  if (!modules_ready)
+    return reject(1);
+  const auto modules = extra_modules();
+  const auto forward = modules.zbug.base + zbug::wrapper_rva;
+  bool patched = false;
+  const auto body = [&] {
+    return w::readable(reinterpret_cast<const void*>(create_from_pack.address),
+                       create_from_pack.length, true, true) &&
+           xdep::detail::patched_call(live_memory, create_from_pack, 0x2c, zbug::original_target,
+                                      forward, patched)
+               .valid;
+  };
+  if (!body())
+    return reject(2);
+  const bool redirected = patched;
+  if (redirected) {
+    if (!ubc::zbug_end_compat::detail::forwards_to(modules.zbug, forward))
+      return reject(3);
+    if (!native::detail::packed_wrapper(live_memory, modules.zbug, modules.union_core).verified)
+      return reject(4);
+  }
+  auto actor = extra_context(c);
+  if (!c.valid && dndr_active)
+    actor.epoch = frame;
+  if (!ubc::bow_item_code::observe_modules(live_memory, modules, actor).observed)
+    return reject(5);
+  for (const auto i : {5u, 8u, 10u, 11u, 12u, 13u, 14u})
+    if (!native::detail::plain(live_memory, ubc::bow_item_code::ranges[i]).verified)
+      return reject(6);
+  insert::Binding binding{};
+  if (locator.current() ||
+      locator.acquire(L"UNION_VOB_LOCATOR.DLL", insert::locator_profile.image_size,
+                      insert::locator_profile.file_sha256))
+    binding = {{locator.base(), locator.image_size(), locator.digest(), true}, modules.union_core};
+  if (!insert::verify(live_memory, &binding).valid ||
+      !bitem::detail::output_route(live_memory, c.game))
+    return reject(7);
+
+  namespace render = ubc::bow_item_renderer;
+  if ((!renderer.current() &&
+       !renderer.acquire(L"g2a_avx2.dll", render::image_size, render::file_sha256)) ||
+      !render::verify_forwarding(live_memory,
+                                 {renderer.base(), renderer.image_size(), renderer.digest(), true})
+           .verified)
+    return reject(10);
+
+  return name() == address && body() && patched == redirected && recipe(target, hands) ? address
+                                                                                       : reject(9);
+}
+template <std::size_t N, class Current, class Recipe>
+stock::Result prepare_items(const Context& c,
+                            const std::array<ubc::PackedInventoryTarget, N>& items,
+                            std::size_t count, Current current, Recipe recipe) {
+  int symbol = -1;
+  const auto result = visit.prepare(
+      live_memory, c.hero, items, count,
+      [&](const auto& target, auto category, auto flags, const auto& hands) {
+        symbol = target.symbol;
+        return bind_ingredient(c, recipe, target, category, flags, hands);
+      },
+      [&](std::uint32_t name) {
+        return inventory_unpack::create(
+            reinterpret_cast<inventory_unpack::CreateFromPack>(create_from_pack.address),
+            reinterpret_cast<void*>(c.hero + zbug::inventory_offset),
+            reinterpret_cast<const void*>(name));
+      },
+      current);
+  if (result == stock::Result::original || result == stock::Result::uncertain) {
+    if (c.kind == cat::Station::anvil)
+      event("anvil_unpack_rejected", static_cast<int>(visit.issue));
+    else
+      event("ingredient_unpack_rejected", static_cast<int>(visit.issue), symbol);
+  }
+  if (result == stock::Result::prepared) {
+    if (c.kind == cat::Station::anvil && symbol == ubc::mixed_hotsteel::symbol)
+      event("anvil_steel_unpacked");
+    else
+      event("station_ingredient_unpacked", static_cast<int>(c.kind), symbol);
+  }
+  // Other learned recipes on a new station may still be craftable. Keep their
+  // ordinary stock gates on a preflight rejection. The anvil retains its native fallback.
+  return result == stock::Result::original && c.valid && c.kind != cat::Station::anvil
+             ? stock::Result::untouched
+             : result;
+}
+} // namespace
+
+void leave_ingredient_inventory() noexcept { visit.leave(); }
+void reset_ingredient_inventory() noexcept { visit.inventory_loaded(); }
+
+stock::Result prepare_ingredient_inventory(const Context& c,
+                                           const ubc::CraftingSnapshot& snapshot) {
+  if (!execution_enabled || c.kind == cat::Station::grind || !(snapshot.key == key(c)))
+    return stock::Result::untouched;
+  const auto current = [&] {
+    return !disabled && grind_frame_capture_quiet() && !PreviewRecording::active &&
+           !grind_preview_scope.active && !grind_capture_leased && same_context(c, context());
+  };
+  if (!current())
+    return stock::Result::original;
+  const auto targets = stock::ingredients(snapshot);
+  return prepare_items(c, targets.items, targets.count, current,
+                       [&](const auto& target, const auto& hands) {
+                         return recipe_uses(c, snapshot, target, hands);
+                       });
+}
+
+#ifdef UBC_ENABLE_DNDR
+stock::Result prepare_animation_inventory(const Context& c,
+                                          const std::array<ubc::PackedInventoryTarget, 2>& items,
+                                          bool (*station_ready)()) {
+  const auto current = [&] {
+    return execution_enabled && dndr_active && !disabled && grind_frame_capture_quiet() &&
+           station_ready();
+  };
+  if (!current())
+    return stock::Result::original;
+  visit.leave();
+  return prepare_items(
+      c, items, items.size(), current, [&](const auto&, const ubc::StationRecipeHands& hands) {
+        return hands.interact_item_known && !hands.interact_item && hands.hands.left.state == 0 &&
+               hands.hands.right.state == 0 && station_ready();
+      });
+}
+#endif
+
+} // namespace ubc_native

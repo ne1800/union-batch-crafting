@@ -2,7 +2,7 @@
 #pragma once
 #include "ubc/stations/mixed_hotsteel.hpp"
 
-namespace ubc::anvil_steel {
+namespace ubc::ingredient_unpack {
 namespace mix = mixed_hotsteel;
 namespace pack = packed_detail;
 namespace slots = station_recipe_snapshot_detail;
@@ -25,25 +25,41 @@ public:
     issue = Issue::none;
   }
 
-  template <class Route, class Unpack, class Current>
-  Result prepare(const ReadOnlyMemory& memory, std::uint32_t hero, Route bind, Unpack unpack,
-                 Current current) {
+  template <std::size_t N, class Route, class Unpack, class Current>
+  Result prepare(const ReadOnlyMemory& memory, std::uint32_t hero,
+                 const std::array<PackedInventoryTarget, N>& targets, std::size_t count, Route bind,
+                 Unpack unpack, Current current) {
     if (attempted_)
       return outcome_ == Result::prepared ? Result::untouched : outcome_;
     attempted_ = true;
     outcome_ = Result::original;
+    if (!count)
+      return outcome_ = Result::untouched;
     issue = Issue::inventory;
     std::uint32_t vtable = 0;
     if (!mix::detail::word(memory, hero, 0x668, vtable) || vtable != mix::inventory_vtable ||
         !header(memory, hero, before_))
       return outcome_;
-    const auto stock = read_packed_inventory<1>(memory, hero, &mix::target, 1, true, inventory_);
+    const auto stock =
+        read_packed_inventory<N>(memory, hero, targets.data(), count, true, inventory_);
     if (!stock.storage_totals_known)
       return outcome_;
-    if (!stock.mixed_representation[0]) {
+    std::size_t match = count;
+    for (std::size_t i = 0; i < count; ++i) {
+      if (!stock.mixed_representation[i])
+        continue;
+      if (match != count) {
+        // Several ingredients would need separate writes. Keep the existing recipe checks.
+        issue = Issue::representation;
+        return outcome_ = Result::untouched;
+      }
+      match = i;
+    }
+    if (match == count) {
       issue = Issue::none;
       return outcome_ = Result::untouched;
     }
+    const auto& target = targets[match];
     const auto length = hand_detail::u32(before_.data() + 32);
     pack::Header confirmed{};
     if (!header(memory, hero, confirmed) || confirmed != before_ ||
@@ -51,9 +67,10 @@ public:
         std::memchr(inventory_.packed_bytes.data(), 0, length))
       return outcome_;
     issue = Issue::representation;
-    if (stock.listed_occurrences[0] != 1 || stock.packed_occurrences[0] != 1 ||
-        stock.listed[0] <= 0 || stock.packed[0] <= 0 ||
-        !mix::detail::canonical_pack(inventory_.packed_bytes.data(), length, stock.packed[0]))
+    if (stock.listed_occurrences[match] != 1 || stock.packed_occurrences[match] != 1 ||
+        stock.listed[match] <= 0 || stock.packed[match] <= 0 ||
+        !mix::detail::canonical_pack(inventory_.packed_bytes.data(), length, stock.packed[match],
+                                     target.name))
       return outcome_;
 
     issue = Issue::equipment;
@@ -61,28 +78,28 @@ public:
       return outcome_;
     if (!equipment(memory, true))
       return outcome_;
-    std::uint32_t steel = 0, index = 0;
+    std::uint32_t stack = 0, index = 0;
     for (std::uint32_t i = 0; i < stock.listed_nodes; ++i) {
       const auto& row = inventory_.records[i];
       const auto object = hand_detail::u32(row.node.data() + 4);
       if (!flags(memory, object, items_[i]) || items_[i].vtable != hand_detail::item_vtable)
         return outcome_;
-      if (row.symbol() != mix::symbol)
+      if (row.symbol() != target.symbol)
         continue;
-      if (items_[i].category != 1 || !(items_[i].flags & mix::item_multi) ||
+      if (!stackable_material(items_[i].category) || !(items_[i].flags & mix::item_multi) ||
           (items_[i].flags & mix::item_active) || hands_.before.interact_item == object)
         return outcome_;
       for (std::size_t slot = 0; slot < hands_.count; ++slot)
         if (hand_detail::u32(hands_.records[slot].fields.data() + 0x30) == object)
           return outcome_;
-      steel = object;
+      stack = object;
       index = i;
     }
-    if (!steel)
+    if (!stack)
       return outcome_;
 
     issue = Issue::route;
-    const auto name = bind();
+    const auto name = bind(target, items_[index].category, items_[index].flags, hands_.before);
     if (!name)
       return outcome_;
     pack::Header live{};
@@ -93,7 +110,7 @@ public:
 
     // Modify only our saved expectations. The engine is the sole inventory writer.
     auto* bytes = reinterpret_cast<char*>(inventory_.packed_bytes.data());
-    auto* start = std::strstr(bytes, mix::target.name);
+    auto* start = std::strstr(bytes, target.name);
     auto* end = std::strchr(start, ',');
     if (end)
       ++end;
@@ -107,7 +124,7 @@ public:
     auto& expected = inventory_.records[index].item_fields;
     for (unsigned i = 0; i < 4; ++i)
       expected[i] =
-          static_cast<std::uint8_t>(static_cast<std::uint32_t>(stock.total[0]) >> (8 * i));
+          static_cast<std::uint8_t>(static_cast<std::uint32_t>(stock.total[match]) >> (8 * i));
 
     // A non-memory exception may unwind to an outer handler after the engine wrote.
     // The visit must then retain the attempt until a completed inventory load.
@@ -116,7 +133,7 @@ public:
     issue = Issue::result;
     // Bytes [0,20) include the sentinel's first link at +16. compare_list checks
     // every saved next link, including the tail. The following zSTRING may reallocate.
-    if (merged != steel || !current() || !header(memory, hero, live) ||
+    if (merged != stack || !current() || !header(memory, hero, live) ||
         std::memcmp(live.data(), before_.data(), 20) != 0 ||
         !matches(memory, stock.listed_nodes, live, remaining))
       return outcome_ = Result::uncertain;
@@ -127,6 +144,10 @@ public:
   Issue issue = Issue::none;
 
 private:
+  static bool stackable_material(std::uint32_t category) noexcept {
+    // ITM_CAT_NONE, AMMO, FOOD and POTION. All still require ITEM_MULTI.
+    return category == 1 || category == 8 || category == 32 || category == 128;
+  }
   struct Item {
     std::uint32_t vtable, category, flags;
   };
@@ -189,4 +210,4 @@ private:
   std::array<EquippedItem, hand_detail::slot_limit + 1> equipped_{};
   std::array<Item, max_packed_inventory_nodes> items_{};
 };
-} // namespace ubc::anvil_steel
+} // namespace ubc::ingredient_unpack

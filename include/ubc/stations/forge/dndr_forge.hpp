@@ -37,6 +37,7 @@ struct Stock {
   std::uint32_t anchor = 0, prop = 0;
   int stored_pans = -1;
   bool stored_pan_entry = false;
+  bool mixed_storage = false;
   bool stove_pan_absent() const noexcept { return stored_pans == 0 && !stored_pan_entry; }
 };
 

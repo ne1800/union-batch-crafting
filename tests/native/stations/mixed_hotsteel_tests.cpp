@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
-#include "ubc/stations/anvil/steel_unpack.hpp"
+#include "../helpers/parser_image.hpp"
+#include "ubc/stations/ingredient_constructor.hpp"
+#include "ubc/stations/ingredient_unpack.hpp"
+#include "ubc/stations/ingredient_targets.hpp"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -133,7 +136,8 @@ struct Fixture {
 };
 
 void station_entry() {
-  using namespace ubc::anvil_steel;
+  using namespace ubc::ingredient_unpack;
+  const std::array targets{mix::target};
   for (unsigned fault = 0; fault <= 12; ++fault) {
     Fixture f;
     auto visit = std::make_unique<Visit>();
@@ -159,14 +163,14 @@ void station_entry() {
       f.image.put(object(2) + 0x330, 77);
       f.image.put(slot(2) + 0x30, object(2));
     }
-    auto bind = [&] { return fault == 5 ? 0u : 7u; };
+    auto bind = [&](auto&&...) { return fault == 5 ? 0u : 7u; };
     auto current = [&] { return fault != 6 || !calls; };
     auto unpack = [&](std::uint32_t name) {
       CHECK(name == 7);
       ++calls;
       CHECK(visit->prepare(
-                f.image.memory(), hero, bind, [](auto) { return 0u; }, current) ==
-            Result::original);
+                f.image.memory(), hero, targets, 1, bind, [](auto) { return 0u; }, current) ==
+            Result::uncertain);
       f.storage({{16611, fault == 7 ? 2 : 3}, {123, 4}},
                 fault == 8 ? "RING:1,QUEST_LETTER:1" : other);
       f.image.put(object(1) + 0x158, fault == 9 ? 0 : mix::item_active);
@@ -181,28 +185,32 @@ void station_entry() {
     const bool success = fault <= 2;
     const bool called = success || fault >= 6;
     const auto failure = called ? Result::uncertain : Result::original;
-    CHECK(visit->prepare(f.image.memory(), hero, bind, unpack, current) ==
+    CHECK(visit->prepare(f.image.memory(), hero, targets, 1, bind, unpack, current) ==
           (success ? Result::prepared : failure));
     CHECK(calls == unsigned(called));
-    CHECK(visit->prepare(f.image.memory(), hero, bind, unpack, current) ==
+    CHECK(visit->prepare(f.image.memory(), hero, targets, 1, bind, unpack, current) ==
           (success ? Result::untouched : failure));
     CHECK(calls == unsigned(called));
     visit->leave();
     if (called && !success) {
-      CHECK(visit->prepare(f.image.memory(), hero, bind, unpack, current) == Result::uncertain);
+      CHECK(visit->prepare(f.image.memory(), hero, targets, 1, bind, unpack, current) ==
+            Result::uncertain);
       CHECK(calls == 1);
       visit->inventory_loaded();
-      CHECK(visit->prepare(f.image.memory(), hero, bind, unpack, current) == Result::untouched);
+      CHECK(visit->prepare(f.image.memory(), hero, targets, 1, bind, unpack, current) ==
+            Result::untouched);
     }
     if (success) {
-      CHECK(visit->prepare(f.image.memory(), hero, bind, unpack, current) == Result::untouched);
+      CHECK(visit->prepare(f.image.memory(), hero, targets, 1, bind, unpack, current) ==
+            Result::untouched);
       CHECK(calls == 1);
     }
   }
 }
 
 void station_entry_edges() {
-  using namespace ubc::anvil_steel;
+  using namespace ubc::ingredient_unpack;
+  const std::array targets{mix::target};
   for (const bool null_empty : {false, true}) {
     Fixture f;
     auto visit = std::make_unique<Visit>();
@@ -214,8 +222,8 @@ void station_entry_edges() {
       return object(0);
     };
     CHECK(visit->prepare(
-              f.image.memory(), hero, [] { return 7u; }, unpack, [] { return true; }) ==
-          Result::prepared);
+              f.image.memory(), hero, targets, 1, [](auto&&...) { return 7u; }, unpack,
+              [] { return true; }) == Result::prepared);
   }
   for (const bool collision : {false, true}) {
     Fixture f;
@@ -225,7 +233,7 @@ void station_entry_edges() {
     else
       f.storage({{mix::symbol, 1}, {mix::symbol, 1}}, "ITMISWORDRAWHOT:1");
     CHECK(visit->prepare(
-              f.image.memory(), hero, [] { return 7u; },
+              f.image.memory(), hero, targets, 1, [](auto&&...) { return 7u; },
               [](auto) {
                 CHECK(false);
                 return 0u;
@@ -251,9 +259,108 @@ void station_entry_edges() {
       return change == Change::return_object ? object(1) : object(0);
     };
     CHECK(visit->prepare(
-              f.image.memory(), hero, [] { return 7u; }, unpack, [] { return true; }) ==
-          Result::uncertain);
+              f.image.memory(), hero, targets, 1, [](auto&&...) { return 7u; }, unpack,
+              [] { return true; }) == Result::uncertain);
   }
+}
+
+// A learned recipe contributes only its costs. Each representation is read
+// from real inventory-shaped records, including the case that has no write.
+void ingredient_constructor_changes() {
+  namespace test = ubc::test;
+  namespace ingredient = ubc::ingredient_unpack;
+  test::Script model;
+  model.data("C_ITEM", 4, 0);
+  model.data("CATEGORY", 2, 1, 1, {}, 32);
+  model.data("C_ITEM.MAINFLAG", 2, 4, 1, "C_ITEM", 0, 0x154);
+  test::Assembler init;
+  init.push_var("CATEGORY").push_var("C_ITEM.MAINFLAG").op(9).op(60);
+  model.function("MATERIAL", init, 7, 1, 0, "C_ITEM");
+  auto live = test::build(model);
+  const auto code = live.code_address("MATERIAL");
+  const auto size = live.length.at("MATERIAL");
+  const auto symbol = live.index.at("MATERIAL");
+  auto profile = ubc::lhiver::profile;
+  profile.parser_address = live.image.header;
+  profile.symbol_count = live.count;
+  profile.code_length = live.code_length;
+  ubc::Sha256 hash;
+  hash.update(live.image.bytes.data() + code, size);
+  hash.update_words(std::array{2u, 1u, 1u, 32u, 2u, 4u, 1u, 0x154u});
+  const ingredient::Constructor item{static_cast<int>(symbol), size, 32, hash.finish()};
+  const auto verify = [&](const char* name) {
+    return ingredient::verified_constructor(live.memory(), profile, item, live.index.at("C_ITEM"),
+                                            name);
+  };
+  CHECK(verify("MATERIAL") == live.symbol_address(symbol));
+  CHECK(!verify("OTHER"));
+  const auto constant = live.symbol_address(live.index.at("CATEGORY")) + 0x18;
+  live.image.put(constant, 1);
+  CHECK(!verify("MATERIAL"));
+  live.image.put(constant, 32);
+  const auto offset = live.symbol_address(live.index.at("C_ITEM.MAINFLAG")) + 0x1c;
+  live.image.put(offset, 0x158);
+  CHECK(!verify("MATERIAL"));
+  live.image.put(offset, 0x154);
+  CHECK(verify("MATERIAL") == live.symbol_address(symbol));
+  live.image.bytes[code + size - 1] = 62;
+  CHECK(!verify("MATERIAL"));
+}
+
+void ingredient_visits() {
+  using namespace ubc::ingredient_unpack;
+  ubc::CraftingSnapshot snapshot{};
+  auto visit = std::make_unique<Visit>();
+  Fixture f;
+  const auto exercise = [&](const auto& recipes) {
+    for (const auto& recipe : recipes) {
+      auto& row = snapshot.recipes.front();
+      row = ubc::make_crafting_state(recipe.id);
+      snapshot.key.kind = recipe.station;
+      snapshot.key.generation = row.generation = 1;
+      row.evaluated = row.knowledge_read_valid = true;
+      CHECK(ingredients(snapshot).count == 0);
+      row.known = true;
+      const auto targets = ingredients(snapshot);
+      CHECK(targets.count == recipe.costs.count);
+      for (std::size_t n = 0; n < targets.count; ++n) {
+        const auto& item = targets.items[n];
+        CHECK(cat::units(recipe.costs, item.symbol) > 0);
+        const auto token = std::string(item.name) + ":1";
+        visit->leave();
+        f.storage({{item.symbol, 2}, {42, 4}}, "OTHER:7," + token);
+        unsigned calls = 0;
+        const auto bind = [&](const auto& actual, auto, auto, const auto&) {
+          CHECK(actual.symbol == item.symbol && std::string(actual.name) == item.name);
+          return 7u;
+        };
+        const auto unpack = [&](auto name) {
+          CHECK(name == 7);
+          ++calls;
+          f.storage({{item.symbol, 3}, {42, 4}}, "OTHER:7");
+          return object(0);
+        };
+        const auto prepare = [&] {
+          return visit->prepare(f.image.memory(), hero, targets.items, targets.count, bind, unpack,
+                                [] { return true; });
+        };
+        CHECK(prepare() == Result::prepared && calls == 1);
+        CHECK(prepare() == Result::untouched && calls == 1);
+      }
+    }
+  };
+  exercise(cat::recipes);
+  exercise(cat::dndr_recipes);
+  const std::array targets{mix::target, ubc::PackedInventoryTarget{"ITMI_LEATHER", 16599}};
+  visit->leave();
+  f.storage({{mix::symbol, 2}, {16599, 2}}, "ITMI_LEATHER:4,ITMISWORDRAWHOT:1");
+  CHECK(visit->prepare(
+            f.image.memory(), hero, targets, 2, [](auto&&...) { return 7u; },
+            [](auto) {
+              CHECK(false);
+              return 0u;
+            },
+            [] { return true; }) == Result::untouched);
 }
 
 // Optional original file profile. Read only via ifstream (O_RDONLY) and verify
@@ -800,6 +907,8 @@ int main(int argc, char** argv) {
     original = std::make_unique<Original>(argv[1]);
   station_entry();
   station_entry_edges();
+  ingredient_constructor_changes();
+  ingredient_visits();
   contracts();
   physical();
   stability();
