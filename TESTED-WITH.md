@@ -6,6 +6,22 @@ Gothic II: Night of the Raven / Die Nacht des Raben, Windows x86, 2.6 fix, Union
 
 ## Campaign compatibility · Kampagnenverträglichkeit
 
+**0.0.84** ran from the Workshop archive with zGamepad in Marcello L’Hiver DE 2.0.4 (with zBugFixes) and German Night of the Raven 2.6. At the Khorinis harbour alchemy table during daytime with eleven nearby NPCs, all five openings stayed usable for over 60 seconds each (60.691–60.735 s) with 16 confirmed selection changes per opening, zero full refreshes and zero unintended fallbacks to the original dialogue. Cancelling a quantity of two with Esc in opening 3 preserved all 436 inventory totals, both hands and packed entries. Openings 1–4 each exited cleanly via the focused original dialogue row “ENDE” with unchanged full inventories. Opening 5 completed two healing extracts matching the preview.
+
+**0.0.84** lief aus dem Workshop-Archiv mit zGamepad in Marcello L’Hiver DE 2.0.4 (mit zBugFixes) und in der deutschen Nacht des Raben 2.6. Am Alchemietisch im Hafen von Khorinis bei Tag mit elf NPCs im Umkreis blieben alle fünf Öffnungen jeweils über 60 Sekunden lang (60,691–60,735 s) mit je 16 bestätigten Auswahlwechseln, null Vollabgleichen und null unbeabsichtigten Rückfällen zum Originaldialog bedienbar. Esc bei Menge zwei in Öffnung 3 erhielt alle 436 Inventarbestände, beide Hände und alle gepackten Einträge. Die Öffnungen 1–4 endeten jeweils über die fokussierte Originalzeile „ENDE“ mit unverändertem Gesamtinventar. Öffnung 5 schloss zwei Extrakte der Heilung gemäß Vorschau ab.
+
+Every order below was checked against the free hero’s full inventory. In Night of the Raven the virtual gamepad first cancelled a quantity of two with B, preserving the inventory, then confirmed two with A. · Jeder Auftrag wurde am vollständigen Inventar des freien Helden geprüft. In der Nacht des Raben brach das virtuelle Pad zunächst Menge zwei mit B bei unverändertem Bestand ab und bestätigte anschließend zwei mit A.
+
+| Save and order / Spielstand und Auftrag | Inventory before → after / Bestand vorher → nachher |
+| --- | --- |
+| L’Hiver 18 · Harbour healing potion level 2 / Hafen Heiltrank Stufe 2 ×2 | Healing herb / Heilkraut 303 → 301, knotweed / Feldknöterich 131 → 129, flasks / Laborwasserflaschen 27 → 25, healing extracts / Extrakte der Heilung 17 → 19 |
+| L’Hiver 18 · Heat steel for the anvil / Rohstahl für den Amboss erhitzen ×2 | Raw steel / Rohstahl 9 → 7, hot steel / glühender Rohstahl 1 → 3 |
+| L’Hiver 18 · Forge swords at the anvil / Schwerter am Amboss schmieden ×2 | Hot steel / glühender Rohstahl 3 → 1, swords / Schwerter 4 → 6 |
+| L’Hiver 14 · Heat steel / Rohstahl erhitzen ×2 | Raw steel / Rohstahl 10 → 8, hot steel / glühender Rohstahl 1 → 3 |
+| L’Hiver 14 · Form blades at the forge / Klingen an der Esse formen ×2 | Hot steel / glühender Rohstahl 3 → 1, hot blades / glühende Klingen 0 → 2 |
+| L’Hiver 14 · Cool blades in the tub / Klingen in der Wanne kühlen ×2 | Hot blades / glühende Klingen 2 → 0, blades / Klingen 6 → 8 |
+| Night of the Raven 20 / DNdR 20 · Heat steel with a virtual gamepad / Rohstahl mit virtuellem Pad erhitzen ×2 | Raw steel / Rohstahl 2 → 0, hot steel / glühender Rohstahl 0 → 2 |
+
 **0.0.83** ran from the Workshop archive with zGamepad in Marcello L’Hiver DE 2.0.4 (with zBugFixes) and German Night of the Raven 2.6. In one visit to the alchemy table, the engine combined both split herb stacks in the same frame (1 + 570 → 571 and 1 + 303 → 304). Both healing potion recipes showed 27. After the script actor changed, one full catalogue refresh took 31.613 ms and the menu remained usable. Cancelling a quantity of two preserved all 436 inventory totals and the held flask. Reopening kept the quantity at two. The order produced two healing extracts and matched the preview. On returning to the table, the player left through the two focused original dialogue rows, “ZURÜCK” and “ENDE”. The full inventory was identical afterwards.
 
 **0.0.83** lief aus dem Workshop-Archiv mit zGamepad in Marcello L’Hiver DE 2.0.4 (mit zBugFixes) und in der deutschen Nacht des Raben 2.6. Bei einem Besuch am Alchemietisch führte die Engine beide geteilten Pflanzenbestände im selben Frame zusammen (1 + 570 → 571 und 1 + 303 → 304). Beide Heiltrankrezepte zeigten 27. Nach einem Wechsel des Skriptakteurs dauerte der einmalige Vollabgleich 31,613 ms und das Menü blieb bedienbar. Esc bei Menge zwei erhielt alle 436 Inventarbestände und die Flasche in der Hand. Beim Wiederöffnen blieb die Menge auf zwei. Der Auftrag ergab wie vorausgeschaut zwei Extrakte der Heilung. Beim nächsten Tischbesuch verließ der Held den Originaldialog über die jeweils fokussierten Zeilen „ZURÜCK“ und „ENDE“. Sein Gesamtinventar war danach identisch.
@@ -83,6 +99,7 @@ Der längste Frame der neun gemessenen Menübesuche dauerte einschließlich Vorb
 
 | File / Datei | SHA-256 |
 | --- | --- |
+| Player DLL / Spieler-DLL (0.0.84) | `c58959da4cb33663f9e6a30d5bbb811b9fe62d2c9ed2fb92008c919a464a3d28` |
 | Player DLL / Spieler-DLL (0.0.83) | `d728ca88d7412fc9810d6f794626145812b38e64872454e6606d1789816b5ca9` |
 | Player DLL / Spieler-DLL (0.0.82) | `7fad780dc57667aca5f307eadbbf6e96f673d6162ddd2dbc25db22f8e2958710` |
 | Player DLL / Spieler-DLL (0.0.81) | `4f2e7ce70c967811b0fc9ff40473123156c21893be3b6fdf1f51238f88f54eda` |
