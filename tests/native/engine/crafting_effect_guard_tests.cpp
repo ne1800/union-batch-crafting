@@ -1341,6 +1341,42 @@ void hook_conflict_hint_case(Fixture& f) {
         "the conflict hint retries and redraws for five seconds with original input ownership");
 }
 
+void alchemy_opening_after_unpack(Fixture& f) {
+  using Result = ubc::InventoryPreparation;
+  check(f.reset(0x0001, 1, false), "alchemy opening fixture");
+  const auto c = context();
+  auto& preparation = alchemy_preparation;
+  preparation.stage = AlchemyStage::opening;
+  preparation.bound = c;
+  preparation.key = preview_key(c);
+  preparation.input = grind_preview_input_serial;
+  preparation.last = frame;
+  preparation.usable = true;
+  preparation.next = preparation.steps;
+  preparation.catalogue.issue = 73;
+  auto source = preview_cache.begin(grind_display_memory);
+  std::uint32_t observed = 0;
+  check(source.copy(c.hero, &observed, sizeof(observed)), "record opening inventory dependency");
+  preview_cache.finish(preparation.key, false);
+  check(preparation.finish(c).issue == 73 && !preparation.next,
+        "finishing alchemy consumes the completed rows before checking ingredients");
+  check(!finish_inventory_preparation(c, Result::untouched) &&
+            preview_cache.verify_prepared(preparation.key, grind_display_memory, false),
+        "unchanged stock preserves the completed opening for the menu");
+  check(finish_inventory_preparation(c, Result::prepared) &&
+            !preview_cache.verify_prepared(preparation.key, grind_display_memory, false) &&
+            result_guard.permits_next(),
+        "verified unpack discards the old opening without locking the next order");
+  ++frame;
+  ++generation;
+  check(!preparation.continues(c, AlchemyStage::opening) &&
+            preparation.advance(c, AlchemyStage::opening) && preparation.next == 1 &&
+            preparation.key == preview_key(c),
+        "the next frame restarts alchemy at its first row with the new generation");
+  preparation.next = 0;
+  preview_cache.invalidate();
+}
+
 void inventory_unpack_cases(Fixture& f) {
   using Result = ubc::InventoryPreparation;
   using Screen = ubc::CraftingGuardUi;
@@ -4137,6 +4173,7 @@ int main(int argc, char** argv) {
   hook_conflict_hint_case(f);
   selection_view_cases(f);
   inventory_unpack_cases(f);
+  alchemy_opening_after_unpack(f);
   screen_init_guard_cases(f);
   install_gate_cases(f);
   original_three_cases(f);
