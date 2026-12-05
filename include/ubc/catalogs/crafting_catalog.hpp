@@ -858,8 +858,16 @@ inline CraftingBlockReason crafting_block_reason(const CraftingState& state) noe
     return Reason::material_unknown;
   if (!state.hand_known)
     return Reason::hand_unknown;
-  if (!state.material_verified)
+  if (!state.material_verified) {
+    // The grindstone can only inspect a native item path for a weapon in stock.
+    // A verified storage count of zero already explains this blocked recipe.
+    if (d->grind && !state.equipped_ingredient) {
+      const auto* weapon = crafting_detail::material(state, d->grind->input);
+      if (weapon && weapon->stored == 0)
+        return Reason::missing_material;
+    }
     return Reason::material_unverified;
+  }
   if (state.maximum)
     return Reason::none;
   if (d->grind) {
