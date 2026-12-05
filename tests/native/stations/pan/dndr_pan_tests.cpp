@@ -133,10 +133,20 @@ void packed() {
   set_packed("OTHER:3,ITFOMUTTON:1");
   REQUIRE(!order.pan_workpiece(sample(Hand::right_raw)));
   REQUIRE(!order.observe(Witness::exchange, sample(Hand::left_cooked), 3, "T_PAN_S1_2_S0"));
+  // Mixed input still blocks; mixed output (1 listed + 1 packed from PutInInv) is unambiguous.
+  inv.mixed_representation[0] = true;
+  REQUIRE(maximum(sample(Hand::empty)) == 0);
+  inv.mixed_representation[0] = false;
+  set_packed("OTHER:2,ITFOMUTTON:1");
+  inv.total = {2, 2};
+  inv.listed = {2, 1};
+  inv.packed = {0, 1};
+  inv.listed_occurrences = {1, 1};
+  inv.packed_occurrences = {0, 1};
+  inv.mixed_representation[1] = true;
+  REQUIRE(maximum(sample(Hand::empty)) == 2);
+  inv.mixed_representation[1] = false;
   for (unsigned i = 0; i < 2; ++i) {
-    inv.mixed_representation[i] = true;
-    REQUIRE(maximum(sample(Hand::empty)) == 0);
-    inv.mixed_representation[i] = false;
     inv.has_active_marker[i] = true;
     REQUIRE(maximum(sample(Hand::empty)) == 0);
     inv.has_active_marker[i] = false;
