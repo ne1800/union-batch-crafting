@@ -4,7 +4,7 @@
 
 ## English
 
-- **0.0.79** TODO: describe the change for players.
+- **0.0.79** Shared dialogue hooks are an experimental opt-in (`SharedHooks=1`) for Union 1.0m. With the default `SharedHooks=0`, the plugin checks both dialogue call sites. If another plugin redirects either call, affected stations keep the original menu and show a hint.
 
 - **0.0.78** The anvil and grindstone catch inventory unpacking faults. If the result is uncertain, a warning appears on station visits and quantity orders stay locked until you load a save or start a new game.
 
@@ -62,7 +62,7 @@
 
 ## Deutsch
 
-- **0.0.79** TODO: die Änderung für Spieler beschreiben.
+- **0.0.79** Geteilte Dialog-Hooks sind mit Union 1.0m als experimentelles Opt-in verfügbar (`SharedHooks=1`). Mit dem Standardwert `SharedHooks=0` prüft das Plugin beide Dialog-Aufrufstellen. Leitet ein anderes Plugin einen der Aufrufe um, behalten betroffene Stationen das Originalmenü und zeigen einen Hinweis.
 
 - **0.0.78** Amboss und Schleifstein fangen Fehler beim Entpacken des Inventars ab. Bleibt der Bestand unklar, erscheint bei Stationsbesuchen ein Warnhinweis. Mengenaufträge sind wieder möglich, sobald du einen Spielstand lädst oder ein neues Spiel startest.
 

@@ -6,6 +6,10 @@ Gothic II: Night of the Raven / Die Nacht des Raben, Windows x86, 2.6 fix, Union
 
 ## Campaign compatibility · Kampagnenverträglichkeit
 
+**0.0.79** ran from the Workshop archive with Union 1.0m. With shared hooks off, Marcello L’Hiver DE 2.0.4 with zGamepad and zBugFixes produced two swampweed reefers at the alchemy table, forged two swords from a split hot-steel stack, upgraded two shortbows and sawed two bundles of 30 bolts. In German Night of the Raven 2.6, the forge heated two pieces of raw steel. With shared hooks on and one test observer ahead of the crafting plugin in the call chain, the alchemy table produced two batches of swampweed tobacco. Cancelling a second order with Esc preserved the entire inventory. Each completed order matched its full inventory balance.
+
+**0.0.79** lief mit Union 1.0m aus dem Workshop-Archiv. Mit ausgeschalteten geteilten Hooks entstanden in Marcello L’Hiver DE 2.0.4 mit zGamepad und zBugFixes zwei Sumpfkrautstängel am Alchemietisch, zwei Schwerter aus einem geteilten Bestand heißer Rohstähle am Amboss, zwei verbesserte Kurzbögen und an der Säge zwei Bündel zu je 30 Bolzen. In der deutschen Nacht des Raben 2.6 erhitzte die Esse zwei Rohstähle. Mit eingeschalteten geteilten Hooks und einem Testbeobachter vor dem Herstellungsplugin in der Aufrufkette lieferte der Alchemietisch zwei Sumpftabake. Esc brach einen zweiten Auftrag bei unverändertem Gesamtinventar ab. Bei jedem abgeschlossenen Auftrag stimmte die vollständige Inventarbilanz.
+
 **0.0.78** ran from the Workshop archive with zGamepad. In Marcello L’Hiver DE 2.0.4 with zBugFixes, the anvil made two swords from split hot steel, the grindstone sharpened two rough swords after reloading the same save, and the saw produced 60 bolts. In German Night of the Raven 2.6, a virtual controller cancelled one forge order and heated two pieces of raw steel in the next. All four stations passed full inventory checks. A Windows test host exercised the warning and recovery after an unpacking fault. Physical controller confirmation is pending.
 
 **0.0.78** lief mit zGamepad aus dem Workshop-Archiv. In Marcello L’Hiver DE 2.0.4 mit zBugFixes fertigte der Amboss aus einem geteilten Bestand heißer Rohstähle zwei Schwerter. Nach erneutem Laden desselben Spielstands schärfte der Schleifstein zwei grobe Schwerter. Die Säge lieferte 60 Bolzen. In der deutschen Nacht des Raben 2.6 wurde an der Esse mit einem virtuellen Controller ein Auftrag abgebrochen, der nächste erhitzte zwei Rohstähle. An allen vier Stationen stimmte die vollständige Inventarbilanz. Ein Windows-Testhost prüfte Warnhinweis und Freigabe nach einem Entpackfehler. Die Bestätigung am physischen Controller steht aus.
@@ -47,6 +51,7 @@ Der längste Frame der neun gemessenen Menübesuche dauerte einschließlich Vorb
 
 | File / Datei | SHA-256 |
 | --- | --- |
+| Player DLL / Spieler-DLL (0.0.79) | `e077c2ccd49a3632baf8313d6519f09b8147160bfd0f66c8fa9e8ab043325eab` |
 | Player DLL / Spieler-DLL (0.0.78) | `fb34254873ed7b898ff93f49774484bddf3a201c613e8d9ef851959ea9b07f7d` |
 | Player DLL / Spieler-DLL (0.0.77) | `ee828281f9369a8c4dca63feb5bdafdf129b2c55029683277da1d849d82ef680` |
 | Player DLL / Spieler-DLL (0.0.76) | `4d576ab69d2631bb932b7c05add1968e8148c166b68acab130c4b6c6d8bd58a8` |
