@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "runtime.hpp"
+#include "inventory_unpack_windows.hpp"
 
 namespace ubc_native {
 namespace {
@@ -569,6 +570,10 @@ bool finish_inventory_preparation(const Context& c, ubc::InventoryPreparation re
   return result != Result::untouched;
 }
 
+void inventory_unpack::interrupted() noexcept {
+  result_guard.fail(ubc::CraftingResultIssue::inventory_unpack);
+}
+
 void inventory_loaded() noexcept {
   reset_anvil_inventory();
   checked_anvil = checked_grind = {};
@@ -805,50 +810,7 @@ static bool observe_script_notice(std::uint32_t game, bool& pending) noexcept {
   return true;
 }
 #endif
-void __fastcall after_frame(void* game, void* manager) {
-  const auto error = GetLastError();
-  const auto thread = static_cast<LONG>(GetCurrentThreadId());
-  if (!ReadAcquire(&installed)) {
-    SetLastError(error);
-    return;
-  }
-  // An existing owner can retire a pending document even during world teardown.
-  const auto owner = ReadAcquire(&engine_thread);
-  if (owner == thread) {
-    ui.retry_context_cleanup();
-#ifdef UBC_ENABLE_DNDR
-    if (dndr_active)
-      retry_forge_context_cleanup();
-#endif
-  }
-  std::uint32_t current = 0, owned = 0;
-  if ((owner && owner != thread) || !read(a::game_pointer, current) ||
-      current != reinterpret_cast<std::uintptr_t>(game) ||
-      !field(reinterpret_cast<std::uint32_t>(manager), 0xc, owned) || owned != current) {
-    SetLastError(error);
-    return;
-  }
-  const auto bound = owner ? owner : InterlockedCompareExchange(&engine_thread, thread, 0);
-  if ((bound && bound != thread) || disabled) {
-    SetLastError(error);
-    return;
-  }
-  static const bool prewarmed = (ubc::NativeSelectionUi::prewarm_gamepad(), true);
-  (void)prewarmed;
-#ifdef UBC_PLAYER_RELEASE
-  if (script_notice.handle(
-          [&](bool& pending) { return observe_script_notice(current, pending); })) {
-    SetLastError(error);
-    return;
-  }
-#endif
-  if (campfire_observation_mode) {
-    if (frame != UINT64_MAX)
-      ++frame;
-    SetLastError(error);
-    return;
-  }
-  ++frame_depth;
+static void run_crafting_frame() {
   if (frame_depth == 1 && !update_depth && !info_depth && !choice_depth && !station_depth &&
       !collection_depth) {
     if (frame != UINT64_MAX)
@@ -865,8 +827,6 @@ void __fastcall after_frame(void* game, void* manager) {
       checked_grind = {};
     if (result_guard.unpack_locked()) {
       show_unpack_notice(c, GetTickCount64());
-      --frame_depth;
-      SetLastError(error);
       return;
     }
     if (c.world != observed_world || c.hero != observed_hero) {
@@ -895,16 +855,12 @@ void __fastcall after_frame(void* game, void* manager) {
       initialize_cool(c);
       initialize_grind(c);
       measure_grind_preview(c);
-      --frame_depth;
-      SetLastError(error);
       return;
     }
     initialize_end_compatibility();
     if (bow_diagnosis) {
       initialize_bow(c);
       observe_bow_entry(c, bow_candidate(c));
-      --frame_depth;
-      SetLastError(error);
       return;
     }
 #ifdef UBC_ENABLE_DNDR
@@ -998,8 +954,6 @@ void __fastcall after_frame(void* game, void* manager) {
         if (!current_preview) {
           // Leave the last submitted frame in place until the revised stock is
           // sealed. No selection can reach the original dialog during preparation.
-          --frame_depth;
-          SetLastError(error);
           return;
         }
         if (session.phase() == Phase::original) {
@@ -1137,8 +1091,6 @@ void __fastcall after_frame(void* game, void* manager) {
             checked_grind = c;
             if (finish_inventory_preparation(c, unpack_grind_inventory(c))) {
               // Native inventory callbacks have run. Read the dialogue and every item afresh.
-              --frame_depth;
-              SetLastError(error);
               return;
             }
           }
@@ -1159,15 +1111,11 @@ void __fastcall after_frame(void* game, void* manager) {
           if (!disabled && !dndr_active && c.kind == cat::Station::anvil) {
             checked_anvil = c;
             if (finish_inventory_preparation(c, prepare_anvil_inventory(c))) {
-              --frame_depth;
-              SetLastError(error);
               return;
             }
           }
           const auto opening_serial = grind_preview_input_serial;
           if (staging && !disabled && alchemy_preparation.advance(c, AlchemyStage::opening)) {
-            --frame_depth;
-            SetLastError(error);
             return;
           }
           const auto captured =
@@ -1287,8 +1235,63 @@ void __fastcall after_frame(void* game, void* manager) {
       event("handoff_state", handoff_state, static_cast<int>(handoff.issue()));
     }
   }
-  --frame_depth;
-  SetLastError(error);
+}
+
+// Structured exceptions can unwind through the engine callback outside C++ /EHsc.
+static void dispatch_crafting_frame(void (*work)(), DWORD error) {
+  ++frame_depth;
+  __try {
+    work();
+  } __finally {
+    --frame_depth;
+    SetLastError(error);
+  }
+}
+
+void __fastcall after_frame(void* game, void* manager) {
+  const auto error = GetLastError();
+  const auto thread = static_cast<LONG>(GetCurrentThreadId());
+  if (!ReadAcquire(&installed)) {
+    SetLastError(error);
+    return;
+  }
+  // An existing owner can retire a pending document even during world teardown.
+  const auto owner = ReadAcquire(&engine_thread);
+  if (owner == thread) {
+    ui.retry_context_cleanup();
+#ifdef UBC_ENABLE_DNDR
+    if (dndr_active)
+      retry_forge_context_cleanup();
+#endif
+  }
+  std::uint32_t current = 0, owned = 0;
+  if ((owner && owner != thread) || !read(a::game_pointer, current) ||
+      current != reinterpret_cast<std::uintptr_t>(game) ||
+      !field(reinterpret_cast<std::uint32_t>(manager), 0xc, owned) || owned != current) {
+    SetLastError(error);
+    return;
+  }
+  const auto bound = owner ? owner : InterlockedCompareExchange(&engine_thread, thread, 0);
+  if ((bound && bound != thread) || disabled) {
+    SetLastError(error);
+    return;
+  }
+  static const bool prewarmed = (ubc::NativeSelectionUi::prewarm_gamepad(), true);
+  (void)prewarmed;
+#ifdef UBC_PLAYER_RELEASE
+  if (script_notice.handle(
+          [&](bool& pending) { return observe_script_notice(current, pending); })) {
+    SetLastError(error);
+    return;
+  }
+#endif
+  if (campfire_observation_mode) {
+    if (frame != UINT64_MAX)
+      ++frame;
+    SetLastError(error);
+    return;
+  }
+  dispatch_crafting_frame(run_crafting_frame, error);
 }
 
 void __fastcall observe_clear(void* view, void* unused) {

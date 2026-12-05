@@ -14,20 +14,39 @@ inline int memory_fault(DWORD code) noexcept {
              : EXCEPTION_CONTINUE_SEARCH;
 }
 
-inline std::uint32_t create(CreateFromPack call, void* inventory, const void* name) {
+// Called only if an outer handler unwinds an engine call. A debugger that resumes
+// at the faulting instruction continues to the ordinary inventory postcheck.
+void interrupted() noexcept;
+template <class Call> auto invoke(Call call) -> decltype(call()) {
+  bool returned = false;
   __try {
-    return reinterpret_cast<std::uint32_t>(call(inventory, name));
-  } __except (memory_fault(GetExceptionCode())) {
-    return 0;
+    auto result = call();
+    returned = true;
+    return result;
+  } __finally {
+    if (!returned)
+      interrupted();
   }
 }
 
+inline std::uint32_t create(CreateFromPack call, void* inventory, const void* name) {
+  return invoke([&]() -> std::uint32_t {
+    __try {
+      return reinterpret_cast<std::uint32_t>(call(inventory, name));
+    } __except (memory_fault(GetExceptionCode())) {
+      return 0;
+    }
+  });
+}
+
 inline bool category(UnpackCategory call, void* inventory) {
-  __try {
-    call(inventory);
-    return true;
-  } __except (memory_fault(GetExceptionCode())) {
-    return false;
-  }
+  return invoke([&] {
+    __try {
+      call(inventory);
+      return true;
+    } __except (memory_fault(GetExceptionCode())) {
+      return false;
+    }
+  });
 }
 } // namespace ubc_native::inventory_unpack
