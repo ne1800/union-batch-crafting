@@ -117,6 +117,8 @@ struct Fixture {
   void storage(const std::vector<std::pair<std::int32_t, std::int32_t>>& list,
                const std::string& packed) {
     image.put(hero + 0x718, list.empty() ? 0 : node(0));
+    image.put(hero + 0x71c, 0x82e6f0);
+    image.put(hero + 0x72c, static_cast<std::uint32_t>(packed.size()));
     image.put(hero + 0x724, pack);
     image.put(hero + 0x728, static_cast<std::uint32_t>(packed.size()));
     image.text(pack, packed);
@@ -395,16 +397,122 @@ void ingredient_visits() {
               },
               always_current) == Result::original);
   }
-  const std::array targets{mix::target, ubc::PackedInventoryTarget{"ITMI_LEATHER", 16599}};
-  visit->leave();
-  f.storage({{mix::symbol, 2}, {16599, 2}}, "ITMI_LEATHER:4,ITMISWORDRAWHOT:1");
-  CHECK(visit->prepare(
-            f.image.memory(), hero, targets, 2, [](auto&&...) { return 7u; },
-            [](auto) {
-              CHECK(false);
-              return 0u;
-            },
-            [] { return true; }) == Result::untouched);
+}
+
+void multiple_ingredients() {
+  using namespace ubc::ingredient_unpack;
+  const std::array targets{ubc::PackedInventoryTarget{"ITMISWORDRAW", 16610},
+                           ubc::PackedInventoryTarget{"ITMI_LEATHER", 16599},
+                           ubc::PackedInventoryTarget{"ITMI_WOODBAR_BIG", 16595}};
+  enum class Case {
+    complete,
+    skip_first,
+    skip_second,
+    reject_all,
+    animation,
+    between_calls,
+    slot_drift,
+    flag_drift,
+    string_type,
+    capacity,
+    inventory_type,
+    second_fault
+  };
+  for (const auto scenario :
+       {Case::complete, Case::skip_first, Case::skip_second, Case::reject_all, Case::animation,
+        Case::between_calls, Case::slot_drift, Case::flag_drift, Case::string_type, Case::capacity,
+        Case::inventory_type, Case::second_fault}) {
+    Fixture f;
+    auto visit = std::make_unique<Visit>();
+    std::vector<std::pair<std::int32_t, std::int32_t>> listed{
+        {16610, 1}, {16599, 2}, {16595, 4}, {42, 17}};
+    std::string packed = "ITMI_LEATHER:4,RING:1E,ITMI_WOODBAR_BIG:2,ITMISWORDRAW:9";
+    f.storage(listed, packed);
+    std::vector<int> calls, confirmed, rejected;
+    const auto bind = [&](const auto& target, auto, auto, const auto&) {
+      if (scenario == Case::reject_all ||
+          (scenario == Case::skip_first && target.symbol == 16610) ||
+          (scenario == Case::skip_second && target.symbol == 16599))
+        return 0u;
+      return static_cast<unsigned>(target.symbol);
+    };
+    const auto unpack = [&](std::uint32_t symbol) {
+      calls.push_back(static_cast<int>(symbol));
+      const unsigned index = symbol == 16610 ? 0u : symbol == 16599 ? 1u : 2u;
+      const int amount = std::array{9, 4, 2}[index];
+      const auto token = std::string(targets[index].name) + ":" + std::to_string(amount);
+      const auto start = packed.find(token);
+      CHECK(start != std::string::npos);
+      if (start == std::string::npos)
+        return 0u;
+      if (start + token.size() == packed.size())
+        packed.erase(start - 1);
+      else
+        packed.erase(start, token.size() + 1);
+      listed[index].second += amount;
+      f.storage(listed, packed);
+      // The engine may relocate the remaining pack string on every call.
+      const auto new_string = pack + static_cast<unsigned>(calls.size()) * 0x1000;
+      f.image.text(new_string, packed);
+      f.image.put(hero + 0x724, new_string);
+      if (index == 0 && scenario == Case::string_type)
+        f.image.put(hero + 0x71c, 0);
+      if (index == 0 && scenario == Case::capacity)
+        f.image.put(hero + 0x72c, 1);
+      if (index == 0 && scenario == Case::inventory_type)
+        f.image.put(hero + 0x668, 0);
+      if (scenario == Case::second_fault && index == 1)
+        f.image.put(object(3) + 0x32c, 99);
+      return object(index);
+    };
+    const auto prepare = [&] {
+      return visit->prepare(
+          f.image.memory(), hero, targets, targets.size(), bind, unpack, [] { return true; },
+          [&](const auto& target) {
+            confirmed.push_back(target.symbol);
+            if (scenario == Case::between_calls && confirmed.size() == 1)
+              f.image.put(object(3) + 0x32c, 18);
+            if (scenario == Case::slot_drift && confirmed.size() == 1)
+              f.image.put(slot(2) + 0x30, object(3));
+            if (scenario == Case::flag_drift && confirmed.size() == 1)
+              f.image.put(object(3) + 0x158, mix::item_multi | mix::item_active);
+          },
+          [&](int symbol, Issue) { rejected.push_back(symbol); },
+          scenario == Case::animation ? Scope::single_animation_stack : Scope::recipe_ingredients);
+    };
+    if (scenario == Case::animation) {
+      CHECK(prepare() == Result::untouched && calls.empty() && rejected.empty());
+    } else if (scenario == Case::capacity || scenario == Case::string_type ||
+               scenario == Case::inventory_type) {
+      CHECK(prepare() == Result::uncertain && calls == std::vector<int>{16610} &&
+            confirmed.empty());
+      CHECK(rejected == calls);
+    } else if (scenario == Case::reject_all) {
+      CHECK(prepare() == Result::original && calls.empty() && confirmed.empty());
+      CHECK(rejected == std::vector<int>({16610, 16599, 16595}));
+      visit->leave();
+      CHECK(prepare() == Result::original && calls.empty());
+    } else if (scenario == Case::second_fault) {
+      CHECK(prepare() == Result::uncertain && calls == std::vector<int>({16610, 16599}));
+      CHECK(confirmed == std::vector<int>({16610}));
+      visit->leave();
+      CHECK(prepare() == Result::uncertain && calls.size() == 2);
+    } else {
+      auto expected = std::vector<int>{16610, 16599, 16595};
+      if (scenario == Case::skip_first)
+        expected.erase(expected.begin());
+      if (scenario == Case::skip_second)
+        expected.erase(expected.begin() + 1);
+      if (scenario == Case::between_calls || scenario == Case::slot_drift ||
+          scenario == Case::flag_drift)
+        expected.resize(1);
+      CHECK(prepare() == Result::prepared && calls == expected && confirmed == expected);
+      CHECK(prepare() == Result::untouched && calls == expected);
+      if (scenario == Case::complete)
+        CHECK(packed == "RING:1E" && listed[0].second == 10 && listed[1].second == 6 &&
+              listed[2].second == 6 && listed[3].second == 17);
+    }
+  }
 }
 
 // Optional original file profile. Read only via ifstream (O_RDONLY) and verify
@@ -953,6 +1061,7 @@ int main(int argc, char** argv) {
   station_entry_edges();
   ingredient_constructor_changes();
   ingredient_visits();
+  multiple_ingredients();
   contracts();
   physical();
   stability();

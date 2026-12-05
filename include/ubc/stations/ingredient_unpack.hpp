@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "ubc/stations/mixed_hotsteel.hpp"
+#include <algorithm>
 
 namespace ubc::ingredient_unpack {
 namespace mix = mixed_hotsteel;
@@ -8,6 +9,7 @@ namespace pack = packed_detail;
 namespace slots = station_recipe_snapshot_detail;
 
 using Result = InventoryPreparation;
+enum class Scope { recipe_ingredients, single_animation_stack };
 enum class Issue { none, inventory, representation, equipment, route, changed, result };
 
 // One visit owns the private copies. A failed native operation cannot acquire another
@@ -25,10 +27,14 @@ public:
     issue = Issue::none;
   }
 
-  template <std::size_t N, class Route, class Unpack, class Current>
-  Result prepare(const ReadOnlyMemory& memory, std::uint32_t hero,
-                 const std::array<PackedInventoryTarget, N>& targets, std::size_t count, Route bind,
-                 Unpack unpack, Current current) {
+  template <std::size_t N, class Route, class Unpack, class Current,
+            class Confirmed = void (*)(const PackedInventoryTarget&),
+            class Rejected = void (*)(int, Issue)>
+  Result prepare(
+      const ReadOnlyMemory& memory, std::uint32_t hero,
+      const std::array<PackedInventoryTarget, N>& targets, std::size_t count, Route bind,
+      Unpack unpack, Current current, Confirmed confirmed = [](const PackedInventoryTarget&) {},
+      Rejected rejected = [](int, Issue) {}, Scope scope = Scope::recipe_ingredients) {
     if (attempted_)
       return outcome_ == Result::prepared ? Result::untouched : outcome_;
     attempted_ = true;
@@ -36,78 +42,109 @@ public:
     if (!count)
       return outcome_ = Result::untouched;
     issue = Issue::inventory;
-    std::uint32_t vtable = 0;
-    if (!mix::detail::word(memory, hero, 0x668, vtable) || vtable != mix::inventory_vtable ||
-        !header(memory, hero, before_))
+    if (!header(memory, hero, before_)) {
+      rejected(-1, issue);
       return outcome_;
+    }
     const auto stock =
         read_packed_inventory<N>(memory, hero, targets.data(), count, true, inventory_);
-    if (!stock.storage_totals_known)
+    if (!stock.storage_totals_known) {
+      rejected(-1, issue);
       return outcome_;
-    std::size_t match = count;
-    for (std::size_t i = 0; i < count; ++i) {
-      if (!stock.mixed_representation[i])
-        continue;
-      if (match != count) {
-        // Several ingredients would need separate writes. Keep the existing recipe checks.
-        issue = Issue::representation;
-        return outcome_ = Result::untouched;
-      }
-      match = i;
     }
-    if (match == count) {
+    const auto mixed =
+        std::count(stock.mixed_representation.begin(), stock.mixed_representation.end(), true);
+    if (!mixed || (scope == Scope::single_animation_stack && mixed != 1)) {
       issue = Issue::none;
       return outcome_ = Result::untouched;
     }
-    const auto& target = targets[match];
+    issue = Issue::equipment;
+    if (slots::begin_hands(memory, hero, hands_) != StationHandReadIssue::none ||
+        !equipment(memory, true)) {
+      rejected(-1, issue);
+      return outcome_;
+    }
+    for (std::uint32_t i = 0; i < stock.listed_nodes; ++i) {
+      const auto object = hand_detail::u32(inventory_.records[i].node.data() + 4);
+      if (!flags(memory, object, items_[i]) || items_[i].vtable != hand_detail::item_vtable) {
+        rejected(-1, issue);
+        return outcome_;
+      }
+    }
+    auto result = Result::untouched;
+    for (std::size_t i = 0; i < count; ++i) {
+      if (!stock.mixed_representation[i])
+        continue;
+      const auto step = prepare_target(memory, hero, targets[i], stock, i, bind, unpack, current);
+      if (step == Result::prepared) {
+        result = step;
+        confirmed(targets[i]);
+      } else {
+        rejected(targets[i].symbol, issue);
+        if (step == Result::uncertain)
+          return step;
+        if (result == Result::untouched)
+          result = step;
+        if (issue == Issue::inventory || issue == Issue::changed)
+          break;
+      }
+    }
+    if (result != Result::original)
+      issue = Issue::none;
+    return outcome_ = result;
+  }
+
+  Issue issue = Issue::none;
+
+private:
+  template <std::size_t N, class Route, class Unpack, class Current>
+  Result prepare_target(const ReadOnlyMemory& memory, std::uint32_t hero,
+                        const PackedInventoryTarget& target,
+                        const PackedInventorySnapshotT<N>& stock, std::size_t match, Route& bind,
+                        Unpack& unpack, Current& current) {
+    issue = Issue::inventory;
     const auto length = hand_detail::u32(before_.data() + 32);
     pack::Header confirmed{};
     if (!header(memory, hero, confirmed) || confirmed != before_ ||
         length > max_packed_inventory_bytes || inventory_.packed_bytes[length] ||
         std::memchr(inventory_.packed_bytes.data(), 0, length))
-      return outcome_;
+      return Result::original;
     issue = Issue::representation;
     const auto* token = mix::detail::canonical_pack_token(
         inventory_.packed_bytes.data(), length, stock.packed[match], target.name,
         mix::detail::PackNameSearch::followed_by_colon);
     if (stock.listed_occurrences[match] != 1 || stock.packed_occurrences[match] != 1 ||
         stock.listed[match] <= 0 || stock.packed[match] <= 0 || !token)
-      return outcome_;
+      return Result::original;
 
     issue = Issue::equipment;
-    if (slots::begin_hands(memory, hero, hands_) != StationHandReadIssue::none)
-      return outcome_;
-    if (!equipment(memory, true))
-      return outcome_;
     std::uint32_t stack = 0, index = 0;
     for (std::uint32_t i = 0; i < stock.listed_nodes; ++i) {
       const auto& row = inventory_.records[i];
       const auto object = hand_detail::u32(row.node.data() + 4);
-      if (!flags(memory, object, items_[i]) || items_[i].vtable != hand_detail::item_vtable)
-        return outcome_;
       if (row.symbol() != target.symbol)
         continue;
       if (!stackable_material(items_[i].category) || !(items_[i].flags & mix::item_multi) ||
           (items_[i].flags & mix::item_active) || hands_.before.interact_item == object)
-        return outcome_;
+        return Result::original;
       for (std::size_t slot = 0; slot < hands_.count; ++slot)
         if (hand_detail::u32(hands_.records[slot].fields.data() + 0x30) == object)
-          return outcome_;
+          return Result::original;
       stack = object;
       index = i;
     }
     if (!stack)
-      return outcome_;
+      return Result::original;
 
     issue = Issue::route;
     const auto name = bind(target, items_[index].category, items_[index].flags, hands_.before);
     if (!name)
-      return outcome_;
+      return Result::original;
     pack::Header live{};
     issue = Issue::changed;
     if (!current() || !header(memory, hero, live) || live != before_ ||
         !matches(memory, stock.listed_nodes, live, length))
-      return outcome_;
+      return Result::original;
 
     // Modify only our saved expectations. The engine is the sole inventory writer.
     auto* bytes = reinterpret_cast<char*>(inventory_.packed_bytes.data());
@@ -132,19 +169,19 @@ public:
     outcome_ = Result::uncertain;
     const auto merged = unpack(name);
     issue = Issue::result;
-    // Bytes [0,20) include the sentinel's first link at +16. compare_list checks
-    // every saved next link, including the tail. The following zSTRING may reallocate.
+    // Preserve the inventory header, sentinel link and zSTRING type and allocator.
+    // Reallocation may change the data pointer and capacity.
     if (merged != stack || !current() || !header(memory, hero, live) ||
-        std::memcmp(live.data(), before_.data(), 20) != 0 ||
+        std::memcmp(live.data(), before_.data(), 28) != 0 ||
         !matches(memory, stock.listed_nodes, live, remaining))
       return outcome_ = Result::uncertain;
+    // CreateFromPack can relocate the pack string. Only the checked post-state
+    // can supply the header, list and remaining tokens for another ingredient.
+    before_ = live;
     issue = Issue::none;
     return outcome_ = Result::prepared;
   }
 
-  Issue issue = Issue::none;
-
-private:
   static bool stackable_material(std::uint32_t category) noexcept {
     // ITM_CAT_NONE, AMMO, FOOD and POTION. All still require ITEM_MULTI.
     return category == 1 || category == 8 || category == 32 || category == 128;
@@ -183,8 +220,12 @@ private:
            mix::detail::word(memory, object, 0x158, out.flags);
   }
   static bool header(const ReadOnlyMemory& memory, std::uint32_t hero, pack::Header& out) noexcept {
-    return hand_detail::at_offset(memory, hero, pack::header_offset, out.data(), out.size()) &&
-           hand_detail::u32(out.data()) == hero;
+    std::uint32_t type = 0;
+    return mix::detail::word(memory, hero, 0x668, type) && type == mix::inventory_vtable &&
+           hand_detail::at_offset(memory, hero, pack::header_offset, out.data(), out.size()) &&
+           hand_detail::u32(out.data()) == hero && hand_detail::u32(out.data() + 20) == 0x82e6f0 &&
+           hand_detail::u32(out.data() + 36) >= hand_detail::u32(out.data() + 32) &&
+           hand_detail::u32(out.data() + 36) <= INT32_MAX;
   }
   bool matches(const ReadOnlyMemory& memory, std::uint32_t nodes, const pack::Header& live,
                std::uint32_t length) noexcept {
