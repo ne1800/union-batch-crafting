@@ -40,7 +40,7 @@ Auf der Tastatur wählst du mit Auf/Ab ein Rezept. Enter öffnet die Menge, Tab 
 
 Scheitert eine Sicherheitsprüfung, öffnet A oder Enter auf dem Rezept den Originaldialog für die Einzelherstellung. Fehlen Zutaten, bleibt das Rezept ausgewählt und das Menü zeigt den Materialmangel an.
 
-In Marcello L’Hiver kannst du nach dem Erhitzen direkt Klingen formen. Sind zwei heiße Rohstähle gelistet und einer gepackt, bietet die Esse drei an. Die Bogenbank berücksichtigt auch geteiltes Leder. Zwei gelistete und vier gepackte Stücke ergeben sechs für das Rezept. Geteilte Schafsfelle lassen sich zu Leder verarbeiten. Die Säge unterscheidet kalten Rohstahl vom gepackten heißen Rohstahl.
+In Marcello L’Hiver kannst du nach dem Erhitzen direkt Klingen formen. Sind zwei heiße Rohstähle gelistet und einer gepackt, bietet die Esse drei an. Die Bogenbank berücksichtigt auch geteiltes Leder. Zwei gelistete und vier gepackte Stücke ergeben sechs für das Rezept. Geteilte Schafsfelle lassen sich zu Leder verarbeiten. Die Säge unterscheidet kalten Rohstahl vom gepackten heißen Rohstahl. Sind mehrere Rezeptzutaten zugleich gelistet und gepackt, prüft UBC jeden unterstützten Stapel vor dem Öffnen des Mengenmenüs. Für angelegte Gegenstände gilt weiterhin die Ausrüstungssperre.
 
 Am Schleifstein zeigt ein gelerntes Rezept für eine Waffe, die du nicht besitzt, das Maximum null und den Grund „[Zutaten fehlen]“.
 

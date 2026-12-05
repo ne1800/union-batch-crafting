@@ -4,7 +4,7 @@
 
 ## English
 
-- **0.0.82** TODO: describe the change for players.
+- **0.0.82** The grindstone shows “[missing ingredients]” when a learned recipe requires a weapon you do not own. Recipe stations can check several split ingredient stacks in one visit. At the cooling tub, the hint introduced in 0.0.81 advises taking one hot blade per visit.
 
 - **0.0.81** In Marcello L’Hiver you can form blades from split hot steel and upgrade bows using split leather without opening your inventory first. The leather bench also accepts split sheepskins. The saw can use split cold steel while hot steel is packed. The cooling tub also shows the advice to take one hot blade per visit more prominently.
 
@@ -68,7 +68,7 @@
 
 ## Deutsch
 
-- **0.0.82** TODO: die Änderung für Spieler beschreiben.
+- **0.0.82** Am Schleifstein erscheint „[Zutaten fehlen]“, wenn du die Waffe für ein gelerntes Rezept nicht besitzt. Rezeptstationen können mehrere geteilte Zutatenstapel in einem Besuch prüfen. An der Kühlwanne empfiehlt der seit 0.0.81 besser sichtbare Hinweis eine heiße Klinge pro Wannenbesuch.
 
 - **0.0.81** In Marcello L’Hiver kannst du Klingen aus geteiltem heißem Rohstahl formen und Bögen mit geteiltem Leder verbessern, ohne vorher das Inventar zu öffnen. Die Lederbank verarbeitet auch geteilte Schafsfelle. Die Säge kann geteilten kalten Rohstahl verwenden, wenn heißer Rohstahl im Packbestand liegt. An der Kühlwanne ist der Hinweis „eine heiße Klinge pro Besuch“ besser sichtbar.
 
