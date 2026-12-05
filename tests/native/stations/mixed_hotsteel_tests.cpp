@@ -273,7 +273,10 @@ void ingredient_constructor_changes() {
   model.data("C_ITEM", 4, 0);
   model.data("CATEGORY", 2, 1, 1, {}, 32);
   model.data("C_ITEM.MAINFLAG", 2, 4, 1, "C_ITEM", 0, 0x154);
+  model.text("EMPTY", "");
+  model.data("C_ITEM.NAME", 3, 4, 1, "C_ITEM", 0, 0x124);
   test::Assembler init;
+  init.push_var("EMPTY").push_var("C_ITEM.NAME").op(70);
   init.push_var("CATEGORY").push_var("C_ITEM.MAINFLAG").op(9).op(60);
   model.function("MATERIAL", init, 7, 1, 0, "C_ITEM");
   auto live = test::build(model);
@@ -286,6 +289,7 @@ void ingredient_constructor_changes() {
   profile.code_length = live.code_length;
   ubc::Sha256 hash;
   hash.update(live.image.bytes.data() + code, size);
+  hash.update_words(std::array{3u, 1u, 1u, 0u, 3u, 4u, 1u, 0x124u});
   hash.update_words(std::array{2u, 1u, 1u, 32u, 2u, 4u, 1u, 0x154u});
   const ingredient::Constructor item{static_cast<int>(symbol), size, 32, hash.finish()};
   const auto verify = [&](const char* name) {
@@ -294,6 +298,18 @@ void ingredient_constructor_changes() {
   };
   CHECK(verify("MATERIAL") == live.symbol_address(symbol));
   CHECK(!verify("OTHER"));
+  const auto empty = live.image.get(live.symbol_address(live.index.at("EMPTY")) + 0x18);
+  const auto allocation = live.image.get(empty + 8);
+  live.image.put(empty + 8, 0);
+  live.image.put(empty + 16, 0);
+  CHECK(verify("MATERIAL") == live.symbol_address(symbol));
+  live.image.put(empty + 12, 1);
+  CHECK(!verify("MATERIAL"));
+  live.image.put(empty + 12, 0);
+  live.image.put(empty + 16, 1);
+  CHECK(!verify("MATERIAL"));
+  live.image.put(empty + 8, allocation);
+  CHECK(verify("MATERIAL") == live.symbol_address(symbol));
   const auto constant = live.symbol_address(live.index.at("CATEGORY")) + 0x18;
   live.image.put(constant, 1);
   CHECK(!verify("MATERIAL"));
