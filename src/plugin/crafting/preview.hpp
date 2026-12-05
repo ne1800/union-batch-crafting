@@ -6,6 +6,7 @@
 #include "ubc/ui/crafting_preview_cache.hpp"
 
 namespace ubc_native {
+enum class AlchemyStage { opening, confirming, refreshing };
 inline constexpr ubc::ReadOnlyMemory live_memory{nullptr, ubc::windows_probe::copy_memory};
 
 // The menu reads the current process on the bound game thread. Check the
@@ -46,7 +47,7 @@ struct PreviewRecording {
   ubc::CraftingPreviewCache& cache;
   const ubc::CraftingPreviewKey& key;
   ubc::ReadOnlyMemory reads;
-  bool resting_alchemy = false;
+  const bool resting_alchemy;
   const char* dialog_change = nullptr;
   inline static thread_local PreviewRecording* active = nullptr;
 
@@ -57,8 +58,11 @@ struct PreviewRecording {
                                           ? grind_recording_memory
                                           : catalogue_memory)) {}
   PreviewRecording(ubc::CraftingPreviewCache& target, const ubc::CraftingPreviewKey& inputs,
-                   ubc::ReadOnlyMemory source) noexcept
-      : cache(target), key(inputs), reads(source) {
+                   ubc::ReadOnlyMemory source,
+                   AlchemyStage stage = AlchemyStage::confirming) noexcept
+      : cache(target), key(inputs), reads(source),
+        resting_alchemy(inputs.owner.kind == ubc::crafting_catalog::Station::alchemy &&
+                        stage != AlchemyStage::confirming) {
     active = this;
   }
   ~PreviewRecording() { active = nullptr; }
@@ -91,6 +95,10 @@ inline constexpr ubc::ReadOnlyMemory memory{
       return PreviewRecording::active && PreviewRecording::active->resting_alchemy
                  ? &catalogue_memory
                  : nullptr;
+    },
+    []() noexcept {
+      return PreviewRecording::active &&
+             PreviewRecording::active->key.owner.kind == ubc::crafting_catalog::Station::alchemy;
     }};
 
 // All crafting module identities live for the lifetime of the adapter. Their

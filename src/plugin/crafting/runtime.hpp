@@ -100,7 +100,8 @@ bool tobacco_recipe_script(const tobacco::Descriptor& recipe, Check& check) noex
 }
 
 // Context
-std::int32_t integer(std::uint32_t object, std::uint32_t offset) noexcept;
+std::int32_t integer(std::uint32_t object, std::uint32_t offset,
+                     ubc::ReadSite site = ubc::ReadSite::here()) noexcept;
 bool own_thread() noexcept;
 bool name_is(std::uint32_t object, std::uint32_t offset, const char* expected) noexcept;
 bool station_owns(std::uint32_t mob, std::uint32_t hero) noexcept;

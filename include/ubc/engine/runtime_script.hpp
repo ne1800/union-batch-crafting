@@ -226,7 +226,7 @@ inline Issue read_layout(const ReadOnlyMemory& memory, std::uint32_t parser,
     // The VM advances its instruction pointer at +0x4c independently of
     // the code allocation. Only these six words enter the layout contract.
     if (!range(parser, bytes.size()) || !memory.copy(parser + 0x18, bytes.data() + 0x18, 12) ||
-        !memory.copy(parser + 0x48, bytes.data() + 0x48, 4) ||
+        !memory.copy(parser + 0x48, bytes.data() + 0x48, 4, ReadSite::here("parser.code_base")) ||
         !memory.copy(parser + 0x50, bytes.data() + 0x50, 8))
       return Issue::parser_unreadable;
   } else if (!memory.copy(parser, bytes.data(), bytes.size()))
@@ -289,6 +289,7 @@ inline Issue lookup_live(const ReadOnlyMemory& memory, const Layout& layout, std
   const auto slot =
       static_cast<std::uint64_t>(layout.table) + static_cast<std::uint64_t>(index) * 4u;
   std::array<std::uint8_t, 4> pointer{};
+  ReadOrigin slot_origin("parser.table_entry", index);
   if (!range(slot, pointer.size()) ||
       !memory.copy(static_cast<std::uint32_t>(slot), pointer.data(), pointer.size()))
     return Issue::symbol_unreadable;
@@ -733,6 +734,7 @@ inline SymbolInt symbol_int_element(const ReadOnlyMemory& memory, std::uint32_t 
   }
   std::uint32_t value = symbol.data;
   if (symbol.elements > 1) {
+    ReadOrigin origin("parser.array_element", symbol_index);
     const auto address =
         static_cast<std::uint64_t>(symbol.data) + 4u * static_cast<std::uint64_t>(element);
     if (!detail::range(address, 4) ||

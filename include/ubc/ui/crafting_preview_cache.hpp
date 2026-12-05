@@ -112,9 +112,12 @@ public:
     std::uint32_t length = 0, offset = 0;
     std::uint64_t before = 0, after = 0;
     std::uint32_t subject = 0;
+    ReadSite reader{};
+    int row = -1;
   };
 
   const Miss& miss() const noexcept { return miss_; }
+  void record_row(int row) noexcept { row_ = row; }
   void invalidate(Miss miss) noexcept {
     miss_ = miss;
     invalidate();
@@ -124,6 +127,7 @@ public:
     invalidate({"empty", "recording"});
     source_ = source;
     recording_ = true;
+    row_ = -1;
     count_ = used_ = probe_count_ = 0;
     index_.fill(0);
     return {this, copy};
@@ -139,7 +143,7 @@ public:
         break;
       const auto& span = spans_[entry - 1u];
       if (!actual) {
-        miss_ = {"unreadable", span.origin, span.address, span.length, 0, 0, 0, span.subject};
+        miss_ = span.failure("unreadable");
         break;
       }
       if (!compare(span, actual))
@@ -312,6 +316,11 @@ private:
     std::uint32_t address, length, offset;
     const char* origin;
     std::uint32_t subject;
+    ReadSite reader;
+    int row;
+    Miss failure(const char* reason) const noexcept {
+      return {reason, origin, address, length, 0, 0, 0, subject, reader, row};
+    }
   };
   struct ProbeResult {
     Probe read;
@@ -331,6 +340,7 @@ private:
   CraftingPreviewKey key_{};
   GrindUnits units_{};
   Miss miss_{};
+  int row_ = -1;
   bool ready_ = false, recording_ = false, available_ = false, original_available_ = false;
 
   static bool copy(void* raw, std::uint32_t address, void* output, std::size_t size) noexcept {
@@ -338,13 +348,15 @@ private:
     if (!self.source_.copy(address, output, size)) {
       if (self.recording_)
         self.miss_ = {"unreadable",
-                      ReadOrigin::current,
+                      ReadOrigin::site.field ? ReadOrigin::site.field : ReadOrigin::current,
                       address,
                       static_cast<std::uint32_t>(size),
                       0,
                       0,
                       0,
-                      ReadOrigin::subject};
+                      ReadOrigin::subject,
+                      ReadOrigin::site,
+                      self.row_};
       self.recording_ = false;
       return false;
     }
@@ -382,8 +394,13 @@ private:
                static_cast<std::uint32_t>(size)};
       return false;
     }
-    spans_[count_] = {address, static_cast<std::uint32_t>(size), static_cast<std::uint32_t>(used_),
-                      ReadOrigin::current, ReadOrigin::subject};
+    spans_[count_] = {address,
+                      static_cast<std::uint32_t>(size),
+                      static_cast<std::uint32_t>(used_),
+                      ReadOrigin::site.field ? ReadOrigin::site.field : ReadOrigin::current,
+                      ReadOrigin::subject,
+                      ReadOrigin::site,
+                      row_};
     index_[bucket] = static_cast<std::uint16_t>(++count_);
     std::memcpy(bytes_.data() + used_, data, size);
     used_ += size;
@@ -396,8 +413,10 @@ private:
       return true;
     const auto offset = static_cast<std::uint32_t>(
         std::mismatch(expected, expected + span.length, actual).first - expected);
-    miss_ = {"bytes", span.origin,      span.address,   span.length,
-             offset,  expected[offset], actual[offset], span.subject};
+    miss_ = span.failure("bytes");
+    miss_.offset = offset;
+    miss_.before = expected[offset];
+    miss_.after = actual[offset];
     return false;
   }
   bool probes_current() noexcept {
@@ -432,7 +451,7 @@ private:
         // must still be readable and equal in its entirety.
         auto* actual = scratch.data() + (span.address - start);
         if (!grouped && !live.copy(span.address, actual, span.length)) {
-          miss_ = {"unreadable", span.origin, span.address, span.length, 0, 0, 0, span.subject};
+          miss_ = span.failure("unreadable");
           return false;
         }
         if (!compare(span, actual))

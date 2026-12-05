@@ -3,9 +3,9 @@
 #include "ubc/stations/player_recipe_contract.hpp"
 
 namespace ubc_native {
-std::int32_t integer(std::uint32_t object, std::uint32_t offset) noexcept {
+std::int32_t integer(std::uint32_t object, std::uint32_t offset, ubc::ReadSite site) noexcept {
   std::int32_t value = -1;
-  field(object, offset, value);
+  field(object, offset, value, site);
   return value;
 }
 bool own_thread() noexcept {
@@ -27,50 +27,34 @@ bool name_is(std::uint32_t object, std::uint32_t offset, const char* expected) n
          !std::memcmp(text.data(), expected, wanted + 1);
 }
 bool station_owns(std::uint32_t mob, std::uint32_t hero) noexcept {
-  std::uint32_t node = 0;
-  if (!field(mob, 0x18c, node))
-    return false;
-  std::array<std::uint32_t, 64> seen{};
-  std::size_t count = 0;
-  unsigned matches = 0;
-  while (node) {
-    if (count == seen.size())
-      return false;
-    for (std::size_t i = 0; i < count; ++i)
-      if (seen[i] == node)
-        return false;
-    seen[count++] = node;
-    std::uint32_t position = 0, next = 0, npc = 0;
-    if (!field(node, 0, position) || !field(node, 4, next) || !field(position, 0x44, npc))
-      return false;
-    if (npc == hero)
-      ++matches;
-    node = next;
-  }
-  return matches == 1;
+  return ubc::alchemy_flask_runtime::detail::station_owns(memory, mob, hero);
 }
 Context context() noexcept {
   Context c;
-  if (!read(a::game_pointer, c.game) || !c.game ||
+  if (!read(a::game_pointer, c.game, ubc::ReadSite::here("game.pointer")) || !c.game ||
       integer(c.game, 0) != static_cast<std::int32_t>(a::game_vtable) ||
-      !field(c.game, a::game_world, c.world) || !read(s::hero_pointer, c.hero))
+      !field(c.game, a::game_world, c.world, ubc::ReadSite::here("game.world")) ||
+      !read(s::hero_pointer, c.hero, ubc::ReadSite::here("hero.pointer")))
     return c;
   c.identity_known = true;
   if (!c.world || !c.hero)
     return c;
-  c.station_known = field(c.hero, s::npc_interact_mob, c.station);
+  c.station_known =
+      field(c.hero, s::npc_interact_mob, c.station, ubc::ReadSite::here("hero.interact_mob"));
   // The display key compares the parsed dialog fields. Animation and layout
   // bytes elsewhere in the view do not affect the catalogue.
   c.dialog = ubc::read_selection_dialog(live_memory, s::information_manager);
   PreviewRecording::observe_dialog(c.dialog);
   if (!c.station_known || !c.station || !c.dialog.valid || c.dialog.npc != c.hero ||
       c.dialog.player != c.hero || !station_owns(c.station, c.hero) ||
-      integer(c.station, 0x1f4) != 1 || integer(c.station, 0x1f8) != 1)
+      integer(c.station, 0x1f4, ubc::ReadSite::here("station.state")) != 1 ||
+      integer(c.station, 0x1f8, ubc::ReadSite::here("station.state_count")) != 1)
     return c;
   c.ownership_known = true;
   const auto hero = rt::read_symbol_address(memory, s::game_parser, hero_symbol());
   std::uint32_t bound = 0;
-  if (!hero.valid || !field(hero.address, 0x1c, bound) || bound != c.hero)
+  if (!hero.valid || !field(hero.address, 0x1c, bound, ubc::ReadSite::here("hero.instance")) ||
+      bound != c.hero)
     return c;
   const auto production = rt::symbol_int(memory, s::game_parser, production_symbol());
   if (!production.valid)
@@ -131,7 +115,7 @@ Context context() noexcept {
   // 0. The binding was observed live before and after a wait of >45s (0.0.20),
   // with the generated left blade still present. Only this fully recognized
   // profile may use target 0. All previous stations still require target 1.
-  const auto target = integer(c.station, 0x1fc);
+  const auto target = integer(c.station, 0x1fc, ubc::ReadSite::here("station.target"));
   if (target != 1 && !(c.kind == cat::Station::cool && target == 0))
     return c;
 #ifdef UBC_PLAYER_RELEASE
@@ -151,7 +135,8 @@ bool __cdecl read_ammo_context(void*, ap::Context& out) {
     return false;
   const auto symbol = rt::read_symbol_address(memory, s::game_parser, ubc::lhiver::hero_symbol);
   std::uint32_t bound = 0;
-  if (!symbol.valid || !field(symbol.address, 0x1c, bound) || bound != hero)
+  if (!symbol.valid || !field(symbol.address, 0x1c, bound, ubc::ReadSite::here("hero.instance")) ||
+      bound != hero)
     return false;
   out = {world_epoch, GetCurrentThreadId(), s::game_parser, game, world, hero};
   return true;

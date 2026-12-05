@@ -128,10 +128,11 @@ struct Capture {
 struct RestoreCapture {debit::RestoreObservation observation{};bool valid=false;Issue issue=Issue::none;};
 
 namespace detail {
-inline bool word(const ReadOnlyMemory& memory,std::uint32_t base,std::uint32_t offset,std::uint32_t& value) noexcept {
+inline bool word(const ReadOnlyMemory& memory,std::uint32_t base,std::uint32_t offset,std::uint32_t& value,
+                 ReadSite site = ReadSite::here()) noexcept {
   if(!base || offset>UINT32_MAX-base) return false;
   std::array<std::uint8_t,4> data{};
-  if(!memory.copy(base+offset,data.data(),data.size())) return false;
+  if(!memory.copy(base+offset,data.data(),data.size(),site)) return false;
   value=script::detail::u32(data.data());return true;
 }
 inline Verification code_range(const ReadOnlyMemory& memory,const CodeRange& range) noexcept {
@@ -157,15 +158,15 @@ inline bool name_is(const ReadOnlyMemory& memory,std::uint32_t object,std::uint3
 }
 inline const char* station_owners(const ReadOnlyMemory& memory,std::uint32_t mob,std::uint32_t hero,unsigned& matches) noexcept {
   matches=0;
-  std::uint32_t node=0;if(!word(memory,mob,0x18c,node)) return "Liste unlesbar";
+  std::uint32_t node=0;if(!word(memory,mob,0x18c,node,ReadSite::here("station.users.head"))) return "Liste unlesbar";
   std::array<std::uint32_t,64> seen{};std::size_t count=0;
   while(node) {
     if(count==seen.size()) return "mehr als 64 Positionen";
     for(std::size_t i=0;i<count;++i) if(seen[i]==node) return "Zyklus";
     seen[count++]=node;std::uint32_t position=0,next=0,npc=0;
-    if(!word(memory,node,0,position)) return "Position unlesbar";
-    if(!word(memory,node,4,next)) return "Nachfolger unlesbar";
-    if(!word(memory,position,0x44,npc)) return "NPC unlesbar";
+    if(!word(memory,node,0,position,ReadSite::here("station.users.position"))) return "Position unlesbar";
+    if(!word(memory,node,4,next,ReadSite::here("station.users.next"))) return "Nachfolger unlesbar";
+    if(!word(memory,position,0x44,npc,ReadSite::here("station.users.npc"))) return "NPC unlesbar";
     if(npc==hero) ++matches;node=next;
   }
   return nullptr;
@@ -181,13 +182,13 @@ inline bool context(const ReadOnlyMemory& memory,const debit::Context& c) noexce
     word(memory,game,0,type) && type==selection_abi::game_vtable &&
     word(memory,game,selection_abi::game_world,world) && world==c.world &&
     word(memory,station_abi::hero_pointer,0,hero) && hero==c.hero &&
-    word(memory,hero,station_abi::npc_interact_mob,mob) && mob==c.mob &&
+    word(memory,hero,station_abi::npc_interact_mob,mob,ReadSite::here("hero.interact_mob")) && mob==c.mob &&
     word(memory,hero,station_abi::npc_inventory,type) && type==inventory_vtable;
 }
 inline bool lab(const ReadOnlyMemory& memory,const debit::Context& c) noexcept {
   std::uint32_t state=0,target=0,count=0;
-  return station_owns(memory,c.mob,c.hero) && word(memory,c.mob,0x1f4,state) && state==1 &&
-    word(memory,c.mob,0x1fc,target) && target==1 && word(memory,c.mob,0x1f8,count) && count==1 &&
+  return station_owns(memory,c.mob,c.hero) && word(memory,c.mob,0x1f4,state,ReadSite::here("station.state")) && state==1 &&
+    word(memory,c.mob,0x1fc,target,ReadSite::here("station.target")) && target==1 && word(memory,c.mob,0x1f8,count,ReadSite::here("station.state_count")) && count==1 &&
     name_is(memory,c.mob,0x1e0,"POTIONALCHEMY") && name_is(memory,c.mob,0x1a4,"ITMI_FLASK") && name_is(memory,c.mob,0x1cc,"");
 }
 struct ParserRead {
