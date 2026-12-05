@@ -247,7 +247,8 @@ void catalogue_and_projection() {
               row.grind == original.request().material_snapshot.grind,
           "empty material binders preserve real knowledge without any per-recipe runtime checks");
     check(row.material_known && row.materials[0].stored == 7 && !row.material_verified &&
-              !row.maximum,
+              !row.maximum &&
+              ubc::crafting_block_reason(row) == ubc::CraftingBlockReason::material_unverified,
           "cheap candidate projection preserves stock and cannot authorize an effect");
     for (auto& stock : raw_only.source.stocks)
       if (stock.symbol == g::recipes[0].input)
@@ -258,6 +259,7 @@ void catalogue_and_projection() {
               missing.materials[0].stored == 0,
           "materialless learned profile needs no native item runtime observation");
     check(!missing.material_verified && !missing.maximum &&
+              ubc::crafting_block_reason(missing) == ubc::CraftingBlockReason::missing_material &&
               ubc::crafting_amount_preview(missing.materials[0], 1).missing == 1,
           "materialless row remains blocked and displays actual missing ingredient");
   }
