@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.81** TODO: describe the change for players.
+
 - **0.0.80** The anvil and grindstone now pass debugger and stack exceptions on to Windows when unpacking inventory. The cooling guide explains when selecting both remaining hot blades can cost one blade and how to avoid the extra debit. In this version, if the forge shows a maximum of zero after heating, open and close the inventory before forming blades.
 
 - **0.0.79** Shared dialogue hooks are an experimental opt-in (`SharedHooks=1`) for Union 1.0m. With the default `SharedHooks=0`, the plugin checks both dialogue call sites. If another plugin redirects either call, affected stations keep the original menu and show a hint.
@@ -63,6 +65,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.81** TODO: die Änderung für Spieler beschreiben.
 
 - **0.0.80** Amboss und Schleifstein reichen Debug- und Stapelausnahmen beim Entpacken des Inventars an Windows weiter. Die Stationsanleitung erklärt, wann beim Kühlen der letzten zwei heißen Klingen eine verloren gehen kann und wie du den Vorentzug vermeidest. Zeigt die Esse in dieser Version nach dem Erhitzen Maximum null, öffne und schließe vor dem Formen einmal das Inventar.
 
