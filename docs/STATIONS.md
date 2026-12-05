@@ -117,9 +117,11 @@ Choose honey, swampweed or mushroom tobacco at the alchemy table. Each portion c
 
 ## Cooling two hot blades
 
+**To avoid the extra debit, cool one hot blade per tub visit.** Leave the tub and return for the second blade.
+
 Form both blades at the forge. At the cooling tub, select the blade recipe, choose quantity 2 and confirm Craft. This works with exactly two hot blades in storage. The hot blade in the hand belongs to the station animation. During acceptance the hot stock fell from two to zero and the cold stock rose from six to eight. A quantity receipt appeared after normal station exit.
 
-When exactly two hot blades are in storage and you select both, UBC checks the animation controller (AniCtrl) and takes one blade. Gothic then makes two cold blades and takes the second hot blade when the animation ends. If AniCtrl fails between the first debit and crafting, you can lose one hot blade and receive no cold blades. UBC blocks further orders when the stock is uncertain. Cooling one blade per visit avoids this extra debit.
+When exactly two hot blades are in storage and you select both, UBC checks the animation controller (AniCtrl) and takes one blade. Gothic then makes two cold blades and takes the second hot blade when the animation ends. If AniCtrl fails between the first debit and crafting, you can lose one hot blade and receive no cold blades. UBC blocks further orders when the stock is uncertain.
 
 The tested modules were Union/Shw32 (`78d9312f…742888`) and zBugFixes (`50c3dc66…11963`). The plugin logs new module versions.
 

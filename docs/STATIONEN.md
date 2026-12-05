@@ -117,6 +117,8 @@ Am Alchemietisch kannst du Honigtabak, Sumpftabak oder Pilztabak wählen. Jeder 
 
 ## Zwei heiße Klingen an der Kühlwanne
 
+**Kühle eine heiße Klinge pro Wannenbesuch, wenn du den Vorentzug vermeiden möchtest.** Verlasse die Wanne und kehre für die zweite Klinge zurück.
+
 Forme die beiden Klingen an der Esse. Öffne die Kühlwanne, wähle beim
 Klingenrezept Menge 2 und bestätige „Herstellen“. Das ist auch
 bei genau zwei heißen Klingen im Lager möglich. Die heiße Klinge in der Hand
@@ -129,8 +131,7 @@ Animationssteuerung (AniCtrl) und entnimmt eine Klinge. Gothic erzeugt dann
 zwei kalte Klingen und verbraucht die zweite heiße am Ende der Animation.
 Fällt AniCtrl zwischen der ersten Entnahme und der Herstellung aus, kannst
 du eine heiße Klinge verlieren, ohne eine kalte zu erhalten. Bei unklarem
-Bestand sperrt UBC Folgeaufträge. Kühlst du pro Besuch eine Klinge, entfällt
-der Vorentzug.
+Bestand sperrt UBC Folgeaufträge.
 
 Getestet mit Union/Shw32
 (`78d9312f…742888`) und zBugFixes (`50c3dc66…11963`).
