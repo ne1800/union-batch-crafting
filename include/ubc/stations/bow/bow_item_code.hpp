@@ -58,7 +58,8 @@ inline Check verify_original_parts(const ReadOnlyMemory& memory) noexcept {
     for(const auto& slot:slots)if(!dep::detail::slot(memory,slot).valid)return {false,Issue::slot,slot.address,0};
   }return {true,Issue::none,0,0};
 }
-inline Check verify_externals(const ReadOnlyMemory& memory,std::uint32_t parser) noexcept {
+inline Check verify_externals(const ReadOnlyMemory& memory,std::uint32_t parser,
+    bool (*executable_target)(std::uint32_t) noexcept=nullptr) noexcept {
   rs::detail::Layout layout{};
   if(rs::detail::read_layout(memory,parser,lhiver::profile,layout)!=rs::Issue::none)return {false,Issue::parser,parser,0};
   std::array<rs::detail::Symbol,bindings.size()> first{};
@@ -72,7 +73,8 @@ inline Check verify_externals(const ReadOnlyMemory& memory,std::uint32_t parser)
       if(symbol.type!=b.type||symbol.flags!=b.flags||symbol.elements!=b.elements||symbol.parent||
         (b.check_offset&&symbol.offset!=static_cast<std::uint32_t>(b.offset)))return {false,Issue::binding,0,b.symbol};
       const auto target=b.symbol==160?0x6e72e0u:b.symbol==170?0x6e7b60u:b.symbol==184?0x6e8200u:0u;
-      if(target&&symbol.data!=target)return {false,Issue::target,symbol.data,b.symbol};
+      if(target&&symbol.data!=target&&(!executable_target||!executable_target(symbol.data)))
+        return {false,Issue::target,symbol.data,b.symbol};
       if(pass&&!station_recipe_runtime::detail::same_symbol(first[i],symbol))return {false,Issue::changed,symbol.address,b.symbol};
       first[i]=symbol;
     }

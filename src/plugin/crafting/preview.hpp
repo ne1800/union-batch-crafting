@@ -159,5 +159,12 @@ public:
         },
         base, address, "module.executable_page");
   }
+  static bool executable_image_target(std::uint32_t address) noexcept {
+    return PreviewRecording::probe(
+        [](std::uintptr_t target, std::uintptr_t) noexcept {
+          return Identity::executable_image_target(static_cast<std::uint32_t>(target));
+        },
+        address, 0, "module.executable_image_target");
+  }
 };
 } // namespace ubc_native

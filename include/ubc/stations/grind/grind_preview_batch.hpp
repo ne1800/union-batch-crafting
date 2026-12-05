@@ -154,8 +154,8 @@ public:
     receipt_ = {};
     if (!original.read || !frames.observe || !valid_frame(expected, owner))
       return reject(Issue::scope);
-    if (original.frame_instances || original.frame_pool)
-      acquire_frame_owner();
+    if ((original.frame_instances || original.frame_pool) && !acquire_frame_owner())
+      return reject(Issue::reentry);
     return current();
   }
   ReadOnlyMemory memory() noexcept {
@@ -355,19 +355,20 @@ private:
     std::uint32_t pool = 0, required = 0;
     const ReadOnlyMemory* source = nullptr;
   };
-  void acquire_frame_owner() noexcept {
+  bool acquire_frame_owner() noexcept {
     if (owns_frame_owner_)
-      return;
-    previous_frame_owner_ = active_frame_owner_;
+      return active_frame_owner_ == this;
+    if (active_frame_owner_)
+      return false;
     active_frame_owner_ = this;
     owns_frame_owner_ = true;
+    return true;
   }
   void release_frame_owner() noexcept {
     if (!owns_frame_owner_)
       return;
     if (active_frame_owner_ == this)
-      active_frame_owner_ = previous_frame_owner_;
-    previous_frame_owner_ = nullptr;
+      active_frame_owner_ = nullptr;
     owns_frame_owner_ = false;
   }
   const ReadOnlyMemory& span_reader(std::size_t i) const noexcept {
@@ -409,6 +410,12 @@ private:
     if (self->phase_ != Phase::recording || self->pool_probe_count_ == self->pool_probes_.size())
       return nullptr;
     const auto* src = self->original_.frame_pool(pool, required);
+    // Single-slot invariant: seal() re-reads all frame_pool spans through
+    // frame_pool_source_, so a diverging non-null pool source must be rejected.
+    if (src && self->frame_pool_source_ && src != self->frame_pool_source_) {
+      self->reject(Issue::scope);
+      return nullptr;
+    }
     self->pool_probes_[self->pool_probe_count_++] = {pool, required, src};
     if (src && !self->frame_pool_source_)
       self->frame_pool_source_ = src;
@@ -619,7 +626,6 @@ private:
   std::array<std::uint8_t, byte_capacity> bytes_{};
   std::array<std::uint8_t, max_span_bytes> scratch_{};
   inline static thread_local ReadSet* active_frame_owner_ = nullptr;
-  ReadSet* previous_frame_owner_ = nullptr;
   bool owns_frame_owner_ = false, frame_instances_checked_ = false;
   const ReadOnlyMemory *frame_instances_source_ = nullptr, *frame_pool_source_ = nullptr,
                        *active_pool_source_ = nullptr;
@@ -873,7 +879,13 @@ private:
         return reads_.reject(Issue::replay_changed);
     }
     // Same complete read sequence + same private bytes, two real own
-    // evaluations. Never use Structpadding as value comparison/hash.
+    // evaluations. Never use struct padding as value comparison/hash.
+    // Production GrindMenuReader overrides seal() via TimedGrindReadSet to pass
+    // &grind_display_memory (pages != nullptr); BasicReader<> without pages is
+    // test/diagnostic-only (grind_preview_measurement sets diagnostic_only=true).
+    // Even then, seal() without pages still re-samples every span via span_reader(),
+    // and confirmation/debit never consume BasicReader publications (they call
+    // grind_item_runtime::Reader::capture_writer() directly on live memory).
     if (!reads_.seal())
       return false;
     result_.read_set = reads_.receipt();

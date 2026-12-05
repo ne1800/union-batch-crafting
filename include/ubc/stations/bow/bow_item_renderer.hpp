@@ -97,8 +97,34 @@ inline bool same(const ForwardEvidence& a,const ForwardEvidence& b) noexcept {
 // claims neither an empty cache nor side-effect-free render internals.
 // The integrator holds the module lease, the original call, and the
 // later material/end comparison; this reader suppresses no call.
-inline ForwardEvidence verify_forwarding(const ReadOnlyMemory& memory,const Module& module) noexcept {
-  ForwardEvidence out;const auto before=verify_code(memory,module);
+inline ForwardEvidence verify_forwarding(const ReadOnlyMemory& memory,const Module& module,
+    bool (*executable_target)(std::uint32_t) noexcept=nullptr) noexcept {
+  ForwardEvidence out;
+  if(executable_target){
+    if(module.mapping_verified&&
+       (!zbug_end_compat::detail::mapped_plugin(module)||
+        !alchemy_extra_dependencies::detail::pe(memory,module,0,0,false,false).valid)){
+      out.issue=Issue::module;return out;
+    }
+    for(unsigned pass=0;pass<2;++pass){
+      ForwardEvidence current;
+      for(std::size_t i=0;i<2;++i){
+        const auto& engine=native::engine_ranges[15+i];
+        std::uint32_t target=engine.address;
+        if(!native::detail::plain(memory,engine).verified){
+          if(!zbug_end_compat::detail::resolve_entry_hook(memory,engine.address,executable_target,target)){
+            out.verified=false;out.issue=Issue::dispatch;return out;
+          }
+        }
+        current.trampolines[i]=target;
+      }
+      current.verified=true;
+      if(pass&&!same(out,current)){out.verified=false;out.issue=Issue::changed;return out;}
+      out=current;
+    }
+    return out;
+  }
+  const auto before=verify_code(memory,module);
   if(!before.verified){out.issue=before.issue;return out;}
   for(unsigned pass=0;pass<2;++pass){ForwardEvidence current;
     if(!detail::word(memory,module.base,0xea6ac,current.state)||!detail::outside(module,current.state,0x594)||

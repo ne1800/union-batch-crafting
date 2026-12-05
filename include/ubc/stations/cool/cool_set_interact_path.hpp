@@ -37,11 +37,13 @@ inline Verification verify(const ReadOnlyMemory& memory,
   const auto* call = first.data() + call_offset;
   const bool original = std::memcmp(call, original_call.data(), original_call.size()) == 0;
   const auto target = call_address + 5u + z::detail::u32(call + 1);
-  const bool forwarded = z::detail::cooling_forward(binding, target);
+  const bool functional = binding.executable_target != nullptr;
+  const bool forwarded =
+      functional ? binding.executable_target(target) : z::detail::cooling_forward(binding, target);
   if (!original) {
     if (call[0] != 0xe8)
       return {false, Issue::call, call_address};
-    if (binding.cooling_predebit
+    if ((functional || binding.cooling_predebit)
             ? !forwarded
             : (!z::detail::binding_valid(binding) || target != binding.zbug.base + z::wrapper_rva))
       return {false, Issue::call, call_address};

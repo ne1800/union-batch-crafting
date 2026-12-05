@@ -515,6 +515,62 @@ void portable() {
 void local(const PE& exe, const PE& zpe) {
   Fixture f(&exe, &zpe);
   CHECK(d::verify_known_code(f.memory.view(), f.modules, d::expected_targets).known_ranges_match);
+  // Functional mode: unknown foreign module versions/sizes + arbitrary loaded targets + entry hook.
+  {
+    Fixture fn(&exe, &zpe);
+    const auto accept_loaded = [](std::uint32_t target) noexcept {
+      return (target >= 0x401000 && target < 0xb52000) ||
+             (target >= 0x50001000 && target < 0x50070000) ||
+             (target >= 0x60001000 && target < 0x60440000) ||
+             (target >= 0x65001000 && target < 0x650e0000) ||
+             (target >= 0x68001000 && target < 0x680c0000) ||
+             (target >= 0x6e001000 && target < 0x6e020000);
+    };
+    fn.modules.executable_target = accept_loaded;
+    fn.modules.zbug.file_sha256[0] ^= 0xff;
+    fn.modules.zbug.image_size = 0x70000;
+    pe_header(fn.memory, fn.modules.zbug.base, fn.modules.zbug.image_size, 0x11112222);
+    fn.modules.union_core.file_sha256[0] ^= 0xff;
+    fn.modules.union_core.image_size = 0x440000;
+    pe_header(fn.memory, fn.modules.union_core.base, fn.modules.union_core.image_size, 0x22223333);
+    fn.modules.parser_extender.file_sha256[0] ^= 0xff;
+    fn.modules.parser_extender.image_size = 0xe0000;
+    pe_header(fn.memory, fn.modules.parser_extender.base, fn.modules.parser_extender.image_size,
+              0x33334444);
+    fn.modules.runtime_crt.file_sha256[0] ^= 0xff;
+    fn.modules.runtime_crt.image_size = 0xc0000;
+    pe_header(fn.memory, fn.modules.runtime_crt.base, fn.modules.runtime_crt.image_size,
+              0x44445555);
+    const auto patch_call = [&](std::uint32_t at, std::uint32_t dest) {
+      fn.memory.put(at + 1, dest - (at + 5u));
+    };
+    patch_call(0x70d0e6, fn.modules.zbug.base + 0x12345);
+    patch_call(0x76fe7f, fn.modules.parser_extender.base + 0x7abc0);
+    patch_call(0x7926fc, fn.modules.parser_extender.base + 0x7def0);
+    // Foreign entry hook on a complete engine function jumping into another loaded module.
+    std::array<std::uint8_t, 5> saved_entry{};
+    std::memcpy(saved_entry.data(), fn.memory.at(0x7495f0, 5), 5);
+    fn.memory.at(0x7495f0, 1)[0] = 0xe9;
+    fn.memory.put(0x7495f1, 0x6e004000u - 0x7495f5u);
+    auto ok_fn = d::verify_known_code(fn.memory.view(), fn.modules, d::expected_targets);
+    CHECK(ok_fn.known_ranges_match && ok_fn.zbug_unpack_call && ok_fn.zpe_init_call &&
+          ok_fn.zpe_error_call);
+    // Non-image target on entry hook must reject.
+    fn.memory.put(0x7495f1, 0x01900000u - 0x7495f5u);
+    CHECK(!d::verify_known_code(fn.memory.view(), fn.modules, d::expected_targets)
+               .known_ranges_match);
+    fn.memory.bytes(0x7495f0, saved_entry.data(), 5);
+    CHECK(
+        d::verify_known_code(fn.memory.view(), fn.modules, d::expected_targets).known_ranges_match);
+    // Non-image targets on patched calls must reject.
+    for (const auto site : {0x70d0e6u, 0x76fe7fu, 0x7926fcu}) {
+      const auto prev = number(fn.memory.at(site + 1, 4));
+      patch_call(site, 0x01900000u);
+      CHECK(!d::verify_known_code(fn.memory.view(), fn.modules, d::expected_targets)
+                 .known_ranges_match);
+      fn.memory.put(site + 1, prev);
+    }
+  }
   const auto call = [&](std::uint32_t address, std::uint32_t target) {
     f.memory.put(address + 1, target - (address + 5u));
   };
@@ -940,11 +996,100 @@ void optional_module_policy_cases() {
     CHECK(d::read_objects(f.memory.view(), f.context, false).stable);
   }
 }
+void functional_module_cases() {
+  const auto accept_loaded = [](std::uint32_t target) noexcept {
+    return (target >= 0x401000 && target < 0xb52000) ||
+           (target >= 0x50001000 && target < 0x50070000) ||
+           (target >= 0x60001000 && target < 0x60440000) ||
+           (target >= 0x65001000 && target < 0x650e0000) ||
+           (target >= 0x68001000 && target < 0x680c0000) ||
+           (target >= 0x6e001000 && target < 0x6e020000);
+  };
+  {
+    Fixture f;
+    f.modules.executable_target = accept_loaded;
+    // Unknown digest, size, timestamp, and preferred base pass functional module check.
+    f.modules.zbug.file_sha256[0] ^= 0xff;
+    f.modules.zbug.image_size = 0x70000;
+    pe_header(f.memory, f.modules.zbug.base, f.modules.zbug.image_size, 0x12345678);
+    f.modules.parser_extender.file_sha256[0] ^= 0xff;
+    f.modules.parser_extender.image_size = 0xe0000;
+    pe_header(f.memory, f.modules.parser_extender.base, f.modules.parser_extender.image_size,
+              0x23456789);
+    f.modules.union_core.file_sha256[0] ^= 0xff;
+    f.modules.union_core.image_size = 0x440000;
+    pe_header(f.memory, f.modules.union_core.base, f.modules.union_core.image_size, 0x3456789a);
+    f.modules.runtime_crt.file_sha256[0] ^= 0xff;
+    f.modules.runtime_crt.image_size = 0xc0000;
+    pe_header(f.memory, f.modules.runtime_crt.base, f.modules.runtime_crt.image_size, 0x456789ab);
+    CHECK(d::detail::modules(f.memory.view(), f.modules).valid);
+    // Absent optional modules also pass without special policy flags when functional.
+    auto absent = f.modules;
+    absent.zbug = {};
+    absent.parser_extender = {};
+    CHECK(d::detail::modules(f.memory.view(), absent).valid);
+    // Partial/malformed module with mapping_verified=false still rejects.
+    auto partial = absent;
+    partial.zbug.base = 0x50000000;
+    CHECK(!d::detail::modules(f.memory.view(), partial).valid);
+    // PE header SizeOfImage mismatch still rejects.
+    auto bad_pe = f.modules;
+    bad_pe.zbug.image_size = 0x6f000;
+    CHECK(!d::detail::modules(f.memory.view(), bad_pe).valid);
+    // Functional read_pending_facts checks executable target at 0x82e30c.
+    const auto pf =
+        d::read_pending_facts(f.memory.view(), f.modules, d::ReadDepth::reviewed_entry_points);
+    CHECK(pf.read_stable && pf.allocator_target_matches_export && pf.allocator_boundary_verified &&
+          pf.item_known);
+    f.memory.put(0x82e30c, 0x01900000);
+    CHECK(!d::read_pending_facts(f.memory.view(), f.modules, d::ReadDepth::reviewed_entry_points)
+               .read_stable);
+    f.memory.put(0x82e30c, f.modules.union_core.base + 0x35450);
+  }
+  // Entry hook resolution: E9, FF 25, EB->E9 into loaded image vs non-image memory.
+  {
+    Memory m;
+    constexpr std::uint32_t fn = 0x70f860, slot = 0x6e000200, good_target = 0x6e004000,
+                            bad_target = 0x01900000;
+    m.block(fn - 0x10, 0x40);
+    m.block(slot, 8);
+    std::uint32_t resolved = 0;
+    // Direct E9
+    m.at(fn, 1)[0] = 0xe9;
+    m.put(fn + 1, good_target - (fn + 5u));
+    CHECK(ubc::zbug_end_compat::detail::resolve_entry_hook(m.view(), fn, accept_loaded, resolved) &&
+          resolved == good_target);
+    m.put(fn + 1, bad_target - (fn + 5u));
+    CHECK(!ubc::zbug_end_compat::detail::resolve_entry_hook(m.view(), fn, accept_loaded, resolved));
+    // Indirect FF 25
+    m.at(fn, 2)[0] = 0xff;
+    m.at(fn, 2)[1] = 0x25;
+    m.put(fn + 2, slot);
+    m.put(slot, good_target);
+    CHECK(ubc::zbug_end_compat::detail::resolve_entry_hook(m.view(), fn, accept_loaded, resolved) &&
+          resolved == good_target);
+    m.put(slot, bad_target);
+    CHECK(!ubc::zbug_end_compat::detail::resolve_entry_hook(m.view(), fn, accept_loaded, resolved));
+    // Hotpatch EB -> E9
+    m.at(fn, 2)[0] = 0xeb;
+    m.at(fn, 2)[1] = static_cast<std::uint8_t>(-7);
+    m.at(fn - 5, 1)[0] = 0xe9;
+    m.put(fn - 4, good_target - fn);
+    CHECK(ubc::zbug_end_compat::detail::resolve_entry_hook(m.view(), fn, accept_loaded, resolved) &&
+          resolved == good_target);
+    m.put(fn - 4, bad_target - fn);
+    CHECK(!ubc::zbug_end_compat::detail::resolve_entry_hook(m.view(), fn, accept_loaded, resolved));
+    // Non-hook byte rejects
+    m.at(fn, 1)[0] = 0x90;
+    CHECK(!ubc::zbug_end_compat::detail::resolve_entry_hook(m.view(), fn, accept_loaded, resolved));
+  }
+}
 } // namespace
 int main(int argc, char** argv) {
   portable();
   ikarus_binding_cases();
   optional_module_policy_cases();
+  functional_module_cases();
   if (argc == 4 && std::string(argv[1]) == "--local-facts") {
     const PE exe(argv[2], ubc::station_abi::executable_sha256),
         zpe(argv[3], d::parser_extender_sha256);

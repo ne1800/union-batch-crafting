@@ -84,40 +84,39 @@ void tobacco_rows(int symbol) noexcept {
 void tobacco_module_checks(ubc::bow_item_native::BowDispatch& targets, bool empty_pack,
                            tobacco::Checks& checks) noexcept {
   const auto modules = extra_modules();
-  const auto externals = ubc::bow_item_code::verify_externals(memory, s::game_parser);
+  const auto externals =
+      ubc::bow_item_code::verify_externals(memory, s::game_parser, modules.executable_target);
   checks.equal("script.externals", 0, static_cast<int>(externals.issue));
   for (unsigned i : {1u, 2u}) {
-    const auto body = ubc::bow_item_native::detail::plain(memory, ubc::bow_item_code::ranges[i]);
+    const auto& area = ubc::bow_item_code::ranges[i];
+    std::uint32_t fn_target = 0;
+    const auto body = xdep::detail::plain_or_entry_hook(
+        memory, {area.address, area.length, area.digest, xdep::RangeKind::complete_function},
+        modules.executable_target, fn_target);
     checks.equal(i == 1 ? "script.create_items" : "script.remove_items", 0,
                  static_cast<int>(body.issue));
   }
   // The game executes HasItems before the debit and Insert for the product.
   // Both target addresses belong to the same order until the child is selected.
   targets.empty_pack = empty_pack;
-  if (tobacco_locator.observed())
-    targets.locator = {tobacco_locator.base(), tobacco_locator.image_size(),
-                       tobacco_locator.digest(), true, CraftingModule::executable_page};
-  const bool plain_hasitems =
-      dndr_active &&
-      ubc::bow_item_native::detail::plain(memory, ubc::bow_item_code::ranges[0]).verified;
-  if (plain_hasitems) {
-    constexpr std::uint32_t original = 0x70c970;
-    checks.flag("module.hasitems", !targets.unpack_target || targets.unpack_target == original);
-    targets.unpack_target = original;
-  } else {
-    const auto unpack = ubc::bow_item_native::detail::hasitems(
-        memory, modules, nullptr, nullptr, &targets,
-        ubc::bow_item_native::detail::PackedHasItems::observed_tobacco_wrapper);
-    checks.equal("module.hasitems", 0, static_cast<int>(unpack.issue));
-    checks.test("module.unpack_target", "gebunden", targets.unpack_target, unpack.verified);
-  }
+  if (observe_locator_module())
+    targets.locator = {foreign_locator_module.base(), foreign_locator_module.image_size(),
+                       foreign_locator_module.digest(), true, CraftingModule::executable_page};
+  const auto unpack = ubc::bow_item_native::detail::hasitems(
+      memory, modules, nullptr, nullptr, &targets,
+      ubc::bow_item_native::detail::PackedHasItems::observed_tobacco_wrapper);
+  checks.equal("module.hasitems", 0, static_cast<int>(unpack.issue));
+  checks.test("module.unpack_target", "gebunden", targets.unpack_target, unpack.verified);
   namespace insert = ubc::vob_inventory_insert_compat;
   std::uint32_t target = 0;
   const bool read_target = read(insert::slot_address, target);
-  const auto bound =
-      ubc::bow_item_native::detail::forwarded(targets.locator, insert::slot_address, target,
-                                              insert::original_target, targets.insert_target);
-  checks.test("module.insert_target", "Original oder gebundene Modulseite", target, bound.verified,
+  const bool insert_ok = read_target &&
+                         (target == insert::original_target ||
+                          (modules.executable_target && modules.executable_target(target))) &&
+                         (!targets.insert_target || targets.insert_target == target);
+  if (insert_ok)
+    targets.insert_target = target;
+  checks.test("module.insert_target", "Original oder gebundene Modulseite", target, insert_ok,
               read_target);
 }
 

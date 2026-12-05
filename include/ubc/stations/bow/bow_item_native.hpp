@@ -125,9 +125,21 @@ inline bool read_hash(const ReadOnlyMemory& m,std::uint32_t a,void* p,std::size_
 
 // WorldRemove and WorldRemoveLists have renderer detours in the verified
 // installation. They belong to bow_item_renderer, not to the plain path.
-inline Check verify_engine_parts(const ReadOnlyMemory& memory) noexcept {
+inline Check verify_engine_parts(const ReadOnlyMemory& memory,
+    bool (*executable_target)(std::uint32_t) noexcept=nullptr) noexcept {
+  std::array<std::uint32_t,engine_ranges.size()> first{};
   for(unsigned pass=0;pass<2;++pass)for(std::size_t i=0;i+2<engine_ranges.size();++i) {
-    const auto c=detail::plain(memory,engine_ranges[i]);if(!c.verified)return c;
+    if(executable_target){
+      std::uint32_t target=engine_ranges[i].address;
+      const auto r=dep::detail::plain_or_entry_hook(
+        memory,{engine_ranges[i].address,engine_ranges[i].length,engine_ranges[i].digest,dep::RangeKind::complete_function},
+        executable_target,target);
+      if(!r.valid)return detail::fail(r.issue==dep::Issue::changed?Issue::changed:Issue::code,engine_ranges[i].address);
+      if(pass&&first[i]!=target)return detail::fail(Issue::changed,engine_ranges[i].address);
+      first[i]=target;
+    }else{
+      const auto c=detail::plain(memory,engine_ranges[i]);if(!c.verified)return c;
+    }
   }
   return {true,Issue::none,0};
 }
@@ -200,6 +212,32 @@ inline Check hasitems(const ReadOnlyMemory& memory,const dep::Modules& modules,
     PackedHasItems packed=PackedHasItems::original_only) noexcept {
   if(unpack)*unpack={};
   if(!dep::detail::modules(memory,modules).valid)return detail::fail(Issue::module);
+  if(modules.executable_target){
+    std::uint32_t first_target=0;
+    grind_zbug_unpack::Verification initial_unpack{};
+    for(unsigned pass=0;pass<2;++pass) {
+      bool patched=false;std::uint32_t target=0;const auto& area=bow_item_code::ranges[0];
+      const auto call=dep::detail::functional_patched_call(
+        memory,{area.address,area.length,area.digest,dep::RangeKind::complete_function},
+        0xd0,0x70c970,modules.executable_target,patched,target);
+      if(!call.valid)return detail::fail(Issue::dispatch,0x6e73b0);
+      if(pass&&target!=first_target)return detail::fail(Issue::changed,0x6e73b0);
+      first_target=target;
+      if(bow){
+        if(bow->unpack_target&&bow->unpack_target!=target)return detail::fail(Issue::changed,0x6e73b0);
+        bow->unpack_target=target;
+      }
+      if(grind_key){
+        const auto current=grind_zbug_unpack::verify(
+          memory,{modules.zbug,modules.union_core,false,modules.executable_target},*grind_key);
+        if(!current.valid)return detail::fail(current.issue==grind_zbug_unpack::Issue::changed?Issue::changed:Issue::code,current.address);
+        if(pass&&!grind_zbug_unpack::same(initial_unpack,current))return detail::fail(Issue::changed,area.address);
+        initial_unpack=current;
+      }
+    }
+    if(unpack)*unpack=initial_unpack;
+    return {true,Issue::none,0};
+  }
   std::array<std::uint32_t,5> first{};
   grind_zbug_unpack::Verification initial_unpack{};
   for(unsigned pass=0;pass<2;++pass) {
@@ -255,37 +293,74 @@ inline Check routed_code(const ReadOnlyMemory& memory,const dep::Modules& module
     BowDispatch* bow=nullptr, PackedHasItems packed=PackedHasItems::original_only) noexcept {
   if(insert_evidence)*insert_evidence={};
   if(unpack_evidence)*unpack_evidence={};
-  const auto held_insert=insert_binding?*insert_binding:vob_inventory_insert_compat::Binding{};
+  auto held_insert=insert_binding?*insert_binding:vob_inventory_insert_compat::Binding{};
+  if(modules.executable_target&&!held_insert.executable_target)
+    held_insert.executable_target=modules.executable_target;
   const auto held_key=grind_key?*grind_key:GrindRecipeKey{};
   const auto* key=grind_key?&held_key:nullptr;
   grind_zbug_unpack::Verification initial_unpack{};
   const auto has=detail::hasitems(memory,modules,key,&initial_unpack,bow,packed);if(!has.verified)return has;
   // Already separated, fully verified ZBug original dispatch.
   // Its endcall evidence is not issued as a new bow end witness.
-  if(!zbug_end_compat::verify(memory,{modules.zbug,modules.union_core}).valid)return detail::fail(Issue::dispatch);
+  if(!modules.executable_target&&!zbug_end_compat::verify(memory,{modules.zbug,modules.union_core}).valid)
+    return detail::fail(Issue::dispatch);
   vob_inventory_insert_compat::Verification initial_insert{};
+  std::array<std::uint32_t,bow_item_code::ranges.size()> range_targets{};
+  std::array<std::uint32_t,bow_item_code::slots.size()> slot_targets{};
   for(unsigned pass=0;pass<2;++pass){
     for(std::size_t i=1;i<bow_item_code::ranges.size();++i){const auto& area=bow_item_code::ranges[i];
+      std::uint32_t target_value=area.address;
       if(i==3||i==4){bool patched=false;
-        const auto checked=dep::detail::patched_call(memory,{area.address,area.length,area.digest,dep::RangeKind::complete_function},
-          i==3?0x91u:0x76u,0x70f8f0,modules.zbug.base+0x11e30,patched);
+        const auto checked=modules.executable_target
+          ? dep::detail::functional_patched_call(memory,{area.address,area.length,area.digest,dep::RangeKind::complete_function},
+              i==3?0x91u:0x76u,0x70f8f0,modules.executable_target,patched,target_value)
+          : dep::detail::patched_call(memory,{area.address,area.length,area.digest,dep::RangeKind::complete_function},
+              i==3?0x91u:0x76u,0x70f8f0,modules.zbug.base+0x11e30,patched);
         if(!checked.valid)return detail::fail(Issue::code,area.address);
       }else if(i==6){
         std::array<std::uint8_t,dep::code_capacity> bytes{};
         if(!dep::detail::twice(memory,area.address,bytes.data(),area.length).valid)return detail::fail(Issue::unreadable,area.address);
+        bool calls_ok=true;
         for(const auto offset:{0x57u,0x7au,0xd0u}){
-          if(bytes[offset]!=0xe8||area.address+offset+5u+rs::detail::u32(bytes.data()+offset+1)!=modules.zbug.base+0x11c80)return detail::fail(Issue::dispatch,area.address+offset);
+          const auto t=bytes[offset]==0xe8?area.address+offset+5u+rs::detail::u32(bytes.data()+offset+1):0u;
+          const bool ok=bytes[offset]==0xe8&&(modules.executable_target
+            ? (t==0x749350u||modules.executable_target(t))
+            : t==modules.zbug.base+0x11c80);
+          if(!ok){calls_ok=false;if(!modules.executable_target)return detail::fail(Issue::dispatch,area.address+offset);break;}
+          target_value^=t;
           dep::detail::put(bytes.data()+offset+1,0x749350u-area.address-offset-5u);
         }
-        if(dep::detail::digest(bytes.data(),area.length)!=area.digest)return detail::fail(Issue::code,area.address);
+        const bool body_ok=calls_ok&&dep::detail::digest(bytes.data(),area.length)==area.digest;
+        if(!body_ok){
+          std::uint32_t hook_target=0;
+          if(!modules.executable_target||
+             !zbug_end_compat::detail::resolve_entry_hook(memory,area.address,modules.executable_target,hook_target))
+            return detail::fail(calls_ok?Issue::code:Issue::dispatch,area.address);
+          target_value=hook_target;
+        }
+      }else if(modules.executable_target){
+        const auto checked=dep::detail::plain_or_entry_hook(
+          memory,{area.address,area.length,area.digest,dep::RangeKind::complete_function},
+          modules.executable_target,target_value);
+        if(!checked.valid)return detail::fail(checked.issue==dep::Issue::changed?Issue::changed:Issue::code,area.address);
       }else{const auto checked=detail::plain(memory,area);if(!checked.verified)return checked;}
+      if(pass&&range_targets[i]!=target_value)return detail::fail(Issue::changed,area.address);
+      range_targets[i]=target_value;
     }
-    for(const auto& slot:bow_item_code::slots){
+    for(std::size_t si=0;si<bow_item_code::slots.size();++si){const auto& slot=bow_item_code::slots[si];
       if(bow&&slot.address==vob_inventory_insert_compat::slot_address){
         std::uint32_t target=0;
         if(!word(memory,slot.address,0,target))return fail(Issue::unreadable,slot.address);
-        const auto checked=forwarded(bow->locator,slot.address,target,vob_inventory_insert_compat::original_target,bow->insert_target);
-        if(!checked.verified)return checked;
+        if(modules.executable_target){
+          if(target!=vob_inventory_insert_compat::original_target&&!modules.executable_target(target))
+            return fail(Issue::dispatch,slot.address);
+          if(bow->insert_target&&bow->insert_target!=target)return fail(Issue::changed,slot.address);
+          bow->insert_target=target;
+        }else{
+          const auto checked=forwarded(bow->locator,slot.address,target,vob_inventory_insert_compat::original_target,bow->insert_target);
+          if(!checked.verified)return checked;
+        }
+        slot_targets[si]=target;
       }else if(insert_binding&&slot.address==vob_inventory_insert_compat::slot_address){
         const auto current=vob_inventory_insert_compat::verify(memory,&held_insert);
         if(!current.valid)return detail::fail(Issue::dispatch,current.address);
@@ -294,6 +369,13 @@ inline Check routed_code(const ReadOnlyMemory& memory,const dep::Modules& module
           return detail::fail(Issue::dispatch,slot.address);
         if(pass&&!vob_inventory_insert_compat::same(initial_insert,current))return detail::fail(Issue::changed,slot.address);
         initial_insert=current;
+        slot_targets[si]=current.slot_target;
+      }else if(modules.executable_target){
+        std::uint32_t value=0;
+        if(!dep::detail::functional_slot(memory,slot,modules.executable_target,value).valid)
+          return detail::fail(Issue::dispatch,slot.address);
+        if(pass&&slot_targets[si]!=value)return detail::fail(Issue::changed,slot.address);
+        slot_targets[si]=value;
       }else if(!dep::detail::slot(memory,slot).valid)return detail::fail(Issue::dispatch,slot.address);
     }
   }

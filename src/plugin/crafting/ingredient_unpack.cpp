@@ -17,7 +17,6 @@ constexpr xdep::CodeRange create_from_pack{
     ubc::lhiver::digest_literal("3fd09c02c42ee8b02d7ffc970a93005c9347e9f7599c84c460c15716f8474ec1"),
     xdep::RangeKind::complete_function};
 stock::Visit visit;
-CraftingModule locator, renderer;
 
 bool recipe_uses(const Context& c, const ubc::CraftingSnapshot& snapshot,
                  const ubc::PackedInventoryTarget& target,
@@ -72,91 +71,90 @@ std::uint32_t bind_ingredient(const Context& c, Recipe recipe,
     return reject(8);
   xdep::Modules modules{};
   const auto read_modules = [&](xdep::Modules& out) noexcept {
-    if (dndr_active)
-      return dndr_item_modules(out);
-    if (!initialize_item_modules())
-      return false;
-    out = extra_modules();
-    return true;
+    out = extra_modules(false);
+    return out.executable_target != nullptr;
   };
   if (!read_modules(modules))
     return reject(1);
-  const bool has_zbug = modules.zbug.mapping_verified;
-  const auto forward = has_zbug ? modules.zbug.base + zbug::wrapper_rva : 0u;
   bool patched = false;
+  std::uint32_t unpack_target = 0;
   const auto body = [&] {
     if (!w::readable(reinterpret_cast<const void*>(create_from_pack.address),
                      create_from_pack.length, true, true))
       return false;
-    if (!has_zbug) {
-      patched = false;
-      return xdep::detail::plain(live_memory, create_from_pack).valid;
-    }
-    return xdep::detail::patched_call(live_memory, create_from_pack, 0x2c, zbug::original_target,
-                                      forward, patched)
+    return xdep::detail::functional_patched_call(live_memory, create_from_pack, 0x2c,
+                                                 zbug::original_target, modules.executable_target,
+                                                 patched, unpack_target)
         .valid;
   };
   if (!body())
     return reject(2);
   const bool redirected = patched;
-  if (redirected) {
-    if (!ubc::zbug_end_compat::detail::forwards_to(modules.zbug, forward))
-      return reject(3);
-    if (!native::detail::packed_wrapper(live_memory, modules.zbug, modules.union_core).verified)
-      return reject(4);
-  }
+  const auto first_target = unpack_target;
   auto actor = extra_context(c);
   if (!c.valid && dndr_active)
     actor.epoch = frame;
   xdep::VerificationPolicy policy{};
-  if (dndr_active) {
-    policy.allow_missing_zbug = true;
-    policy.allow_missing_parser_extender = true;
-    policy.dndr_script = true;
-    policy.require_mob_binding = c.valid;
-  }
+  policy.allow_missing_zbug = true;
+  policy.allow_missing_parser_extender = true;
+  policy.dndr_script = dndr_active;
+  policy.require_mob_binding = c.valid;
   if (!ubc::bow_item_code::observe_modules(live_memory, modules, actor, policy).observed)
     return reject(5);
-  for (const auto i : {5u, 8u, 10u, 11u, 12u, 13u, 14u})
-    if (!native::detail::plain(live_memory, ubc::bow_item_code::ranges[i]).verified)
+  for (const auto i : {5u, 8u, 10u, 11u, 12u, 13u, 14u}) {
+    const auto& r = ubc::bow_item_code::ranges[i];
+    std::uint32_t fn_target = 0;
+    if (!xdep::detail::plain_or_entry_hook(
+             live_memory, {r.address, r.length, r.digest, xdep::RangeKind::complete_function},
+             modules.executable_target, fn_target)
+             .valid)
       return reject(6);
-  insert::Binding binding{};
-  if (locator.current() ||
-      locator.acquire(L"UNION_VOB_LOCATOR.DLL", insert::locator_profile.image_size,
-                      insert::locator_profile.file_sha256))
-    binding = {{locator.base(), locator.image_size(), locator.digest(), true}, modules.union_core};
-  if (!insert::verify(live_memory, &binding).valid ||
-      !bitem::detail::output_route(live_memory, c.game))
+  }
+  const auto read_locator = [&]() noexcept -> insert::Module {
+    if (!observe_locator_module())
+      return {};
+    return {foreign_locator_module.base(), foreign_locator_module.image_size(),
+            foreign_locator_module.digest(), true, CraftingModule::executable_page};
+  };
+  const auto locator_before = read_locator();
+  insert::Binding binding{locator_before, modules.union_core, modules.executable_target};
+  const auto insert_before = insert::verify(live_memory, &binding);
+  if (!insert_before.valid ||
+      !bitem::detail::output_route(live_memory, c.game, modules.executable_target))
     return reject(7);
 
   namespace render = ubc::bow_item_renderer;
-  const bool has_renderer =
-      renderer.current() ||
-      renderer.acquire(L"g2a_avx2.dll", render::image_size, render::file_sha256);
-  const auto renderer_ready = [&] {
-    if (has_renderer)
-      return renderer.current() &&
-             render::verify_forwarding(
-                 live_memory, {renderer.base(), renderer.image_size(), renderer.digest(), true})
-                 .verified;
-    return dndr_active && !renderer.observed() && !GetModuleHandleW(L"g2a_avx2.dll") &&
-           native::detail::plain(live_memory, native::engine_ranges[15]).verified &&
-           native::detail::plain(live_memory, native::engine_ranges[16]).verified;
+  const auto read_renderer = [&]() noexcept -> render::Module {
+    if (!observe_renderer_module())
+      return {};
+    return {foreign_renderer_module.base(), foreign_renderer_module.image_size(),
+            foreign_renderer_module.digest(), true, CraftingModule::executable_page};
   };
-  if (!renderer_ready())
+  const auto renderer_before = read_renderer();
+  const auto renderer_proof =
+      render::verify_forwarding(live_memory, renderer_before, modules.executable_target);
+  if (!renderer_proof.verified)
     return reject(10);
 
   xdep::Modules modules_after{};
+  const auto locator_after = read_locator();
+  const auto renderer_after = read_renderer();
+  const auto insert_after = insert::verify(live_memory, &binding);
+  const auto renderer_proof_after =
+      render::verify_forwarding(live_memory, renderer_after, modules.executable_target);
   const auto same_modules = [&] {
     if (!read_modules(modules_after))
       return false;
     return insert::same_module(modules.zbug, modules_after.zbug) &&
            insert::same_module(modules.union_core, modules_after.union_core) &&
            insert::same_module(modules.parser_extender, modules_after.parser_extender) &&
-           insert::same_module(modules.runtime_crt, modules_after.runtime_crt);
+           insert::same_module(modules.runtime_crt, modules_after.runtime_crt) &&
+           insert::same_module(locator_before, locator_after) &&
+           insert::same_module(renderer_before, renderer_after);
   };
-  return name() == address && body() && patched == redirected && same_modules() &&
-                 renderer_ready() && recipe(target, hands)
+  return name() == address && body() && patched == redirected && unpack_target == first_target &&
+                 same_modules() && insert::same(insert_before, insert_after) &&
+                 render::same(renderer_proof, renderer_proof_after) && recipe(target, hands)
              ? address
              : reject(9);
 }

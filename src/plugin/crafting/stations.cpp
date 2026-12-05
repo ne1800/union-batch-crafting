@@ -147,9 +147,11 @@ nav::Page alchemy_page(const Context& c) noexcept {
   return nav::classify_page(state);
 }
 bool bow_modules_current() noexcept {
-  return bow_initialized && bow_item_reader && bow_renderer_module.current() &&
-         extra_zpe_module.current() && extra_crt_module.current() && end_zbug_module.current() &&
-         end_union_module.current() && (!bow_locator_bound || bow_locator_module.observed());
+  if (!bow_initialized || !bow_item_reader || !initialize_item_modules(false))
+    return false;
+  observe_renderer_module();
+  observe_locator_module();
+  return true;
 }
 bitem::Input bow_read_input(const ubc::CraftingKey& k) noexcept {
   bitem::Input input;
@@ -158,11 +160,12 @@ bitem::Input bow_read_input(const ubc::CraftingKey& k) noexcept {
                     GetCurrentThreadId(),
                     true};
   input.modules = extra_modules();
-  input.renderer = {bow_renderer_module.base(), bow_renderer_module.image_size(),
-                    bow_renderer_module.digest(), true};
-  if (bow_locator_bound && bow_locator_module.observed())
-    input.locator = {bow_locator_module.base(), bow_locator_module.image_size(),
-                     bow_locator_module.digest(), true, CraftingModule::executable_page};
+  if (observe_renderer_module())
+    input.renderer = {foreign_renderer_module.base(), foreign_renderer_module.image_size(),
+                      foreign_renderer_module.digest(), true, CraftingModule::executable_page};
+  if (observe_locator_module())
+    input.locator = {foreign_locator_module.base(), foreign_locator_module.image_size(),
+                     foreign_locator_module.digest(), true, CraftingModule::executable_page};
   return input;
 }
 void initialize_bow(const Context& c) noexcept {
@@ -173,17 +176,13 @@ void initialize_bow(const Context& c) noexcept {
   bow_initialized = true;
   bow_item_reader.emplace(GetCurrentThreadId());
   const bool modules = initialize_item_modules();
-  const bool renderer = bow_renderer_module.acquire(
-      L"g2a_avx2.dll", ubc::bow_item_renderer::image_size, ubc::bow_item_renderer::file_sha256);
-  const auto& locator = ubc::vob_locator_compat::module_profiles[0];
-  bow_locator_bound = bow_locator_module.acquire(L"UNION_VOB_LOCATOR.DLL", locator.image_size,
-                                                 locator.file_sha256, true);
-  log_plugin_version("bow_locator_version", bow_locator_module);
+  observe_renderer_module();
+  observe_locator_module();
+  log_plugin_version("bow_locator_version", foreign_locator_module);
   log_plugin_version("bow_zbug_version", end_zbug_module);
   log_plugin_version("bow_union_version", end_union_module);
   log_bow_check("module.dependencies", 1, modules);
-  log_bow_check("module.renderer", 1, renderer);
-  event(modules && renderer ? "bow_modules_verified" : "bow_modules_rejected");
+  event(modules ? "bow_modules_verified" : "bow_modules_rejected");
 }
 void initialize_extra(const Context& c) noexcept {
   if (extra_initialized || !c.valid || c.kind != cat::Station::alchemy || !own_thread() ||
@@ -191,8 +190,7 @@ void initialize_extra(const Context& c) noexcept {
       collection_depth || handoff.active() || amount_patch.active())
     return;
   extra_initialized = true;
-  const auto& locator = ubc::vob_locator_compat::module_profiles[0];
-  tobacco_locator.acquire(L"UNION_VOB_LOCATOR.DLL", locator.image_size, locator.file_sha256, true);
+  observe_locator_module();
   const bool modules = initialize_item_modules();
   if (dndr_active)
     return;
@@ -711,7 +709,7 @@ void observe_bow_quantity(const Context& c) noexcept {
 bool cool_predebit_available(std::uintptr_t, std::uintptr_t) noexcept {
   if (!cool_predebit_executor || !cool_predebit_reader || cool_predebit_tracker.status().blocked ||
       bc::quarantined(cpre::callback) || !cool_engine_current() || !end_compatibility(true) ||
-      !extra_zpe_module.current() || !extra_crt_module.current())
+      !extra_crt_module.current())
     return false;
   const auto d = cool_predebit_executor->diagnostics();
   return d.configured && !d.disabled && !d.active && !d.native_scope;
