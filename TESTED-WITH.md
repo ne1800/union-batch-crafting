@@ -6,6 +6,10 @@ Gothic II: Night of the Raven / Die Nacht des Raben, Windows x86, 2.6 fix, Union
 
 ## Campaign compatibility · Kampagnenverträglichkeit
 
+**0.0.80** ran from the Workshop archive. In Marcello L’Hiver DE 2.0.4, the forge made two hot blades and the cooling tub consumed both and produced two cold blades. With zGamepad and zBugFixes, the alchemy table made two swampweed reefers and the anvil forged two swords. In German Night of the Raven 2.6, the forge heated two pieces of raw steel. All orders passed full inventory comparisons. The Windows host exercised an animation controller failure immediately before and after the cooling debit. With a conflicting dialogue observer and shared hooks off, the conflict hint appeared in the original dialogue. Leaving it preserved every item.
+
+**0.0.80** lief aus dem Workshop-Archiv. In Marcello L’Hiver DE 2.0.4 formte die Esse zwei heiße Klingen. Die Kühlwanne verbrauchte beide und lieferte zwei kalte Klingen. Mit zGamepad und zBugFixes entstanden am Alchemietisch zwei Sumpfkrautstängel und am Amboss zwei Schwerter. In der deutschen Nacht des Raben 2.6 erhitzte die Esse zwei Rohstähle. Bei allen Aufträgen stimmte die vollständige Inventarbilanz. Der Windows-Host prüfte einen Ausfall der Animationssteuerung unmittelbar vor und nach dem Kühlvorentzug. Mit einem konkurrierenden Dialogbeobachter und ausgeschalteten geteilten Hooks erschien der Konflikthinweis im Originaldialog. Nach dem Verlassen stimmten alle Bestände mit dem Ausgangsinventar überein.
+
 **0.0.79** ran from the Workshop archive with Union 1.0m. With shared hooks off, Marcello L’Hiver DE 2.0.4 with zGamepad and zBugFixes produced two swampweed reefers at the alchemy table, forged two swords from a split hot-steel stack, upgraded two shortbows and sawed two bundles of 30 bolts. In German Night of the Raven 2.6, the forge heated two pieces of raw steel. With shared hooks on and one test observer ahead of the crafting plugin in the call chain, the alchemy table produced two batches of swampweed tobacco. Cancelling a second order with Esc preserved the entire inventory. Each completed order matched its full inventory balance.
 
 **0.0.79** lief mit Union 1.0m aus dem Workshop-Archiv. Mit ausgeschalteten geteilten Hooks entstanden in Marcello L’Hiver DE 2.0.4 mit zGamepad und zBugFixes zwei Sumpfkrautstängel am Alchemietisch, zwei Schwerter aus einem geteilten Bestand heißer Rohstähle am Amboss, zwei verbesserte Kurzbögen und an der Säge zwei Bündel zu je 30 Bolzen. In der deutschen Nacht des Raben 2.6 erhitzte die Esse zwei Rohstähle. Mit eingeschalteten geteilten Hooks und einem Testbeobachter vor dem Herstellungsplugin in der Aufrufkette lieferte der Alchemietisch zwei Sumpftabake. Esc brach einen zweiten Auftrag bei unverändertem Gesamtinventar ab. Bei jedem abgeschlossenen Auftrag stimmte die vollständige Inventarbilanz.
@@ -51,6 +55,7 @@ Der längste Frame der neun gemessenen Menübesuche dauerte einschließlich Vorb
 
 | File / Datei | SHA-256 |
 | --- | --- |
+| Player DLL / Spieler-DLL (0.0.80) | `ab490634ec91674595dad1362e5e909020c68b768067cfa439aa8e89bb97ac22` |
 | Player DLL / Spieler-DLL (0.0.79) | `e077c2ccd49a3632baf8313d6519f09b8147160bfd0f66c8fa9e8ab043325eab` |
 | Player DLL / Spieler-DLL (0.0.78) | `fb34254873ed7b898ff93f49774484bddf3a201c613e8d9ef851959ea9b07f7d` |
 | Player DLL / Spieler-DLL (0.0.77) | `ee828281f9369a8c4dca63feb5bdafdf129b2c55029683277da1d849d82ef680` |
