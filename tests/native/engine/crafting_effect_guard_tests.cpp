@@ -1838,6 +1838,78 @@ void inventory_unpack_cases(Fixture& f) {
               result_guard.issue() == ubc::CraftingResultIssue::restore,
           "independent failure survives loading in either order");
   }
+#ifdef UBC_UNPACK_LOCK_WORLD_TEST
+  {
+    result_guard = {};
+    diagnostic_size = 0;
+    diagnostic_log[0] = 0;
+    diagnostic_writes = 0;
+    log_bytes = log_events = 0;
+    diagnostic_probe = true;
+    log_file = reinterpret_cast<HANDLE>(1);
+    const auto self_module = GetModuleHandleW(nullptr);
+    wchar_t marker_path[32768]{};
+    check(w::sibling_path(self_module, marker_path, L"UnionBatchCraftingExtended.enable-once"),
+          "resolve sibling unpack-lock marker path");
+    DeleteFileW(marker_path);
+    check(!w::consume_marker(self_module, L"UnionBatchCraftingExtended.enable-once",
+                             "EXTENDED_UNPACK_UNCERTAIN_ONCE_V1\n"),
+          "absent unpack-lock marker does not arm one-shot injection");
+    const auto write_marker = [&](const char* content) {
+      const auto h = CreateFileW(marker_path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                                 FILE_ATTRIBUTE_NORMAL, nullptr);
+      if (h == INVALID_HANDLE_VALUE)
+        return false;
+      DWORD written = 0;
+      const auto len = static_cast<DWORD>(std::strlen(content));
+      const bool ok = WriteFile(h, content, len, &written, nullptr) && written == len;
+      CloseHandle(h);
+      return ok;
+    };
+    check(write_marker("WRONG_MARKER\n") &&
+              !w::consume_marker(self_module, L"UnionBatchCraftingExtended.enable-once",
+                                 "EXTENDED_UNPACK_UNCERTAIN_ONCE_V1\n") &&
+              GetFileAttributesW(marker_path) != INVALID_FILE_ATTRIBUTES,
+          "wrong marker content neither arms injection nor deletes foreign file");
+    DeleteFileW(marker_path);
+    check(write_marker("EXTENDED_UNPACK_UNCERTAIN_ONCE_V1\n") &&
+              w::consume_marker(self_module, L"UnionBatchCraftingExtended.enable-once",
+                                "EXTENDED_UNPACK_UNCERTAIN_ONCE_V1\n") &&
+              GetFileAttributesW(marker_path) == INVALID_FILE_ATTRIBUTES &&
+              !w::consume_marker(self_module, L"UnionBatchCraftingExtended.enable-once",
+                                 "EXTENDED_UNPACK_UNCERTAIN_ONCE_V1\n"),
+          "exact unpack-lock marker is consumed exactly once");
+
+    inject_unpack_uncertain_once = true;
+    Screen::screen_available = true;
+    const auto prints_before = Screen::unpack_prints;
+    check(!finish_inventory_preparation(station, Result::untouched) &&
+              inject_unpack_uncertain_once && result_guard.permits_next(),
+          "untouched preparation leaves one-shot unpack injection armed");
+    check(finish_inventory_preparation(station, Result::original) && inject_unpack_uncertain_once &&
+              result_guard.permits_next(),
+          "original rejection leaves one-shot unpack injection armed");
+    check(finish_inventory_preparation(station, Result::prepared) &&
+              !inject_unpack_uncertain_once && result_guard.unpack_locked() &&
+              !result_guard.permits_next() && Screen::unpack_prints == prints_before + 1 &&
+              diagnostic_event("unpack_uncertain_injected", static_cast<int>(station.kind), 0) &&
+              diagnostic_event("ui_unpack_locked", static_cast<int>(station.kind), 0),
+          "first prepared unpack consumes one-shot flag, locks inventory, and shows warning");
+    Game_LoadBegin_ChangeLevel();
+    check(result_guard.unpack_locked() && !result_guard.permits_next(),
+          "level change keeps injected unpack lock active");
+    Game_LoadBegin_SaveGame();
+    Game_LoadEnd_SaveGame();
+    check(!result_guard.unpack_locked() && result_guard.permits_next() &&
+              diagnostic_event("inventory_unpack_unlocked", 0, 0),
+          "completed save load clears injected unpack lock");
+    check(finish_inventory_preparation(station, Result::prepared) &&
+              !result_guard.unpack_locked() && result_guard.permits_next(),
+          "subsequent prepared unpack proceeds normally after one-shot consumption");
+    diagnostic_probe = false;
+    log_file = INVALID_HANDLE_VALUE;
+  }
+#endif
 }
 
 void screen_init_guard_cases(Fixture& f) {
