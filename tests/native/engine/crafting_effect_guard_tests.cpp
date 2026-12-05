@@ -1379,6 +1379,76 @@ void alchemy_opening_after_unpack(Fixture& f) {
   preview_cache.invalidate();
 }
 
+void alchemy_refresh_after_symbol_changes(Fixture& f) {
+  check(f.reset(0x0001, 2) && f.native_phase() && session.open(injected, 0x0001),
+        "known healing potion in the alchemy selection");
+  handoff = {};
+  frame_depth = 1;
+  const auto c = context();
+  auto& preparation = alchemy_preparation;
+  preparation = {};
+  preparation.stage = AlchemyStage::refreshing;
+  preparation.bound = c;
+  preparation.key = preview_key(c);
+  preparation.input = grind_preview_input_serial;
+  auto& byte = f.symbols.back()[0x1c];
+  const auto current = [&] {
+    Capture result;
+    std::uint8_t observed = 0;
+    ubc::ReadOrigin symbol("parser.symbol", 42);
+    if (memory.copy(address(&byte), &observed, 1))
+      result.snapshot = injected;
+    return result;
+  };
+  for (unsigned attempt = 0; attempt < 2; ++attempt) {
+    preparation.usable = true;
+    preparation.next = preparation.steps;
+    auto reads = preview_cache.begin(grind_display_memory);
+    std::uint8_t observed = 0;
+    {
+      ubc::ReadOrigin symbol("parser.symbol", 42);
+      check(reads.copy(address(&byte), &observed, 1), "record staged parser dependency");
+    }
+    preview_cache.finish(preparation.key, false);
+    ++byte;
+    check(!preparation.publish(c) && preview_cache.miss().subject == 42 &&
+              !std::strcmp(preview_cache.miss().reason, "bytes") &&
+              preparation.refresh_retry.retry(false) == (attempt == 0),
+          "two changes between frames exhaust the staged retry");
+  }
+  ++grind_preview_input_serial;
+  check(!preparation.recapture_changed_symbol(c, current),
+        "a newer input cannot reuse the old selection");
+  --grind_preview_input_serial;
+  preparation.catalogue.issue = 73;
+  check(preparation.recapture_changed_symbol(c, current) && preparation.catalogue.issue != 73 &&
+            session.refresh(preparation.catalogue.snapshot) &&
+            session.phase() == Phase::selecting && session.selected()->id == 0x0001 &&
+            !script_calls && !writer_routes,
+        "one fully verified current catalogue preserves selection without sending an order");
+  preview_cache.invalidate({"unreadable", "parser.symbol"});
+  check(!preparation.recapture_changed_symbol(c, current),
+        "an unreadable symbol keeps the rejection");
+  preview_cache.invalidate({"bytes", "inventory.stock"});
+  check(!preparation.recapture_changed_symbol(c, current),
+        "an inventory mismatch keeps the rejection");
+  preview_cache.invalidate({"bytes", "parser.symbol"});
+  check(!preparation.recapture_changed_symbol(c,
+                                              [&] {
+                                                auto result = current();
+                                                ++byte;
+                                                return result;
+                                              }) &&
+            !std::strcmp(preview_cache.miss().reason, "bytes"),
+        "a dependency that also changes within the current frame cannot be published");
+  check(!preparation.recapture_changed_symbol(c, [] { return Capture{}; }),
+        "a fresh invalid catalogue cannot be published");
+  preparation.reject_refresh();
+  check(session.phase() == Phase::original && !script_calls && !writer_routes,
+        "failed recovery leaves the native effect untouched");
+  frame_depth = 0;
+}
+
 void inventory_unpack_cases(Fixture& f) {
   using Result = ubc::InventoryPreparation;
   using Screen = ubc::CraftingGuardUi;
@@ -4176,6 +4246,7 @@ int main(int argc, char** argv) {
   selection_view_cases(f);
   inventory_unpack_cases(f);
   alchemy_opening_after_unpack(f);
+  alchemy_refresh_after_symbol_changes(f);
   screen_init_guard_cases(f);
   install_gate_cases(f);
   original_three_cases(f);
