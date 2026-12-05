@@ -109,6 +109,9 @@ public:
       expected[i] =
           static_cast<std::uint8_t>(static_cast<std::uint32_t>(stock.total[0]) >> (8 * i));
 
+    // A non-memory exception may unwind to an outer handler after the engine wrote.
+    // The visit must then retain the attempt until a completed inventory load.
+    outcome_ = Result::uncertain;
     const auto merged = unpack(name);
     issue = Issue::result;
     // Bytes [0,20) include the sentinel's first link at +16. compare_list checks

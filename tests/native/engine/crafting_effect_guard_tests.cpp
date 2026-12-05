@@ -1311,12 +1311,12 @@ void* __thiscall fault_create(void*, const void*) {
 }
 void __thiscall fault_category(void*) { RaiseException(unpack_exception, 0, 0, nullptr); }
 
+void create_fault_in_frame() { inventory_unpack::create(fault_create, nullptr, nullptr); }
+void category_fault_in_frame() { inventory_unpack::category(fault_category, nullptr); }
+
 bool unpack_fault_propagates(bool create) {
   __try {
-    if (create)
-      inventory_unpack::create(fault_create, nullptr, nullptr);
-    else
-      inventory_unpack::category(fault_category, nullptr);
+    dispatch_crafting_frame(create ? create_fault_in_frame : category_fault_in_frame, 0x13572468);
   } __except (GetExceptionCode() == unpack_exception ? EXCEPTION_EXECUTE_HANDLER
                                                      : EXCEPTION_CONTINUE_SEARCH) {
     return true;
@@ -1353,8 +1353,15 @@ void inventory_unpack_cases(Fixture& f) {
   for (const DWORD code : {EXCEPTION_BREAKPOINT, EXCEPTION_SINGLE_STEP, EXCEPTION_GUARD_PAGE,
                            EXCEPTION_STACK_OVERFLOW}) {
     unpack_exception = code;
-    check(unpack_fault_propagates(true) && unpack_fault_propagates(false),
-          "both unpack calls propagate the original structured exception");
+    for (const bool create : {false, true}) {
+      result_guard = {};
+      const auto depth = frame_depth;
+      check(unpack_fault_propagates(create), "unpack propagates the original structured exception");
+      check(frame_depth == depth && GetLastError() == 0x13572468,
+            "unwinding restores callback depth and the incoming last error");
+      check(result_guard.unpack_locked(), "an interrupted engine call retains the inventory lock");
+    }
+    result_guard = {};
   }
   check(f.reset(0x2001) && f.native_phase(), "verified subsequent saw order is available");
   const auto request = handoff.request();
@@ -1390,6 +1397,12 @@ void inventory_unpack_cases(Fixture& f) {
   Game_LoadBegin_ChangeLevel();
   Game_LoadEnd_SaveGame();
   check(adapter_failed(), "travel cancels a stale load and keeps the inventory lock");
+  Game_LoadBegin_SaveGame();
+  Game_LoadEnd_SaveGame();
+  check(!adapter_failed() && result_guard.begin(request, binding),
+        "the next complete save load admits an order after interrupted loading");
+  result_guard = {};
+  finish_inventory_preparation(station, Result::uncertain);
   Game_LoadBegin_SaveGame();
   Game_LoadEnd_NewGame();
   check(adapter_failed(), "begin alone and an unmatched end retain the lock");
