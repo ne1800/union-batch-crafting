@@ -64,9 +64,12 @@ inline std::uint32_t verified_constructor(const ReadOnlyMemory& memory,
       std::array<char, 256> text{};
       if (!memory.copy(value.data, string.data(), string.size()))
         return 0;
+      const auto pointer = rt::u32(string.data() + 8);
       const auto length = rt::u32(string.data() + 12);
-      if (length >= text.size() ||
-          !memory.copy(rt::u32(string.data() + 8), text.data(), length + 1) || text[length])
+      const auto capacity = rt::u32(string.data() + 16);
+      // A default-constructed Gothic zSTRING has no backing allocation.
+      if (length >= text.size() || (!pointer && (length || capacity)) ||
+          (pointer && (!memory.copy(pointer, text.data(), length + 1) || text[length])))
         return 0;
       digest.update_words(std::array{length});
       digest.update(text.data(), length);
