@@ -6,6 +6,10 @@ Gothic II: Night of the Raven / Die Nacht des Raben, Windows x86, 2.6 fix, Union
 
 ## Campaign compatibility · Kampagnenverträglichkeit
 
+**0.0.82** ran from the Workshop archive with zGamepad. In two Marcello L’Hiver DE 2.0.4 saves with zBugFixes, the grindstone showed the missing-ingredient reason for each of the eight absent ore weapons and sharpened two rough swords. The anvil made two swords, the alchemy table completed an order of two, and the forge and cooling tub formed and cooled two blades. In German Night of the Raven 2.6, the forge heated two billets after a cancelled order. Full inventory comparisons matched at every station. The multi-ingredient case passed native tests. Its two-stack setup remains unconfirmed in the game.
+
+**0.0.82** lief aus dem Workshop-Archiv mit zGamepad. In zwei Spielständen von Marcello L’Hiver DE 2.0.4 mit zBugFixes zeigte der Schleifstein bei allen acht fehlenden Erzwaffen den Materialgrund und schärfte zwei grobe Schwerter. Der Amboss fertigte zwei Schwerter, die Alchemie schloss einen Zweierauftrag ab und Esse und Kühlwanne formten und kühlten zwei Klingen. In der deutschen Nacht des Raben 2.6 erhitzte die Esse nach einem abgebrochenen Auftrag zwei Rohstähle. An jeder Station stimmte die vollständige Inventarbilanz. Der Mehrfachfall bestand die nativen Tests. Zwei gleichzeitig geteilte Zutaten sind im Spiel noch unbestätigt.
+
 **0.0.81** ran from the Workshop archive. In Marcello L’Hiver DE 2.0.4, heating two pieces of steel left two hot billets listed and one packed. Without opening the inventory, the forge offered three and formed two hot blades. The tub cooled both. The anvil made two swords from the same split stock. At the bow bench, two listed and four packed pieces of leather gave a maximum of six. Upgrading two short bows used two bows, two pieces of leather and two billets. Alchemy completed an order of two with zGamepad and zBugFixes loaded. The German Night of the Raven 2.6 forge heated two billets with a virtual controller. Full inventory comparisons matched the orders. Orders of two from split stock also passed at the leather bench, the saw, the alchemy table, the stove and the grindstone.
 
 **0.0.81** lief aus dem Workshop-Archiv. In Marcello L’Hiver DE 2.0.4 hinterließ das Erhitzen zwei gelistete heiße Rohstähle und einen gepackten. Ohne Öffnen des Inventars bot die Esse Maximum drei an und formte zwei heiße Klingen. Die Wanne kühlte beide. Der Amboss fertigte aus demselben Mischbestand zwei Schwerter. Zwei gelistete und vier gepackte Lederstücke ergaben an der Bogenbank Maximum sechs. Für zwei verbesserte Kurzbögen wurden zwei Bögen, zwei Leder und zwei Rohstähle verbraucht. Am Alchemietisch gelang ein Auftrag ×2 mit geladenem zGamepad und zBugFixes. In der deutschen Nacht des Raben 2.6 erhitzte die Esse mit virtuellem Controller zwei Rohstähle. Die vollständigen Inventarvergleiche stimmten mit den Aufträgen überein. Weitere Aufträge ×2 aus gemischtem Bestand gelangen an der Lederbank, der Säge, dem Alchemietisch, dem Herd und dem Schleifstein.
@@ -63,6 +67,7 @@ Der längste Frame der neun gemessenen Menübesuche dauerte einschließlich Vorb
 
 | File / Datei | SHA-256 |
 | --- | --- |
+| Player DLL / Spieler-DLL (0.0.82) | `7fad780dc57667aca5f307eadbbf6e96f673d6162ddd2dbc25db22f8e2958710` |
 | Player DLL / Spieler-DLL (0.0.81) | `4f2e7ce70c967811b0fc9ff40473123156c21893be3b6fdf1f51238f88f54eda` |
 | Player DLL / Spieler-DLL (0.0.80) | `ab490634ec91674595dad1362e5e909020c68b768067cfa439aa8e89bb97ac22` |
 | Player DLL / Spieler-DLL (0.0.79) | `e077c2ccd49a3632baf8313d6519f09b8147160bfd0f66c8fa9e8ab043325eab` |

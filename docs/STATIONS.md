@@ -40,7 +40,7 @@ On the keyboard, Up/Down selects a recipe, Enter opens the amount and Tab change
 
 On a recipe blocked by a safety check, A or Enter opens the original dialogue for single crafting. If ingredients are missing, the recipe stays selected and the menu shows the shortage.
 
-In Marcello L’Hiver, you can go straight from heating steel to forming blades. If Gothic lists two hot billets and keeps one packed, the forge offers three. The bow bench also counts split leather. With two pieces listed and four packed, six pieces count towards the recipe. Split sheepskins can be turned into leather. The saw distinguishes cold steel from packed hot steel.
+In Marcello L’Hiver, you can go straight from heating steel to forming blades. If Gothic lists two hot billets and keeps one packed, the forge offers three. The bow bench also counts split leather. With two pieces listed and four packed, six pieces count towards the recipe. Split sheepskins can be turned into leather. The saw distinguishes cold steel from packed hot steel. When several recipe ingredients have both listed and packed stock, UBC checks each supported stack before opening the amount menu. Equipped items retain their usual restriction.
 
 At the grindstone, a learned recipe for a weapon you do not own shows a maximum of zero and the reason “[missing ingredients]”.
 
