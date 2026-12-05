@@ -174,6 +174,66 @@ void data_cases() {
     check(!n::read_pool(m.memory(), snapshot()).stable, "pool change across passes rejects");
   }
   {
+    // Resting frame_pool splits static pool header (0..11) from volatile free-list (+12/+16/nodes).
+    Image m;
+    pool(m, 4);
+    struct Tracker {
+      Image* image;
+      ubc::ReadOnlyMemory raw;
+      bool allow_frame = true;
+      unsigned main_volatile_reads = 0, frame_volatile_reads = 0;
+      std::uint32_t last_required = 0;
+    };
+    static Tracker* active_tracker = nullptr;
+    Tracker t{&m, m.memory()};
+    active_tracker = &t;
+    ubc::ReadOnlyMemory frame_mem{
+        &t, [](void* ctx, std::uint32_t addr, void* out, std::size_t size) noexcept {
+          auto& tr = *static_cast<Tracker*>(ctx);
+          ++tr.frame_volatile_reads;
+          return tr.raw.copy(addr, out, size);
+        }};
+    static ubc::ReadOnlyMemory* frame_ptr = nullptr;
+    frame_ptr = &frame_mem;
+    ubc::ReadOnlyMemory display{
+        &t,
+        [](void* ctx, std::uint32_t addr, void* out, std::size_t size) noexcept {
+          auto& tr = *static_cast<Tracker*>(ctx);
+          if (addr >= n::node_pool + 12 && addr < n::node_pool + 20)
+            ++tr.main_volatile_reads;
+          if (addr >= 0x50000 && addr < 0x60000)
+            ++tr.main_volatile_reads;
+          return tr.raw.copy(addr, out, size);
+        },
+        nullptr,
+        nullptr,
+        nullptr,
+        [](std::uint32_t p, std::uint32_t req) noexcept -> const ubc::ReadOnlyMemory* {
+          active_tracker->last_required = req;
+          if (!active_tracker->allow_frame)
+            return nullptr;
+          return n::dep::has_free_reserve(active_tracker->raw, p, req) ? frame_ptr : nullptr;
+        }};
+    const auto r4 = n::read_pool_allocations(display, 4);
+    check(r4.stable && r4.reuse_path && t.last_required == 4 && t.main_volatile_reads == 0 &&
+              t.frame_volatile_reads > 0,
+          "resting frame_pool keeps free_head, free_count and free links off the main cache");
+    // When required exceeds free_count (5 > 4), has_free_reserve returns false -> falls back to main.
+    t.main_volatile_reads = t.frame_volatile_reads = 0;
+    const auto r5 = n::read_pool_allocations(display, 5);
+    check(r5.stable && r5.growth_required && t.last_required == 5 && t.main_volatile_reads > 0 &&
+              t.frame_volatile_reads == 0,
+          "growth path falls back to full 20-byte pool read through main memory");
+    // Confirmation (frame_pool == nullptr) reads everything through main memory.
+    t.allow_frame = false;
+    t.main_volatile_reads = t.frame_volatile_reads = 0;
+    const auto strict = n::read_pool_allocations(display, 4);
+    check(strict.stable && t.frame_volatile_reads == 0 && t.main_volatile_reads > 0,
+          "confirmation without frame_pool records free links through main memory");
+    active_tracker = nullptr;
+    frame_ptr = nullptr;
+  }
+  {
     Image m;
     pool(m);
     world_lists(m);

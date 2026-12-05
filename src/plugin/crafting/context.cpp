@@ -406,6 +406,33 @@ bool initialize_item_modules(bool predebit) noexcept {
                    extra_crt_module.acquire(L"msvcr100.dll", 0xbe000, xdep::crt_sha256);
   return zpe && crt && end_compatibility(predebit);
 }
+bool dndr_item_modules(xdep::Modules& out) noexcept {
+  out = {};
+  initialize_end_compatibility();
+  const bool zpe = extra_zpe_module.current() ||
+                   extra_zpe_module.acquire(L"zParserExtender.dll", xdep::parser_extender_size,
+                                            xdep::parser_extender_sha256);
+  const bool crt = extra_crt_module.current() ||
+                   extra_crt_module.acquire(L"msvcr100.dll", 0xbe000, xdep::crt_sha256);
+  if (!end_union_module.current() || !crt)
+    return false;
+  const bool zbug = end_zbug_module.current();
+  // A loaded, unrecognised zBugFixes or zParserExtender must never fall back to the direct path.
+  if ((!zbug && (end_zbug_module.observed() || GetModuleHandleW(L"ZBUGFIXES.DLL"))) ||
+      (!zpe && (extra_zpe_module.observed() || GetModuleHandleW(L"zParserExtender.dll"))))
+    return false;
+  const auto page = CraftingModule::executable_page;
+  const auto module_of = [&](const CraftingModule& m, bool with_page) noexcept {
+    return xdep::Module{m.base(), m.image_size(), m.digest(), true, with_page ? page : nullptr};
+  };
+  if (zbug)
+    out.zbug = module_of(end_zbug_module, true);
+  out.union_core = module_of(end_union_module, true);
+  if (zpe)
+    out.parser_extender = module_of(extra_zpe_module, false);
+  out.runtime_crt = module_of(extra_crt_module, false);
+  return true;
+}
 bool matches_station_profile(std::uint32_t mob, cat::Station kind) noexcept {
   if (kind == cat::Station::stove)
     return name_is(mob, 0x1e0, "FRYINGMEAT") && name_is(mob, 0x1b8, "STOVE") &&

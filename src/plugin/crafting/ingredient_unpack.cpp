@@ -70,18 +70,31 @@ std::uint32_t bind_ingredient(const Context& c, Recipe recipe,
     return reject(12);
   if (!recipe(target, hands))
     return reject(8);
-  const auto modules_ready = initialize_item_modules();
-  if (!modules_ready)
+  xdep::Modules modules{};
+  const auto read_modules = [&](xdep::Modules& out) noexcept {
+    if (dndr_active)
+      return dndr_item_modules(out);
+    if (!initialize_item_modules())
+      return false;
+    out = extra_modules();
+    return true;
+  };
+  if (!read_modules(modules))
     return reject(1);
-  const auto modules = extra_modules();
-  const auto forward = modules.zbug.base + zbug::wrapper_rva;
+  const bool has_zbug = modules.zbug.mapping_verified;
+  const auto forward = has_zbug ? modules.zbug.base + zbug::wrapper_rva : 0u;
   bool patched = false;
   const auto body = [&] {
-    return w::readable(reinterpret_cast<const void*>(create_from_pack.address),
-                       create_from_pack.length, true, true) &&
-           xdep::detail::patched_call(live_memory, create_from_pack, 0x2c, zbug::original_target,
+    if (!w::readable(reinterpret_cast<const void*>(create_from_pack.address),
+                     create_from_pack.length, true, true))
+      return false;
+    if (!has_zbug) {
+      patched = false;
+      return xdep::detail::plain(live_memory, create_from_pack).valid;
+    }
+    return xdep::detail::patched_call(live_memory, create_from_pack, 0x2c, zbug::original_target,
                                       forward, patched)
-               .valid;
+        .valid;
   };
   if (!body())
     return reject(2);
@@ -95,7 +108,14 @@ std::uint32_t bind_ingredient(const Context& c, Recipe recipe,
   auto actor = extra_context(c);
   if (!c.valid && dndr_active)
     actor.epoch = frame;
-  if (!ubc::bow_item_code::observe_modules(live_memory, modules, actor).observed)
+  xdep::VerificationPolicy policy{};
+  if (dndr_active) {
+    policy.allow_missing_zbug = true;
+    policy.allow_missing_parser_extender = true;
+    policy.dndr_script = true;
+    policy.require_mob_binding = c.valid;
+  }
+  if (!ubc::bow_item_code::observe_modules(live_memory, modules, actor, policy).observed)
     return reject(5);
   for (const auto i : {5u, 8u, 10u, 11u, 12u, 13u, 14u})
     if (!native::detail::plain(live_memory, ubc::bow_item_code::ranges[i]).verified)
@@ -110,15 +130,35 @@ std::uint32_t bind_ingredient(const Context& c, Recipe recipe,
     return reject(7);
 
   namespace render = ubc::bow_item_renderer;
-  if ((!renderer.current() &&
-       !renderer.acquire(L"g2a_avx2.dll", render::image_size, render::file_sha256)) ||
-      !render::verify_forwarding(live_memory,
-                                 {renderer.base(), renderer.image_size(), renderer.digest(), true})
-           .verified)
+  const bool has_renderer =
+      renderer.current() ||
+      renderer.acquire(L"g2a_avx2.dll", render::image_size, render::file_sha256);
+  const auto renderer_ready = [&] {
+    if (has_renderer)
+      return renderer.current() &&
+             render::verify_forwarding(
+                 live_memory, {renderer.base(), renderer.image_size(), renderer.digest(), true})
+                 .verified;
+    return dndr_active && !renderer.observed() && !GetModuleHandleW(L"g2a_avx2.dll") &&
+           native::detail::plain(live_memory, native::engine_ranges[15]).verified &&
+           native::detail::plain(live_memory, native::engine_ranges[16]).verified;
+  };
+  if (!renderer_ready())
     return reject(10);
 
-  return name() == address && body() && patched == redirected && recipe(target, hands) ? address
-                                                                                       : reject(9);
+  xdep::Modules modules_after{};
+  const auto same_modules = [&] {
+    if (!read_modules(modules_after))
+      return false;
+    return insert::same_module(modules.zbug, modules_after.zbug) &&
+           insert::same_module(modules.union_core, modules_after.union_core) &&
+           insert::same_module(modules.parser_extender, modules_after.parser_extender) &&
+           insert::same_module(modules.runtime_crt, modules_after.runtime_crt);
+  };
+  return name() == address && body() && patched == redirected && same_modules() &&
+                 renderer_ready() && recipe(target, hands)
+             ? address
+             : reject(9);
 }
 template <std::size_t N, class Current, class Recipe>
 stock::Result prepare_items(const Context& c,
@@ -189,8 +229,9 @@ stock::Result prepare_animation_inventory(const Context& c,
   if (!current())
     return stock::Result::original;
   visit.leave();
+  // Only items[0] (the station input material) is unpacked; items[1] (output) may stay mixed.
   return prepare_items(
-      c, items, items.size(), current,
+      c, items, 1, current,
       [&](const auto&, const ubc::StationRecipeHands& hands) {
         return hands.interact_item_known && !hands.interact_item && hands.hands.left.state == 0 &&
                hands.hands.right.state == 0 && station_ready();

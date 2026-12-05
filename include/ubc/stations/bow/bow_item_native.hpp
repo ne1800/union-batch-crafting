@@ -406,11 +406,17 @@ inline PoolEvidence read_pool_allocations(const ReadOnlyMemory& memory,std::uint
   ReadOrigin origin("node_pool");
   PoolEvidence out;out.required=required;
   if(!out.required||out.required>max_allocations){out.issue=Issue::boundary;return out;}
+  const auto* frame=memory.frame_pool?memory.frame_pool(node_pool,required):nullptr;
+  const auto& pool_memory=frame?*frame:memory;
   lhiver::Digest first{};
   for(unsigned pass=0;pass<2;++pass) {
     Sha256 hash;std::array<std::uint8_t,20> pool{};
     std::uint32_t debug=0,site=0;
-    if(!detail::read_hash(memory,node_pool,pool.data(),pool.size(),hash)||!detail::word(memory,0x8a2558,0,debug)||
+    const bool header_ok=frame
+        ? (detail::read_hash(memory,node_pool,pool.data(),12,hash)&&
+           detail::read_hash(pool_memory,node_pool+12,pool.data()+12,8,hash))
+        : detail::read_hash(memory,node_pool,pool.data(),pool.size(),hash);
+    if(!header_ok||!detail::word(memory,0x8a2558,0,debug)||
        !detail::word(memory,0x8d8780,0,site)){out.issue=Issue::unreadable;return out;}
     if(debug||site||rs::detail::u32(pool.data())!=12||rs::detail::u32(pool.data()+4)!=4096){out.issue=Issue::pool;return out;}
     detail::word_hash(hash,debug);detail::word_hash(hash,site);
@@ -419,7 +425,7 @@ inline PoolEvidence read_pool_allocations(const ReadOnlyMemory& memory,std::uint
     out.free_count=free;out.growth_required=free<out.required;
     const auto count=free<out.required?free:out.required;auto backlink=node_pool+12;
     for(std::uint32_t i=0;i<count;++i) {
-      std::array<std::uint8_t,8> links{};if(!node||node%4||!detail::read_hash(memory,node,links.data(),links.size(),hash)){out.issue=Issue::pool;return out;}
+      std::array<std::uint8_t,8> links{};if(!node||node%4||!detail::read_hash(pool_memory,node,links.data(),links.size(),hash)){out.issue=Issue::pool;return out;}
       for(std::uint32_t j=0;j<i;++j)if(out.prefix[j]==node){out.issue=Issue::alias;return out;}
       if(rs::detail::u32(links.data()+4)!=backlink){out.issue=Issue::pool;return out;}
       if(pass&&out.prefix[i]!=node){out.issue=Issue::changed;return out;}out.prefix[i]=node;
@@ -427,7 +433,7 @@ inline PoolEvidence read_pool_allocations(const ReadOnlyMemory& memory,std::uint
     }
     if(free==count&&node){out.issue=Issue::pool;return out;}
     // Alloc reads the next node to implement its prev-link.
-    if(node){std::uint32_t next_back=0;if(!detail::word(memory,node,4,next_back)||next_back!=backlink){out.issue=Issue::pool;return out;}
+    if(node){std::uint32_t next_back=0;if(!detail::word(pool_memory,node,4,next_back)||next_back!=backlink){out.issue=Issue::pool;return out;}
       detail::word_hash(hash,node);detail::word_hash(hash,next_back);}
     const auto current=hash.finish();if(pass&&current!=first){out.issue=Issue::changed;return out;}first=current;
   }

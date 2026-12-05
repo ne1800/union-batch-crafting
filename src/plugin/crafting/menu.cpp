@@ -157,7 +157,7 @@ struct AlchemyPreparation {
       std::snprintf(reader, sizeof(reader), "%s:%u:%u", miss.reader.file, miss.reader.line,
                     miss.reader.column);
     const auto* field = reader[0] && !std::strcmp(miss.field, "context") ? reader : miss.field;
-    char fields[360]{};
+    char fields[512]{};
     std::snprintf(
         fields, sizeof(fields),
         R"(,"reason":"%s","field":"%s","subject":%u,"length":%u,"offset":%u,"reader":"%s","address":%u,"before":%llu,"after":%llu,"row":%d)",
@@ -400,7 +400,7 @@ Capture capture_opening(const Context& c, ubc::BowMenuTrace* trace) noexcept {
   inputs.selection = UINT32_MAX;
   inputs.quantity = 0;
   const auto serial = grind_preview_input_serial;
-  PreviewRecording recording(preview_cache, inputs);
+  PreviewRecording recording(preview_cache, inputs, AlchemyStage::opening);
   GrindPreviewLease opening(c, false);
   const bool report = report_grind_preview(opening);
   auto result = capture(c, &opening);
@@ -477,7 +477,7 @@ bool refresh_menu_preview(const Context& c, uidiag::Frame& diagnostic,
     bool report = false;
     std::optional<PreviewRecording> recording;
     if (!gate)
-      recording.emplace(preview_cache, before);
+      recording.emplace(preview_cache, before, AlchemyStage::refreshing);
     {
       std::optional<GrindPreviewLease> shared_grind;
       if (session.phase() != Phase::original && c.kind == cat::Station::grind) {

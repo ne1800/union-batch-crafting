@@ -127,6 +127,7 @@ std::uint64_t next_extra_serial() noexcept;
 xdebit::Context extra_context(const Context& c) noexcept;
 xdep::Modules extra_modules(bool predebit = false) noexcept;
 bool initialize_item_modules(bool predebit = false) noexcept;
+bool dndr_item_modules(xdep::Modules& out) noexcept;
 bool bow_modules_current() noexcept;
 bool matches_station_profile(std::uint32_t mob, cat::Station kind) noexcept;
 bool common_bindings_verified() noexcept;

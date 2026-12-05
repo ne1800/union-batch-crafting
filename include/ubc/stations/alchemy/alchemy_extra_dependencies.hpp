@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "ubc/catalogs/dndr_alchemy_contract.hpp"
 #include "ubc/stations/alchemy/alchemy_flask_runtime.hpp"
 #include "ubc/engine/zbug_end_compat.hpp"
 #include <algorithm>
@@ -27,6 +28,12 @@ inline constexpr auto crt_sha256 =
     lhiver::digest_literal("1221a09484964a6f38af5e34ee292b9afefccb3dc6e55435fd3aaf7c235d9067");
 struct Modules {
   Module zbug{}, union_core{}, parser_extender{}, runtime_crt{};
+};
+struct VerificationPolicy {
+  bool allow_missing_zbug = false;
+  bool allow_missing_parser_extender = false;
+  bool dndr_script = false;
+  bool require_mob_binding = true;
 };
 struct Targets {
   std::uint32_t remove = 0, restore_pop = 0, restore_instance = 0;
@@ -149,6 +156,8 @@ inline constexpr std::array<zbug_end_compat::CodeRange, 5> zpe_ranges{
       lhiver::digest_literal("7c537d670243af760660ffa64eec6ff9a0e424640749058e18e712e417a190c2")}}};
 inline constexpr lhiver::SymbolBinding item_binding{"ITEM", 1682,  7, 1,     0,
                                                     1584,   false, 0, false, 0};
+inline constexpr const lhiver::SymbolBinding& dndr_item_class_binding = dndr::item_class_binding;
+inline constexpr const lhiver::SymbolBinding& dndr_item_binding = dndr::item_binding;
 
 namespace detail {
 inline Check ok() noexcept { return {true, Issue::none, 0}; }
@@ -232,28 +241,37 @@ inline Check pe(const ReadOnlyMemory& m, const Module& module, std::uint32_t tim
     return fail(Issue::module, module.base);
   return ok();
 }
-inline Check modules(const ReadOnlyMemory& m, const Modules& b,
-                     bool cooling_predebit = false) noexcept {
-  const bool plugins =
-      cooling_predebit
-          ? zbug_end_compat::detail::mapped_plugin(b.zbug) &&
-                zbug_end_compat::detail::mapped_plugin(b.union_core)
-          : module(b.zbug, zbug_end_compat::zbug_image_size, zbug_end_compat::zbug_file_sha256) &&
-                module(b.union_core, zbug_end_compat::union_image_size,
-                       zbug_end_compat::union_file_sha256);
-  if (!plugins || !module(b.parser_extender, parser_extender_size, parser_extender_sha256) ||
-      !module(b.runtime_crt, 0xbe000, crt_sha256))
+inline bool module_absent(const Module& m) noexcept {
+  return !m.mapping_verified && !m.base && !m.image_size && m.file_sha256 == lhiver::Digest{};
+}
+inline Check modules(const ReadOnlyMemory& m, const Modules& b, bool cooling_predebit = false,
+                     const VerificationPolicy& policy = {}) noexcept {
+  const bool zbug_absent = !cooling_predebit && policy.allow_missing_zbug && module_absent(b.zbug);
+  const bool zpe_absent =
+      !cooling_predebit && policy.allow_missing_parser_extender && module_absent(b.parser_extender);
+  const bool zbug_ok = cooling_predebit
+                           ? zbug_end_compat::detail::mapped_plugin(b.zbug)
+                           : (zbug_absent || module(b.zbug, zbug_end_compat::zbug_image_size,
+                                                    zbug_end_compat::zbug_file_sha256));
+  const bool union_ok = cooling_predebit ? zbug_end_compat::detail::mapped_plugin(b.union_core)
+                                         : module(b.union_core, zbug_end_compat::union_image_size,
+                                                  zbug_end_compat::union_file_sha256);
+  const bool zpe_ok =
+      zpe_absent || module(b.parser_extender, parser_extender_size, parser_extender_sha256);
+  if (!zbug_ok || !union_ok || !zpe_ok || !module(b.runtime_crt, 0xbe000, crt_sha256))
     return fail(Issue::module);
   const std::array<const Module*, 4> all{
       {&b.zbug, &b.union_core, &b.parser_extender, &b.runtime_crt}};
+  const std::array<bool, 4> present{{!zbug_absent, true, !zpe_absent, true}};
   for (std::size_t i = 0; i < all.size(); ++i)
     for (std::size_t j = 0; j < i; ++j)
-      if (zbug_end_compat::detail::overlaps(all[i]->base, all[i]->image_size, all[j]->base,
+      if (present[i] && present[j] &&
+          zbug_end_compat::detail::overlaps(all[i]->base, all[i]->image_size, all[j]->base,
                                             all[j]->image_size))
         return fail(Issue::module);
   const std::array<std::uint32_t, 4> stamps{{0x68bd012a, 0x62b8c69e, 0x62b4dbf2, 0x4ba1dbbe}};
   for (std::size_t i = cooling_predebit ? 2 : 0; i < all.size(); ++i)
-    if (!pe(m, *all[i], stamps[i], i == 3 ? 0x78aa0000u : 0x10000000u).valid)
+    if (present[i] && !pe(m, *all[i], stamps[i], i == 3 ? 0x78aa0000u : 0x10000000u).valid)
       return fail(Issue::module, all[i]->base);
   return ok();
 }
@@ -417,7 +435,8 @@ inline Check ikarus_handler(const ReadOnlyMemory& m, std::uint32_t handler) noex
 // unreachable solely through the complete positive list path. ZPE-Init
 // remains reachable and additionally requires its Dispatch/Lifetime.
 inline KnownCode verify_known_code(const ReadOnlyMemory& m, const Modules& b,
-                                   const Targets& targets, bool cooling_predebit = false) noexcept {
+                                   const Targets& targets, bool cooling_predebit = false,
+                                   const VerificationPolicy& policy = {}) noexcept {
   KnownCode out;
   using namespace detail;
   if (targets.remove != expected_targets.remove ||
@@ -426,15 +445,20 @@ inline KnownCode verify_known_code(const ReadOnlyMemory& m, const Modules& b,
     out.issue = Issue::targets;
     return out;
   }
-  auto checked = modules(m, b, cooling_predebit);
+  auto checked = modules(m, b, cooling_predebit, policy);
   if (!checked.valid) {
     out.issue = checked.issue;
     out.address = checked.address;
     return out;
   }
+  const bool has_zbug = b.zbug.mapping_verified;
+  const bool has_zpe = b.parser_extender.mapping_verified;
   KnownCode first;
   for (unsigned pass = 0; pass < 2; ++pass) {
     out.ikarus_handler = false;
+    out.zbug_unpack_call = false;
+    out.zpe_init_call = false;
+    out.zpe_error_call = false;
     if (cooling_predebit) {
       const auto native = runtime::verify_native(
           m, {runtime::NativeCodeMode::cooling_predebit, b.zbug, b.union_core});
@@ -447,9 +471,9 @@ inline KnownCode verify_known_code(const ReadOnlyMemory& m, const Modules& b,
     } else
       for (std::size_t i = 0; i < runtime::code_ranges.size(); ++i) {
         const auto& c = runtime::code_ranges[i];
-        checked =
-            i == 1 ? patched_call(m, c, 0x66, 0x70f8f0, b.zbug.base + 0x11e30, out.zbug_unpack_call)
-                   : plain(m, c);
+        checked = (i == 1 && has_zbug) ? patched_call(m, c, 0x66, 0x70f8f0, b.zbug.base + 0x11e30,
+                                                      out.zbug_unpack_call)
+                                       : plain(m, c);
         if (!checked.valid) {
           out.issue = checked.issue;
           out.address = checked.address;
@@ -480,19 +504,22 @@ inline KnownCode verify_known_code(const ReadOnlyMemory& m, const Modules& b,
         return out;
       }
     }
-    checked = patched_call(m, factory, 159, 0x711bd0, b.parser_extender.base + 0x7d560,
-                           out.zpe_init_call);
+    checked = has_zpe ? patched_call(m, factory, 159, 0x711bd0, b.parser_extender.base + 0x7d560,
+                                     out.zpe_init_call)
+                      : plain(m, factory);
     if (!checked.valid) {
       out.issue = checked.issue;
       out.address = checked.address;
       return out;
     }
-    for (const auto& c : zpe_ranges)
-      if (!zbug_end_compat::detail::verify_code(m, b.parser_extender, c).valid) {
-        out.issue = Issue::code;
-        out.address = b.parser_extender.base + c.rva;
-        return out;
-      }
+    if (has_zpe) {
+      for (const auto& c : zpe_ranges)
+        if (!zbug_end_compat::detail::verify_code(m, b.parser_extender, c).valid) {
+          out.issue = Issue::code;
+          out.address = b.parser_extender.base + c.rva;
+          return out;
+        }
+    }
     // DoStack remains UNHOOKED. Its two existing mod fields are read
     // tightly; the error wrapper is not a claimed normal success path.
     std::array<std::uint8_t, code_capacity> bytes{};
@@ -504,6 +531,11 @@ inline KnownCode verify_known_code(const ReadOnlyMemory& m, const Modules& b,
     }
     const auto handler = script::detail::u32(bytes.data() + 3);
     if (handler != 0x82a880) {
+      if (policy.dndr_script) {
+        out.issue = Issue::patch;
+        out.address = 0x791963;
+        return out;
+      }
       checked = ikarus_handler(m, handler);
       if (!checked.valid) {
         out.issue = checked.issue;
@@ -515,8 +547,9 @@ inline KnownCode verify_known_code(const ReadOnlyMemory& m, const Modules& b,
     }
     constexpr std::uint32_t error_offset = 0x7926fc - 0x791960;
     const auto error_target = 0x792701u + script::detail::u32(bytes.data() + error_offset + 1);
-    if (bytes[error_offset] != 0xe8 ||
-        (error_target != 0x78e270 && error_target != b.parser_extender.base + 0x71c70)) {
+    const bool known_error =
+        error_target == 0x78e270 || (has_zpe && error_target == b.parser_extender.base + 0x71c70);
+    if (bytes[error_offset] != 0xe8 || !known_error) {
       out.issue = Issue::patch;
       out.address = 0x7926fc;
       return out;
@@ -546,39 +579,42 @@ struct ItemBinding {
   std::uint32_t parser = 0, symbol = 0, value = 0, table = 0, code = 0;
   std::uint32_t code_size = 0, symbol_count = 0;
 };
-inline bool same_item_target(const ItemBinding& a, const ItemBinding& b) noexcept {
+inline bool same_item_target(const ItemBinding& a, const ItemBinding& b,
+                             bool dndr_script = false) noexcept {
+  const auto min_symbols = dndr_script ? dndr::layout_profile.symbol_count
+                                       : (script_addresses::active ? script_addresses::active->count
+                                                                   : lhiver::symbol_count);
   return a.known && b.known && a.parser == lhiver::game_parser && a.symbol && a.symbol % 4u == 0 &&
-         a.table && a.code && a.code_size &&
-         a.symbol_count >=
-             (script_addresses::active ? script_addresses::active->count : lhiver::symbol_count) &&
+         a.table && a.code && a.code_size && a.symbol_count >= min_symbols &&
          a.parser == b.parser && a.symbol == b.symbol && a.table == b.table && a.code == b.code &&
          a.code_size == b.code_size && a.symbol_count == b.symbol_count;
 }
-inline bool same(const ItemBinding& a, const ItemBinding& b) noexcept {
-  return same_item_target(a, b) && a.value == b.value;
+inline bool same(const ItemBinding& a, const ItemBinding& b, bool dndr_script = false) noexcept {
+  return same_item_target(a, b, dndr_script) && a.value == b.value;
 }
-inline ItemBinding read_item_binding(const ReadOnlyMemory& m, std::uint32_t parser) noexcept {
+inline ItemBinding read_item_binding(const ReadOnlyMemory& m, std::uint32_t parser,
+                                     bool dndr_script = false) noexcept {
   ItemBinding out;
   if (parser != lhiver::game_parser)
     return out;
+  const auto& profile = dndr_script ? dndr::layout_profile : runtime::flask_profile;
+  const auto& class_binding = dndr_script ? dndr_item_class_binding : runtime::flask_bindings[5];
+  const auto& instance_binding = dndr_script ? dndr_item_binding : item_binding;
   for (unsigned pass = 0; pass < 2; ++pass) {
     script::detail::Layout layout{};
     script::detail::Symbol s{};
     std::uint32_t current = 0;
     if (!detail::word(m, runtime::current_parser_pointer, 0, current) || current != parser ||
-        script::detail::read_layout(m, parser, runtime::flask_profile, layout) !=
+        script::detail::read_layout(m, parser, profile, layout) != script::Issue::none ||
+        script::detail::check_binding(m, layout, class_binding) != script::Issue::none ||
+        script::detail::check_binding(m, layout, instance_binding) != script::Issue::none ||
+        script::detail::lookup_frame_instance(m, layout, instance_binding.symbol, s) !=
             script::Issue::none ||
-        script::detail::check_binding(m, layout, runtime::flask_bindings[5]) !=
-            script::Issue::none ||
-        script::detail::check_binding(m, layout, item_binding) != script::Issue::none ||
-        script::detail::lookup_frame_instance(m, layout, item_binding.symbol, s) !=
-            script::Issue::none ||
-        script::detail::stable_layout(m, parser, runtime::flask_profile, layout) !=
-            script::Issue::none)
+        script::detail::stable_layout(m, parser, profile, layout) != script::Issue::none)
       return {};
     ItemBinding current_value{true,         parser,      s.address,          s.offset,
                               layout.table, layout.code, layout.code_length, layout.count};
-    if (pass && !same(out, current_value))
+    if (pass && !same(out, current_value, dndr_script))
       return {};
     out = current_value;
   }
@@ -684,25 +720,27 @@ inline bool same_list_evidence(const ListEvidence& a, const ListEvidence& b) noe
          a.issue == b.issue && same(a.whole_world, b.whole_world);
 }
 
-// The two world lists can each need one free node. Validate their current
-// links and the successor backlink without assuming that removal frees a node.
+// Validate the required number of free pool nodes and the successor backlink
+// without assuming that removal frees a node.
 template <class AddNode, class HashWord>
 inline Issue read_free_reserve(const ReadOnlyMemory& memory, std::uint32_t pool_address,
-                               std::uint32_t& count, AddNode add_node,
-                               HashWord hash_word) noexcept {
+                               std::uint32_t& count, AddNode add_node, HashWord hash_word,
+                               std::uint32_t required = 2) noexcept {
   using detail::word;
-  const auto* frame = memory.frame_pool ? memory.frame_pool(pool_address) : nullptr;
+  if (!required || required > 10)
+    return Issue::whole_stack;
+  const auto* frame = memory.frame_pool ? memory.frame_pool(pool_address, required) : nullptr;
   const auto& m = frame ? *frame : memory;
   std::uint32_t head = 0;
   if (!word(m, pool_address, 12, head, ReadSite::here("pool.free_head")) ||
       !word(m, pool_address, 16, count, ReadSite::here("pool.free_count")))
     return Issue::unreadable;
-  if (!head || count < 2 || count > INT32_MAX)
+  if (!head || count < required || count > INT32_MAX)
     return Issue::whole_stack;
   hash_word(head);
   hash_word(count);
   auto free = head, back = pool_address + 12;
-  for (unsigned i = 0; i < 2; ++i) {
+  for (std::uint32_t i = 0; i < required; ++i) {
     std::uint32_t next = 0, previous = 0;
     if (!add_node(free) || !word(m, free, 0, next, ReadSite::here("pool.free_next")) ||
         !word(m, free, 4, previous, ReadSite::here("pool.free_previous"))) {
@@ -716,10 +754,10 @@ inline Issue read_free_reserve(const ReadOnlyMemory& memory, std::uint32_t pool_
     back = free;
     free = next;
   }
-  if (count == 2 && free) {
+  if (count == required && free) {
     return Issue::whole_stack;
   }
-  if (count > 2 && !free) {
+  if (count > required && !free) {
     return Issue::whole_stack;
   }
   if (free) {
@@ -738,8 +776,11 @@ inline Issue read_free_reserve(const ReadOnlyMemory& memory, std::uint32_t pool_
 // A prepared display needs a usable reserve, even if another allocation
 // replaces the actual free nodes. The full capture also checks every alias
 // against the hero inventory and the world lists before any order can run.
-inline bool has_free_reserve(const ReadOnlyMemory& memory, std::uint32_t pool) noexcept {
-  std::array<std::uint32_t, 3> nodes{};
+inline bool has_free_reserve(const ReadOnlyMemory& memory, std::uint32_t pool,
+                             std::uint32_t required = 2) noexcept {
+  if (!required || required > 10)
+    return false;
+  std::array<std::uint32_t, 11> nodes{};
   unsigned used = 0;
   const auto distinct = [&](std::uint32_t node) noexcept {
     if (node % 4 || !detail::range(node, 12) || used == nodes.size())
@@ -752,7 +793,8 @@ inline bool has_free_reserve(const ReadOnlyMemory& memory, std::uint32_t pool) n
     return true;
   };
   std::uint32_t count = 0;
-  return read_free_reserve(memory, pool, count, distinct, [](std::uint32_t) {}) == Issue::none;
+  return read_free_reserve(
+             memory, pool, count, distinct, [](std::uint32_t) {}, required) == Issue::none;
 }
 // No pack-data assumption: the order must additionally bind the
 // complete previous stock/slot inventory. This reader proves
@@ -1134,7 +1176,8 @@ struct ObjectEvidence {
 };
 // +6C is InsertVobInWorld, not RemoveVob. The ClassDef chain excludes
 // the NPC branch of the world-list entry; it proves no new refcount yet.
-inline ObjectEvidence read_objects(const ReadOnlyMemory& m, const debit::Context& c) noexcept {
+inline ObjectEvidence read_objects(const ReadOnlyMemory& m, const debit::Context& c,
+                                   bool require_mob_binding = true) noexcept {
   ObjectEvidence out;
   using namespace detail;
   if (!debit::valid(c)) {
@@ -1148,9 +1191,9 @@ inline ObjectEvidence read_objects(const ReadOnlyMemory& m, const debit::Context
         !word(m, c.game, 0, v[1]) || v[1] != 0x83c28c || !word(m, c.game, 8, v[2]) ||
         v[2] != c.world || !word(m, c.world, 0, v[3]) || v[3] != 0x83e174 ||
         !word(m, station_abi::hero_pointer, 0, v[4]) || v[4] != c.hero ||
-        !word(m, c.hero, 0x964, v[5]) || v[5] != c.mob || !word(m, c.hero, 0x668, v[6]) ||
-        v[6] != 0x83c714 || !word(m, 0x8d8df0, 0, v[7]) || !v[7] || !word(m, v[7], 0, v[8]) ||
-        v[8] != 0x82f104) {
+        !word(m, c.hero, 0x964, v[5]) || v[5] != (require_mob_binding ? c.mob : 0u) ||
+        !word(m, c.hero, 0x668, v[6]) || v[6] != 0x83c714 || !word(m, 0x8d8df0, 0, v[7]) || !v[7] ||
+        !word(m, v[7], 0, v[8]) || v[8] != 0x82f104) {
       out.issue = Issue::context;
       return out;
     }
@@ -1207,27 +1250,35 @@ enum class ReadDepth { fields_only, reviewed_entry_points };
 // are the explicit CRT trust boundary. No recursive CRT/heap audit.
 // The 128B window is an identity check, not a full malloc body. Shw32
 // is packed: the file stub +1A40 becomes Export +35450 after loading.
-inline PendingFacts
-read_pending_facts(const ReadOnlyMemory& m, const Modules& b,
-                   ReadDepth depth = ReadDepth::reviewed_entry_points) noexcept {
+inline PendingFacts read_pending_facts(const ReadOnlyMemory& m, const Modules& b,
+                                       ReadDepth depth = ReadDepth::reviewed_entry_points,
+                                       const VerificationPolicy& policy = {}) noexcept {
   PendingFacts out;
   using namespace detail;
-  auto checked = modules(m, b);
+  auto checked = modules(m, b, false, policy);
   if (!checked.valid) {
     out.issue = checked.issue;
     return out;
   }
+  const bool has_zpe = b.parser_extender.mapping_verified;
   std::array<std::uint32_t, 12> before{};
   for (unsigned pass = 0; pass < 2; ++pass) {
     std::array<std::uint32_t, 12> v{};
-    const auto z = b.parser_extender.base, u = b.union_core.base;
-    if (!word(m, 0x82e30c, 0, v[0]) || !word(m, z, 0xc0b1c, v[1]) || !word(m, z, 0xc44c0, v[2]) ||
-        !word(m, z, 0xa91fc, v[3]) || !word(m, z, 0xa9230, v[4]) || !v[2] ||
-        !word(m, v[2], 0, v[5]) || !word(m, v[2], 12, v[6]) || !word(m, v[2], 20, v[7]) ||
-        !word(m, runtime::current_parser_pointer, 0, v[8]) || !word(m, u, 0x812e8, v[9]) ||
-        !word(m, z, 0xa92e4, v[10]) || v[10] != u + 0x3e96c8 || !word(m, v[10], 8, v[11])) {
+    const auto u = b.union_core.base;
+    if (!word(m, 0x82e30c, 0, v[0]) || !word(m, runtime::current_parser_pointer, 0, v[8]) ||
+        !word(m, u, 0x812e8, v[9])) {
       out.issue = Issue::unreadable;
       return out;
+    }
+    if (has_zpe) {
+      const auto z = b.parser_extender.base;
+      if (!word(m, z, 0xc0b1c, v[1]) || !word(m, z, 0xc44c0, v[2]) || !word(m, z, 0xa91fc, v[3]) ||
+          !word(m, z, 0xa9230, v[4]) || !v[2] || !word(m, v[2], 0, v[5]) ||
+          !word(m, v[2], 12, v[6]) || !word(m, v[2], 20, v[7]) || !word(m, z, 0xa92e4, v[10]) ||
+          v[10] != u + 0x3e96c8 || !word(m, v[10], 8, v[11])) {
+        out.issue = Issue::unreadable;
+        return out;
+      }
     }
     if (pass && v != before) {
       out.issue = Issue::changed;
@@ -1239,11 +1290,12 @@ read_pending_facts(const ReadOnlyMemory& m, const Modules& b,
     out.wrapper_record = v[2];
     out.engine_version_entry = v[4];
     out.allocator_target_matches_export = v[0] == u + 0x35450;
-    out.wrapper_parser_matches = v[1] == lhiver::game_parser && v[8] == lhiver::game_parser;
+    out.wrapper_parser_matches =
+        v[8] == lhiver::game_parser && (!has_zpe || v[1] == lhiver::game_parser);
     out.original_dispatch_fields_match =
-        v[3] == u + 0x31aa0 && v[5] == u + 0x81df8 && !v[6] && v[7] == 0x711bd0;
+        !has_zpe || (v[3] == u + 0x31aa0 && v[5] == u + 0x81df8 && !v[6] && v[7] == 0x711bd0);
     if (!out.allocator_target_matches_export || v[9] != b.runtime_crt.base + 0x10233 ||
-        v[4] != u + 0x2d670 || v[11] != 4) {
+        (has_zpe && (v[4] != u + 0x2d670 || v[11] != 4))) {
       out.issue = Issue::targets;
       return out;
     }
@@ -1253,11 +1305,17 @@ read_pending_facts(const ReadOnlyMemory& m, const Modules& b,
         out.issue = Issue::module;
         return out;
       }
-      for (const auto& code : {thunk, resolver, version})
-        if (!zbug_end_compat::detail::verify_code(m, b.union_core, code).valid) {
-          out.issue = Issue::code;
-          return out;
-        }
+      if (!zbug_end_compat::detail::verify_code(m, b.union_core, thunk).valid) {
+        out.issue = Issue::code;
+        return out;
+      }
+      if (has_zpe) {
+        for (const auto& code : {resolver, version})
+          if (!zbug_end_compat::detail::verify_code(m, b.union_core, code).valid) {
+            out.issue = Issue::code;
+            return out;
+          }
+      }
       std::array<std::uint8_t, 128> crt{};
       checked = twice(m, v[9], crt.data(), crt.size());
       if (!checked.valid) {
@@ -1276,8 +1334,8 @@ read_pending_facts(const ReadOnlyMemory& m, const Modules& b,
       out.wrapper_dispatch_verified =
           out.original_dispatch_fields_match && out.wrapper_parser_matches;
     }
-    const auto item = read_item_binding(m, lhiver::game_parser);
-    if (!item.known || (pass && !same(out.item, item))) {
+    const auto item = read_item_binding(m, lhiver::game_parser, policy.dndr_script);
+    if (!item.known || (pass && !same(out.item, item, policy.dndr_script))) {
       out.issue = Issue::item_binding;
       return out;
     }
