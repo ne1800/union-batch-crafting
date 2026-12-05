@@ -161,33 +161,47 @@ inline void number(Sha256& hash, std::uint32_t value) noexcept {
     bytes[i] = static_cast<std::uint8_t>(value >> (i * 8));
   hash.update(bytes.data(), bytes.size());
 }
-// Native lookup uses a substring. Reject prefixes and suffixes even in unrelated entries.
-inline bool canonical_pack(const std::uint8_t* bytes, std::uint32_t length, std::int32_t amount,
-                           std::string_view name = target.name) noexcept {
+// Gothic first searches for NAME followed by a colon. The checked zBugFixes
+// replacement compares the token name length and bytes. A suffix ending in
+// NAME + ':' can still collide with Gothic's first search.
+enum class PackNameSearch { raw_substring, followed_by_colon };
+inline const std::uint8_t* canonical_pack_token(const std::uint8_t* bytes, std::uint32_t length,
+                                                std::int32_t amount, std::string_view name,
+                                                PackNameSearch search) noexcept {
   const auto name_size = name.size();
   if (!bytes || !length || length > max_packed_inventory_bytes || amount <= 0 || !name_size ||
       name_size > 63)
-    return false;
+    return nullptr;
   std::size_t position = 0, matches = 0;
   for (std::size_t at = 0; at + name_size <= length; ++at)
-    if (std::memcmp(bytes + at, name.data(), name_size) == 0) {
+    if (std::memcmp(bytes + at, name.data(), name_size) == 0 &&
+        (search == PackNameSearch::raw_substring ||
+         (at + name_size < length && bytes[at + name_size] == ':'))) {
       position = at;
       ++matches;
     }
   if (matches != 1 || (position && bytes[position - 1] != ',') || position + name_size >= length ||
       bytes[position + name_size] != ':')
-    return false;
+    return nullptr;
   auto at = position + name_size + 1;
   if (at >= length || bytes[at] < '1' || bytes[at] > '9')
-    return false;
+    return nullptr;
   std::uint32_t value = 0;
   while (at < length && bytes[at] >= '0' && bytes[at] <= '9') {
     const auto digit = static_cast<std::uint32_t>(bytes[at++] - '0');
     if (value > (static_cast<std::uint32_t>(INT32_MAX) - digit) / 10)
-      return false;
+      return nullptr;
     value = value * 10 + digit;
   }
-  return value == static_cast<std::uint32_t>(amount) && (at == length || bytes[at] == ',');
+  return value == static_cast<std::uint32_t>(amount) && (at == length || bytes[at] == ',')
+             ? bytes + position
+             : nullptr;
+}
+inline bool canonical_pack(const std::uint8_t* bytes, std::uint32_t length,
+                           std::int32_t amount) noexcept {
+  // Retain the stricter raw-substring contract of the hot-steel diagnostic.
+  return canonical_pack_token(bytes, length, amount, target.name, PackNameSearch::raw_substring) !=
+         nullptr;
 }
 } // namespace detail
 

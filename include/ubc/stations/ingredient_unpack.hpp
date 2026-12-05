@@ -67,10 +67,11 @@ public:
         std::memchr(inventory_.packed_bytes.data(), 0, length))
       return outcome_;
     issue = Issue::representation;
+    const auto* token = mix::detail::canonical_pack_token(
+        inventory_.packed_bytes.data(), length, stock.packed[match], target.name,
+        mix::detail::PackNameSearch::followed_by_colon);
     if (stock.listed_occurrences[match] != 1 || stock.packed_occurrences[match] != 1 ||
-        stock.listed[match] <= 0 || stock.packed[match] <= 0 ||
-        !mix::detail::canonical_pack(inventory_.packed_bytes.data(), length, stock.packed[match],
-                                     target.name))
+        stock.listed[match] <= 0 || stock.packed[match] <= 0 || !token)
       return outcome_;
 
     issue = Issue::equipment;
@@ -110,7 +111,7 @@ public:
 
     // Modify only our saved expectations. The engine is the sole inventory writer.
     auto* bytes = reinterpret_cast<char*>(inventory_.packed_bytes.data());
-    auto* start = std::strstr(bytes, target.name);
+    auto* start = bytes + (token - inventory_.packed_bytes.data());
     auto* end = std::strchr(start, ',');
     if (end)
       ++end;

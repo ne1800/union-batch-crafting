@@ -367,6 +367,34 @@ void ingredient_visits() {
   };
   exercise(cat::recipes);
   exercise(cat::dndr_recipes);
+  const std::array cold{ubc::PackedInventoryTarget{"ITMISWORDRAW", 16610}};
+  const auto always_current = [] { return true; };
+  const auto bind_cold = [](auto&&...) { return 7u; };
+  for (const bool hot_first : {false, true}) {
+    visit->leave();
+    f.storage({{16610, 1}}, hot_first ? "ITMISWORDRAWHOT:1,ITMISWORDRAW:10"
+                                      : "ITMISWORDRAW:10,ITMISWORDRAWHOT:1");
+    const auto unpack = [&](auto name) {
+      CHECK(name == 7u);
+      f.storage({{16610, 11}}, "ITMISWORDRAWHOT:1");
+      return object(0);
+    };
+    CHECK(visit->prepare(f.image.memory(), hero, cold, 1, bind_cold, unpack, always_current) ==
+          Result::prepared);
+  }
+  for (const auto* ambiguous :
+       {"PRE_ITMISWORDRAW:1,ITMISWORDRAW:10", "ITMISWORDRAW:10,PRE_ITMISWORDRAW:1",
+        "ITMISWORDRAW:10,ITMISWORDRAW:1"}) {
+    visit->leave();
+    f.storage({{16610, 1}}, ambiguous);
+    CHECK(visit->prepare(
+              f.image.memory(), hero, cold, 1, bind_cold,
+              [](auto) {
+                CHECK(false);
+                return 0u;
+              },
+              always_current) == Result::original);
+  }
   const std::array targets{mix::target, ubc::PackedInventoryTarget{"ITMI_LEATHER", 16599}};
   visit->leave();
   f.storage({{mix::symbol, 2}, {16599, 2}}, "ITMI_LEATHER:4,ITMISWORDRAWHOT:1");
