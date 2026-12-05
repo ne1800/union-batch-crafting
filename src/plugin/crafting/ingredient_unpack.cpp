@@ -123,12 +123,11 @@ std::uint32_t bind_ingredient(const Context& c, Recipe recipe,
 template <std::size_t N, class Current, class Recipe>
 stock::Result prepare_items(const Context& c,
                             const std::array<ubc::PackedInventoryTarget, N>& items,
-                            std::size_t count, Current current, Recipe recipe) {
-  int symbol = -1;
+                            std::size_t count, Current current, Recipe recipe,
+                            stock::Scope scope = stock::Scope::recipe_ingredients) {
   const auto result = visit.prepare(
       live_memory, c.hero, items, count,
       [&](const auto& target, auto category, auto flags, const auto& hands) {
-        symbol = target.symbol;
         return bind_ingredient(c, recipe, target, category, flags, hands);
       },
       [&](std::uint32_t name) {
@@ -137,19 +136,20 @@ stock::Result prepare_items(const Context& c,
             reinterpret_cast<void*>(c.hero + zbug::inventory_offset),
             reinterpret_cast<const void*>(name));
       },
-      current);
-  if (result == stock::Result::original || result == stock::Result::uncertain) {
-    if (c.kind == cat::Station::anvil)
-      event("anvil_unpack_rejected", static_cast<int>(visit.issue));
-    else
-      event("ingredient_unpack_rejected", static_cast<int>(visit.issue), symbol);
-  }
-  if (result == stock::Result::prepared) {
-    if (c.kind == cat::Station::anvil && symbol == ubc::mixed_hotsteel::symbol)
-      event("anvil_steel_unpacked");
-    else
-      event("station_ingredient_unpacked", static_cast<int>(c.kind), symbol);
-  }
+      current,
+      [&](const auto& target) {
+        if (c.kind == cat::Station::anvil && target.symbol == ubc::mixed_hotsteel::symbol)
+          event("anvil_steel_unpacked");
+        else
+          event("station_ingredient_unpacked", static_cast<int>(c.kind), target.symbol);
+      },
+      [&](int symbol, stock::Issue issue) {
+        if (c.kind == cat::Station::anvil)
+          event("anvil_unpack_rejected", static_cast<int>(issue));
+        else
+          event("ingredient_unpack_rejected", static_cast<int>(issue), symbol);
+      },
+      scope);
   // Other learned recipes on a new station may still be craftable. Keep their
   // ordinary stock gates on a preflight rejection. The anvil retains its native fallback.
   return result == stock::Result::original && c.valid && c.kind != cat::Station::anvil
@@ -190,10 +190,12 @@ stock::Result prepare_animation_inventory(const Context& c,
     return stock::Result::original;
   visit.leave();
   return prepare_items(
-      c, items, items.size(), current, [&](const auto&, const ubc::StationRecipeHands& hands) {
+      c, items, items.size(), current,
+      [&](const auto&, const ubc::StationRecipeHands& hands) {
         return hands.interact_item_known && !hands.interact_item && hands.hands.left.state == 0 &&
                hands.hands.right.state == 0 && station_ready();
-      });
+      },
+      stock::Scope::single_animation_stack);
 }
 #endif
 

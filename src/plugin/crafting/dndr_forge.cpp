@@ -492,6 +492,8 @@ void forge_frame() {
     return;
   }
   if (pending) {
+    // One captured use owns this preparation. Consume it before the native
+    // call: prepare_animation_inventory starts a visit and can reenter a frame.
     pending = false;
     if (!ready_place()) {
       stop("place_changed");
