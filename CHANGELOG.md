@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.84** The alchemy menu now stays open in busy places instead of falling back to the original dialogue.
+
 - **0.0.83** At the alchemy table, the recipe menu can keep your selection when script data changes during a stock check. It rechecks the full recipe list once per opening.
 
 - **0.0.82** The grindstone shows “[missing ingredients]” when a learned recipe requires a weapon you do not own. Recipe stations can check several split ingredient stacks in one visit. At the cooling tub, the hint introduced in 0.0.81 advises taking one hot blade per visit.
@@ -69,6 +71,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.84** Das Alchemiemenü bleibt auch an belebten Orten offen und fällt dort nicht mehr zum Originaldialog zurück.
 
 - **0.0.83** Am Alchemietisch kann die Rezeptauswahl offen bleiben, wenn sich während der Bestandsprüfung Skriptdaten ändern. Das Menü prüft die vollständige Rezeptliste dafür einmal pro Öffnung neu.
 
