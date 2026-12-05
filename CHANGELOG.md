@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.82** TODO: describe the change for players.
+
 - **0.0.81** In Marcello L’Hiver you can form blades from split hot steel and upgrade bows using split leather without opening your inventory first. The leather bench also accepts split sheepskins. The saw can use split cold steel while hot steel is packed. The cooling tub also shows the advice to take one hot blade per visit more prominently.
 
 - **0.0.80** The anvil and grindstone now pass debugger and stack exceptions on to Windows when unpacking inventory. The cooling guide explains when selecting both remaining hot blades can cost one blade and how to avoid the extra debit. In this version, if the forge shows a maximum of zero after heating, open and close the inventory before forming blades.
@@ -65,6 +67,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.82** TODO: die Änderung für Spieler beschreiben.
 
 - **0.0.81** In Marcello L’Hiver kannst du Klingen aus geteiltem heißem Rohstahl formen und Bögen mit geteiltem Leder verbessern, ohne vorher das Inventar zu öffnen. Die Lederbank verarbeitet auch geteilte Schafsfelle. Die Säge kann geteilten kalten Rohstahl verwenden, wenn heißer Rohstahl im Packbestand liegt. An der Kühlwanne ist der Hinweis „eine heiße Klinge pro Besuch“ besser sichtbar.
 
