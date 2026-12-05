@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "ubc/core/crafting_result.hpp"
 #include "ubc/core/crafting_session.hpp"
 #include "ubc/engine/windows_module_identity.hpp"
 #include "ubc/stations/alchemy/alchemy_extra_dependencies.hpp"
@@ -411,21 +412,27 @@ struct UnpackCall {
 struct EventRecord {
   std::string name;
   int detail = 0, quantity = 0;
+  std::string fields;
 };
+
+enum class BalanceFault { none, short_merge, corrupt_other, leftover_token };
 
 struct HostState {
   Image* image = nullptr;
   std::uint32_t loader_epoch = 1;
-  std::array<MockModuleEntry, 6> modules{{
+  std::array<MockModuleEntry, 7> modules{{
       {L"ZBUGFIXES.DLL"},
       {L"shw32.dll"},
       {L"zParserExtender.dll"},
       {L"msvcr100.dll"},
       {L"g2a_avx2.dll"},
       {L"UNION_VOB_LOCATOR.DLL"},
+      {L"FOREIGN_PLUGIN.DLL"},
   }};
   std::uint32_t hero = 0x01008000;
   std::uint32_t next_pack_addr = 0x01600000;
+  BalanceFault balance_fault = BalanceFault::none;
+  void (*on_copy)(std::uint32_t addr, std::size_t size) = nullptr;
   std::vector<UnpackCall> calls;
   std::vector<EventRecord> events;
   ubc::CraftingSnapshot snapshot{};
@@ -457,6 +464,14 @@ struct HostState {
     m->base = base;
     m->size = size;
     m->digest = digest;
+  }
+  bool executable_image_target(std::uint32_t target) const noexcept {
+    if (target >= 0x401000u && target < 0xb52000u)
+      return true;
+    for (const auto& m : modules)
+      if (m.loaded && m.size > 0x1000u && target >= m.base + 0x1000u && target - m.base < m.size)
+        return true;
+    return false;
   }
   std::uint32_t simulate_create_from_pack(std::uint32_t fn, std::uint32_t inv,
                                           std::uint32_t name_sym) {
@@ -506,23 +521,26 @@ struct HostState {
       return 0;
 
     // Remove token cleanly and relocate packString (simulating zSTRING reallocation).
-    std::string next_pack;
-    if (found_end < pack_str.size()) {
-      next_pack = pack_str.substr(0, found_start) + pack_str.substr(found_end + 1);
-    } else if (found_start > 0) {
-      next_pack = pack_str.substr(0, found_start - 1);
+    if (balance_fault != BalanceFault::leftover_token) {
+      std::string next_pack;
+      if (found_end < pack_str.size()) {
+        next_pack = pack_str.substr(0, found_start) + pack_str.substr(found_end + 1);
+      } else if (found_start > 0) {
+        next_pack = pack_str.substr(0, found_start - 1);
+      }
+      const auto new_addr = next_pack_addr;
+      next_pack_addr += 0x1000;
+      image->put_text(new_addr, next_pack);
+      image->put(hero + 0x724, next_pack.empty() ? 0u : new_addr);
+      image->put(hero + 0x728, static_cast<std::uint32_t>(next_pack.size()));
+      image->put(hero + 0x72c, static_cast<std::uint32_t>(next_pack.size()));
     }
-    const auto new_addr = next_pack_addr;
-    next_pack_addr += 0x1000;
-    image->put_text(new_addr, next_pack);
-    image->put(hero + 0x724, next_pack.empty() ? 0u : new_addr);
-    image->put(hero + 0x728, static_cast<std::uint32_t>(next_pack.size()));
-    image->put(hero + 0x72c, static_cast<std::uint32_t>(next_pack.size()));
 
     // Find matching listed oCItem by symbol name and merge amount.
     std::uint32_t node = 0;
     if (!image->copy_out(hero + 0x718, &node, 4))
       return 0;
+    std::uint32_t merged_obj = 0;
     while (node) {
       std::uint32_t obj = 0, next_node = 0, sym_id = 0, amt = 0;
       if (!image->copy_out(node + 4, &obj, 4) || !image->copy_out(node + 8, &next_node, 4) ||
@@ -534,13 +552,17 @@ struct HostState {
           sl == item_name.size()) {
         std::string cand(sl, '\0');
         if (image->copy_out(sp, cand.data(), sl) && cand == item_name) {
-          image->put(obj + 0x32c, amt + packed_amount);
-          return obj;
+          const auto delta =
+              balance_fault == BalanceFault::short_merge ? packed_amount - 1u : packed_amount;
+          image->put(obj + 0x32c, amt + delta);
+          merged_obj = obj;
         }
+      } else if (balance_fault == BalanceFault::corrupt_other && merged_obj) {
+        image->put(obj + 0x32c, amt + 1u);
       }
       node = next_node;
     }
-    return 0;
+    return merged_obj;
   }
 };
 
@@ -557,6 +579,8 @@ namespace ubc::unpack_host_windows {
 using namespace windows_probe;
 
 inline bool copy_memory(void*, std::uint32_t address, void* out, std::size_t size) noexcept {
+  if (unpack_host::host.on_copy)
+    unpack_host::host.on_copy(address, size);
   return unpack_host::host.image && unpack_host::host.image->copy_out(address, out, size);
 }
 inline bool readable(const void* address, std::size_t size, bool = false, bool = false) noexcept {
@@ -573,10 +597,10 @@ public:
     sync_epoch();
     if (attempted_)
       return false;
-    attempted_ = true;
     auto* entry = unpack_host::host.find_module(name);
     if (!entry || !entry->loaded)
       return false;
+    attempted_ = true;
     base_ = entry->base;
     image_size_ = entry->size;
     digest_ = entry->digest;
@@ -592,8 +616,18 @@ public:
     sync_epoch();
     return valid_;
   }
+  bool mark_untested_logged() noexcept {
+    sync_epoch();
+    if (!valid_ || tested_ || untested_logged_)
+      return false;
+    untested_logged_ = true;
+    return true;
+  }
   static bool executable_page(std::uint32_t base, std::uint32_t target) noexcept {
     return target >= base + 0x1000;
+  }
+  static bool executable_image_target(std::uint32_t target) noexcept {
+    return unpack_host::host.executable_image_target(target);
   }
   std::uint32_t base() const noexcept {
     sync_epoch();
@@ -612,13 +646,13 @@ private:
   void sync_epoch() const noexcept {
     if (epoch_ != unpack_host::host.loader_epoch) {
       epoch_ = unpack_host::host.loader_epoch;
-      attempted_ = valid_ = tested_ = false;
+      attempted_ = valid_ = tested_ = untested_logged_ = false;
       base_ = image_size_ = 0;
       digest_ = {};
     }
   }
   mutable std::uint32_t epoch_ = 0;
-  mutable bool attempted_ = false, valid_ = false, tested_ = false;
+  mutable bool attempted_ = false, valid_ = false, tested_ = false, untested_logged_ = false;
   mutable std::uint32_t base_ = 0, image_size_ = 0;
   mutable lhiver::Digest digest_{};
 };
@@ -662,8 +696,8 @@ scat::Station station_kind(cat::Station kind) noexcept {
          : kind == cat::Station::saw   ? scat::Station::saw
                                        : scat::Station::forge;
 }
-void event(const char* name, int detail, int quantity, const char*) noexcept {
-  unpack_host::host.events.push_back({name ? name : "", detail, quantity});
+void event(const char* name, int detail, int quantity, const char* fields) noexcept {
+  unpack_host::host.events.push_back({name ? name : "", detail, quantity, fields ? fields : ""});
 }
 void __fastcall observe_end(void*, void*, void*, int) {}
 Capture capture(const Context&, const GrindPreviewLease*, ubc::BowMenuTrace*,
@@ -689,14 +723,36 @@ struct Files {
                                      ubc::dndr::layout_profile.code_length)) {}
 };
 
-enum class ModState { absent, verified, unknown };
+enum class ModState { absent, verified, unknown_hash, unknown_size };
 struct ModuleConfig {
   ModState zbug = ModState::absent;
   ModState zpe = ModState::absent;
   ModState renderer = ModState::verified;
   bool patch_zbug = false;
   bool patch_zpe = false;
+  ModState core = ModState::verified;
+  ModState crt = ModState::verified;
 };
+
+inline std::string hex_digest(const ubc::lhiver::Digest& d) {
+  constexpr char digits[] = "0123456789abcdef";
+  std::string out(64, '0');
+  for (std::size_t i = 0; i < d.size(); ++i) {
+    out[2 * i] = digits[d[i] >> 4];
+    out[2 * i + 1] = digits[d[i] & 15];
+  }
+  return out;
+}
+
+inline void resize_pe_image(Image& img, std::uint32_t base, std::uint32_t new_size) {
+  auto it = img.blocks.find(base);
+  if (it == img.blocks.end())
+    DIE_ADDR("resize_pe_image", base);
+  if (it->second.size() < new_size)
+    it->second.resize(new_size, 0);
+  const auto nt = u32(img.at(base + 60, 4));
+  img.put(base + nt + 80, new_size);
+}
 
 struct WorldFixture {
   static constexpr std::uint32_t game = 0x01000000, world = 0x01001000, hero = 0x01008000,
@@ -706,9 +762,10 @@ struct WorldFixture {
                                  mob_pos = 0x01040100, dialog_view = 0x01050000;
   static constexpr std::uint32_t zbug_base = 0x68000000, core_base = 0x69000000,
                                  zpe_base = 0x6a000000, crt_base = 0x6b000000,
-                                 renderer_base = 0x6c000000, zpe_record = 0x63000000,
-                                 renderer_state = 0x64000000, renderer_device = 0x64100000,
-                                 trampoline0 = 0x64200000, trampoline1 = 0x64201000;
+                                 renderer_base = 0x6c000000, foreign_base = 0x6e000000,
+                                 zpe_record = 0x63000000, renderer_state = 0x64000000,
+                                 renderer_device = 0x64100000, trampoline0 = 0x64200000,
+                                 trampoline1 = 0x64201000;
   Image image;
   bool dndr = true;
 
@@ -747,16 +804,42 @@ struct WorldFixture {
 
     // 4. Configure MockLoader and optional DLLs.
     host.reset_modules();
-    host.load_module(L"shw32.dll", core_base, ubc::zbug_end_compat::union_image_size,
-                     ubc::zbug_end_compat::union_file_sha256);
-    host.load_module(L"msvcr100.dll", crt_base, 0xbe000, xdep::crt_sha256);
+    {
+      auto core_digest = ubc::zbug_end_compat::union_file_sha256;
+      auto core_size = ubc::zbug_end_compat::union_image_size;
+      if (cfg.core == ModState::unknown_hash)
+        core_digest[0] ^= 0xff;
+      if (cfg.core == ModState::unknown_size) {
+        core_size += 0x1000;
+        resize_pe_image(image, core_base, core_size);
+      }
+      if (cfg.core != ModState::absent)
+        host.load_module(L"shw32.dll", core_base, core_size, core_digest);
+    }
+    {
+      auto crt_digest = xdep::crt_sha256;
+      std::uint32_t crt_size = 0xbe000;
+      if (cfg.crt == ModState::unknown_hash)
+        crt_digest[0] ^= 0xff;
+      if (cfg.crt == ModState::unknown_size) {
+        crt_size += 0x1000;
+        resize_pe_image(image, crt_base, crt_size);
+      }
+      if (cfg.crt != ModState::absent)
+        host.load_module(L"msvcr100.dll", crt_base, crt_size, crt_digest);
+    }
 
     if (cfg.zbug != ModState::absent) {
       files.zbug.load(image, zbug_base);
       auto digest = ubc::zbug_end_compat::zbug_file_sha256;
-      if (cfg.zbug == ModState::unknown)
+      auto size = ubc::zbug_end_compat::zbug_image_size;
+      if (cfg.zbug == ModState::unknown_hash)
         digest[0] ^= 0xff;
-      host.load_module(L"ZBUGFIXES.DLL", zbug_base, ubc::zbug_end_compat::zbug_image_size, digest);
+      if (cfg.zbug == ModState::unknown_size) {
+        size += 0x1000;
+        resize_pe_image(image, zbug_base, size);
+      }
+      host.load_module(L"ZBUGFIXES.DLL", zbug_base, size, digest);
       image.put(zbug_base + 0x45130, core_base + 0x3e96c8);
       image.put(zbug_base + 0x45164, core_base + 0x2d670);
       image.put(zbug_base + 0x45174, core_base + 0x35460);
@@ -765,16 +848,25 @@ struct WorldFixture {
       image.put(zbug_base + 0x59014, 0xa17439b5);
     }
     if (cfg.patch_zbug) {
-      image.patch_call(0x70f860 + 0x2c, zbug_base + ubc::grind_zbug_unpack::wrapper_rva);
-      image.patch_call(0x70d080 + 0x66, zbug_base + 0x11e30);
+      const std::uint32_t rva =
+          (cfg.zbug == ModState::unknown_hash || cfg.zbug == ModState::unknown_size)
+              ? 0x12340u
+              : ubc::grind_zbug_unpack::wrapper_rva;
+      image.patch_call(0x70f860 + 0x2c, zbug_base + rva);
+      image.patch_call(0x70d080 + 0x66, zbug_base + rva);
     }
 
     if (cfg.zpe != ModState::absent) {
       files.zpe.load(image, zpe_base);
       auto digest = xdep::parser_extender_sha256;
-      if (cfg.zpe == ModState::unknown)
+      auto size = xdep::parser_extender_size;
+      if (cfg.zpe == ModState::unknown_hash)
         digest[0] ^= 0xff;
-      host.load_module(L"zParserExtender.dll", zpe_base, xdep::parser_extender_size, digest);
+      if (cfg.zpe == ModState::unknown_size) {
+        size += 0x1000;
+        resize_pe_image(image, zpe_base, size);
+      }
+      host.load_module(L"zParserExtender.dll", zpe_base, size, digest);
       image.put(zpe_base + 0xc0b1c, ubc::lhiver::game_parser);
       image.put(zpe_base + 0xc44c0, zpe_record);
       image.put(zpe_base + 0xa91fc, core_base + 0x31aa0);
@@ -786,16 +878,23 @@ struct WorldFixture {
       image.put(zpe_record + 20, 0x711bd0);
     }
     if (cfg.patch_zpe) {
-      image.patch_call(0x76fde0 + 159, zpe_base + 0x7d560);
-      image.patch_call(0x7926fc, zpe_base + 0x71c70);
+      const bool unknown_zpe =
+          cfg.zpe == ModState::unknown_hash || cfg.zpe == ModState::unknown_size;
+      image.patch_call(0x76fde0 + 159, zpe_base + (unknown_zpe ? 0x7abc0u : 0x7d560u));
+      image.patch_call(0x7926fc, zpe_base + (unknown_zpe ? 0x7def0u : 0x71c70u));
     }
 
     if (cfg.renderer != ModState::absent) {
       files.renderer.load(image, renderer_base);
       auto digest = render::file_sha256;
-      if (cfg.renderer == ModState::unknown)
+      auto size = render::image_size;
+      if (cfg.renderer == ModState::unknown_hash)
         digest[0] ^= 0xff;
-      host.load_module(L"g2a_avx2.dll", renderer_base, render::image_size, digest);
+      if (cfg.renderer == ModState::unknown_size) {
+        size += 0x1000;
+        resize_pe_image(image, renderer_base, size);
+      }
+      host.load_module(L"g2a_avx2.dll", renderer_base, size, digest);
       image.block(renderer_state, 0x594);
       image.block(renderer_device, 0x208);
       image.put(renderer_base + 0xea6ac, renderer_state);
@@ -811,8 +910,10 @@ struct WorldFixture {
       image.patch_jmp(trampoline1 + 6, 0x780990 + 6);
       image.put(renderer_base + 0xe2a3c, trampoline0);
       image.put(renderer_base + 0xe2a40, trampoline1);
-      image.patch_jmp(0x7800c0, renderer_base + 0x7ec00);
-      image.patch_jmp(0x780990, renderer_base + 0x7ec10);
+      const bool unknown_render =
+          cfg.renderer == ModState::unknown_hash || cfg.renderer == ModState::unknown_size;
+      image.patch_jmp(0x7800c0, renderer_base + (unknown_render ? 0x7f100u : 0x7ec00u));
+      image.patch_jmp(0x780990, renderer_base + (unknown_render ? 0x7f110u : 0x7ec10u));
     }
 
     // 5. Set up core Gothic objects (game, world, hero, mob, factory, ClassDef chain).
@@ -973,6 +1074,8 @@ struct WorldFixture {
     host.image = &image;
     host.hero = hero;
     host.next_pack_addr = 0x01600000;
+    host.balance_fault = BalanceFault::none;
+    host.on_copy = nullptr;
     host.calls.clear();
     host.events.clear();
     ubc_native::dndr_active = dndr;
@@ -983,6 +1086,7 @@ struct WorldFixture {
     ubc_native::end_compatibility_attempted = false;
     ubc_native::grind_capture_leased = false;
     ubc_native::grind_preview_scope = {};
+    ubc_native::result_guard = {};
     ubc_native::reset_ingredient_inventory();
     ubc_native::initialize_end_compatibility();
   }
@@ -993,6 +1097,22 @@ bool has_event(const char* name, int detail = -1) {
     if (ev.name == name && (detail < 0 || ev.detail == detail))
       return true;
   return false;
+}
+
+unsigned count_events(const char* name, const char* needle = nullptr) {
+  unsigned n = 0;
+  for (const auto& ev : host.events)
+    if (ev.name == name && (!needle || ev.fields.find(needle) != std::string::npos))
+      ++n;
+  return n;
+}
+
+bool has_untested_event(const char* module_name, std::uint32_t size,
+                        const ubc::lhiver::Digest& digest) {
+  const std::string expected = std::string(",\"module\":\"") + module_name +
+                               "\",\"size\":" + std::to_string(size) + ",\"sha256\":\"" +
+                               hex_digest(digest) + "\",\"status\":\"untested\"";
+  return count_events("module_untested", expected.c_str()) == 1;
 }
 
 ubc::CraftingSnapshot make_snapshot(const ubc_native::Context& c,
@@ -1009,18 +1129,8 @@ ubc::CraftingSnapshot make_snapshot(const ubc_native::Context& c,
   return s;
 }
 
-// Execute one dialog-station prepare_ingredient_inventory scenario.
-ubc::InventoryPreparation
-run_dialog_unpack(const Files& files, bool is_dndr, const ModuleConfig& cfg,
-                  ubc::crafting_catalog::Station kind, ubc::crafting_catalog::RecipeId recipe_id,
-                  const std::vector<WorldFixture::ListedItem>& listed, const std::string& packed,
-                  WorldFixture* out_world = nullptr) {
-  WorldFixture wf(files, is_dndr, cfg, true, kind);
-  wf.set_inventory(listed, packed);
-  // Hand item required by station's bound_hands contract:
-  // Alchemy: flask in left hand (DNdR: 6906, L'Hiver: 16604).
-  // DNdR Anvil: ITMISWORDRAWHOT (6913) in left hand (or interact item) + hammer in right hand?
-  // Let's match exact bound_hands for each station!
+ubc::StationRecipeHands bind_dialog_hands(WorldFixture& wf, bool is_dndr,
+                                          ubc::crafting_catalog::Station kind) {
   ubc::StationRecipeHands hands{};
   hands.interact_item_known = true;
   hands.left_slot_known = true;
@@ -1069,6 +1179,18 @@ run_dialog_unpack(const Files& files, bool is_dndr, const ModuleConfig& cfg,
     }
   }
   wf.equip_extra_item(0x01302000, 999);
+  return hands;
+}
+
+// Execute one dialog-station prepare_ingredient_inventory scenario.
+ubc::InventoryPreparation
+run_dialog_unpack(const Files& files, bool is_dndr, const ModuleConfig& cfg,
+                  ubc::crafting_catalog::Station kind, ubc::crafting_catalog::RecipeId recipe_id,
+                  const std::vector<WorldFixture::ListedItem>& listed, const std::string& packed,
+                  WorldFixture* out_world = nullptr) {
+  WorldFixture wf(files, is_dndr, cfg, true, kind);
+  wf.set_inventory(listed, packed);
+  const auto hands = bind_dialog_hands(wf, is_dndr, kind);
   wf.activate();
   const auto c = ubc_native::context();
   CHECK(c.valid && c.kind == kind, "dialog context is bound for unpack test");
@@ -1140,7 +1262,8 @@ void test_befund_a_and_matrix(const Files& files) {
         run_dialog_unpack(files, true, plain_dndr, cat::Station::alchemy, dndr_alc, dndr_alc_inv,
                           "RING:1E,ITPL_HEALTH_HERB_01:5,QUEST:1", &wf);
     CHECK(r_alc == Result::prepared && host.calls.size() == 1 && wf.listed_amount(0) == 7 &&
-              wf.listed_amount(1) == 3 && wf.current_pack() == "RING:1E,QUEST:1",
+              wf.listed_amount(1) == 3 && wf.current_pack() == "RING:1E,QUEST:1" &&
+              count_events("module_untested") == 0,
           "DNdR alchemy without zBug/ZPE merges mixed ingredient via direct create_from_pack");
 
     const auto r_anv = run_dialog_unpack(files, true, plain_dndr, cat::Station::anvil, dndr_anv,
@@ -1207,100 +1330,158 @@ void test_befund_a_and_matrix(const Files& files) {
           "repeated call in same visit stays untouched");
   }
 
-  // --- Full module combination matrix in DNdR AND L'Hiver ---
+  // --- Full module combination matrix in DNdR AND L'Hiver (functional rule) ---
   struct Case {
     const char* name;
     ModuleConfig cfg;
     bool dndr_ok;
     bool lhiver_ok;
     int expected_reject_stage;
+    unsigned expected_untested;
   };
   const std::vector<Case> matrix{
       {"neither loaded",
        {ModState::absent, ModState::absent, ModState::verified, false, false},
        true,
-       false,
-       1},
+       true,
+       0,
+       0},
       {"only zBugFixes (unpatched)",
        {ModState::verified, ModState::absent, ModState::verified, false, false},
        true,
-       false,
-       1},
+       true,
+       0,
+       0},
       {"only zBugFixes (patched)",
        {ModState::verified, ModState::absent, ModState::verified, true, false},
        true,
-       false,
-       1},
+       true,
+       0,
+       0},
       {"only zParserExtender (unpatched)",
        {ModState::absent, ModState::verified, ModState::verified, false, false},
        true,
-       false,
-       1},
+       true,
+       0,
+       0},
       {"only zParserExtender (patched)",
        {ModState::absent, ModState::verified, ModState::verified, false, true},
        true,
-       false,
-       1},
+       true,
+       0,
+       0},
       {"both loaded (unpatched)",
        {ModState::verified, ModState::verified, ModState::verified, false, false},
        true,
        true,
+       0,
        0},
       {"both loaded (patched)",
        {ModState::verified, ModState::verified, ModState::verified, true, true},
        true,
        true,
+       0,
        0},
-      {"unknown zBugFixes alone (unpatched engine)",
-       {ModState::unknown, ModState::absent, ModState::verified, false, false},
-       false,
-       false,
+      {"unknown zBugFixes alone (unpatched)",
+       {ModState::unknown_hash, ModState::absent, ModState::verified, false, false},
+       true,
+       true,
+       0,
+       1},
+      {"unknown zBugFixes (patched, new size)",
+       {ModState::unknown_size, ModState::absent, ModState::verified, true, false},
+       true,
+       true,
+       0,
        1},
       {"unknown zBugFixes + verified ZPE",
-       {ModState::unknown, ModState::verified, ModState::verified, false, false},
-       false,
-       false,
+       {ModState::unknown_hash, ModState::verified, ModState::verified, true, true},
+       true,
+       true,
+       0,
        1},
-      {"unknown zParserExtender alone (unpatched engine)",
-       {ModState::absent, ModState::unknown, ModState::verified, false, false},
-       false,
-       false,
+      {"unknown zParserExtender alone (new size, patched)",
+       {ModState::absent, ModState::unknown_size, ModState::verified, false, true},
+       true,
+       true,
+       0,
        1},
       {"verified zBugFixes + unknown zParserExtender",
-       {ModState::verified, ModState::unknown, ModState::verified, false, false},
-       false,
-       false,
+       {ModState::verified, ModState::unknown_hash, ModState::verified, true, true},
+       true,
+       true,
+       0,
        1},
-      {"both unknown",
-       {ModState::unknown, ModState::unknown, ModState::verified, false, false},
-       false,
-       false,
-       1},
+      {"both unknown (patched)",
+       {ModState::unknown_hash, ModState::unknown_size, ModState::verified, true, true},
+       true,
+       true,
+       0,
+       2},
       {"DX7 (no g2a_avx2.dll)",
        {ModState::absent, ModState::absent, ModState::absent, false, false},
        true,
-       false,
-       1},
-      {"both + DX7 (no g2a_avx2.dll)",
-       {ModState::verified, ModState::verified, ModState::absent, false, false},
        true,
-       false,
-       10},
-      {"unknown g2a_avx2.dll",
-       {ModState::absent, ModState::absent, ModState::unknown, false, false},
-       false,
-       false,
-       10},
+       0,
+       0},
+      {"both + DX7 (no g2a_avx2.dll)",
+       {ModState::verified, ModState::verified, ModState::absent, true, true},
+       true,
+       true,
+       0,
+       0},
+      {"unknown g2a_avx2.dll (hash)",
+       {ModState::absent, ModState::absent, ModState::unknown_hash, false, false},
+       true,
+       true,
+       0,
+       1},
+      {"unknown g2a_avx2.dll (size)",
+       {ModState::absent, ModState::absent, ModState::unknown_size, false, false},
+       true,
+       true,
+       0,
+       1},
+      {"unknown shw32.dll (hash)",
+       {ModState::absent, ModState::absent, ModState::verified, false, false,
+        ModState::unknown_hash, ModState::verified},
+       true,
+       true,
+       0,
+       1},
+      {"unknown shw32.dll (size)",
+       {ModState::absent, ModState::absent, ModState::verified, false, false,
+        ModState::unknown_size, ModState::verified},
+       true,
+       true,
+       0,
+       1},
+      {"unknown msvcr100.dll (hash)",
+       {ModState::absent, ModState::absent, ModState::verified, false, false, ModState::verified,
+        ModState::unknown_hash},
+       true,
+       true,
+       0,
+       1},
+      {"unknown msvcr100.dll (size)",
+       {ModState::absent, ModState::absent, ModState::verified, false, false, ModState::verified,
+        ModState::unknown_size},
+       true,
+       true,
+       0,
+       1},
       {"patched create_from_pack while zBugFixes absent",
        {ModState::absent, ModState::absent, ModState::verified, true, false},
        false,
        false,
-       2},
+       2,
+       0},
       {"patched CreateItem/DoStack while ZPE absent",
        {ModState::absent, ModState::absent, ModState::verified, false, true},
        false,
        false,
-       5},
+       5,
+       0},
   };
 
   for (const auto& tc : matrix) {
@@ -1309,7 +1490,10 @@ void test_befund_a_and_matrix(const Files& files) {
                                         dndr_alc_inv, "ITPL_HEALTH_HERB_01:3");
     CHECK((r_da == Result::prepared) == tc.dndr_ok && host.calls.size() == (tc.dndr_ok ? 1u : 0u),
           (std::string("DNdR alchemy: ") + tc.name).c_str());
-    if (!tc.dndr_ok)
+    if (tc.dndr_ok)
+      CHECK(count_events("module_untested") == tc.expected_untested,
+            (std::string("DNdR alchemy module_untested count: ") + tc.name).c_str());
+    else
       CHECK(r_da == Result::untouched &&
                 has_event("ingredient_unpack_route_rejected", tc.expected_reject_stage),
             (std::string("DNdR alchemy rejection stage: ") + tc.name).c_str());
@@ -1339,6 +1523,9 @@ void test_befund_a_and_matrix(const Files& files) {
     CHECK((r_la == Result::prepared) == tc.lhiver_ok &&
               host.calls.size() == (tc.lhiver_ok ? 1u : 0u),
           (std::string("L'Hiver alchemy: ") + tc.name).c_str());
+    if (tc.lhiver_ok)
+      CHECK(count_events("module_untested") == tc.expected_untested,
+            (std::string("L'Hiver alchemy module_untested count: ") + tc.name).c_str());
 
     // L'Hiver Anvil
     const auto r_lanv = run_dialog_unpack(files, false, tc.cfg, cat::Station::anvil, lh_anv,
@@ -1348,68 +1535,285 @@ void test_befund_a_and_matrix(const Files& files) {
           (std::string("L'Hiver anvil: ") + tc.name).c_str());
   }
 
-  // --- Additional hard-rule guards: wrong image size, bad Union/CRT, busy animation mob ---
+  // --- Exact module_untested metadata check for each of the 5 foreign DLLs ---
   {
-    const ModuleConfig plain_dndr{ModState::absent, ModState::absent, ModState::verified};
-    for (const wchar_t* dll :
-         {L"ZBUGFIXES.DLL", L"zParserExtender.dll", L"shw32.dll", L"msvcr100.dll"}) {
-      WorldFixture wf(files, true, plain_dndr, true, cat::Station::alchemy);
+    struct ModCheck {
+      const char* log_name;
+      const wchar_t* wide_name;
+      ModuleConfig cfg;
+    };
+    const std::array<ModCheck, 5> per_mod{{
+        {"ZBUGFIXES.DLL",
+         L"ZBUGFIXES.DLL",
+         {ModState::unknown_size, ModState::absent, ModState::verified, true, false}},
+        {"zParserExtender.dll",
+         L"zParserExtender.dll",
+         {ModState::absent, ModState::unknown_size, ModState::verified, false, true}},
+        {"shw32.dll",
+         L"shw32.dll",
+         {ModState::absent, ModState::absent, ModState::verified, false, false,
+          ModState::unknown_size, ModState::verified}},
+        {"msvcr100.dll",
+         L"msvcr100.dll",
+         {ModState::absent, ModState::absent, ModState::verified, false, false, ModState::verified,
+          ModState::unknown_size}},
+        {"g2a_avx2.dll",
+         L"g2a_avx2.dll",
+         {ModState::absent, ModState::absent, ModState::unknown_size, false, false}},
+    }};
+    for (const bool is_dndr : {true, false}) {
+      for (const auto& mc : per_mod) {
+        const auto res = run_dialog_unpack(
+            files, is_dndr, mc.cfg, cat::Station::alchemy, is_dndr ? dndr_alc : lh_alc,
+            is_dndr ? dndr_alc_inv : lh_alc_inv, "ITPL_HEALTH_HERB_01:3");
+        const auto* entry = host.find_module(mc.wide_name);
+        CHECK(res == Result::prepared && entry &&
+                  has_untested_event(mc.log_name, entry->size, entry->digest) &&
+                  count_events("module_untested") == 1,
+              (std::string(is_dndr ? "DNdR " : "L'Hiver ") + mc.log_name +
+               " logs exact module_untested once")
+                  .c_str());
+      }
+    }
+  }
+
+  // --- Foreign entry hooks (E9, FF 25, EB->E9) into loaded module -> PASS ---
+  {
+    const ModuleConfig plain{ModState::absent, ModState::absent, ModState::verified};
+    for (const bool is_dndr : {true, false}) {
+      for (const unsigned hook_kind : {0u, 1u, 2u}) {
+        WorldFixture wf(files, is_dndr, plain, true, cat::Station::alchemy);
+        wf.set_inventory(is_dndr ? dndr_alc_inv : lh_alc_inv, "ITPL_HEALTH_HERB_01:3");
+        const auto hands = bind_dialog_hands(wf, is_dndr, cat::Station::alchemy);
+        // Load an arbitrary foreign plugin DLL (not on any hardcoded list).
+        wf.image.block(WorldFixture::foreign_base, 0x20000);
+        host.load_module(L"FOREIGN_PLUGIN.DLL", WorldFixture::foreign_base, 0x20000, {});
+        const std::uint32_t foreign_fn = WorldFixture::foreign_base + 0x4000;
+        if (hook_kind == 0) {
+          wf.image.patch_jmp(0x70f860, foreign_fn);
+        } else if (hook_kind == 1) {
+          constexpr std::uint32_t ptr_slot = WorldFixture::foreign_base + 0x2000;
+          wf.image.put(ptr_slot, foreign_fn);
+          wf.image.at(0x70f860, 6)[0] = 0xff;
+          wf.image.at(0x70f860, 6)[1] = 0x25;
+          wf.image.put(0x70f862, ptr_slot);
+        } else {
+          wf.image.at(0x70f860, 2)[0] = 0xeb;
+          wf.image.at(0x70f860, 2)[1] = static_cast<std::uint8_t>(-7);
+          wf.image.patch_jmp(0x70f860 - 5, foreign_fn);
+        }
+        // Also install a foreign entry hook on an engine complete function (0x7092c0)
+        // and on renderer WorldAddVob/WorldRemoveVob (0x7800c0, 0x780990).
+        wf.image.patch_jmp(0x7092c0, foreign_fn + 0x100);
+        wf.image.patch_jmp(0x7800c0, foreign_fn + 0x200);
+        wf.image.patch_jmp(0x780990, foreign_fn + 0x300);
+        wf.activate();
+        const auto c = ubc_native::context();
+        host.hands = hands;
+        host.snapshot = make_snapshot(c, is_dndr ? dndr_alc : lh_alc, hands);
+        const auto res = ubc_native::prepare_ingredient_inventory(c, host.snapshot);
+        CHECK(res == Result::prepared && host.calls.size() == 1 && wf.listed_amount(0) == 5,
+              "foreign entry hook (E9/FF25/EB->E9) into loaded executable module passes");
+      }
+    }
+  }
+
+  // --- Targets outside any loaded executable image -> REJECT ---
+  {
+    const ModuleConfig plain{ModState::absent, ModState::absent, ModState::verified};
+    constexpr std::uint32_t non_image = 0x01900000;
+    struct BadTarget {
+      const char* label;
+      int stage;
+      unsigned kind;
+    };
+    const std::array<BadTarget, 9> bad_targets{{
+        {"0x70f860+0x2c -> non-image", 2, 0},
+        {"0x70f860 E9 -> non-image", 2, 1},
+        {"0x70f860 FF25 -> non-image", 2, 2},
+        {"0x70f860 E9 -> non-executable PE header", 2, 3},
+        {"0x76fde0+159 -> non-image", 5, 4},
+        {"0x7926fc -> non-image", 5, 5},
+        {"0x82e30c IAT -> non-image", 5, 6},
+        {"0x83c758 vslot -> non-image", 7, 7},
+        {"0x7800c0 renderer hook -> non-image", 10, 8},
+    }};
+    for (const auto& bt : bad_targets) {
+      WorldFixture wf(files, true, plain, true, cat::Station::alchemy);
       wf.set_inventory(dndr_alc_inv, "ITPL_HEALTH_HERB_01:3");
-      wf.image.block(0x01300000, 0x340);
-      wf.image.put(0x01300000, ubc::hand_detail::item_vtable);
-      wf.image.put(0x01300000 + 4, 1);
-      wf.image.put(0x01300000 + 0x154, 1);
-      wf.image.put(0x01300000 + 0x158, ubc::mixed_hotsteel::item_multi);
-      wf.image.put(0x01300000 + 0x32c, 1);
-      wf.image.put(0x01300000 + 0x330, ubc::dndr::flask);
-      wf.image.put(WorldFixture::hero + 0x968, 0x01300000);
-      wf.image.put(WorldFixture::right_slot + 0x30, 0x01300000);
+      const auto hands = bind_dialog_hands(wf, true, cat::Station::alchemy);
+      wf.image.block(WorldFixture::foreign_base, 0x20000);
+      host.load_module(L"FOREIGN_PLUGIN.DLL", WorldFixture::foreign_base, 0x20000, {});
+      switch (bt.kind) {
+      case 0:
+        wf.image.patch_call(0x70f860 + 0x2c, non_image);
+        break;
+      case 1:
+        wf.image.patch_jmp(0x70f860, non_image);
+        break;
+      case 2: {
+        constexpr std::uint32_t slot = WorldFixture::foreign_base + 0x2000;
+        wf.image.put(slot, non_image);
+        wf.image.at(0x70f860, 6)[0] = 0xff;
+        wf.image.at(0x70f860, 6)[1] = 0x25;
+        wf.image.put(0x70f862, slot);
+        break;
+      }
+      case 3:
+        wf.image.patch_jmp(0x70f860, WorldFixture::foreign_base + 0x100);
+        break;
+      case 4:
+        wf.image.patch_call(0x76fde0 + 159, non_image);
+        break;
+      case 5:
+        wf.image.patch_call(0x7926fc, non_image);
+        break;
+      case 6:
+        wf.image.ensure_put(0x82e30c, non_image);
+        break;
+      case 7:
+        wf.image.ensure_put(0x83c758, non_image);
+        break;
+      case 8:
+        wf.image.patch_jmp(0x7800c0, non_image);
+        break;
+      }
       wf.activate();
-      ++host.loader_epoch;
-      ubc_native::end_compatibility_attempted = false;
-      if (_wcsicmp(dll, L"ZBUGFIXES.DLL") == 0)
-        host.load_module(L"ZBUGFIXES.DLL", WorldFixture::zbug_base,
-                         ubc::zbug_end_compat::zbug_image_size + 0x1000,
-                         ubc::zbug_end_compat::zbug_file_sha256);
-      else if (_wcsicmp(dll, L"zParserExtender.dll") == 0)
-        host.load_module(L"zParserExtender.dll", WorldFixture::zpe_base,
-                         xdep::parser_extender_size + 0x1000, xdep::parser_extender_sha256);
-      else if (_wcsicmp(dll, L"shw32.dll") == 0)
-        host.load_module(L"shw32.dll", WorldFixture::core_base,
-                         ubc::zbug_end_compat::union_image_size + 0x1000,
-                         ubc::zbug_end_compat::union_file_sha256);
-      else
-        host.load_module(L"msvcr100.dll", WorldFixture::crt_base, 0xbe000 + 0x1000,
-                         xdep::crt_sha256);
-      ubc_native::initialize_end_compatibility();
       const auto c = ubc_native::context();
-      ubc::StationRecipeHands hands{};
-      hands.interact_item_known = hands.left_slot_known = hands.right_slot_known = true;
-      hands.interact_item = 0x01300000;
-      hands.hands.right = {1, static_cast<int>(ubc::dndr::flask), 1, 0x01300000};
       host.hands = hands;
       host.snapshot = make_snapshot(c, dndr_alc, hands);
-      const auto r = ubc_native::prepare_ingredient_inventory(c, host.snapshot);
-      CHECK(r == Result::untouched && host.calls.empty() &&
-                has_event("ingredient_unpack_route_rejected", 1),
-            "wrong image size on any core or optional module rejects at stage 1");
+      const auto res = ubc_native::prepare_ingredient_inventory(c, host.snapshot);
+      CHECK(res == Result::untouched && host.calls.empty() &&
+                has_event("ingredient_unpack_route_rejected", bt.stage),
+            (std::string("non-image target rejected: ") + bt.label).c_str());
     }
-    // Animation route must reject if hero+0x964 is already bound to a mob.
-    {
-      WorldFixture wf(files, true, plain_dndr, false, cat::Station::forge);
-      wf.set_inventory({{ubc::dndr::forge::cold, 2, 1, ubc::mixed_hotsteel::item_multi | 1}},
-                       "ITMISWORDRAW:4");
-      wf.image.put(WorldFixture::hero + 0x964, WorldFixture::mob);
-      wf.activate();
-      auto c = ubc_native::context();
-      c.station = WorldFixture::mob;
-      c.kind = cat::Station::forge;
-      const auto r = ubc_native::prepare_animation_inventory(c, ubc::dndr::forge::smithy.items,
-                                                             [] { return true; });
-      CHECK(r == Result::original && host.calls.empty() &&
-                has_event("ingredient_unpack_route_rejected", 5),
-            "animation route rejects occupied hero+0x964 at stage 5");
+  }
+
+  // --- Simulated balance mismatch -> uncertain, warning/lock, unlock after load ---
+  {
+    const ModuleConfig unknown_all{ModState::unknown_hash, ModState::unknown_size,
+                                   ModState::unknown_hash, true, true};
+    for (const bool is_dndr : {true, false}) {
+      for (const auto fault :
+           {BalanceFault::short_merge, BalanceFault::corrupt_other, BalanceFault::leftover_token}) {
+        WorldFixture wf(files, is_dndr, unknown_all, true, cat::Station::alchemy);
+        const auto& inv = is_dndr ? dndr_alc_inv : lh_alc_inv;
+        const auto rec_id = is_dndr ? dndr_alc : lh_alc;
+        wf.set_inventory(inv, "RING:1E,ITPL_HEALTH_HERB_01:3,QUEST:1");
+        const auto hands = bind_dialog_hands(wf, is_dndr, cat::Station::alchemy);
+        wf.activate();
+        host.balance_fault = fault;
+        const auto c = ubc_native::context();
+        host.hands = hands;
+        host.snapshot = make_snapshot(c, rec_id, hands);
+        const auto res = ubc_native::prepare_ingredient_inventory(c, host.snapshot);
+        CHECK(res == Result::uncertain && host.calls.size() == 1,
+              "simulated balance mismatch after unpack yields Result::uncertain");
+        ubc_native::result_guard.fail(ubc::CraftingResultIssue::inventory_unpack);
+        CHECK(ubc_native::result_guard.unpack_locked() &&
+                  !ubc_native::result_guard.permits_next() &&
+                  ubc_native::result_guard.issue() == ubc::CraftingResultIssue::inventory_unpack,
+              "Result::uncertain locks batch crafting until save load");
+        // Repeated attempt before save load remains uncertain and makes no additional call.
+        const auto again = ubc_native::prepare_ingredient_inventory(c, host.snapshot);
+        CHECK(again == Result::uncertain && host.calls.size() == 1,
+              "locked visit refuses further unpack calls before save load");
+        // Simulate save load: unlocks guard and resets visit state.
+        ubc_native::result_guard.inventory_loaded();
+        ubc_native::reset_ingredient_inventory();
+        CHECK(!ubc_native::result_guard.unpack_locked() && ubc_native::result_guard.permits_next(),
+              "save load clears unpack lock");
+        // Clean inventory after load succeeds again.
+        host.balance_fault = BalanceFault::none;
+        wf.set_inventory(inv, "RING:1E,ITPL_HEALTH_HERB_01:3,QUEST:1");
+        const auto recovered = ubc_native::prepare_ingredient_inventory(c, host.snapshot);
+        CHECK(recovered == Result::prepared && host.calls.size() == 2 && wf.listed_amount(0) == 5,
+              "unpack succeeds again after save load and clean inventory");
+      }
     }
+  }
+
+  // --- Module loaded between first check and call ---
+  {
+    // Case A: absent at startup initialize_end_compatibility(), loaded before station call.
+    const ModuleConfig plain{ModState::absent, ModState::absent, ModState::verified};
+    WorldFixture wf(files, false, plain, true, cat::Station::alchemy);
+    wf.set_inventory(lh_alc_inv, "ITPL_HEALTH_HERB_01:3");
+    const auto hands = bind_dialog_hands(wf, false, cat::Station::alchemy);
+    wf.activate(); // initialize_end_compatibility() runs with ZBUGFIXES.DLL absent
+    CHECK(!ubc_native::end_zbug_module.observed() && count_events("module_untested") == 0,
+          "absent zBugFixes at startup is not latched");
+    // Now load an unknown ZBUGFIXES.DLL and patch 0x70f860+0x2c before prepare_ingredient_inventory.
+    files.zbug.load(wf.image, WorldFixture::zbug_base);
+    auto new_digest = ubc::zbug_end_compat::zbug_file_sha256;
+    new_digest[0] ^= 0x55;
+    const auto new_size = ubc::zbug_end_compat::zbug_image_size + 0x1000;
+    resize_pe_image(wf.image, WorldFixture::zbug_base, new_size);
+    host.load_module(L"ZBUGFIXES.DLL", WorldFixture::zbug_base, new_size, new_digest);
+    wf.image.patch_call(0x70f860 + 0x2c, WorldFixture::zbug_base + 0x12340);
+    const auto c = ubc_native::context();
+    host.hands = hands;
+    host.snapshot = make_snapshot(c, lh_alc, hands);
+    const auto res = ubc_native::prepare_ingredient_inventory(c, host.snapshot);
+    CHECK(res == Result::prepared && host.calls.size() == 1 &&
+              has_untested_event("ZBUGFIXES.DLL", new_size, new_digest),
+          "late-loaded module between startup check and call is observed and passes");
+  }
+  {
+    // Case B: absent at stage 1 of bind_ingredient, loaded mid-check before stage 9 -> rejects
+    // at stage 9 with 0 calls, then next fresh call observes it consistently and passes.
+    const ModuleConfig plain{ModState::absent, ModState::absent, ModState::verified};
+    WorldFixture wf(files, true, plain, true, cat::Station::alchemy);
+    wf.set_inventory(dndr_alc_inv, "ITPL_HEALTH_HERB_01:3");
+    const auto hands = bind_dialog_hands(wf, true, cat::Station::alchemy);
+    wf.activate();
+    static WorldFixture* active_wf = nullptr;
+    static const Files* active_files = nullptr;
+    static ubc::lhiver::Digest late_digest{};
+    active_wf = &wf;
+    active_files = &files;
+    late_digest = ubc::zbug_end_compat::zbug_file_sha256;
+    late_digest[0] ^= 0x77;
+    host.on_copy = [](std::uint32_t addr, std::size_t) {
+      if (addr == 0x7800c0) {
+        host.on_copy = nullptr;
+        active_files->zbug.load(active_wf->image, WorldFixture::zbug_base);
+        host.load_module(L"ZBUGFIXES.DLL", WorldFixture::zbug_base,
+                         ubc::zbug_end_compat::zbug_image_size, late_digest);
+      }
+    };
+    const auto c = ubc_native::context();
+    host.hands = hands;
+    host.snapshot = make_snapshot(c, dndr_alc, hands);
+    const auto mid_res = ubc_native::prepare_ingredient_inventory(c, host.snapshot);
+    CHECK(mid_res == Result::untouched && host.calls.empty() &&
+              has_event("ingredient_unpack_route_rejected", 9),
+          "module loaded mid-verification is caught by stage-9 stability check");
+    // Fresh call after the module finished loading now succeeds cleanly.
+    ubc_native::leave_ingredient_inventory();
+    const auto retry_res = ubc_native::prepare_ingredient_inventory(c, host.snapshot);
+    CHECK(
+        retry_res == Result::prepared && host.calls.size() == 1 &&
+            has_untested_event("ZBUGFIXES.DLL", ubc::zbug_end_compat::zbug_image_size, late_digest),
+        "fresh call after mid-check module load passes with single module_untested");
+  }
+
+  // --- Occupied animation mob guard remains intact ---
+  {
+    const ModuleConfig plain_dndr{ModState::absent, ModState::absent, ModState::verified};
+    WorldFixture wf(files, true, plain_dndr, false, cat::Station::forge);
+    wf.set_inventory({{ubc::dndr::forge::cold, 2, 1, ubc::mixed_hotsteel::item_multi | 1}},
+                     "ITMISWORDRAW:4");
+    wf.image.put(WorldFixture::hero + 0x964, WorldFixture::mob);
+    wf.activate();
+    auto c = ubc_native::context();
+    c.station = WorldFixture::mob;
+    c.kind = cat::Station::forge;
+    const auto r = ubc_native::prepare_animation_inventory(c, ubc::dndr::forge::smithy.items,
+                                                           [] { return true; });
+    CHECK(r == Result::original && host.calls.empty() &&
+              has_event("ingredient_unpack_route_rejected", 5),
+          "animation route rejects occupied hero+0x964 at stage 5");
   }
 }
 } // namespace unpack_host

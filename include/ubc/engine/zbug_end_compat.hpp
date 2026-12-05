@@ -32,8 +32,13 @@ struct Module {
   bool (*executable_page)(std::uint32_t base,std::uint32_t target) noexcept=nullptr;
 };
 // The two-bit pre-debit trusts the loaded plugin from the first forward.
-// All other order paths continue to use the fixed compatibility profile.
-struct Binding {Module zbug{},union_core{};bool cooling_predebit=false;};
+// When executable_target is set, callers verify foreign hooks functionally
+// against loaded executable module images instead of pinning foreign hashes.
+struct Binding {
+  Module zbug{}, union_core{};
+  bool cooling_predebit = false;
+  bool (*executable_target)(std::uint32_t target) noexcept = nullptr;
+};
 enum class Issue {none,binding,range,unreadable,changed,pe,call,imports,dispatch,code_hash};
 struct Verification {bool valid=false;Issue issue=Issue::none;std::uint32_t call_target=0,original_target=0;};
 struct CodeRange {
@@ -79,6 +84,39 @@ inline bool forwards_to(const Module& m,std::uint32_t target) noexcept {
 }
 inline bool cooling_forward(const Binding& b,std::uint32_t target) noexcept {
   return b.cooling_predebit&&(forwards_to(b.zbug,target)||forwards_to(b.union_core,target));
+}
+inline bool resolve_entry_hook(const ReadOnlyMemory& mem,std::uint32_t entry,
+    bool (*executable_target)(std::uint32_t) noexcept,std::uint32_t& target) noexcept {
+  target=0;
+  if(!executable_target||!range(entry,5))return false;
+  const auto read_jump=[&](std::uint32_t at,std::uint32_t& out) noexcept -> bool {
+    std::array<std::uint8_t,5> a{},b{};
+    if(!range(at,a.size())||!mem.copy(at,a.data(),a.size())||
+       !mem.copy(at,b.data(),b.size())||a!=b)return false;
+    if(a[0]==0xe9){
+      out=at+5u+u32(a.data()+1);
+      return executable_target(out);
+    }
+    if(a[0]==0xff&&a[1]==0x25){
+      std::array<std::uint8_t,6> ia{},ib{};
+      if(!range(at,ia.size())||!mem.copy(at,ia.data(),ia.size())||
+         !mem.copy(at,ib.data(),ib.size())||ia!=ib)return false;
+      const auto slot=u32(ia.data()+2);
+      std::array<std::uint8_t,4> pa{},pb{};
+      if(!range(slot,4)||!mem.copy(slot,pa.data(),4)||!mem.copy(slot,pb.data(),4)||pa!=pb)
+        return false;
+      out=u32(pa.data());
+      return executable_target(out);
+    }
+    return false;
+  };
+  if(read_jump(entry,target))return true;
+  std::array<std::uint8_t,2> sa{},sb{};
+  if(!mem.copy(entry,sa.data(),2)||!mem.copy(entry,sb.data(),2)||sa!=sb||sa[0]!=0xeb)return false;
+  const auto hop=static_cast<std::int64_t>(entry)+2+static_cast<std::int8_t>(sa[1]);
+  if(hop<=0||hop>UINT32_MAX)return false;
+  const auto next=static_cast<std::uint32_t>(hop);
+  return executable_target(next)&&read_jump(next,target);
 }
 inline Verification fail(Issue issue) noexcept {return {false,issue,0,0};}
 inline Verification okay() noexcept {return {true,Issue::none,0,0};}

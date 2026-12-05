@@ -176,7 +176,10 @@ verify_range(const ReadOnlyMemory& memory, const CodeRange& wanted, const Instal
       if (!compatibility || first[offset] != 0xe8)
         return {false, PathIssue::compatibility};
       const auto target = z::call_address + 5u + u32(first.data() + offset + 1);
-      if (compatibility->cooling_predebit) {
+      if (compatibility->executable_target) {
+        if (!compatibility->executable_target(target))
+          return {false, PathIssue::compatibility};
+      } else if (compatibility->cooling_predebit) {
         if (!z::detail::cooling_forward(*compatibility, target))
           return {false, PathIssue::compatibility};
       } else {

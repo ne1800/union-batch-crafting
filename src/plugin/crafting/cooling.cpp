@@ -6,19 +6,12 @@ int __fastcall observe_destroy(void*, void*, void*);
 std::uint64_t __cdecl cool_remove_before(void*, const rcall::Invocation&);
 void __cdecl cool_remove_after(void*, const rcall::Invocation&, std::uint64_t, std::uint32_t);
 ubc::alchemy_flask_runtime::NativeCodePolicy cool_native_policy(bool predebit = false) noexcept {
-  ubc::alchemy_flask_runtime::NativeCodePolicy policy;
-  if (predebit) {
-    const auto* plugins = end_compatibility(true);
-    if (plugins)
-      return {ubc::alchemy_flask_runtime::NativeCodeMode::cooling_predebit, plugins->zbug,
-              plugins->union_core};
-  }
-  if (end_zbug_module.current()) {
-    policy.mode = ubc::alchemy_flask_runtime::NativeCodeMode::known_zbug_remove_site;
-    policy.zbug = {end_zbug_module.base(), end_zbug_module.image_size(), end_zbug_module.digest(),
-                   true};
-  }
-  return policy;
+  const auto* plugins = end_compatibility(predebit);
+  if (plugins)
+    return {predebit ? ubc::alchemy_flask_runtime::NativeCodeMode::cooling_predebit
+                     : ubc::alchemy_flask_runtime::NativeCodeMode::known_zbug_remove_site,
+            plugins->zbug, plugins->union_core, plugins->executable_target};
+  return {};
 }
 cpath::OwnedPatches cool_owned_patches() noexcept {
   cpath::OwnedPatches owned;
@@ -420,7 +413,7 @@ bool inspect_cool_boundary(cpre::reader::Phase phase, cpre::reader::Input& input
   group(Gate::modules);
   k.flag("module.engine", cool_engine_current());
   k.flag("module.plugins", end_compatibility(true) != nullptr);
-  k.flag("module.zpe", extra_zpe_module.current());
+  k.flag("module.zpe", extra_zpe_module.observed() || !GetModuleHandleW(L"zParserExtender.dll"));
   k.flag("module.crt", extra_crt_module.current());
   group(Gate::hooks);
   k.flag("hooks.writer", scope && bc::writer_undisturbed(*scope));

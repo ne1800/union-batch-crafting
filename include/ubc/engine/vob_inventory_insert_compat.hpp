@@ -11,7 +11,10 @@ namespace ubc::vob_inventory_insert_compat {
 namespace vob=vob_locator_compat;
 namespace zbug=zbug_end_compat;
 using Module=zbug::Module;
-struct Binding {Module locator{},union_core{};};
+struct Binding {
+  Module locator{}, union_core{};
+  bool (*executable_target)(std::uint32_t target) noexcept = nullptr;
+};
 inline constexpr auto locator_profile=vob::module_profiles[0];
 inline constexpr auto union_profile=vob::module_profiles[3];
 inline constexpr std::uint32_t slot_address=0x83c758,original_target=0x70c730,
@@ -23,7 +26,7 @@ inline constexpr zbug::CodeRange wrapper{wrapper_rva,91,
 inline constexpr auto resolver=zbug::union_code[0];
 inline constexpr auto original=bow_item_code::ranges[9];
 static_assert(original.address==original_target&&original.length==573,"konkreter originaler Insertkoerper");
-enum class Route {none,original,vob_direct};
+enum class Route {none,original,vob_direct,functional};
 enum class Issue {none,binding,slot,range,unreadable,changed,header,code,imports,record};
 struct Verification {
   bool valid=false;Issue issue=Issue::none;std::uint32_t address=0;
@@ -85,7 +88,10 @@ inline Verification capture(const ReadOnlyMemory& m,const Binding& b,Snapshot& s
   if(!m.copy(slot_address,s.slot.data(),s.slot.size()))return fail(Issue::unreadable,slot_address);
   const auto target=vob::detail::u32(s.slot.data());
   if(target==original_target)s.route=Route::original;
-  else {
+  else if(b.executable_target){
+    if(!b.executable_target(target))return fail(Issue::slot,slot_address);
+    s.route=Route::functional;
+  } else {
     if(!binding_valid(b))return fail(Issue::binding,slot_address);
     if(target!=b.locator.base+wrapper_rva)return fail(Issue::slot,slot_address);
     s.route=Route::vob_direct;s.locator_base=b.locator.base;s.union_base=b.union_core.base;
@@ -104,10 +110,16 @@ inline Verification capture(const ReadOnlyMemory& m,const Binding& b,Snapshot& s
   }
   Verification out;out.valid=true;return out;
 }
-inline Verification validate(Snapshot& s,const Binding& b) noexcept {
+inline Verification validate(const ReadOnlyMemory& live,Snapshot& s,const Binding& b) noexcept {
   const auto m=s.memory();const vob::Region engine{vob::Module::engine,original.address-vob::engine_base,
     original.length,original.digest};
-  if(vob::detail::region(m,{},engine)!=vob::Issue::none)return fail(Issue::code,original.address);
+  if(vob::detail::region(m,{},engine)!=vob::Issue::none){
+    std::uint32_t hook_target=0;
+    if(!b.executable_target||
+       !zbug::detail::resolve_entry_hook(live,original.address,b.executable_target,hook_target))
+      return fail(Issue::code,original.address);
+    if(s.route==Route::original)s.route=Route::functional;
+  }
   if(s.route==Route::vob_direct){
     if(vob::detail::header(m,s.locator_base,locator_profile)!=vob::Issue::none)return fail(Issue::header,s.locator_base);
     if(vob::detail::header(m,s.union_base,union_profile)!=vob::Issue::none)return fail(Issue::header,s.union_base);
@@ -141,7 +153,7 @@ inline Verification verify(const ReadOnlyMemory& memory,const Binding* binding=n
   const Binding held=binding?*binding:Binding{};Verification first{};
   for(unsigned pass=0;pass<2;++pass){
     detail::Snapshot snapshot;auto result=detail::capture(memory,held,snapshot);if(!result.valid)return result;
-    result=detail::validate(snapshot,held);if(!result.valid)return result;
+    result=detail::validate(memory,snapshot,held);if(!result.valid)return result;
     if(pass&&!same(first,result))return detail::fail(Issue::changed,slot_address);
     first=result;
   }

@@ -70,17 +70,19 @@ namespace detail {
 inline bool separate_modules(const Input& in) noexcept {
   for (const auto* m : {&in.modules.zbug, &in.modules.union_core, &in.modules.parser_extender,
                         &in.modules.runtime_crt})
-    if (zbug_end_compat::detail::overlaps(m->base, m->image_size, in.renderer.base,
+    if (m->mapping_verified && in.renderer.mapping_verified &&
+        zbug_end_compat::detail::overlaps(m->base, m->image_size, in.renderer.base,
                                           in.renderer.image_size))
       return false;
-  if (in.inventory_insert.locator.base) {
+  if (in.inventory_insert.locator.base && in.inventory_insert.locator.mapping_verified) {
     const auto& locator = in.inventory_insert.locator;
     for (const auto* m : {&in.modules.zbug, &in.modules.union_core, &in.modules.parser_extender,
                           &in.modules.runtime_crt})
-      if (zbug_end_compat::detail::overlaps(m->base, m->image_size, locator.base,
-                                            locator.image_size))
+      if (m->mapping_verified && zbug_end_compat::detail::overlaps(
+                                     m->base, m->image_size, locator.base, locator.image_size))
         return false;
-    if (zbug_end_compat::detail::overlaps(in.renderer.base, in.renderer.image_size, locator.base,
+    if (in.renderer.mapping_verified &&
+        zbug_end_compat::detail::overlaps(in.renderer.base, in.renderer.image_size, locator.base,
                                           locator.image_size))
       return false;
   }
@@ -332,7 +334,7 @@ private:
     }
     std::uint32_t game = 0;
     if (!native::detail::word(memory, selection_abi::game_pointer, 0, game) ||
-        !bow_item_runtime::detail::output_route(memory, game))
+        !bow_item_runtime::detail::output_route(memory, game, in.modules.executable_target))
       return out;
     const alchemy_flask_debit::Context context{
         out.key.generation, out.key.thread, lhiver::game_parser, game,
@@ -349,7 +351,8 @@ private:
         out.failed_address = out.modules.code.address;
         return out;
       }
-      const auto external = code::verify_externals(memory, lhiver::game_parser);
+      const auto external =
+          code::verify_externals(memory, lhiver::game_parser, in.modules.executable_target);
       if (!external.verified) {
         out.issue = Issue::externals;
         out.failed_address = external.address;
@@ -369,7 +372,7 @@ private:
       out.unpack = common->unpack;
     } else {
       for (const auto checked :
-           {native::verify_engine_parts(memory),
+           {native::verify_engine_parts(memory, in.modules.executable_target),
             native::verify_grind_routed_code(memory, in.modules, out.key, in.inventory_insert,
                                              &out.inventory_insert, &out.unpack)})
         if (!checked.verified) {
@@ -377,7 +380,7 @@ private:
           out.failed_address = checked.address;
           return out;
         }
-      out.renderer = renderer::verify_forwarding(memory, in.renderer);
+      out.renderer = renderer::verify_forwarding(memory, in.renderer, in.modules.executable_target);
       if (!out.renderer.verified) {
         out.issue = Issue::renderer_path;
         return out;
@@ -462,7 +465,8 @@ private:
     const auto pool_after = native::read_pool_allocations(memory, allocations);
     const auto world_after = native::read_world_values(memory, world_request, pool_after);
     const auto modules_after = code::observe_modules(memory, in.modules, context);
-    const auto renderer_after = renderer::verify_forwarding(memory, in.renderer);
+    const auto renderer_after =
+        renderer::verify_forwarding(memory, in.renderer, in.modules.executable_target);
     const auto guild_after = read_grind_guild_for_preview(memory, lhiver::game_parser, out.key);
     vob_inventory_insert_compat::Verification insert_after;
     grind_zbug_unpack::Verification unpack_after;
@@ -477,9 +481,11 @@ private:
         !bow_item_runtime::detail::same_module_evidence(out.modules, modules_after) ||
         !renderer::same(out.renderer, renderer_after) || !guild_after.known() ||
         !grind_guild_snapshot_detail::same(out.physical, guild_after) ||
-        !bow_item_runtime::detail::output_route(memory, game) ||
-        !code::verify_externals(memory, lhiver::game_parser).verified ||
-        !native::verify_engine_parts(memory).verified || !routed_after.verified ||
+        !bow_item_runtime::detail::output_route(memory, game, in.modules.executable_target) ||
+        !code::verify_externals(memory, lhiver::game_parser, in.modules.executable_target)
+             .verified ||
+        !native::verify_engine_parts(memory, in.modules.executable_target).verified ||
+        !routed_after.verified ||
         !vob_inventory_insert_compat::same(out.inventory_insert, insert_after) ||
         !grind_zbug_unpack::same(out.unpack, unpack_after)) {
       out.issue = Issue::changed;

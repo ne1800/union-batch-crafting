@@ -21,13 +21,15 @@ public:
                bool retain_untested = false) noexcept {
     if (attempted_)
       return false;
-    attempted_ = true;
     owner_ = GetCurrentThreadId();
     if (!name || !*name || !image_size || image_size > 64u * 1024u * 1024u)
       return false;
     HMODULE loaded = nullptr;
     if (!GetModuleHandleExW(0, name, &loaded))
       return false;
+    // Only latch after the loader confirms the module is mapped, so a module
+    // loaded after an earlier probe can still be pinned and audited later.
+    attempted_ = true;
     module_ = loaded;
     const auto length = GetModuleFileNameW(module_, path_.data(), static_cast<DWORD>(path_.size()));
     bool good = length && length < path_.size();
@@ -93,6 +95,34 @@ public:
     return access == PAGE_EXECUTE || access == PAGE_EXECUTE_READ ||
            access == PAGE_EXECUTE_READWRITE || access == PAGE_EXECUTE_WRITECOPY;
   }
+  static bool executable_image_target(std::uint32_t target) noexcept {
+    if (!target)
+      return false;
+    const auto* address = reinterpret_cast<const void*>(static_cast<std::uintptr_t>(target));
+    MEMORY_BASIC_INFORMATION page{};
+    if (VirtualQuery(address, &page, sizeof(page)) != sizeof(page) || page.Type != MEM_IMAGE ||
+        page.State != MEM_COMMIT || (page.Protect & PAGE_GUARD))
+      return false;
+    const auto access = page.Protect & 0xff;
+    const bool exec = access == PAGE_EXECUTE || access == PAGE_EXECUTE_READ ||
+                      access == PAGE_EXECUTE_READWRITE || access == PAGE_EXECUTE_WRITECOPY;
+    if (!exec)
+      return false;
+    HMODULE loaded = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+                            reinterpret_cast<LPCWSTR>(address), &loaded) ||
+        !loaded)
+      return false;
+    const bool match = page.AllocationBase == reinterpret_cast<void*>(loaded);
+    FreeLibrary(loaded);
+    return match;
+  }
+  bool mark_untested_logged() noexcept {
+    if (!observed() || tested_ || untested_logged_)
+      return false;
+    untested_logged_ = true;
+    return true;
+  }
   bool observed() const noexcept {
     if (!valid_ || !module_ || file_ == INVALID_HANDLE_VALUE || owner_ != GetCurrentThreadId() ||
         mapped_size() != image_size_)
@@ -108,7 +138,7 @@ public:
   lhiver::Digest digest() const noexcept { return valid_ ? digest_ : lhiver::Digest{}; }
 
 private:
-  bool attempted_ = false, valid_ = false, tested_ = false;
+  bool attempted_ = false, valid_ = false, tested_ = false, untested_logged_ = false;
   HMODULE module_ = nullptr;
   HANDLE file_ = INVALID_HANDLE_VALUE;
   DWORD owner_ = 0;

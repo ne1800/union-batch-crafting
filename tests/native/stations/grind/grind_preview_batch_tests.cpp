@@ -1870,6 +1870,109 @@ void resting_frame_isolation() {
     run_capture(false, false, use_pages);
   }
 }
+void frame_owner_and_pool_source_guards() {
+  // 1. Single active ReadSet frame owner and safe out-of-order destruction.
+  {
+    Image image_a, image_b;
+    fill(image_a, 0x1000, 16);
+    fill(image_b, 0x1000, 16);
+    static ubc::ReadOnlyMemory raw_a{}, raw_b{};
+    raw_a = image_a.memory();
+    raw_b = image_b.memory();
+    const ubc::ReadOnlyMemory source_a{
+        raw_a.context,
+        raw_a.read,
+        nullptr,
+        []() noexcept -> const ubc::ReadOnlyMemory* { return &raw_a; },
+        nullptr,
+        [](std::uint32_t, std::uint32_t) noexcept -> const ubc::ReadOnlyMemory* { return &raw_a; }};
+    const ubc::ReadOnlyMemory source_b{
+        raw_b.context,
+        raw_b.read,
+        nullptr,
+        []() noexcept -> const ubc::ReadOnlyMemory* { return &raw_b; },
+        nullptr,
+        [](std::uint32_t, std::uint32_t) noexcept -> const ubc::ReadOnlyMemory* { return &raw_b; }};
+    Frames frame;
+    auto ledger_a = std::make_unique<Ledger>();
+    auto ledger_b = std::make_unique<Ledger>();
+    std::uint32_t word = 0;
+    check(ledger_a->begin(source_a, frame.source(), frame.value, 7),
+          "first ReadSet acquires thread-local frame owner");
+    check(!ledger_b->begin(source_b, frame.source(), frame.value, 7) &&
+              ledger_b->issue() == batch::Issue::reentry,
+          "concurrent second ReadSet rejects instead of stealing active frame owner");
+    const auto mem_a = ledger_a->memory();
+    const auto* fi_a = mem_a.frame_instances ? mem_a.frame_instances() : nullptr;
+    check(fi_a != nullptr && fi_a->copy(0x1000, &word, 4) && ledger_a->freeze(),
+          "original active ReadSet retains frame ownership after rejected second begin");
+    const auto* fi_a2 = mem_a.frame_instances ? mem_a.frame_instances() : nullptr;
+    check(fi_a2 != nullptr && fi_a2->copy(0x1000, &word, 4) && ledger_a->seal() &&
+              ledger_a->published(),
+          "original active ReadSet replays and seals cleanly");
+    // Destroy out-of-order (a before b) and confirm no dangling pointer blocks a fresh owner.
+    ledger_a.reset();
+    ledger_b.reset();
+    auto ledger_c = std::make_unique<Ledger>();
+    check(ledger_c->begin(source_a, frame.source(), frame.value, 7),
+          "fresh ReadSet acquires frame owner cleanly after out-of-order teardown");
+    // Destroy ledger_c while still actively recording (before seal) and ensure cleanup releases it.
+    ledger_c.reset();
+    auto ledger_d = std::make_unique<Ledger>();
+    check(ledger_d->begin(source_b, frame.source(), frame.value, 7) &&
+              ledger_d->memory().copy(0x1000, &word, 4) && ledger_d->freeze() &&
+              ledger_d->memory().copy(0x1000, &word, 4) && ledger_d->seal() &&
+              ledger_d->published(),
+          "destroying an active ReadSet before seal releases frame ownership cleanly");
+  }
+  // 2. frame_pool_source_ single-slot guard rejects diverging non-null pool sources.
+  {
+    Image image_a, image_b;
+    fill(image_a, 0x2000, 16);
+    fill(image_b, 0x2000, 16);
+    static ubc::ReadOnlyMemory raw_a{}, raw_b{};
+    raw_a = image_a.memory();
+    raw_b = image_b.memory();
+    const ubc::ReadOnlyMemory diverging{
+        raw_a.context,
+        raw_a.read,
+        nullptr,
+        nullptr,
+        nullptr,
+        [](std::uint32_t pool, std::uint32_t) noexcept -> const ubc::ReadOnlyMemory* {
+          if (pool == 1)
+            return nullptr;
+          if (pool == 2)
+            return &raw_a;
+          if (pool == 3)
+            return &raw_a;
+          return &raw_b;
+        }};
+    Frames frame;
+    auto ledger = std::make_unique<Ledger>();
+    std::uint32_t word = 0;
+    check(ledger->begin(diverging, frame.source(), frame.value, 7),
+          "pool source guard recording starts");
+    const auto m = ledger->memory();
+    check(m.frame_pool(1, 1) == nullptr, "null pool probe is tolerated without poisoning slot");
+    const auto* p2 = m.frame_pool(2, 1);
+    const auto* p3 = m.frame_pool(3, 1);
+    check(p2 != nullptr && p3 != nullptr && p2->copy(0x2000, &word, 4) &&
+              p3->copy(0x2004, &word, 4),
+          "identical pool sources share the single frame_pool_source_ slot");
+    check(ledger->freeze() && m.frame_pool(2, 1)->copy(0x2000, &word, 4) &&
+              m.frame_pool(3, 1)->copy(0x2004, &word, 4) && ledger->seal() && ledger->published(),
+          "consistent pool probes replay and seal cleanly");
+    check(ledger->begin(diverging, frame.source(), frame.value, 7),
+          "diverging pool source recording starts");
+    const auto m2 = ledger->memory();
+    check(m2.frame_pool(2, 1) != nullptr && m2.frame_pool(2, 1)->copy(0x2000, &word, 4),
+          "first non-null pool source binds frame_pool_source_");
+    check(m2.frame_pool(4, 1) == nullptr && ledger->issue() == batch::Issue::scope &&
+              !ledger->freeze() && !ledger->published(),
+          "diverging second non-null pool source is rejected with Issue::scope");
+  }
+}
 }
 int main(int argc, char** argv) {
   using namespace preview_test;
@@ -1883,6 +1986,7 @@ int main(int argc, char** argv) {
   private_read_gates();
   grouped_source_reads();
   resting_frame_isolation();
+  frame_owner_and_pool_source_guards();
   static_assert(sizeof(batch::Reader) <= 768u * 1024u,
                 "fixed preview reader including both result copies stays below 768 KiB");
   static_assert(sizeof(std::optional<batch::Reader>) + sizeof(batch::Publication) <= 896u * 1024u,

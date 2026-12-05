@@ -546,7 +546,12 @@ inline void engine(const ReadOnlyMemory& m, const Input& q, check::Checks& check
   const auto pe = dep::detail::pe(m, q.engine, 0x3f966d87, 0x400000, !q.engine_sites_verified);
   checks.equal("engine.pe", 0, static_cast<int>(pe.issue));
   for (const auto& range : profile::engine) {
-    const zbug_end_compat::Binding plugins{q.modules.zbug, q.modules.union_core, true};
+    const zbug_end_compat::Binding plugins{q.modules.zbug, q.modules.union_core, true,
+                                           q.modules.executable_target};
+    const auto target_ok = [&](std::uint32_t target) noexcept {
+      return plugins.executable_target ? plugins.executable_target(target)
+                                       : zbug_end_compat::detail::cooling_forward(plugins, target);
+    };
     bool valid = range.address == profile::object_created.address
                      ? object_created_code(m)
                      : dep::detail::plain(m, range).valid;
@@ -554,15 +559,13 @@ inline void engine(const ReadOnlyMemory& m, const Input& q, check::Checks& check
       // An Entry-JMP leaves _strcmp entirely.
       std::array<std::uint8_t, 5> entry{};
       valid = m.copy(range.address, entry.data(), entry.size()) && entry[0] == 0xe9 &&
-              zbug_end_compat::detail::cooling_forward(
-                  plugins, range.address + 5 + rs::detail::u32(entry.data() + 1));
+              target_ok(range.address + 5 + rs::detail::u32(entry.data() + 1));
     } else if (!valid && range.address == 0x7d0bbc) {
       // In the RTTI comparison only the call at +45 is replaced.
       std::uint32_t displacement = 0;
       bool patched = false;
       constexpr auto next = 0x7d0beeu;
-      valid = word(m, next - 4, 0, displacement) &&
-              zbug_end_compat::detail::cooling_forward(plugins, next + displacement) &&
+      valid = word(m, next - 4, 0, displacement) && target_ok(next + displacement) &&
               dep::detail::patched_call(m, range, 45, 0x7d5940, next + displacement, patched).valid;
     }
     checks.test("engine.code", "Original oder gebundener Einstieg", range.address, valid);
@@ -792,7 +795,9 @@ private:
       if (!code.known_ranges_match)
         out.failed_address = code.address;
       const auto base = q.modules.parser_extender.base;
-      if (code.zpe_init_call) {
+      const bool pinned_zpe = dep::detail::module(
+          q.modules.parser_extender, dep::parser_extender_size, dep::parser_extender_sha256);
+      if (code.zpe_init_call && pinned_zpe) {
         std::uint32_t parser = 0, record = 0, header = 0;
         const bool p = detail::word(m, base, 0xc0b1c, parser),
                    r = detail::word(m, base, 0xc44c0, record);
@@ -801,6 +806,9 @@ private:
         checks.test("module.zpe_record", "ausgerichteter Record", record, record && !(record % 4),
                     r);
         checks.test("module.zpe_header", ">0", header, header != 0, h);
+      } else if (code.zpe_init_call && q.modules.executable_target) {
+        for (const auto field : {"module.zpe_parser", "module.zpe_record", "module.zpe_header"})
+          checks.record(field, "funktional geprueft", "ungetestetes Modul", true);
       } else {
         for (const auto field : {"module.zpe_parser", "module.zpe_record", "module.zpe_header"})
           checks.record(field, "nur im Wrapper", "Original", true);
@@ -808,12 +816,16 @@ private:
       const auto objects = dep::read_objects(m, c);
       checks.equal("module.objects", 0, static_cast<int>(objects.issue));
       checks.flag("module.item_class", objects.stable && objects.flask_class_is_vob_item);
-      const zbug_end_compat::Binding plugins{q.modules.zbug, q.modules.union_core, true};
+      const zbug_end_compat::Binding plugins{q.modules.zbug, q.modules.union_core, true,
+                                             q.modules.executable_target};
       for (const auto slot : {0x82e308u, 0x82e30cu}) {
         std::uint32_t entry = 0;
         const bool read = detail::word(m, slot, 0, entry);
+        const bool alloc_ok = plugins.executable_target
+                                  ? plugins.executable_target(entry)
+                                  : zbug_end_compat::detail::cooling_forward(plugins, entry);
         checks.test(slot == 0x82e308 ? "module.alloc" : "module.free", "ausfuehrbares Modulziel",
-                    entry, zbug_end_compat::detail::cooling_forward(plugins, entry), read);
+                    entry, alloc_ok, read);
       }
       group(Issue::crt);
       detail::crt(m, q, checks);

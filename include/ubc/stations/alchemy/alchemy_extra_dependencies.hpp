@@ -28,6 +28,7 @@ inline constexpr auto crt_sha256 =
     lhiver::digest_literal("1221a09484964a6f38af5e34ee292b9afefccb3dc6e55435fd3aaf7c235d9067");
 struct Modules {
   Module zbug{}, union_core{}, parser_extender{}, runtime_crt{};
+  bool (*executable_target)(std::uint32_t target) noexcept = nullptr;
 };
 struct VerificationPolicy {
   bool allow_missing_zbug = false;
@@ -192,6 +193,18 @@ inline Check plain(const ReadOnlyMemory& m, const CodeRange& c) noexcept {
     return r;
   return digest(bytes.data(), c.length) == c.digest ? ok() : fail(Issue::code, c.address);
 }
+inline Check plain_or_entry_hook(const ReadOnlyMemory& m, const CodeRange& c,
+                                 bool (*executable_target)(std::uint32_t) noexcept,
+                                 std::uint32_t& target_out) noexcept {
+  target_out = c.address;
+  const auto r = plain(m, c);
+  if (r.valid)
+    return r;
+  if (executable_target && c.kind == RangeKind::complete_function &&
+      zbug_end_compat::detail::resolve_entry_hook(m, c.address, executable_target, target_out))
+    return ok();
+  return r;
+}
 inline Check patched_call(const ReadOnlyMemory& m, const CodeRange& c, std::uint32_t offset,
                           std::uint32_t original, std::uint32_t replacement,
                           bool& patched) noexcept {
@@ -212,13 +225,51 @@ inline Check patched_call(const ReadOnlyMemory& m, const CodeRange& c, std::uint
   put(bytes.data() + offset + 1, original - (c.address + offset + 5u));
   return digest(bytes.data(), c.length) == c.digest ? ok() : fail(Issue::code, c.address);
 }
+inline Check functional_patched_call(const ReadOnlyMemory& m, const CodeRange& c,
+                                     std::uint32_t offset, std::uint32_t original,
+                                     bool (*executable_target)(std::uint32_t) noexcept,
+                                     bool& patched, std::uint32_t& target_out) noexcept {
+  patched = false;
+  target_out = 0;
+  if (c.length < 5 || offset > c.length - 5)
+    return fail(Issue::range, c.address);
+  std::array<std::uint8_t, code_capacity> bytes{};
+  auto r = twice(m, c.address, bytes.data(), c.length);
+  if (!r.valid)
+    return r;
+  const bool is_call = bytes[offset] == 0xe8;
+  const auto target =
+      is_call ? c.address + offset + 5u + script::detail::u32(bytes.data() + offset + 1) : 0u;
+  const bool target_ok =
+      is_call && (target == original || (executable_target && executable_target(target)));
+  if (target_ok) {
+    auto normalized = bytes;
+    put(normalized.data() + offset + 1, original - (c.address + offset + 5u));
+    if (digest(normalized.data(), c.length) == c.digest) {
+      patched = target != original;
+      target_out = target;
+      return ok();
+    }
+  }
+  if (executable_target && c.kind == RangeKind::complete_function) {
+    std::uint32_t hook_target = 0;
+    if (zbug_end_compat::detail::resolve_entry_hook(m, c.address, executable_target, hook_target) &&
+        (offset < 16 || !is_call || target_ok)) {
+      patched = true;
+      target_out = hook_target;
+      return ok();
+    }
+  }
+  return target_ok ? fail(Issue::code, c.address) : fail(Issue::patch, c.address + offset);
+}
 inline bool module(const Module& m, std::uint32_t size, const lhiver::Digest& hash) noexcept {
   return m.mapping_verified && m.image_size == size && m.file_sha256 == hash &&
          range(m.base, size) &&
          !zbug_end_compat::detail::overlaps(m.base, size, 0x400000, 0x752000);
 }
 inline Check pe(const ReadOnlyMemory& m, const Module& module, std::uint32_t timestamp,
-                std::uint32_t preferred, bool require_timestamp = true) noexcept {
+                std::uint32_t preferred, bool require_timestamp = true,
+                bool require_preferred = true) noexcept {
   std::array<std::uint8_t, 64> head{};
   auto r = twice(m, module.base, head.data(), head.size());
   if (!r.valid)
@@ -236,7 +287,7 @@ inline Check pe(const ReadOnlyMemory& m, const Module& module, std::uint32_t tim
       (require_timestamp && script::detail::u32(nt.data() + 8) != timestamp) ||
       zbug_end_compat::detail::u16(nt.data() + 20) != 224 ||
       zbug_end_compat::detail::u16(nt.data() + 24) != 0x10b ||
-      (base != preferred && base != module.base) ||
+      (require_preferred && base != preferred && base != module.base) ||
       script::detail::u32(nt.data() + 80) != module.image_size)
     return fail(Issue::module, module.base);
   return ok();
@@ -246,6 +297,35 @@ inline bool module_absent(const Module& m) noexcept {
 }
 inline Check modules(const ReadOnlyMemory& m, const Modules& b, bool cooling_predebit = false,
                      const VerificationPolicy& policy = {}) noexcept {
+  const std::array<const Module*, 4> all{
+      {&b.zbug, &b.union_core, &b.parser_extender, &b.runtime_crt}};
+  if (b.executable_target) {
+    std::array<bool, 4> present{};
+    for (std::size_t i = 0; i < all.size(); ++i) {
+      if (module_absent(*all[i]))
+        continue;
+      if (!zbug_end_compat::detail::mapped_plugin(*all[i]))
+        return fail(Issue::module, all[i]->base);
+      present[i] = true;
+    }
+    if (cooling_predebit && (!present[3] || !module(b.runtime_crt, 0xbe000, crt_sha256)))
+      return fail(Issue::module, b.runtime_crt.base);
+    for (std::size_t i = 0; i < all.size(); ++i)
+      for (std::size_t j = 0; j < i; ++j)
+        if (present[i] && present[j] &&
+            zbug_end_compat::detail::overlaps(all[i]->base, all[i]->image_size, all[j]->base,
+                                              all[j]->image_size))
+          return fail(Issue::module);
+    if (cooling_predebit) {
+      if (!pe(m, b.runtime_crt, 0x4ba1dbbe, 0x78aa0000u).valid)
+        return fail(Issue::module, b.runtime_crt.base);
+    } else {
+      for (std::size_t i = 0; i < all.size(); ++i)
+        if (present[i] && !pe(m, *all[i], 0, 0, false, false).valid)
+          return fail(Issue::module, all[i]->base);
+    }
+    return ok();
+  }
   const bool zbug_absent = !cooling_predebit && policy.allow_missing_zbug && module_absent(b.zbug);
   const bool zpe_absent =
       !cooling_predebit && policy.allow_missing_parser_extender && module_absent(b.parser_extender);
@@ -260,8 +340,6 @@ inline Check modules(const ReadOnlyMemory& m, const Modules& b, bool cooling_pre
       zpe_absent || module(b.parser_extender, parser_extender_size, parser_extender_sha256);
   if (!zbug_ok || !union_ok || !zpe_ok || !module(b.runtime_crt, 0xbe000, crt_sha256))
     return fail(Issue::module);
-  const std::array<const Module*, 4> all{
-      {&b.zbug, &b.union_core, &b.parser_extender, &b.runtime_crt}};
   const std::array<bool, 4> present{{!zbug_absent, true, !zpe_absent, true}};
   for (std::size_t i = 0; i < all.size(); ++i)
     for (std::size_t j = 0; j < i; ++j)
@@ -316,6 +394,19 @@ inline Check slot(const ReadOnlyMemory& m, const runtime::VtableEntry& s) noexce
   if (a != b)
     return fail(Issue::changed, s.address);
   return a == s.target ? ok() : fail(Issue::vtable, s.address);
+}
+inline Check functional_slot(const ReadOnlyMemory& m, const runtime::VtableEntry& s,
+                             bool (*executable_target)(std::uint32_t) noexcept,
+                             std::uint32_t& target_out) noexcept {
+  std::uint32_t a = 0, b = 0;
+  if (!word(m, s.address, 0, a) || !word(m, s.address, 0, b))
+    return fail(Issue::unreadable, s.address);
+  if (a != b)
+    return fail(Issue::changed, s.address);
+  target_out = a;
+  return (a == s.target || (executable_target && executable_target(a)))
+             ? ok()
+             : fail(Issue::vtable, s.address);
 }
 } // namespace detail
 
@@ -451,17 +542,24 @@ inline KnownCode verify_known_code(const ReadOnlyMemory& m, const Modules& b,
     out.address = checked.address;
     return out;
   }
+  const bool functional = b.executable_target != nullptr;
   const bool has_zbug = b.zbug.mapping_verified;
   const bool has_zpe = b.parser_extender.mapping_verified;
   KnownCode first;
+  std::array<std::uint32_t, additional_ranges.size()> extra_targets{};
+  std::array<std::uint32_t, runtime::vtable_entries.size()> base_slots{};
+  std::array<std::uint32_t, additional_slots.size()> extra_slots{};
+  std::uint32_t factory_target_first = 0, error_target_first = 0;
   for (unsigned pass = 0; pass < 2; ++pass) {
     out.ikarus_handler = false;
     out.zbug_unpack_call = false;
     out.zpe_init_call = false;
     out.zpe_error_call = false;
-    if (cooling_predebit) {
+    if (functional || cooling_predebit) {
       const auto native = runtime::verify_native(
-          m, {runtime::NativeCodeMode::cooling_predebit, b.zbug, b.union_core});
+          m, {cooling_predebit ? runtime::NativeCodeMode::cooling_predebit
+                               : runtime::NativeCodeMode::known_zbug_remove_site,
+              b.zbug, b.union_core, b.executable_target});
       if (native.issue != runtime::Issue::none) {
         out.issue = Issue::code;
         out.address = native.failed_address;
@@ -480,39 +578,75 @@ inline KnownCode verify_known_code(const ReadOnlyMemory& m, const Modules& b,
           return out;
         }
       }
-    for (const auto& c : additional_ranges) {
-      checked = plain(m, c);
+    for (std::size_t i = 0; i < additional_ranges.size(); ++i) {
+      const auto& c = additional_ranges[i];
+      std::uint32_t target_value = c.address;
+      checked =
+          functional ? plain_or_entry_hook(m, c, b.executable_target, target_value) : plain(m, c);
       if (!checked.valid) {
         out.issue = checked.issue;
         out.address = checked.address;
         return out;
       }
+      if (pass && extra_targets[i] != target_value) {
+        out.issue = Issue::changed;
+        out.address = c.address;
+        return out;
+      }
+      extra_targets[i] = target_value;
     }
-    for (const auto& s : runtime::vtable_entries) {
-      checked = slot(m, s);
+    for (std::size_t i = 0; i < runtime::vtable_entries.size(); ++i) {
+      const auto& s = runtime::vtable_entries[i];
+      std::uint32_t value = s.target;
+      checked = functional ? functional_slot(m, s, b.executable_target, value) : slot(m, s);
       if (!checked.valid) {
         out.issue = checked.issue;
         out.address = checked.address;
         return out;
       }
+      if (pass && base_slots[i] != value) {
+        out.issue = Issue::changed;
+        out.address = s.address;
+        return out;
+      }
+      base_slots[i] = value;
     }
-    for (const auto& s : additional_slots) {
-      checked = slot(m, s);
+    for (std::size_t i = 0; i < additional_slots.size(); ++i) {
+      const auto& s = additional_slots[i];
+      std::uint32_t value = s.target;
+      checked = functional ? functional_slot(m, s, b.executable_target, value) : slot(m, s);
       if (!checked.valid) {
         out.issue = checked.issue;
         out.address = checked.address;
         return out;
       }
+      if (pass && extra_slots[i] != value) {
+        out.issue = Issue::changed;
+        out.address = s.address;
+        return out;
+      }
+      extra_slots[i] = value;
     }
-    checked = has_zpe ? patched_call(m, factory, 159, 0x711bd0, b.parser_extender.base + 0x7d560,
-                                     out.zpe_init_call)
-                      : plain(m, factory);
+    std::uint32_t factory_target = 0x711bd0;
+    if (functional)
+      checked = functional_patched_call(m, factory, 159, 0x711bd0, b.executable_target,
+                                        out.zpe_init_call, factory_target);
+    else
+      checked = has_zpe ? patched_call(m, factory, 159, 0x711bd0, b.parser_extender.base + 0x7d560,
+                                       out.zpe_init_call)
+                        : plain(m, factory);
     if (!checked.valid) {
       out.issue = checked.issue;
       out.address = checked.address;
       return out;
     }
-    if (has_zpe) {
+    if (pass && factory_target != factory_target_first) {
+      out.issue = Issue::changed;
+      out.address = factory.address + 159;
+      return out;
+    }
+    factory_target_first = factory_target;
+    if (!functional && has_zpe) {
       for (const auto& c : zpe_ranges)
         if (!zbug_end_compat::detail::verify_code(m, b.parser_extender, c).valid) {
           out.issue = Issue::code;
@@ -548,12 +682,20 @@ inline KnownCode verify_known_code(const ReadOnlyMemory& m, const Modules& b,
     constexpr std::uint32_t error_offset = 0x7926fc - 0x791960;
     const auto error_target = 0x792701u + script::detail::u32(bytes.data() + error_offset + 1);
     const bool known_error =
-        error_target == 0x78e270 || (has_zpe && error_target == b.parser_extender.base + 0x71c70);
+        error_target == 0x78e270 ||
+        (functional ? b.executable_target(error_target)
+                    : (has_zpe && error_target == b.parser_extender.base + 0x71c70));
     if (bytes[error_offset] != 0xe8 || !known_error) {
       out.issue = Issue::patch;
       out.address = 0x7926fc;
       return out;
     }
+    if (pass && error_target != error_target_first) {
+      out.issue = Issue::changed;
+      out.address = 0x7926fc;
+      return out;
+    }
+    error_target_first = error_target;
     out.zpe_error_call = error_target != 0x78e270;
     put(bytes.data() + error_offset + 1, 0x78e270u - 0x792701u);
     if (digest(bytes.data(), 3536) != do_stack_hash) {
@@ -1258,6 +1400,43 @@ inline PendingFacts read_pending_facts(const ReadOnlyMemory& m, const Modules& b
   auto checked = modules(m, b, false, policy);
   if (!checked.valid) {
     out.issue = checked.issue;
+    return out;
+  }
+  if (b.executable_target) {
+    std::array<std::uint32_t, 2> before{};
+    for (unsigned pass = 0; pass < 2; ++pass) {
+      std::array<std::uint32_t, 2> v{};
+      if (!word(m, 0x82e30c, 0, v[0]) || !word(m, runtime::current_parser_pointer, 0, v[1])) {
+        out.issue = Issue::unreadable;
+        return out;
+      }
+      if (pass && v != before) {
+        out.issue = Issue::changed;
+        return out;
+      }
+      before = v;
+      out.allocator_entry = v[0];
+      out.allocator_target_matches_export = b.executable_target(v[0]);
+      out.wrapper_parser_matches = v[1] == lhiver::game_parser;
+      out.original_dispatch_fields_match = true;
+      if (!out.allocator_target_matches_export || !out.wrapper_parser_matches) {
+        out.issue = Issue::targets;
+        return out;
+      }
+      if (depth == ReadDepth::reviewed_entry_points) {
+        out.allocator_boundary_verified = true;
+        out.engine_version_verified = true;
+        out.wrapper_dispatch_verified = true;
+      }
+      const auto item = read_item_binding(m, lhiver::game_parser, policy.dndr_script);
+      if (!item.known || (pass && !same(out.item, item, policy.dndr_script))) {
+        out.issue = Issue::item_binding;
+        return out;
+      }
+      out.item = item;
+    }
+    out.item_known = true;
+    out.read_stable = true;
     return out;
   }
   const bool has_zpe = b.parser_extender.mapping_verified;

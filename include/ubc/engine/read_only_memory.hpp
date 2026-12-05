@@ -13,14 +13,22 @@ struct ReadSite {
   unsigned line = 0, column = 0;
   const char* field = nullptr;
   static constexpr ReadSite here(const char* field = nullptr,
-#if defined(__has_builtin) && __has_builtin(__builtin_FILE_NAME)
+#ifdef __has_builtin
+#if __has_builtin(__builtin_FILE_NAME)
                                  const char* file = __builtin_FILE_NAME(),
 #else
                                  const char* file = __builtin_FILE(),
 #endif
+#else
+                                 const char* file = __builtin_FILE(),
+#endif
                                  unsigned line = __builtin_LINE(),
-#if defined(__has_builtin) && __has_builtin(__builtin_COLUMN)
+#ifdef __has_builtin
+#if __has_builtin(__builtin_COLUMN)
                                  unsigned column = __builtin_COLUMN()
+#else
+                                 unsigned column = 0
+#endif
 #else
                                  unsigned column = 0
 #endif

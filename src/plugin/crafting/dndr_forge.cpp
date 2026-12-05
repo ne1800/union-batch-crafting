@@ -172,15 +172,14 @@ const char* profile_issue() noexcept {
   if (!end_path(mob).valid)
     return "forge_end_path_rejected";
   const auto* b = end_compatibility();
-  // The direct inventory route is valid with the pinned Union build and no ZBugFixes.
-  // A loaded, unrecognised DLL must never fall through to this profile.
-  if (!end_union_module.current() || (!b && GetModuleHandleW(L"ZBUGFIXES.DLL")))
+  if (!b || !b->executable_target)
     return "forge_modules_rejected";
-  const auto put = b ? b->zbug.base + ubc::zbug_end_compat::wrapper_rva
-                     : ubc::zbug_end_compat::original_put_in_inv;
-  for (Address where : {0x721e53u, 0x754805u, 0x74adb6u})
-    if (branch(where, 0xe8) != put)
+  for (Address where : {0x721e53u, 0x754805u, 0x74adb6u}) {
+    const auto target = branch(where, 0xe8);
+    if (!target ||
+        (target != ubc::zbug_end_compat::original_put_in_inv && !b->executable_target(target)))
       return "forge_storage_path_rejected";
+  }
   std::uint64_t nops{};
   const auto stub = branch(0x75479b, 0xe9);
   std::array<std::uint8_t, 7> reset{};

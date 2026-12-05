@@ -12,6 +12,21 @@ inline constexpr dep::CodeRange unpack{
 inline constexpr std::uint32_t put_call = 0x710e74;
 
 inline bool verify(const ReadOnlyMemory& memory, const z::Binding& binding) noexcept {
+  if (binding.executable_target) {
+    bool patched = false;
+    std::uint32_t target = 0;
+    const auto read_body = [&]() noexcept {
+      return dep::detail::functional_patched_call(memory, unpack, put_call - unpack.address,
+                                                  z::original_put_in_inv, binding.executable_target,
+                                                  patched, target)
+          .valid;
+    };
+    if (!read_body())
+      return false;
+    const auto first_patched = patched;
+    const auto first_target = target;
+    return read_body() && patched == first_patched && target == first_target;
+  }
   const auto forward = binding.zbug.base + z::wrapper_rva;
   const auto read_body = [&](bool& patched) {
     return dep::detail::patched_call(memory, unpack, put_call - unpack.address,

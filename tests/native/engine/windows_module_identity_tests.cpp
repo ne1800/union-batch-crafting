@@ -48,14 +48,53 @@ int main() {
   const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
   const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS32*>(base + dos->e_lfanew);
   const auto size = nt->OptionalHeader.SizeOfImage;
-  static ubc::windows_probe::LoadedModuleIdentity good, wrong, missing, wrong_size;
-  check(!good.current(), "unacquired module never current");
+  static ubc::windows_probe::LoadedModuleIdentity good, wrong, missing, wrong_size, untested_hash,
+      untested_size, tested_retain;
+  check(!good.current() && !good.observed() && !good.mark_untested_logged(),
+        "unacquired module never current or observed");
   auto bad = digest;
   bad[0] ^= 1;
-  check(!wrong.acquire(name, size, bad) && !wrong.current(), "whole-file digest mismatch rejects");
-  check(!wrong_size.acquire(name, size + 4096, digest), "loaded image extent must match");
-  check(!missing.acquire(L"UBC_module_that_is_absent.dll", size, digest),
+  check(!wrong.acquire(name, size, bad) && !wrong.current() && !wrong.observed(),
+        "whole-file digest mismatch rejects without retain_untested");
+  check(!wrong_size.acquire(name, size + 4096, digest) && !wrong_size.observed(),
+        "loaded image extent must match without retain_untested");
+  check(!missing.acquire(L"UBC_module_that_is_absent.dll", size, digest, true) &&
+            !missing.observed(),
         "missing module does not get loaded");
+  check(missing.acquire(name, size, digest, true) && missing.current() && missing.observed(),
+        "absent module does not latch attempted so a later load is detected");
+  check(untested_hash.acquire(name, size, bad, true) && untested_hash.observed() &&
+            !untested_hash.current() && untested_hash.image_size() == size &&
+            untested_hash.digest() == digest,
+        "retain_untested accepts unknown digest while recording actual identity");
+  check(untested_hash.mark_untested_logged() && !untested_hash.mark_untested_logged(),
+        "untested digest is reported once");
+  check(untested_size.acquire(name, size + 4096, digest, true) && untested_size.observed() &&
+            !untested_size.current() && untested_size.image_size() == size &&
+            untested_size.digest() == digest,
+        "retain_untested accepts unknown image size while recording actual size");
+  check(untested_size.mark_untested_logged() && !untested_size.mark_untested_logged(),
+        "untested image size is reported once");
+  check(tested_retain.acquire(name, size, digest, true) && tested_retain.current() &&
+            tested_retain.observed() && !tested_retain.mark_untested_logged(),
+        "known version with retain_untested stays tested and never logs untested");
+  check(ubc::windows_probe::LoadedModuleIdentity::executable_image_target(
+            static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(&foreign))),
+        "executable code inside loaded image passes executable_image_target");
+  check(!ubc::windows_probe::LoadedModuleIdentity::executable_image_target(
+            static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(module))),
+        "read-only PE header page is rejected by executable_image_target");
+  check(!ubc::windows_probe::LoadedModuleIdentity::executable_image_target(0),
+        "null address is rejected by executable_image_target");
+  if (void* exec_mem =
+          VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE)) {
+    const auto addr = reinterpret_cast<std::uintptr_t>(exec_mem);
+    if (addr <= UINT32_MAX)
+      check(!ubc::windows_probe::LoadedModuleIdentity::executable_image_target(
+                static_cast<std::uint32_t>(addr)),
+            "executable non-image private memory is rejected by executable_image_target");
+    VirtualFree(exec_mem, 0, MEM_RELEASE);
+  }
   check(good.acquire(name, size, digest) && good.current(),
         "existing exact loaded image is pinned and readable");
   check(good.base() == reinterpret_cast<std::uintptr_t>(module) && good.image_size() == size &&

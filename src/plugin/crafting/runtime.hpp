@@ -119,6 +119,13 @@ bool linked_step_info(const ubc::SelectionInfo& info, const ubc::CraftingStep* s
 std::uint32_t current_info_effect(const Context& c) noexcept;
 bool navigation_contract() noexcept;
 bool complete_collection(const Context& c, ubc::SelectionChoices* choice_out = nullptr) noexcept;
+void log_module_untested(const char* name, std::uint32_t size,
+                         const ubc::lhiver::Digest& digest) noexcept;
+bool observe_foreign_module(CraftingModule& mod, const wchar_t* wide_name, const char* log_name,
+                            std::uint32_t expected_size,
+                            const ubc::lhiver::Digest& expected_digest) noexcept;
+bool observe_renderer_module() noexcept;
+bool observe_locator_module() noexcept;
 void initialize_end_compatibility() noexcept;
 const ubc::zbug_end_compat::Binding* end_compatibility(bool predebit = false) noexcept;
 ubc::station_end_contract::PathVerification end_path(std::uint32_t mob,
