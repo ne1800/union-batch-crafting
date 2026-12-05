@@ -28,6 +28,8 @@ Diese Modul-Prüfsummen kennzeichnen den geprüften Aufbau von Marcello L’Hive
 
 Herstellungsmenü und Quittung verwenden das eigene Fenster des Plugins. Mit geladenem zGamepad und zBugFixes öffnete sich das Schleifsteinmenü in beiden geprüften Reihenfolgen. Screen Info lud einmal vor und einmal nach Union Batch Crafting. Beim Test mit virtuellem Controller steuerte das Steuerkreuz das Menü. Nach dem Schließen erschienen die Spielhinweise wieder. [Geprüfte Fassungen und Ladereihenfolgen](../TESTED-WITH.md#union-plugins)
 
+Neuere oder andere Versionen dieser Plugins sowie von `zParserExtender` oder dem DX11-Renderer (`g2a_avx2.dll`) sperren die Mengenherstellung nicht. Das Plugin protokolliert sie einmalig als ungetestet (`module_untested`), prüft funktional nur die tatsächlich genutzten Aufrufziele gegen geladene ausführbare Images (einschließlich fremder Hooks am Funktionseingang) und sichert über dieselben strengen Inventarvorprüfungen und Nachbilanzen ab. Nur nicht auflösbare Aufrufe, Ziele außerhalb geladener Images oder fehlgeschlagene Vorprüfungen fallen auf den Originaldialog zurück; eine unklare Bilanz sperrt Mengenmenüs bis zum Laden eines Spielstands.
+
 <a id="controls"></a>
 
 ## Bedienung
@@ -103,7 +105,7 @@ Die Mengenwahl bietet 1, 5, 10, Maximum und freie Schritte bis zur Materialgrenz
 | Kühlwanne (1) | Heiße Klingen abkühlen | ×2/1/MAX 3, auch die letzten zwei Lagerklingen gemeinsam |
 | Schleifstein (22) | Waffen schleifen | Alle 22 Profile: grobes Schwert ×1/2/5/MAX 3; edles Schwert, Rubinklinge und Paladin-Zweihänder ×1; Paladinschwert, alle sechs gesegneten Erzklingen (1H/2H roh, gesegnet/Ordensschwert, Innos Zorn, Heiliger Vollstrecker), grober Zweihänder, grobes Bastardschwert, Zweihänder sowie alle acht Drachenjäger-Erzwaffen (Erz-Langschwert bis großer Erz-Drachentöter) jeweils ×2. |
 
-Du kannst direkt zum Amboss gehen, wenn Gothic einen Teil des heißen Rohstahls als Stapel und den Rest gepackt lagert. Mit der unterstützten zBugFixes-Version nutzt die Bogenbank auch gepackte Zutaten. Lässt sich der Vorrat nicht prüfen, bleibt der Originaldialog bedienbar.
+Du kannst direkt zum Amboss gehen, wenn Gothic einen Teil des heißen Rohstahls als Stapel und den Rest gepackt lagert. Mit zBugFixes nutzt die Bogenbank auch gepackte Zutaten (getestet mit der oben genannten Version; neuere Versionen werden funktional geprüft und als ungetestet vermerkt). Lässt sich der Vorrat nicht prüfen, bleibt der Originaldialog bedienbar.
 
 Zusätzlich bietet das Lagerfeuer für gewöhnliches Fleisch den Originaldialog mit 1/5/10/alle. ENDE vor der Auswahl erhält den Bestand. Wenn die Voraussetzungen im Spielstand erfüllt sind, bietet das Original auch Pilzragout an. Dieser Originaldialog steht zusätzlich zu den neun Stationen mit Mengenmenü zur Verfügung.
 
