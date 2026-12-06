@@ -2301,6 +2301,48 @@ void install_gate_cases(Fixture& f) {
       check(ammo_installs == 1 && ammo_status_reads == (accept ? 0u : 1u),
             "later ready frames never repeat successful or rejected installation");
     }
+  {
+    // Rejected saw/ammo module hashes log module_untested and ammo_module_rejected cleanly.
+    check(installation_fixture(f, 0x2001, true), "ammo module rejection diagnostic fixture");
+    diagnostic_probe = true;
+    ammo_install_accept = false;
+    diagnostic_status = {};
+    diagnostic_status.fault = ammo::Fault::original_contract;
+    diagnostic_status.runtime_issue = ubc::ammo_runtime::Issue::unreadable;
+    diagnostic_status.compatibility.issue = ubc::ammo_compat_memory::Issue::first_binding;
+    diagnostic_status.module_untested = true;
+    ubc::lhiver::Digest untested_sha{};
+    untested_sha[0] = 0xab;
+    untested_sha[31] = 0xcd;
+    diagnostic_status.modules[0] = {"UNION_VOB_LOCATOR.DLL", true, false, 0x99000, untested_sha};
+    diagnostic_status.modules[1] = {"ZBUGFIXES.DLL", true, true, 0x62000, {}};
+    diagnostic_status.modules[2] = {"UNION_EXT_STAT.DLL", false, false, 0, {}};
+    diagnostic_size = diagnostic_writes = 0;
+    diagnostic_log[0] = 0;
+    log_file = reinterpret_cast<HANDLE>(1);
+    maybe_install_ammo(context());
+    log_file = INVALID_HANDLE_VALUE;
+    check(
+        std::strstr(
+            diagnostic_log,
+            R"("event":"module_untested","frame":100,"detail":626688,"quantity":0,"module":"UNION_VOB_LOCATOR.DLL","size":626688,"sha256":"ab000000000000000000000000000000000000000000000000000000000000cd","status":"untested","reason":"ammo_on_message_pinned")") !=
+            nullptr,
+        "rejected ammo install logs module_untested with pinned reason");
+    check(
+        std::strstr(
+            diagnostic_log,
+            R"("event":"ammo_module_rejected","frame":100,"detail":626688,"quantity":0,"module":"UNION_VOB_LOCATOR.DLL","reason":"module_untested")") !=
+            nullptr,
+        "rejected ammo install logs ammo_module_rejected for untested module");
+    check(
+        std::strstr(
+            diagnostic_log,
+            R"("event":"ammo_module_rejected","frame":100,"detail":0,"quantity":0,"module":"UNION_EXT_STAT.DLL","reason":"module_missing")") !=
+            nullptr,
+        "rejected ammo install logs ammo_module_rejected for missing module on first_binding");
+    check(std::strstr(diagnostic_log, R"("module":"ZBUGFIXES.DLL")") == nullptr,
+          "tested ammo module is not logged as rejected");
+  }
 }
 void registry_tests() {
   bc::Config config;

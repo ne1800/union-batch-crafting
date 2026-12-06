@@ -333,7 +333,7 @@ inline Check routed_code(const ReadOnlyMemory& memory,const dep::Modules& module
         const bool body_ok=calls_ok&&dep::detail::digest(bytes.data(),area.length)==area.digest;
         if(!body_ok){
           std::uint32_t hook_target=0;
-          if(!modules.executable_target||
+          if(!modules.executable_target||!calls_ok||
              !zbug_end_compat::detail::resolve_entry_hook(memory,area.address,modules.executable_target,hook_target))
             return detail::fail(calls_ok?Issue::code:Issue::dispatch,area.address);
           target_value=hook_target;

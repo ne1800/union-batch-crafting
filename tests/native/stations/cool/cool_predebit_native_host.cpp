@@ -29,6 +29,10 @@ public:
         return true;
     return false;
   }
+  static bool executable_image_target(std::uint32_t target,
+                                      void (*)(std::uint32_t, std::uint32_t) noexcept) noexcept {
+    return executable_image_target(target);
+  }
   bool observed() const noexcept { return module.mapping_verified; }
   bool current() const noexcept { return tested && observed(); }
   bool mark_untested_logged() noexcept {

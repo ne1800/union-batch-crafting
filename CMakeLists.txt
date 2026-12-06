@@ -878,7 +878,7 @@ if(WIN32)
     target_compile_options(ubc_ingredient_unpack_host_tests PRIVATE /W4 /WX)
     target_link_options(
         ubc_ingredient_unpack_host_tests
-        PRIVATE /Brepro /INCREMENTAL:NO
+        PRIVATE /Brepro /INCREMENTAL:NO /DYNAMICBASE:NO /BASE:0x54000000
     )
     add_executable(
         ubc_native_crafting_ammo_tests

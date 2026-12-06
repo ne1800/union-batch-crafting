@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "runtime.hpp"
+#include "inventory_unpack_windows.hpp"
 
 namespace ubc_native {
 Context borrowed_context;
@@ -562,6 +563,10 @@ void observe_result(const Context& c) noexcept {
                         ubc::station_recipe_snapshot_detail::verify_hands(memory, result_hands);
     if (value.hands_known)
       value.hands = result_hands.before;
+    if ((recipe->bow || recipe->tobacco) && value.stock_known && value.hands_known)
+      value.inventory_balance = ubc::inventory_balance::capture(
+          result_workspace, inventory, recipe->targets.data, recipe->targets.count, value.hands,
+          result_balance_scratch);
     if (recipe->dndr_recipe && recipe->dndr_recipe->branched()) {
       const auto branch =
           rt::symbol_int(memory, s::game_parser, ubc::dndr::bloodfly, ubc::dndr::layout_profile);
@@ -624,6 +629,8 @@ void observe_result(const Context& c) noexcept {
     remembered_recipe = success.id;
 
   } else if (result_guard.state() == ubc::CraftingResultState::failed) {
+    if (result_guard.unpack_locked())
+      inventory_unpack::interrupted();
     if (grind_job)
       log_grind_check(
           ubc::diagnose_grind_result(result_guard.issue(), grind_prepared, value, elapsed),

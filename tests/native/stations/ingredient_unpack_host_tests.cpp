@@ -23,7 +23,9 @@
 #include "ubc/stations/bow/bow_item_native.hpp"
 #include "ubc/stations/bow/bow_item_renderer.hpp"
 #include "ubc/stations/forge/forge_stock.hpp"
+#include "ubc/stations/mixed_hotsteel.hpp"
 #include "../../../src/plugin/crafting/inventory_unpack_windows.hpp"
+#include "../../../src/plugin/crafting/forge_input_slot.hpp"
 
 namespace unpack_host {
 namespace rt = ubc::runtime_script;
@@ -219,11 +221,18 @@ struct PE {
 
 struct DatImage {
   std::uint32_t symbol_count = 0, code_length = 0;
-  std::vector<std::uint8_t> table_bytes, symbol_bytes, pool_bytes, code_bytes;
+  std::vector<std::uint8_t> table_bytes, sorted_bytes, symbol_bytes, pool_bytes, code_bytes;
+  std::map<std::string, std::uint32_t> name_to_symbol;
   static constexpr std::uint32_t table_base = 0x20000000;
   static constexpr std::uint32_t symbols_base = 0x21000000;
+  static constexpr std::uint32_t sorted_base = 0x22000000;
   static constexpr std::uint32_t code_base = 0x24000000;
   static constexpr std::uint32_t pool_base = 0x28000000;
+
+  std::uint32_t find_symbol(const std::string& name) const noexcept {
+    const auto it = name_to_symbol.find(name);
+    return it == name_to_symbol.end() ? UINT32_MAX : it->second;
+  }
 
   std::uint32_t alloc_pool(std::size_t n) {
     while (pool_bytes.size() % 4u)
@@ -265,7 +274,13 @@ struct DatImage {
     symbol_count = number();
     if (symbol_count != expected_symbols)
       std::abort();
-    skip(static_cast<std::size_t>(symbol_count) * 4u);
+    const auto sorted_len = static_cast<std::size_t>(symbol_count) * 4u;
+    if (p > data.size() || sorted_len > data.size() - p)
+      std::abort();
+    sorted_bytes.assign(data.begin() + static_cast<std::ptrdiff_t>(p),
+                        data.begin() + static_cast<std::ptrdiff_t>(p + sorted_len));
+    p += sorted_len;
+    name_to_symbol.clear();
     table_bytes.assign(static_cast<std::size_t>(symbol_count) * 4u, 0);
     symbol_bytes.assign(static_cast<std::size_t>(symbol_count) * 0x3cu, 0);
     pool_bytes.reserve(8u << 20);
@@ -279,6 +294,7 @@ struct DatImage {
         std::abort();
       if (named) {
         const auto name = line();
+        name_to_symbol[name] = i;
         const auto ptr = store_text(name);
         put32(s + 8, ptr);
         put32(s + 12, static_cast<std::uint32_t>(name.size()));
@@ -381,6 +397,7 @@ struct DatImage {
   }
   void map_into(Image& img) const {
     img.blocks[table_base] = table_bytes;
+    img.blocks[sorted_base] = sorted_bytes;
     img.blocks[symbols_base] = symbol_bytes;
     img.blocks[code_base] = code_bytes;
     img.blocks[pool_base] = pool_bytes;
@@ -389,6 +406,7 @@ struct DatImage {
     img.put(ubc::lhiver::game_parser + 0x18, table_base);
     img.put(ubc::lhiver::game_parser + 0x1c, symbol_count);
     img.put(ubc::lhiver::game_parser + 0x20, symbol_count);
+    img.put(ubc::lhiver::game_parser + 0x24, sorted_base);
     img.put(ubc::lhiver::game_parser + 0x48, code_base);
     img.put(ubc::lhiver::game_parser + 0x4c, code_base);
     img.put(ubc::lhiver::game_parser + 0x50, code_base + code_length);
@@ -419,6 +437,7 @@ enum class BalanceFault { none, short_merge, corrupt_other, leftover_token };
 
 struct HostState {
   Image* image = nullptr;
+  const DatImage* dat = nullptr;
   std::uint32_t loader_epoch = 1;
   std::array<MockModuleEntry, 7> modules{{
       {L"ZBUGFIXES.DLL"},
@@ -431,6 +450,14 @@ struct HostState {
   }};
   std::uint32_t hero = 0x01008000;
   std::uint32_t next_pack_addr = 0x01600000;
+  std::uint32_t next_unpack_node = 0x01180000;
+  std::uint32_t next_unpack_item = 0x01280000;
+  std::uint32_t private_trampoline_base = 0;
+  std::uint32_t private_trampoline_size = 0;
+  std::uint32_t private_trampoline_protect = PAGE_EXECUTE_READWRITE;
+  bool private_trampoline_logged = false;
+  std::uint32_t end_hook_trampoline = 0;
+  unsigned category_calls = 0;
   BalanceFault balance_fault = BalanceFault::none;
   void (*on_copy)(std::uint32_t addr, std::size_t size) = nullptr;
   std::vector<UnpackCall> calls;
@@ -448,12 +475,24 @@ struct HostState {
   }
   void reset_modules() {
     ++loader_epoch;
+    private_trampoline_base = 0;
+    private_trampoline_size = 0;
+    private_trampoline_protect = PAGE_EXECUTE_READWRITE;
+    private_trampoline_logged = false;
+    end_hook_trampoline = 0;
     for (auto& m : modules) {
       m.loaded = false;
       m.base = 0;
       m.size = 0;
       m.digest = {};
     }
+  }
+  void set_private_trampoline(std::uint32_t base, std::uint32_t size,
+                              std::uint32_t protect = PAGE_EXECUTE_READWRITE) noexcept {
+    private_trampoline_base = base;
+    private_trampoline_size = size;
+    private_trampoline_protect = protect;
+    private_trampoline_logged = false;
   }
   void load_module(const wchar_t* name, std::uint32_t base, std::uint32_t size,
                    const ubc::lhiver::Digest& digest) {
@@ -465,13 +504,124 @@ struct HostState {
     m->size = size;
     m->digest = digest;
   }
-  bool executable_image_target(std::uint32_t target) const noexcept {
+  bool executable_image_target(
+      std::uint32_t target,
+      ubc::windows_probe::LoadedModuleIdentity::TrampolineObserver on_private = nullptr) noexcept {
     if (target >= 0x401000u && target < 0xb52000u)
       return true;
     for (const auto& m : modules)
       if (m.loaded && m.size > 0x1000u && target >= m.base + 0x1000u && target - m.base < m.size)
         return true;
+    if (private_trampoline_size && target >= private_trampoline_base &&
+        target - private_trampoline_base < private_trampoline_size) {
+      if (on_private && !private_trampoline_logged) {
+        private_trampoline_logged = true;
+        on_private(target, private_trampoline_protect);
+      }
+      return true;
+    }
     return false;
+  }
+  bool simulate_unpack_category(std::uint32_t fn, std::uint32_t inv) {
+    ++category_calls;
+    if (!image || !dat || fn != 0x710a20 || inv != hero + 0x668)
+      return false;
+    std::uint32_t pack_ptr = 0, pack_len = 0;
+    if (!image->copy_out(hero + 0x724, &pack_ptr, 4) ||
+        !image->copy_out(hero + 0x728, &pack_len, 4))
+      return false;
+    std::string pack_str(pack_len, '\0');
+    if (pack_len && !image->copy_out(pack_ptr, pack_str.data(), pack_len))
+      return false;
+    if (pack_str.empty())
+      return true;
+
+    struct Token {
+      std::string name;
+      std::uint32_t amount;
+    };
+    std::vector<Token> tokens;
+    std::size_t pos = 0;
+    while (pos < pack_str.size()) {
+      const auto comma = pack_str.find(',', pos);
+      const auto end = comma == std::string::npos ? pack_str.size() : comma;
+      const auto colon = pack_str.find(':', pos);
+      if (colon == std::string::npos || colon >= end)
+        return false;
+      const auto name = pack_str.substr(pos, colon - pos);
+      const auto amt = static_cast<std::uint32_t>(
+          std::strtoul(pack_str.substr(colon + 1, end - colon - 1).c_str(), nullptr, 10));
+      tokens.push_back({name, amt});
+      if (comma == std::string::npos)
+        break;
+      pos = comma + 1;
+    }
+
+    if (balance_fault == BalanceFault::leftover_token) {
+      const std::string leftover = tokens.back().name + ":" + std::to_string(tokens.back().amount);
+      const auto new_addr = next_pack_addr;
+      next_pack_addr += 0x1000;
+      image->put_text(new_addr, leftover);
+      image->put(hero + 0x724, new_addr);
+      image->put(hero + 0x728, static_cast<std::uint32_t>(leftover.size()));
+      image->put(hero + 0x72c, static_cast<std::uint32_t>(leftover.size()));
+    } else {
+      image->put(hero + 0x724, 0u);
+      image->put(hero + 0x728, 0u);
+      image->put(hero + 0x72c, 0u);
+    }
+
+    bool corrupted_other = false;
+    for (std::size_t ti = 0; ti < tokens.size(); ++ti) {
+      const auto sym_id = dat->find_symbol(tokens[ti].name);
+      if (sym_id == UINT32_MAX)
+        return false;
+      const auto delta =
+          (balance_fault == BalanceFault::short_merge && ti == 0 && tokens[ti].amount > 1)
+              ? tokens[ti].amount - 1u
+              : tokens[ti].amount;
+      std::uint32_t head = 0;
+      if (!image->copy_out(hero + 0x718, &head, 4))
+        return false;
+      std::uint32_t node = head, tail = 0;
+      bool merged = false;
+      while (node) {
+        std::uint32_t obj = 0, next_node = 0, s = 0, amt = 0;
+        if (!image->copy_out(node + 4, &obj, 4) || !image->copy_out(node + 8, &next_node, 4) ||
+            !image->copy_out(obj + 0x330, &s, 4) || !image->copy_out(obj + 0x32c, &amt, 4))
+          return false;
+        if (s == sym_id) {
+          image->put(obj + 0x32c, amt + delta);
+          merged = true;
+        } else if (balance_fault == BalanceFault::corrupt_other && !corrupted_other) {
+          image->put(obj + 0x32c, amt + 1u);
+          corrupted_other = true;
+        }
+        tail = node;
+        node = next_node;
+      }
+      if (!merged) {
+        const auto new_node = next_unpack_node;
+        const auto new_item = next_unpack_item;
+        next_unpack_node += 16u;
+        next_unpack_item += 0x400u;
+        image->block(new_node, 12);
+        image->put(new_node + 4, new_item);
+        image->put(new_node + 8, 0u);
+        image->block(new_item, 0x340);
+        image->put(new_item, ubc::hand_detail::item_vtable);
+        image->put(new_item + 4, 1);
+        image->put(new_item + 0x154, 1);
+        image->put(new_item + 0x158, ubc::mixed_hotsteel::item_multi | 1u);
+        image->put(new_item + 0x32c, delta);
+        image->put(new_item + 0x330, sym_id);
+        if (tail)
+          image->put(tail + 8, new_node);
+        else
+          image->put(hero + 0x718, new_node);
+      }
+    }
+    return true;
   }
   std::uint32_t simulate_create_from_pack(std::uint32_t fn, std::uint32_t inv,
                                           std::uint32_t name_sym) {
@@ -583,12 +733,28 @@ inline bool copy_memory(void*, std::uint32_t address, void* out, std::size_t siz
     unpack_host::host.on_copy(address, size);
   return unpack_host::host.image && unpack_host::host.image->copy_out(address, out, size);
 }
+inline bool copy_engine_code(void* user, std::uint32_t address, void* out,
+                             std::size_t size) noexcept {
+  return copy_memory(user, address, out, size);
+}
+inline bool target_matches() noexcept { return true; }
 inline bool readable(const void* address, std::size_t size, bool = false, bool = false) noexcept {
   return unpack_host::host.image &&
          unpack_host::host.image->at(
              static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(address)), size) !=
              nullptr;
 }
+
+template <typename Site, std::size_t N> class Hooks : public windows_probe::Hooks<Site, N> {
+public:
+  using windows_probe::Hooks<Site, N>::Hooks;
+  void* original(std::size_t index) const noexcept {
+    if (index == 8 && unpack_host::host.end_hook_trampoline)
+      return reinterpret_cast<void*>(
+          static_cast<std::uintptr_t>(unpack_host::host.end_hook_trampoline));
+    return windows_probe::Hooks<Site, N>::original(index);
+  }
+};
 
 class LoadedModuleIdentity {
 public:
@@ -623,11 +789,13 @@ public:
     untested_logged_ = true;
     return true;
   }
+  using TrampolineObserver = windows_probe::LoadedModuleIdentity::TrampolineObserver;
   static bool executable_page(std::uint32_t base, std::uint32_t target) noexcept {
     return target >= base + 0x1000;
   }
-  static bool executable_image_target(std::uint32_t target) noexcept {
-    return unpack_host::host.executable_image_target(target);
+  static bool executable_image_target(std::uint32_t target,
+                                      TrampolineObserver on_private = nullptr) noexcept {
+    return unpack_host::host.executable_image_target(target, on_private);
   }
   std::uint32_t base() const noexcept {
     sync_epoch();
@@ -658,10 +826,51 @@ private:
 };
 } // namespace ubc::unpack_host_windows
 
+namespace ubc::dndr::forge {
+class HostForgeInputSlot {
+public:
+  using Address = std::uint32_t;
+  Address next() const noexcept {
+    sync();
+    return next_;
+  }
+  bool owns(Address current, Address hook) const noexcept {
+    sync();
+    return installed_ && current == hook;
+  }
+  bool bind(Address address, Address expected, Address hook) noexcept {
+    sync();
+    if (next_)
+      return owns(expected, hook);
+    if (!expected || expected == hook || (address % 4u) != 0 || !unpack_host::host.image)
+      return false;
+    std::uint32_t live = 0;
+    if (!unpack_host::host.image->copy_out(address, &live, 4) || live != expected)
+      return false;
+    unpack_host::host.image->put(address, hook);
+    next_ = expected;
+    installed_ = true;
+    return true;
+  }
+
+private:
+  void sync() const noexcept {
+    if (epoch_ != unpack_host::host.loader_epoch) {
+      epoch_ = unpack_host::host.loader_epoch;
+      next_ = 0;
+      installed_ = false;
+    }
+  }
+  mutable std::uint32_t epoch_ = 0;
+  mutable Address next_ = 0;
+  mutable bool installed_ = false;
+};
+} // namespace ubc::dndr::forge
+
 namespace ubc_native::unpack_host_inventory_unpack {
 using CreateFromPack = inventory_unpack::CreateFromPack;
 using UnpackCategory = inventory_unpack::UnpackCategory;
-inline void interrupted() noexcept {}
+void interrupted() noexcept;
 inline std::uint32_t create(CreateFromPack call, void* inventory, const void* name) {
   return unpack_host::host.simulate_create_from_pack(
       static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(call)),
@@ -669,7 +878,9 @@ inline std::uint32_t create(CreateFromPack call, void* inventory, const void* na
       static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(name)));
 }
 inline bool category(UnpackCategory call, void* inventory) {
-  return inventory_unpack::category(call, inventory);
+  return unpack_host::host.simulate_unpack_category(
+      static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(call)),
+      static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(inventory)));
 }
 } // namespace ubc_native::unpack_host_inventory_unpack
 
@@ -679,6 +890,11 @@ inline bool category(UnpackCategory call, void* inventory) {
 #include "../../../src/plugin/crafting/state.cpp"
 #include "../../../src/plugin/crafting/context.cpp"
 #include "../../../src/plugin/crafting/ingredient_unpack.cpp"
+#include "../../../src/plugin/crafting/grinding.cpp"
+#include "../../../src/plugin/crafting/tobacco.cpp"
+#define InputSlot HostForgeInputSlot
+#include "../../../src/plugin/crafting/dndr_forge.cpp"
+#undef InputSlot
 #undef GetModuleHandleW
 #undef inventory_unpack
 #undef windows_probe
@@ -688,9 +904,10 @@ bool healthy() noexcept { return true; }
 } // namespace ubc::native_crafting_ammo
 
 namespace ubc_native {
+namespace unpack_host_inventory_unpack {
+void interrupted() noexcept { result_guard.fail(ubc::CraftingResultIssue::inventory_unpack); }
+} // namespace unpack_host_inventory_unpack
 bool execution_enabled = true;
-GrindPreviewScope grind_preview_scope{};
-bool grind_frame_capture_quiet() noexcept { return true; }
 scat::Station station_kind(cat::Station kind) noexcept {
   return kind == cat::Station::leather ? scat::Station::leatherwork
          : kind == cat::Station::saw   ? scat::Station::saw
@@ -698,6 +915,16 @@ scat::Station station_kind(cat::Station kind) noexcept {
 }
 void event(const char* name, int detail, int quantity, const char* fields) noexcept {
   unpack_host::host.events.push_back({name ? name : "", detail, quantity, fields ? fields : ""});
+}
+void log_grind_check(const ubc::GrindCheck&, int) noexcept {}
+void log_tobacco_check(const ubc::GrindCheck&, int) noexcept {}
+cpath::Verification cool_runtime_path(bool) noexcept { return {}; }
+void initialize_cool(const Context&) noexcept {}
+bool late_gate(ubc::GrindCheck*, tobacco::Checks*) noexcept { return true; }
+bool amount_identity(void*, std::uint32_t, std::size_t) noexcept { return false; }
+bool amount_writable(void*, std::uint32_t, std::size_t) noexcept { return false; }
+bool amount_replace(void*, std::uint32_t, const void*, const void*, std::size_t) noexcept {
+  return false;
 }
 void __fastcall observe_end(void*, void*, void*, int) {}
 Capture capture(const Context&, const GrindPreviewLease*, ubc::BowMenuTrace*,
@@ -767,6 +994,7 @@ struct WorldFixture {
                                  renderer_device = 0x64100000, trampoline0 = 0x64200000,
                                  trampoline1 = 0x64201000;
   Image image;
+  const DatImage* dat = nullptr;
   bool dndr = true;
 
   static std::uint32_t node_addr(std::size_t i) noexcept {
@@ -778,12 +1006,12 @@ struct WorldFixture {
 
   WorldFixture(const Files& files, bool is_dndr, const ModuleConfig& cfg, bool dialog_station,
                ubc::crafting_catalog::Station station_kind)
-      : dndr(is_dndr) {
+      : dat(is_dndr ? &files.dndr_dat : &files.lhiver_dat), dndr(is_dndr) {
     // 1. Map the complete Gothic2.exe image as one contiguous block.
     files.exe.load(image, 0x400000);
 
     // 2. Map DAT symbols + code + parser header.
-    (is_dndr ? files.dndr_dat : files.lhiver_dat).map_into(image);
+    dat->map_into(image);
     image.put(ubc::alchemy_flask_runtime::current_parser_pointer, ubc::lhiver::game_parser);
 
     // 3. Map shw32.dll + msvcr100.dll (always present in Union).
@@ -958,7 +1186,8 @@ struct WorldFixture {
     image.put(DatImage::symbol_addr(hero_sym) + 0x1c, hero);
     if (dialog_station) {
       const bool at_anvil = station_kind == ubc::crafting_catalog::Station::anvil;
-      image.put(DatImage::symbol_addr(prod_sym) + 0x18, at_anvil ? 1u : 4u);
+      const bool at_grind = station_kind == ubc::crafting_catalog::Station::grind;
+      image.put(DatImage::symbol_addr(prod_sym) + 0x18, at_grind ? 11u : (at_anvil ? 1u : 4u));
       image.put(mob + 0x1f4, 1);
       image.put(mob + 0x1f8, 1);
       image.put(mob + 0x1fc, 1);
@@ -968,7 +1197,15 @@ struct WorldFixture {
       image.put(mob + 0x18c, mob_pos_node);
       image.put(mob_pos_node, mob_pos);
       image.put(mob_pos + 0x44, hero);
-      if (at_anvil) {
+      if (at_grind) {
+        put_zstring(mob + 0x1e0, 0x01041000, "SMITHSHARP");
+        put_zstring(mob + 0x1b8, 0x01041100, "BSSHARP");
+        put_zstring(mob + 0x1a4, 0x01041200, "");
+        put_zstring(mob + 0x1cc, 0x01041300, "");
+        image.put(DatImage::symbol_addr(ubc::grind_recipe::talent_symbol) + 0x18, 1u);
+        image.put(DatImage::symbol_addr(10502u) + 0x18, 1u); // FIRSTVALUESHARP != 0
+        image.put(DatImage::symbol_addr(ubc::grind_recipe::skill_symbol) + 0x18, 0u);
+      } else if (at_anvil) {
         put_zstring(mob + 0x1e0, 0x01041000, "SMITHWEAPON");
         put_zstring(mob + 0x1b8, 0x01041100, "BSANVIL");
         put_zstring(mob + 0x1a4, 0x01041200, is_dndr ? "ITMISWORDRAWHOT" : "");
@@ -1072,18 +1309,31 @@ struct WorldFixture {
   }
   void activate() {
     host.image = &image;
+    host.dat = dat;
     host.hero = hero;
     host.next_pack_addr = 0x01600000;
+    host.next_unpack_node = 0x01180000;
+    host.next_unpack_item = 0x01280000;
+    host.category_calls = 0;
     host.balance_fault = BalanceFault::none;
     host.on_copy = nullptr;
     host.calls.clear();
     host.events.clear();
+    InterlockedExchange(&ubc_native::installed, 1);
+    InterlockedExchange(&ubc_native::engine_thread, static_cast<LONG>(GetCurrentThreadId()));
+    ubc_native::frame_depth = 1;
+    ubc_native::update_depth = ubc_native::info_depth = ubc_native::choice_depth = 0;
+    ubc_native::station_depth = ubc_native::collection_depth = ubc_native::resolved_read_depth = 0;
+    ubc_native::cool_destroy_depth = 0;
     ubc_native::dndr_active = dndr;
     ubc_native::execution_enabled = true;
     ubc_native::disabled = false;
     ubc_native::frame = 100;
     ubc_native::generation = 1;
     ubc_native::end_compatibility_attempted = false;
+    ubc_native::grind_initialized = false;
+    ubc_native::grind_item_reader.reset();
+    ubc_native::grind_preview_reader.reset();
     ubc_native::grind_capture_leased = false;
     ubc_native::grind_preview_scope = {};
     ubc_native::result_guard = {};
@@ -1709,15 +1959,19 @@ void test_befund_a_and_matrix(const Files& files) {
         const auto res = ubc_native::prepare_ingredient_inventory(c, host.snapshot);
         CHECK(res == Result::uncertain && host.calls.size() == 1,
               "simulated balance mismatch after unpack yields Result::uncertain");
+        // Repeated attempt before result_guard lock sees visit lock directly.
+        const auto visit_locked = ubc_native::prepare_ingredient_inventory(c, host.snapshot);
+        CHECK(visit_locked == Result::uncertain && host.calls.size() == 1,
+              "locked visit refuses further unpack calls before save load");
         ubc_native::result_guard.fail(ubc::CraftingResultIssue::inventory_unpack);
         CHECK(ubc_native::result_guard.unpack_locked() &&
                   !ubc_native::result_guard.permits_next() &&
                   ubc_native::result_guard.issue() == ubc::CraftingResultIssue::inventory_unpack,
               "Result::uncertain locks batch crafting until save load");
-        // Repeated attempt before save load remains uncertain and makes no additional call.
-        const auto again = ubc_native::prepare_ingredient_inventory(c, host.snapshot);
-        CHECK(again == Result::uncertain && host.calls.size() == 1,
-              "locked visit refuses further unpack calls before save load");
+        // Repeated attempt after result_guard lock stops at grind_frame_capture_quiet with 0 calls.
+        const auto guard_locked = ubc_native::prepare_ingredient_inventory(c, host.snapshot);
+        CHECK(guard_locked == Result::original && host.calls.size() == 1,
+              "result_guard unpack lock blocks further unpack calls before save load");
         // Simulate save load: unlocks guard and resets visit state.
         ubc_native::result_guard.inventory_loaded();
         ubc_native::reset_ingredient_inventory();
@@ -1816,6 +2070,298 @@ void test_befund_a_and_matrix(const Files& files) {
           "animation route rejects occupied hero+0x964 at stage 5");
   }
 }
+
+// Goal 3: MEM_PRIVATE executable trampoline passes through real plugin path and logs once.
+void test_private_trampoline_route(const Files& files) {
+  namespace cat = ubc::crafting_catalog;
+  using Result = ubc::InventoryPreparation;
+  const ModuleConfig plain{ModState::absent, ModState::absent, ModState::verified};
+  const std::vector<WorldFixture::ListedItem> dndr_alc_inv{
+      {7007, 2, 32, ubc::mixed_hotsteel::item_multi | 32},
+      {123, 3, 1, ubc::mixed_hotsteel::item_multi | 1}};
+  constexpr std::uint32_t priv_tramp = 0x05200000;
+  WorldFixture wf(files, true, plain, true, cat::Station::alchemy);
+  wf.set_inventory(dndr_alc_inv, "RING:1E,ITPL_HEALTH_HERB_01:4,QUEST:1");
+  const auto hands = bind_dialog_hands(wf, true, cat::Station::alchemy);
+  wf.image.block(priv_tramp, 0x1000);
+  host.set_private_trampoline(priv_tramp, 0x1000, PAGE_EXECUTE_READ);
+  wf.image.patch_call(0x70f860 + 0x2c, priv_tramp + 0x40);
+  wf.image.patch_jmp(0x7800c0, priv_tramp + 0x80);
+  wf.activate();
+  const auto c = ubc_native::context();
+  host.hands = hands;
+  host.snapshot = make_snapshot(c, 0x10001u, hands);
+  const auto res = ubc_native::prepare_ingredient_inventory(c, host.snapshot);
+  CHECK(res == Result::prepared && host.calls.size() == 1 && wf.listed_amount(0) == 6,
+        "MEM_PRIVATE executable trampoline passes ingredient unpack");
+  CHECK(count_events("foreign_trampoline", R"("address":"0x05200040","protect":"0x20")") == 1 &&
+            count_events("foreign_trampoline") == 1,
+        "MEM_PRIVATE trampoline logs foreign_trampoline once with address and protection");
+}
+
+// Goal 7: unpack_grind_inventory with unknown module versions + balance-mismatch -> lock path.
+void test_grind_unpack_unknown_and_lock(const Files& files) {
+  namespace cat = ubc::crafting_catalog;
+  using Result = ubc::InventoryPreparation;
+  // Recipe 0 at grindstone: ITMW_SCHWERT1 (symbol 16483) exclusively packed -> must unpack.
+  const std::vector<WorldFixture::ListedItem> base_listed{
+      {16613, 2, 1, ubc::mixed_hotsteel::item_multi | 1}};
+
+  auto run_grind_case = [&](const ModuleConfig& cfg, std::uint32_t put_target,
+                            bool use_private_tramp, BalanceFault fault,
+                            const char* label) -> Result {
+    WorldFixture wf(files, false, cfg, true, cat::Station::grind);
+    wf.set_inventory(base_listed, "ITMW_SCHWERT1:3");
+    if (use_private_tramp) {
+      wf.image.block(put_target & ~0xfffu, 0x1000);
+      host.set_private_trampoline(put_target & ~0xfffu, 0x1000, PAGE_EXECUTE_READWRITE);
+    }
+    if (put_target)
+      wf.image.patch_call(ubc::grind_inventory_entry::put_call, put_target);
+    wf.activate();
+    const auto c = ubc_native::context();
+    CHECK(c.valid && c.kind == cat::Station::grind,
+          (std::string("grind context valid: ") + label).c_str());
+    ubc_native::initialize_grind(c);
+    host.balance_fault = fault;
+    return ubc_native::unpack_grind_inventory(c);
+  };
+
+  // 1. Unknown ZBUGFIXES.DLL (unknown size + new RVA at 0x710e74) + unknown shw32.dll -> PASS.
+  {
+    const ModuleConfig unknown_grind{
+        ModState::unknown_size, ModState::absent,  ModState::unknown_hash, false, false,
+        ModState::unknown_hash, ModState::verified};
+    const auto res = run_grind_case(unknown_grind, WorldFixture::zbug_base + 0x14500u, false,
+                                    BalanceFault::none, "unknown zBugFixes+shw32+renderer");
+    CHECK(res == Result::prepared && host.category_calls == 1 &&
+              has_event("grind_inventory_unpacked") && count_events("module_untested") == 3,
+          "unpack_grind_inventory passes with unknown ZBUGFIXES/shw32/g2a_avx2 and new RVA");
+  }
+
+  // 2. MEM_PRIVATE trampoline at 0x710e74 -> PASS + foreign_trampoline logged once.
+  {
+    const ModuleConfig plain{ModState::absent, ModState::absent, ModState::verified};
+    const auto res = run_grind_case(plain, 0x05300020u, true, BalanceFault::none,
+                                    "MEM_PRIVATE trampoline at 0x710e74");
+    CHECK(res == Result::prepared && host.category_calls == 1 &&
+              count_events("foreign_trampoline", R"("address":"0x05300020","protect":"0x40")") == 1,
+          "unpack_grind_inventory accepts MEM_PRIVATE trampoline and logs foreign_trampoline");
+  }
+
+  // 3. Non-executable target at 0x710e74 -> REJECT (Result::original, 0 calls).
+  {
+    const ModuleConfig unknown_zbug{ModState::unknown_hash, ModState::absent, ModState::verified};
+    const auto res = run_grind_case(unknown_zbug, 0x01900000u, false, BalanceFault::none,
+                                    "non-executable target at 0x710e74");
+    CHECK(res == Result::original && host.category_calls == 0 &&
+              has_event("grind_unpack_rejected", static_cast<int>(Result::original)),
+          "unpack_grind_inventory rejects non-executable 0x710e74 target without calling");
+  }
+
+  // 4. Balance mismatch -> Result::uncertain -> lock until save load at the grindstone.
+  for (const auto fault :
+       {BalanceFault::short_merge, BalanceFault::corrupt_other, BalanceFault::leftover_token}) {
+    const ModuleConfig unknown_zbug{ModState::unknown_size, ModState::absent, ModState::verified};
+    WorldFixture wf(files, false, unknown_zbug, true, cat::Station::grind);
+    wf.set_inventory(base_listed, "ITMW_SCHWERT1:3");
+    wf.image.patch_call(ubc::grind_inventory_entry::put_call, WorldFixture::zbug_base + 0x14500u);
+    wf.activate();
+    const auto c = ubc_native::context();
+    ubc_native::initialize_grind(c);
+    host.balance_fault = fault;
+    const auto first = ubc_native::unpack_grind_inventory(c);
+    CHECK(first == Result::uncertain && host.category_calls == 1 &&
+              has_event("grind_unpack_rejected", static_cast<int>(Result::uncertain)),
+          "grindstone balance mismatch yields Result::uncertain");
+    // Exact mirror of menu.cpp finish_inventory_preparation(c, Result::uncertain):
+    ubc_native::result_guard.fail(ubc::CraftingResultIssue::inventory_unpack);
+    CHECK(ubc_native::result_guard.unpack_locked() && !ubc_native::result_guard.permits_next() &&
+              !ubc_native::grind_frame_capture_quiet(),
+          "grindstone Result::uncertain locks crafting and blocks quiet frame capture");
+    // Retry while locked must return original without calling unpack again.
+    wf.set_inventory(base_listed, "ITMW_SCHWERT1:3");
+    const auto locked_retry = ubc_native::unpack_grind_inventory(c);
+    CHECK(locked_retry == Result::original && host.category_calls == 1,
+          "locked grindstone refuses further unpack calls before save load");
+    // Save load clears the lock and a clean unpack succeeds again.
+    ubc_native::result_guard.inventory_loaded();
+    CHECK(!ubc_native::result_guard.unpack_locked() && ubc_native::result_guard.permits_next() &&
+              ubc_native::grind_frame_capture_quiet(),
+          "save load clears grindstone unpack lock");
+    host.balance_fault = BalanceFault::none;
+    wf.set_inventory(base_listed, "ITMW_SCHWERT1:3");
+    const auto recovered = ubc_native::unpack_grind_inventory(c);
+    CHECK(recovered == Result::prepared && host.category_calls == 2 && wf.current_pack().empty(),
+          "grindstone unpack succeeds again after save load");
+  }
+}
+
+// Goal 7: dndr_forge::profile_issue (forge_profile_issue) with unknown versions & MEM_PRIVATE.
+void test_dndr_forge_profile_issue_unknown(const Files& files) {
+  namespace cat = ubc::crafting_catalog;
+  constexpr std::uint32_t end_tramp = 0x64202000u;
+  constexpr std::uint32_t forge_stub = 0x64203000u;
+  constexpr std::uint32_t input_device = 0x01060000u;
+
+  auto prepare_forge_world = [&](WorldFixture& wf) {
+    // Valid oCMobInter vtable for both dndr_forge and station_end_contract.
+    wf.image.put(WorldFixture::mob, 0x83c914u);
+    // Install own end hook at 0x721950 + trampoline at end_tramp.
+    wf.image.block(end_tramp, 16);
+    std::memcpy(wf.image.at(end_tramp, 6), wf.image.at(0x721950u, 6), 6);
+    wf.image.patch_jmp(end_tramp + 6u, 0x721956u);
+    wf.image.patch_jmp(0x721950u, static_cast<std::uint32_t>(
+                                      reinterpret_cast<std::uintptr_t>(&ubc_native::observe_end)));
+    wf.image.at(0x721955u, 1)[0] = 0x90;
+    host.end_hook_trampoline = end_tramp;
+    // Union DNdR forge item patch: 8x NOP at 0x720d85 + JMP at 0x75479b to stub.
+    std::memset(wf.image.at(0x720d85u, 8), 0x90, 8);
+    wf.image.block(forge_stub, 20);
+    const std::array<std::uint8_t, 7> reset{{0xc7, 0x43, 0x18, 0, 0, 0, 0}};
+    std::memcpy(wf.image.at(forge_stub, 7), reset.data(), reset.size());
+    wf.image.patch_call(forge_stub + 7u, 0x74a340u);
+    wf.image.patch_jmp(forge_stub + 12u, 0x7547a0u);
+    wf.image.patch_jmp(0x75479bu, forge_stub);
+    // Bind Gothic input device vtable (0x830b64 already inside Gothic2.exe).
+    wf.image.block(input_device, 0x20);
+    wf.image.put(input_device, 0x830b64u);
+    wf.image.ensure_put(ubc_native::m::input_pointer, input_device);
+  };
+
+  // 1. Unknown ZBUGFIXES.DLL (new size) + unknown shw32.dll (new hash), all 3 storage calls patched.
+  {
+    const ModuleConfig unknown_forge{
+        ModState::unknown_size, ModState::absent,  ModState::verified, false, false,
+        ModState::unknown_hash, ModState::verified};
+    WorldFixture wf(files, true, unknown_forge, false, cat::Station::forge);
+    prepare_forge_world(wf);
+    wf.image.patch_call(0x721e53u, WorldFixture::zbug_base + 0x13100u);
+    wf.image.patch_call(0x754805u, WorldFixture::zbug_base + 0x13200u);
+    wf.image.patch_call(0x74adb6u, WorldFixture::zbug_base + 0x13300u);
+    wf.activate();
+    const char* issue = ubc_native::forge_profile_issue(WorldFixture::mob);
+    CHECK(
+        issue == nullptr && count_events("module_untested") == 2,
+        "dndr_forge::profile_issue passes with unknown ZBUGFIXES/shw32 and patched storage calls");
+  }
+
+  // 2. MEM_PRIVATE trampoline on all 3 storage calls -> PASS + foreign_trampoline logged once.
+  {
+    const ModuleConfig plain{ModState::absent, ModState::absent, ModState::verified};
+    WorldFixture wf(files, true, plain, false, cat::Station::forge);
+    prepare_forge_world(wf);
+    constexpr std::uint32_t priv = 0x05400000u;
+    wf.image.block(priv, 0x1000);
+    host.set_private_trampoline(priv, 0x1000, PAGE_EXECUTE_READ);
+    wf.image.patch_call(0x721e53u, priv + 0x10u);
+    wf.image.patch_call(0x754805u, priv + 0x20u);
+    wf.image.patch_call(0x74adb6u, priv + 0x30u);
+    wf.activate();
+    const char* issue = ubc_native::forge_profile_issue(WorldFixture::mob);
+    CHECK(issue == nullptr &&
+              count_events("foreign_trampoline", R"("address":"0x05400010","protect":"0x20")") == 1,
+          "dndr_forge::profile_issue accepts MEM_PRIVATE trampoline and logs once");
+  }
+
+  // 3. Non-executable target on 0x754805 -> "forge_storage_path_rejected".
+  {
+    const ModuleConfig unknown_zbug{ModState::unknown_hash, ModState::absent, ModState::verified};
+    WorldFixture wf(files, true, unknown_zbug, false, cat::Station::forge);
+    prepare_forge_world(wf);
+    wf.image.patch_call(0x721e53u, WorldFixture::zbug_base + 0x13100u);
+    wf.image.patch_call(0x754805u, 0x01900000u);
+    wf.activate();
+    const char* issue = ubc_native::forge_profile_issue(WorldFixture::mob);
+    CHECK(issue != nullptr && std::strcmp(issue, "forge_storage_path_rejected") == 0,
+          "dndr_forge::profile_issue rejects non-executable storage call target");
+  }
+
+  // 4. Non-executable target on 0x721e53 -> "forge_end_path_rejected".
+  {
+    const ModuleConfig unknown_zbug{ModState::unknown_hash, ModState::absent, ModState::verified};
+    WorldFixture wf(files, true, unknown_zbug, false, cat::Station::forge);
+    prepare_forge_world(wf);
+    wf.image.patch_call(0x721e53u, 0x01900000u);
+    wf.activate();
+    const char* issue = ubc_native::forge_profile_issue(WorldFixture::mob);
+    CHECK(issue != nullptr && std::strcmp(issue, "forge_end_path_rejected") == 0,
+          "dndr_forge::profile_issue rejects non-executable end-path storage target");
+  }
+}
+
+// Goal 7: tobacco_module_checks with unknown versions, MEM_PRIVATE trampoline, and bad targets.
+void test_tobacco_module_checks_unknown(const Files& files) {
+  namespace cat = ubc::crafting_catalog;
+  auto bind_tobacco_externals = [](WorldFixture& wf, std::uint32_t hasitems_entry = 0x6e72e0u) {
+    wf.image.put(DatImage::symbol_addr(160) + 0x18, hasitems_entry);
+    wf.image.put(DatImage::symbol_addr(170) + 0x18, 0x6e7b60u);
+    wf.image.put(DatImage::symbol_addr(184) + 0x18, 0x6e8200u);
+  };
+
+  // 1. All 5 modules unknown (ZBUGFIXES, shw32, ZPE, msvcr100, UNION_VOB_LOCATOR),
+  //    patched 0x6e73b0 + 0x83c758 -> PASS for both empty_pack = true and false.
+  for (const bool empty_pack : {true, false}) {
+    const ModuleConfig unknown_all{
+        ModState::unknown_size, ModState::unknown_size, ModState::verified, false, false,
+        ModState::unknown_hash, ModState::unknown_hash};
+    WorldFixture wf(files, false, unknown_all, true, cat::Station::alchemy);
+    constexpr std::uint32_t loc_base = 0x6d000000u;
+    constexpr std::uint32_t loc_size = 0x99000u;
+    wf.image.block(loc_base, loc_size);
+    ubc::lhiver::Digest loc_digest{};
+    loc_digest[0] = 0xee;
+    host.load_module(L"UNION_VOB_LOCATOR.DLL", loc_base, loc_size, loc_digest);
+    bind_tobacco_externals(wf);
+    const std::uint32_t hasitems_target = WorldFixture::zbug_base + 0x15200u;
+    const std::uint32_t insert_target = loc_base + 0x24000u;
+    wf.image.patch_call(0x6e73b0u, hasitems_target);
+    wf.image.ensure_put(ubc::vob_inventory_insert_compat::slot_address, insert_target);
+    wf.activate();
+    ubc::bow_item_native::BowDispatch targets{};
+    ubc::tobacco::Checks checks{};
+    ubc_native::tobacco_module_checks(targets, empty_pack, checks);
+    CHECK(checks.ok() && targets.unpack_target == hasitems_target &&
+              targets.insert_target == insert_target && count_events("module_untested") == 5,
+          "tobacco_module_checks passes with 5 unknown modules and new patched targets");
+  }
+
+  // 2. MEM_PRIVATE trampoline on 0x6e73b0 + 0x83c758 -> PASS + foreign_trampoline logged once.
+  {
+    const ModuleConfig plain{ModState::absent, ModState::absent, ModState::verified};
+    WorldFixture wf(files, false, plain, true, cat::Station::alchemy);
+    bind_tobacco_externals(wf);
+    constexpr std::uint32_t priv = 0x05500000u;
+    wf.image.block(priv, 0x1000);
+    host.set_private_trampoline(priv, 0x1000, PAGE_EXECUTE_READWRITE);
+    wf.image.patch_call(0x6e73b0u, priv + 0x30u);
+    wf.image.ensure_put(ubc::vob_inventory_insert_compat::slot_address, priv + 0x50u);
+    wf.activate();
+    ubc::bow_item_native::BowDispatch targets{};
+    ubc::tobacco::Checks checks{};
+    ubc_native::tobacco_module_checks(targets, false, checks);
+    CHECK(checks.ok() && targets.unpack_target == priv + 0x30u &&
+              targets.insert_target == priv + 0x50u &&
+              count_events("foreign_trampoline", R"("address":"0x05500030","protect":"0x40")") == 1,
+          "tobacco_module_checks accepts MEM_PRIVATE trampoline and logs once");
+  }
+
+  // 3. Non-executable targets (0x6e73b0, 0x83c758, external symbol 160) -> REJECT.
+  for (unsigned kind = 0; kind < 3; ++kind) {
+    const ModuleConfig unknown_zbug{ModState::unknown_hash, ModState::absent, ModState::verified};
+    WorldFixture wf(files, false, unknown_zbug, true, cat::Station::alchemy);
+    bind_tobacco_externals(wf, kind == 2 ? 0x01900000u : 0x6e72e0u);
+    if (kind == 0)
+      wf.image.patch_call(0x6e73b0u, 0x01900000u);
+    if (kind == 1)
+      wf.image.ensure_put(ubc::vob_inventory_insert_compat::slot_address, 0x01900000u);
+    wf.activate();
+    ubc::bow_item_native::BowDispatch targets{};
+    ubc::tobacco::Checks checks{};
+    ubc_native::tobacco_module_checks(targets, false, checks);
+    CHECK(!checks.ok(), "tobacco_module_checks rejects non-executable target");
+  }
+}
 } // namespace unpack_host
 
 int main(int argc, char** argv) {
@@ -1828,6 +2374,10 @@ int main(int argc, char** argv) {
   const unpack_host::Files files(argv[2], argv[3], argv[4], argv[5], argv[6], argv[7], argv[8],
                                  argv[9]);
   unpack_host::test_befund_a_and_matrix(files);
+  unpack_host::test_private_trampoline_route(files);
+  unpack_host::test_grind_unpack_unknown_and_lock(files);
+  unpack_host::test_dndr_forge_profile_issue_unknown(files);
+  unpack_host::test_tobacco_module_checks_unknown(files);
   std::printf("IngredientUnpackHost: %u checks, %u failures\n", unpack_host::checks,
               unpack_host::failures);
   return unpack_host::failures ? 1 : 0;

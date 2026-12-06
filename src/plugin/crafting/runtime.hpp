@@ -11,6 +11,7 @@ void forge_leave_world() noexcept;
 bool forge_event(void* menu, int key) noexcept;
 void forge_start(void* mob, void* npc) noexcept;
 void forge_end(void* mob, void* npc, int flag, std::uint32_t caller) noexcept;
+const char* forge_profile_issue(std::uint32_t target_mob) noexcept;
 #endif
 struct Context {
   bool valid = false, identity_known = false, station_known = false, ownership_known = false;
@@ -119,8 +120,8 @@ bool linked_step_info(const ubc::SelectionInfo& info, const ubc::CraftingStep* s
 std::uint32_t current_info_effect(const Context& c) noexcept;
 bool navigation_contract() noexcept;
 bool complete_collection(const Context& c, ubc::SelectionChoices* choice_out = nullptr) noexcept;
-void log_module_untested(const char* name, std::uint32_t size,
-                         const ubc::lhiver::Digest& digest) noexcept;
+void log_module_untested(const char* name, std::uint32_t size, const ubc::lhiver::Digest& digest,
+                         const char* reason = nullptr) noexcept;
 bool observe_foreign_module(CraftingModule& mod, const wchar_t* wide_name, const char* log_name,
                             std::uint32_t expected_size,
                             const ubc::lhiver::Digest& expected_digest) noexcept;

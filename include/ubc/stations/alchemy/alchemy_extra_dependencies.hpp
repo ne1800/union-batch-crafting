@@ -254,7 +254,7 @@ inline Check functional_patched_call(const ReadOnlyMemory& m, const CodeRange& c
   if (executable_target && c.kind == RangeKind::complete_function) {
     std::uint32_t hook_target = 0;
     if (zbug_end_compat::detail::resolve_entry_hook(m, c.address, executable_target, hook_target) &&
-        (offset < 16 || !is_call || target_ok)) {
+        (offset < 16 || target_ok)) {
       patched = true;
       target_out = hook_target;
       return ok();

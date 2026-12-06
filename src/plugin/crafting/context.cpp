@@ -345,17 +345,28 @@ bool complete_collection(const Context& c, ubc::SelectionChoices* choice_out) no
   return true;
 }
 
-void log_module_untested(const char* name, std::uint32_t size,
-                         const ubc::lhiver::Digest& digest) noexcept {
+void log_foreign_trampoline(std::uint32_t address, std::uint32_t protect) noexcept {
+  char fields[96]{};
+  std::snprintf(fields, sizeof(fields), R"(,"address":"0x%08x","protect":"0x%x")", address,
+                protect);
+  event("foreign_trampoline", static_cast<int>(address), static_cast<int>(protect), fields);
+}
+void log_module_untested(const char* name, std::uint32_t size, const ubc::lhiver::Digest& digest,
+                         const char* reason) noexcept {
   char hex[65]{};
   constexpr char digits[] = "0123456789abcdef";
   for (std::size_t i = 0; i < digest.size(); ++i) {
     hex[2 * i] = digits[digest[i] >> 4];
     hex[2 * i + 1] = digits[digest[i] & 15];
   }
-  char fields[192]{};
-  std::snprintf(fields, sizeof(fields),
-                R"(,"module":"%s","size":%u,"sha256":"%s","status":"untested")", name, size, hex);
+  char fields[256]{};
+  if (reason && *reason)
+    std::snprintf(fields, sizeof(fields),
+                  R"(,"module":"%s","size":%u,"sha256":"%s","status":"untested","reason":"%s")",
+                  name, size, hex, reason);
+  else
+    std::snprintf(fields, sizeof(fields),
+                  R"(,"module":"%s","size":%u,"sha256":"%s","status":"untested")", name, size, hex);
   event("module_untested", static_cast<int>(size), 0, fields);
 }
 bool observe_foreign_module(CraftingModule& mod, const wchar_t* wide_name, const char* log_name,

@@ -24,6 +24,8 @@ ubc::AnvilRecipeCatalogueReader anvil_catalogue_reader;
 ubc::OreRecipeCatalogueReader ore_catalogue_reader;
 ubc::station_recipe_snapshot_detail::HandWorkspace result_hands, end_hands;
 ubc::PackedInventoryWorkspace result_workspace;
+ubc::inventory_balance::Scratch result_balance_scratch;
+ubc::inventory_balance::Snapshot bow_order_balance{};
 ubc::CraftingSession session;
 ubc::NativeCraftingUi ui;
 uidiag::Trace ui_diagnostic;

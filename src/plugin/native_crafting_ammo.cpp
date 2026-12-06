@@ -26,6 +26,9 @@ struct Backend {
   static std::array<w::LoadedModuleIdentity, vob_locator_compat::module_count> modules;
   static ammo_compat_memory::Reader reader;
   static bool attempted;
+  static constexpr std::array<const char*, vob_locator_compat::module_count> module_names{
+      {"UNION_VOB_LOCATOR.DLL", "ZBUGFIXES.DLL", "UNION_EXT_STAT.DLL", "shw32.dll",
+       "ZTORCHCONTROL.DLL"}};
   static bool bind(void*, vob_locator_compat::Modules& result) noexcept {
     for (std::size_t i = 0; i < modules.size(); ++i) {
       if (!modules[i].current())
@@ -43,7 +46,9 @@ struct Backend {
                                                    L"ZTORCHCONTROL.DLL"}};
     for (std::size_t i = 0; i < modules.size(); ++i) {
       const auto& profile = vob_locator_compat::module_profiles[i];
-      modules[i].acquire(names[i], profile.image_size, profile.file_sha256);
+      // Retain untested modules solely to report exact name/size/hash diagnostics on fallback.
+      // bind() still enforces modules[i].current() (exact pinned OnMessage chain).
+      modules[i].acquire(names[i], profile.image_size, profile.file_sha256, true);
     }
   }
   static ReadOnlyMemory memory() noexcept { return reader.memory(); }
@@ -533,6 +538,14 @@ Status status() noexcept {
     out.capture = capture_diagnostic;
 #if !defined(UBC_NATIVE_CRAFTING_AMMO_HOST)
     out.compatibility = Backend::reader.diagnostic();
+    for (std::size_t i = 0; i < Backend::modules.size(); ++i) {
+      const auto& mod = Backend::modules[i];
+      const bool loaded = mod.observed();
+      const bool tested = mod.current();
+      out.modules[i] = {Backend::module_names[i], loaded, tested, mod.image_size(), mod.digest()};
+      if (loaded && !tested)
+        out.module_untested = true;
+    }
 #endif
   }
   return out;

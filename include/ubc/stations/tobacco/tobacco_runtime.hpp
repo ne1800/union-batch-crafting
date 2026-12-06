@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "ubc/engine/inventory_balance.hpp"
 #include "ubc/stations/alchemy/alchemy_extra_execution.hpp"
 #include "ubc/core/crafting_handoff.hpp"
 #include "ubc/stations/grind/grind_check.hpp"
@@ -138,6 +139,7 @@ struct Capture {
   Stock stock{{-1, -1, -1, -1}};
   std::array<std::uint32_t, 2> objects{};
   StationRecipeHands hands{};
+  inventory_balance::Snapshot balance{};
   bool empty_pack = false;
   bool packed_flask = false;
   StationHandReadIssue hand_issue = StationHandReadIssue::none;
@@ -212,13 +214,54 @@ public:
     }
     if (!station_recipe_snapshot_detail::verify_hands(memory, hands_))
       out.hand_issue = StationHandReadIssue::changed;
+    if (out.hand_issue == StationHandReadIssue::none)
+      out.balance = inventory_balance::capture(inventory_, inv, recipe.targets.data(),
+                                               recipe.targets.size(), out.hands, balance_scratch_);
     return check.equal("hand.stable", true, out.hand_issue == StationHandReadIssue::none) &&
+           check.equal("inventory.balance", true, out.balance.valid) &&
            check.equal("station.stable", true, rt::detail::context(memory, context));
+  }
+
+  // Captures all six tobacco-relevant targets (apple, flask, all three flavour
+  // additives, and product) plus digests of every other listed/packed item and hands.
+  bool capture_owner_balance(const ReadOnlyMemory& memory, const Descriptor& recipe,
+                             const alchemy_flask_debit::Context& context,
+                             inventory_balance::Snapshot& out) noexcept {
+    out = {};
+    if (!rt::detail::context(memory, context) || !rt::detail::lab(memory, context))
+      return false;
+    if (station_recipe_snapshot_detail::begin_hands(memory, context.hero, hands_) !=
+        StationHandReadIssue::none)
+      return false;
+    std::array<PackedInventoryTarget, 6> targets{};
+    for (std::size_t i = 0; i < 4; ++i)
+      targets[i] = recipe.targets[i];
+    std::size_t extra = 4;
+    const auto& family = &recipe.profile == &dndr_profile ? dndr_recipes : recipes;
+    for (const auto& candidate : family) {
+      if (candidate.targets[2].symbol == recipe.targets[2].symbol)
+        continue;
+      if (extra < targets.size())
+        targets[extra++] = candidate.targets[2];
+    }
+    if (extra != targets.size())
+      return false;
+    const auto inv = read_packed_inventory<6>(memory, context.hero, targets.data(), targets.size(),
+                                              true, inventory_);
+    if (!inv.storage_totals_known || !inv.snapshot_unchanged ||
+        inv.issue != PackedInventoryIssue::none ||
+        !station_recipe_snapshot_detail::verify_hands(memory, hands_) ||
+        !rt::detail::context(memory, context))
+      return false;
+    out = inventory_balance::capture(inventory_, inv, targets.data(), targets.size(), hands_.before,
+                                     balance_scratch_);
+    return out.valid;
   }
 
 private:
   PackedInventoryWorkspace inventory_{};
   station_recipe_snapshot_detail::HandWorkspace hands_{};
+  inventory_balance::Scratch balance_scratch_{};
 };
 inline Stock stocks(const CraftingState& state) noexcept {
   Stock out{};
