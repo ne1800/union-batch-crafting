@@ -9,10 +9,9 @@
 
 namespace ubc::windows_probe {
 // Only use after DllMain on the game thread. The loader provides the file
-// path of the actually loaded module. A dedicated loader reference and
-// a read-only shared file handle keep this mapping fixed until process
-// end. No release is derived from a found CALL/JMP or a file name. The
-// respective compatibility contract re-checks critical RAM regions.
+// path of the mapped module. A dedicated loader reference keeps an accepted
+// mapping alive. A readable file supplies the optional version digest.
+// The respective compatibility contract rechecks critical RAM regions.
 class LoadedModuleIdentity {
 public:
   LoadedModuleIdentity() noexcept = default;
@@ -32,23 +31,30 @@ public:
     // loaded after an earlier probe can still be pinned and audited later.
     attempted_ = true;
     module_ = loaded;
-    const auto length = GetModuleFileNameW(module_, path_.data(), static_cast<DWORD>(path_.size()));
-    bool good = length && length < path_.size();
-    const wchar_t* base = path_.data();
-    if (good) {
+    image_size_ = mapped_size();
+    static thread_local std::array<wchar_t, 32768> path{};
+    const auto length = GetModuleFileNameW(module_, path.data(), static_cast<DWORD>(path.size()));
+    const bool path_known = length && length < path.size();
+    const wchar_t* base = path.data();
+    if (path_known) {
       for (const auto* p = base; *p; ++p)
         if (*p == L'\\' || *p == L'/')
           base = p + 1;
-      good = _wcsicmp(base, name) == 0;
     }
-    if (good)
-      file_ = CreateFileW(path_.data(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+    const bool mapping = image_size_ && (!path_known || _wcsicmp(base, name) == 0);
+    if (mapping && path_known)
+      file_ = CreateFileW(path.data(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                           FILE_ATTRIBUTE_NORMAL, nullptr);
-    image_size_ = mapped_size();
-    good = good && file_ != INVALID_HANDLE_VALUE && image_size_;
     LARGE_INTEGER before{}, after{};
-    good = good && GetFileSizeEx(file_, &before) && before.QuadPart > 0 &&
-           before.QuadPart <= 64 * 1024 * 1024;
+    bool good =
+        file_ != INVALID_HANDLE_VALUE && GetFileSizeEx(file_, &before) && before.QuadPart > 0;
+    constexpr auto file_limit = 64u * 1024u * 1024u;
+    if (!good)
+      reason_ = path_known ? "file_unreadable" : "path_unavailable";
+    else if (before.QuadPart > file_limit) {
+      good = false;
+      reason_ = "file_too_large";
+    }
     Sha256 hash;
     std::array<std::uint8_t, 16384> bytes{};
     std::uint64_t total = 0;
@@ -60,31 +66,32 @@ public:
       }
       if (!count)
         break;
-      hash.update(bytes.data(), count);
       total += count;
-      if (total > 64u * 1024u * 1024u) {
-        good = false;
-        break;
-      }
+      good = total <= file_limit;
+      if (good)
+        hash.update(bytes.data(), count);
     }
     good = good && GetFileSizeEx(file_, &after) && before.QuadPart == after.QuadPart &&
            total == static_cast<std::uint64_t>(before.QuadPart);
     if (good) {
       digest_ = hash.finish();
       tested_ = digest_ == expected && image_size_ == image_size;
-      valid_ = tested_ || retain_untested;
-      good = observed();
-    }
-    if (!good) {
-      valid_ = false;
-      if (file_ != INVALID_HANDLE_VALUE)
-        CloseHandle(file_);
+    } else if (!reason_)
+      reason_ = "file_unreadable";
+    valid_ = mapping && (tested_ || retain_untested);
+    if ((!good || !valid_) && file_ != INVALID_HANDLE_VALUE) {
+      CloseHandle(file_);
       file_ = INVALID_HANDLE_VALUE;
+    }
+    if (!valid_) {
       FreeLibrary(module_);
       module_ = nullptr;
+      return false;
     }
-    return good;
+    // acquire owns a loader reference for the lifetime of every accepted mapping.
+    return true;
   }
+  const char* diagnostic_reason() const noexcept { return reason_; }
   bool current() const noexcept { return tested_ && observed(); }
   static bool executable_page(std::uint32_t base, std::uint32_t target) noexcept {
     MEMORY_BASIC_INFORMATION page{};
@@ -92,9 +99,7 @@ public:
         page.AllocationBase != reinterpret_cast<void*>(base) || page.Type != MEM_IMAGE ||
         page.State != MEM_COMMIT || (page.Protect & PAGE_GUARD))
       return false;
-    const auto access = page.Protect & 0xff;
-    return access == PAGE_EXECUTE || access == PAGE_EXECUTE_READ ||
-           access == PAGE_EXECUTE_READWRITE || access == PAGE_EXECUTE_WRITECOPY;
+    return executable_protection(page.Protect);
   }
   struct ExecutableTarget {
     bool valid = false;
@@ -113,10 +118,7 @@ public:
     if (VirtualQuery(address, &page, sizeof(page)) != sizeof(page) || page.State != MEM_COMMIT ||
         (page.Protect & PAGE_GUARD))
       return {};
-    const auto access = page.Protect & 0xffu;
-    const bool exec = access == PAGE_EXECUTE || access == PAGE_EXECUTE_READ ||
-                      access == PAGE_EXECUTE_READWRITE || access == PAGE_EXECUTE_WRITECOPY;
-    if (!exec)
+    if (!executable_protection(page.Protect))
       return {};
     if (page.Type == MEM_PRIVATE)
       return {true, true, static_cast<std::uint32_t>(page.Protect)};
@@ -126,42 +128,50 @@ public:
       return {};
     return {true, false, static_cast<std::uint32_t>(page.Protect)};
   }
-  static bool mark_private_trampoline_logged(std::uint32_t target,
-                                             std::uint32_t protection) noexcept {
+  using OverflowObserver = void (*)() noexcept;
+  static bool mark_private_trampoline_logged(std::uint32_t target, std::uint32_t protection,
+                                             OverflowObserver overflow) noexcept {
     static thread_local std::array<std::pair<std::uint32_t, std::uint32_t>, 64> seen{};
     static thread_local std::size_t count = 0;
     for (std::size_t i = 0; i < count; ++i)
       if (seen[i].first == target && seen[i].second == protection)
         return false;
-    if (count == seen.size())
+    if (count == seen.size()) {
+      static thread_local bool reported = false;
+      if (overflow && !reported) {
+        reported = true;
+        overflow();
+      }
       return false;
+    }
     seen[count++] = {target, protection};
     return true;
   }
   static bool executable_image_target(std::uint32_t target) noexcept {
     return query_executable_target(target).valid;
   }
-  static bool executable_image_target(std::uint32_t target,
-                                      TrampolineObserver on_private) noexcept {
+  static bool executable_image_target(std::uint32_t target, TrampolineObserver on_private,
+                                      OverflowObserver overflow = nullptr) noexcept {
     const auto info = query_executable_target(target);
     if (info.valid && info.private_trampoline && on_private &&
-        mark_private_trampoline_logged(target, info.protection))
+        mark_private_trampoline_logged(target, info.protection, overflow))
       on_private(target, info.protection);
     return info.valid;
   }
   bool mark_untested_logged() noexcept {
-    if (!observed() || tested_ || untested_logged_)
+    if (!observed() || tested_ || identity_logged_)
       return false;
-    untested_logged_ = true;
+    identity_logged_ = true;
+    return true;
+  }
+  bool mark_tested_logged() noexcept {
+    if (!current() || identity_logged_)
+      return false;
+    identity_logged_ = true;
     return true;
   }
   bool observed() const noexcept {
-    if (!valid_ || !module_ || file_ == INVALID_HANDLE_VALUE || owner_ != GetCurrentThreadId() ||
-        mapped_size() != image_size_)
-      return false;
-    const auto length =
-        GetModuleFileNameW(module_, scratch_.data(), static_cast<DWORD>(scratch_.size()));
-    return length && length < scratch_.size() && std::wcscmp(scratch_.data(), path_.data()) == 0;
+    return valid_ && module_ && owner_ == GetCurrentThreadId() && mapped_size() == image_size_;
   }
   std::uint32_t base() const noexcept {
     return valid_ ? static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(module_)) : 0;
@@ -192,14 +202,13 @@ private:
   static bool page_base_mismatch(void* allocation_base, HMODULE loaded) noexcept {
     return allocation_base != reinterpret_cast<void*>(loaded);
   }
-  bool attempted_ = false, valid_ = false, tested_ = false, untested_logged_ = false;
+  bool attempted_ = false, valid_ = false, tested_ = false, identity_logged_ = false;
   HMODULE module_ = nullptr;
   HANDLE file_ = INVALID_HANDLE_VALUE;
   DWORD owner_ = 0;
   std::uint32_t image_size_ = 0;
   lhiver::Digest digest_{};
-  std::array<wchar_t, 32768> path_{};
-  mutable std::array<wchar_t, 32768> scratch_{};
+  const char* reason_ = nullptr;
   std::uint32_t mapped_size() const noexcept {
     const auto start = reinterpret_cast<std::uintptr_t>(module_);
     if (!start || start > UINT32_MAX - 4096)

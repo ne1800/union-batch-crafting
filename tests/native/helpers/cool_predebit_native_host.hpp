@@ -57,6 +57,7 @@ std::uint64_t last_serial();
 const ubc::cool_destroy_observation::Observation& observed_destroy();
 const ubc::cool_destroy_observation::Binding& destroy_binding();
 void next_frame();
+void retry_inventory();
 void damage_actor();
 bool wait_for_receipt(unsigned frames);
 bool open_receipt();

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "ubc/ui/crafting_menu_code.hpp"
+#include "ubc/stations/alchemy/alchemy_extra_dependencies.hpp"
 namespace ubc_native::forge_profile {
 // Original entry and message paths, including the player input branches before the debit.
-inline constexpr std::array<ubc::crafting_ui::CodeSite, 15> routes{{
+inline constexpr std::array<ubc::crafting_ui::CodeSite, 14> routes{{
     {0x721f00, 1025,
      ubc::lhiver::digest_literal(
          "8cdcb13a6dcd4c8e8fbacf93be57d22fc88663dc4810f987cb5403a599f9241c"),
@@ -60,9 +61,9 @@ inline constexpr std::array<ubc::crafting_ui::CodeSite, 15> routes{{
      ubc::lhiver::digest_literal(
          "ab10f3df64ff7d210e9c8fe3b11e4b2163f580cba10a30aa824f033eae31ec64"),
      "forge_remove_code"},
-    {0x749350, 357,
-     ubc::lhiver::digest_literal(
-         "047d8df6c814ae187d00d7d5186c124eb13e7e7bae6c27babae88cb809ad684c"),
-     "forge_put_in_inventory_code"},
 }};
+inline constexpr ubc::alchemy_extra_dependencies::CodeRange put_in_inv{
+    0x749350, 357,
+    ubc::lhiver::digest_literal("047d8df6c814ae187d00d7d5186c124eb13e7e7bae6c27babae88cb809ad684c"),
+    ubc::alchemy_extra_dependencies::RangeKind::complete_function};
 } // namespace ubc_native::forge_profile

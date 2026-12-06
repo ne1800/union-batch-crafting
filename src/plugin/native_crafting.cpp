@@ -99,10 +99,8 @@ static void install(bool execute) noexcept {
   }
   ubc::NativeSelectionUi::dispatch = handle_menu_input;
   ubc::NativeSelectionUi::report_context = [](const char* name) noexcept { event(name); };
-  ubc::NativeSelectionUi::report_module_untested = [](const char* name, std::uint32_t size,
-                                                      const ubc::lhiver::Digest& digest) noexcept {
-    log_module_untested(name, size, digest);
-  };
+  ubc::NativeSelectionUi::report_module_untested = log_module_untested;
+  ubc::NativeSelectionUi::report_module_tested = log_module_tested;
   ubc::ui_code::configure(module, strict_engine_code, log_engine_change);
 #ifdef UBC_PLAYER_RELEASE
   if (campaign == ubc::player_campaign::Mode::notice)

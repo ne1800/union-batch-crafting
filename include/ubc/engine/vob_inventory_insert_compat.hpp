@@ -87,9 +87,9 @@ struct Snapshot {
 inline Verification capture(const ReadOnlyMemory& m,const Binding& b,Snapshot& s) noexcept {
   if(!m.copy(slot_address,s.slot.data(),s.slot.size()))return fail(Issue::unreadable,slot_address);
   const auto target=vob::detail::u32(s.slot.data());
+  if(b.executable_target && !b.executable_target(target))return fail(Issue::slot,slot_address);
   if(target==original_target)s.route=Route::original;
   else if(b.executable_target){
-    if(!b.executable_target(target))return fail(Issue::slot,slot_address);
     s.route=Route::functional;
   } else {
     if(!binding_valid(b))return fail(Issue::binding,slot_address);
@@ -113,8 +113,9 @@ inline Verification capture(const ReadOnlyMemory& m,const Binding& b,Snapshot& s
 inline Verification validate(const ReadOnlyMemory& live,Snapshot& s,const Binding& b) noexcept {
   const auto m=s.memory();const vob::Region engine{vob::Module::engine,original.address-vob::engine_base,
     original.length,original.digest};
+  std::uint32_t hook_target=original.address;
+  if(b.executable_target && !b.executable_target(original.address))return fail(Issue::code,original.address);
   if(vob::detail::region(m,{},engine)!=vob::Issue::none){
-    std::uint32_t hook_target=0;
     if(!b.executable_target||
        !zbug::detail::resolve_entry_hook(live,original.address,b.executable_target,hook_target))
       return fail(Issue::code,original.address);
@@ -136,7 +137,7 @@ inline Verification validate(const ReadOnlyMemory& live,Snapshot& s,const Bindin
   auto add=[&](const auto& bytes) noexcept {hash.update(bytes.data(),bytes.size());};
   auto word=[&](std::uint32_t value) noexcept {std::array<std::uint8_t,4> bytes{};vob::detail::put32(bytes.data(),value);add(bytes);};
   word(static_cast<std::uint32_t>(s.route));word(s.locator_base);word(s.union_base);word(s.record);
-  add(s.slot);add(s.original_code);
+  word(hook_target);add(s.slot);add(s.original_code);
   if(s.route==Route::vob_direct){add(s.locator_header);add(s.union_header);add(s.wrapper_code);add(s.resolver_code);
     add(s.record_pointer);add(s.resolver_import);add(s.record_bytes);}
   out.fingerprint=hash.finish();return out;

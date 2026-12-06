@@ -4,7 +4,10 @@
 
 namespace ubc_native {
 #ifdef UBC_ENABLE_DNDR
+struct Context;
 void install_forge() noexcept;
+bool retry_forge_balance(const Context&) noexcept;
+void forget_forge_balance() noexcept;
 void forge_frame();
 void retry_forge_context_cleanup() noexcept;
 void forge_leave_world() noexcept;
@@ -120,6 +123,7 @@ bool linked_step_info(const ubc::SelectionInfo& info, const ubc::CraftingStep* s
 std::uint32_t current_info_effect(const Context& c) noexcept;
 bool navigation_contract() noexcept;
 bool complete_collection(const Context& c, ubc::SelectionChoices* choice_out = nullptr) noexcept;
+void log_module_tested(const char* name, std::uint32_t size) noexcept;
 void log_module_untested(const char* name, std::uint32_t size, const ubc::lhiver::Digest& digest,
                          const char* reason = nullptr) noexcept;
 bool observe_foreign_module(CraftingModule& mod, const wchar_t* wide_name, const char* log_name,
@@ -127,7 +131,7 @@ bool observe_foreign_module(CraftingModule& mod, const wchar_t* wide_name, const
                             const ubc::lhiver::Digest& expected_digest) noexcept;
 bool observe_renderer_module() noexcept;
 bool observe_locator_module() noexcept;
-void initialize_end_compatibility() noexcept;
+void initialize_end_compatibility(bool idle_frame = false) noexcept;
 const ubc::zbug_end_compat::Binding* end_compatibility(bool predebit = false) noexcept;
 ubc::station_end_contract::PathVerification end_path(std::uint32_t mob,
                                                      bool predebit = false) noexcept;

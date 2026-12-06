@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "state.hpp"
 
+#include "inventory_unpack_windows.hpp"
+
 namespace ubc_native {
 HMODULE module = nullptr;
 HANDLE log_file = INVALID_HANDLE_VALUE;
@@ -24,7 +26,6 @@ ubc::AnvilRecipeCatalogueReader anvil_catalogue_reader;
 ubc::OreRecipeCatalogueReader ore_catalogue_reader;
 ubc::station_recipe_snapshot_detail::HandWorkspace result_hands, end_hands;
 ubc::PackedInventoryWorkspace result_workspace;
-ubc::inventory_balance::Scratch result_balance_scratch;
 ubc::inventory_balance::Snapshot bow_order_balance{};
 ubc::CraftingSession session;
 ubc::NativeCraftingUi ui;
@@ -155,4 +156,8 @@ std::atomic_bool add_observer_disabled{false};
 uh::WindowsSharedHook shared_add_hook;
 uh::ClearAnchor shared_clear_anchor{};
 SharedAddStats shared_add_stats{};
+
+void inventory_unpack::interrupted() noexcept {
+  result_guard.fail(ubc::CraftingResultIssue::inventory_unpack);
+}
 } // namespace ubc_native

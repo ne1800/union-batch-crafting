@@ -88,7 +88,7 @@ void packed_order() {
   auto before = packed("ITFOMUTTONRAW:2,ITFOMUTTON:3");
   Order order;
   REQUIRE(maximum(before, Station::stove) == 2 && order.open(before, 2, Station::stove));
-  const char* stages[] = {"ITFOMUTTON:3", "ITFOMUTTON:4", "ITFOMUTTON:5"};
+  const char* stages[] = {"ITFOMUTTON:3,OTHER:1", "ITFOMUTTON:4", "ITFOMUTTON:5,OTHER:2"};
   for (unsigned i = 0; i < 2; ++i) {
     const auto remaining = i == 0 ? Listed{6719, 1} : Listed{};
     REQUIRE(order.start(before));
@@ -210,7 +210,7 @@ Stock sample(int input, int output, Hand hand) {
   const auto anchor = hand == Hand::left_cooked ? cooked.object
                       : hand == Hand::empty     ? 0u
                                                 : raw.object;
-  return {input, output, {}, hand, true, anchor, hand == Hand::right_pan ? pan_full.object : 0u, 0};
+  return {input, output, hand, true, anchor, hand == Hand::right_pan ? pan_full.object : 0u, 0};
 }
 struct Step {
   Witness event;
@@ -252,7 +252,7 @@ void orders(unsigned selected, int initial) {
       wrong.stored_pan_entry = true;
       reject(step.event, wrong, step.animation);
       wrong = current;
-      ++wrong.other[0];
+      ++wrong.input_count;
       reject(step.event, wrong, step.animation);
       reject(Witness::insert, current, step.animation);
       if (step.event == Witness::create || step.event == Witness::exchange ||

@@ -457,7 +457,7 @@ struct HostState {
   std::uint32_t private_trampoline_protect = PAGE_EXECUTE_READWRITE;
   bool private_trampoline_logged = false;
   std::uint32_t end_hook_trampoline = 0;
-  unsigned category_calls = 0;
+  unsigned category_calls = 0, missing_lookups = 0;
   BalanceFault balance_fault = BalanceFault::none;
   void (*on_copy)(std::uint32_t addr, std::size_t size) = nullptr;
   std::vector<UnpackCall> calls;
@@ -507,6 +507,11 @@ struct HostState {
   bool executable_image_target(
       std::uint32_t target,
       ubc::windows_probe::LoadedModuleIdentity::TrampolineObserver on_private = nullptr) noexcept {
+    if (private_trampoline_size && target >= private_trampoline_base &&
+        target - private_trampoline_base < private_trampoline_size &&
+        private_trampoline_protect != PAGE_EXECUTE_READ &&
+        private_trampoline_protect != PAGE_EXECUTE_READWRITE)
+      return false;
     if (target >= 0x401000u && target < 0xb52000u)
       return true;
     for (const auto& m : modules)
@@ -733,16 +738,23 @@ inline bool copy_memory(void*, std::uint32_t address, void* out, std::size_t siz
     unpack_host::host.on_copy(address, size);
   return unpack_host::host.image && unpack_host::host.image->copy_out(address, out, size);
 }
+inline bool target_matches() noexcept { return true; }
+inline bool readable(const void* address, std::size_t size, bool executable = false,
+                     bool engine = false) noexcept {
+  const auto start = reinterpret_cast<std::uintptr_t>(address);
+  const auto& image = unpack_host::host.image;
+  if (!size || !start || size - 1 > UINT32_MAX - start || !image || !image->at(start, size))
+    return false;
+  const auto last = start + size - 1;
+  return (!engine || (start >= 0x400000u && last < 0xb52000u)) &&
+         (!executable || (unpack_host::host.executable_image_target(start) &&
+                          unpack_host::host.executable_image_target(last)));
+}
+
 inline bool copy_engine_code(void* user, std::uint32_t address, void* out,
                              std::size_t size) noexcept {
-  return copy_memory(user, address, out, size);
-}
-inline bool target_matches() noexcept { return true; }
-inline bool readable(const void* address, std::size_t size, bool = false, bool = false) noexcept {
-  return unpack_host::host.image &&
-         unpack_host::host.image->at(
-             static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(address)), size) !=
-             nullptr;
+  return readable(reinterpret_cast<const void*>(address), size, true, true) &&
+         copy_memory(user, address, out, size);
 }
 
 template <typename Site, std::size_t N> class Hooks : public windows_probe::Hooks<Site, N> {
@@ -764,8 +776,10 @@ public:
     if (attempted_)
       return false;
     auto* entry = unpack_host::host.find_module(name);
-    if (!entry || !entry->loaded)
+    if (!entry || !entry->loaded) {
+      ++unpack_host::host.missing_lookups;
       return false;
+    }
     attempted_ = true;
     base_ = entry->base;
     image_size_ = entry->size;
@@ -782,6 +796,13 @@ public:
     sync_epoch();
     return valid_;
   }
+  const char* diagnostic_reason() const noexcept { return nullptr; }
+  bool mark_tested_logged() noexcept {
+    if (!current() || untested_logged_)
+      return false;
+    untested_logged_ = true;
+    return true;
+  }
   bool mark_untested_logged() noexcept {
     sync_epoch();
     if (!valid_ || tested_ || untested_logged_)
@@ -793,8 +814,8 @@ public:
   static bool executable_page(std::uint32_t base, std::uint32_t target) noexcept {
     return target >= base + 0x1000;
   }
-  static bool executable_image_target(std::uint32_t target,
-                                      TrampolineObserver on_private = nullptr) noexcept {
+  static bool executable_image_target(std::uint32_t target, TrampolineObserver on_private = nullptr,
+                                      void (*)() noexcept = nullptr) noexcept {
     return unpack_host::host.executable_image_target(target, on_private);
   }
   std::uint32_t base() const noexcept {
@@ -870,7 +891,7 @@ private:
 namespace ubc_native::unpack_host_inventory_unpack {
 using CreateFromPack = inventory_unpack::CreateFromPack;
 using UnpackCategory = inventory_unpack::UnpackCategory;
-void interrupted() noexcept;
+using inventory_unpack::interrupted;
 inline std::uint32_t create(CreateFromPack call, void* inventory, const void* name) {
   return unpack_host::host.simulate_create_from_pack(
       static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(call)),
@@ -885,10 +906,10 @@ inline bool category(UnpackCategory call, void* inventory) {
 } // namespace ubc_native::unpack_host_inventory_unpack
 
 #define windows_probe unpack_host_windows
-#define inventory_unpack unpack_host_inventory_unpack
 #define GetModuleHandleW unpack_host::get_module_handle_w
 #include "../../../src/plugin/crafting/state.cpp"
 #include "../../../src/plugin/crafting/context.cpp"
+#define inventory_unpack unpack_host_inventory_unpack
 #include "../../../src/plugin/crafting/ingredient_unpack.cpp"
 #include "../../../src/plugin/crafting/grinding.cpp"
 #include "../../../src/plugin/crafting/tobacco.cpp"
@@ -904,9 +925,6 @@ bool healthy() noexcept { return true; }
 } // namespace ubc::native_crafting_ammo
 
 namespace ubc_native {
-namespace unpack_host_inventory_unpack {
-void interrupted() noexcept { result_guard.fail(ubc::CraftingResultIssue::inventory_unpack); }
-} // namespace unpack_host_inventory_unpack
 bool execution_enabled = true;
 scat::Station station_kind(cat::Station kind) noexcept {
   return kind == cat::Station::leather ? scat::Station::leatherwork
@@ -2072,6 +2090,22 @@ void test_befund_a_and_matrix(const Files& files) {
 }
 
 // Goal 3: MEM_PRIVATE executable trampoline passes through real plugin path and logs once.
+void test_idle_module_poll(const Files& files) {
+  WorldFixture wf(files, true, {}, true, ubc::crafting_catalog::Station::alchemy);
+  wf.activate();
+  host.missing_lookups = 0;
+  ubc_native::initialize_end_compatibility(true);
+  for (unsigned frame = 0; frame < 100; ++frame)
+    ubc_native::initialize_end_compatibility(true);
+  CHECK(host.missing_lookups == 1, "idle frames reuse missing zBugFixes result");
+  ubc_native::end_compatibility();
+  CHECK(host.missing_lookups == 2, "order recheck bypasses idle interval");
+  ubc_native::observe_renderer_module();
+  ubc_native::observe_renderer_module();
+  CHECK(count_events("module_tested", R"("module":"g2a_avx2.dll")") == 1,
+        "tested renderer reports its status once");
+}
+
 void test_private_trampoline_route(const Files& files) {
   namespace cat = ubc::crafting_catalog;
   using Result = ubc::InventoryPreparation;
@@ -2174,8 +2208,7 @@ void test_grind_unpack_unknown_and_lock(const Files& files) {
     CHECK(first == Result::uncertain && host.category_calls == 1 &&
               has_event("grind_unpack_rejected", static_cast<int>(Result::uncertain)),
           "grindstone balance mismatch yields Result::uncertain");
-    // Exact mirror of menu.cpp finish_inventory_preparation(c, Result::uncertain):
-    ubc_native::result_guard.fail(ubc::CraftingResultIssue::inventory_unpack);
+    // The production unpack path must raise the persistent lock itself.
     CHECK(ubc_native::result_guard.unpack_locked() && !ubc_native::result_guard.permits_next() &&
               !ubc_native::grind_frame_capture_quiet(),
           "grindstone Result::uncertain locks crafting and blocks quiet frame capture");
@@ -2218,6 +2251,7 @@ void test_dndr_forge_profile_issue_unknown(const Files& files) {
     // Union DNdR forge item patch: 8x NOP at 0x720d85 + JMP at 0x75479b to stub.
     std::memset(wf.image.at(0x720d85u, 8), 0x90, 8);
     wf.image.block(forge_stub, 20);
+    host.load_module(L"FOREIGN_PLUGIN.DLL", forge_stub - 0x3000u, 0x5000u, {});
     const std::array<std::uint8_t, 7> reset{{0xc7, 0x43, 0x18, 0, 0, 0, 0}};
     std::memcpy(wf.image.at(forge_stub, 7), reset.data(), reset.size());
     wf.image.patch_call(forge_stub + 7u, 0x74a340u);
@@ -2229,6 +2263,68 @@ void test_dndr_forge_profile_issue_unknown(const Files& files) {
     wf.image.ensure_put(ubc_native::m::input_pointer, input_device);
   };
 
+  const ModuleConfig plain_forge{ModState::absent, ModState::absent, ModState::verified};
+  for (const bool executable : {false, true}) {
+    WorldFixture wf(files, true, plain_forge, false, cat::Station::forge);
+    prepare_forge_world(wf);
+    host.set_private_trampoline(forge_stub, 20, executable ? PAGE_EXECUTE_READ : PAGE_READWRITE);
+    if (executable)
+      wf.image.patch_jmp(0x749350u, forge_stub);
+    wf.activate();
+    const auto* issue = ubc_native::forge_profile_issue(WorldFixture::mob);
+    CHECK(executable ? !issue : issue && !std::strcmp(issue, "forge_item_patch_rejected"),
+          "forge checks stub execution permission and accepts executable PutInInv entry hooks");
+  }
+  for (const auto* profile : {&ubc_native::f::smithy, &ubc_native::f::pan, &ubc_native::f::stove}) {
+    WorldFixture wf(files, true, plain_forge, false, cat::Station::forge);
+    wf.set_inventory({{profile->items[0].symbol, 2, 1, ubc::mixed_hotsteel::item_multi | 1}}, "");
+    wf.activate();
+    ubc_native::station = profile;
+    ubc_native::hero = WorldFixture::hero;
+    ubc_native::order = {};
+    auto stock = ubc_native::sample();
+    CHECK(ubc_native::order.open(stock, 1, profile->kind) && ubc_native::order.start(stock),
+          "animation order starts with verified stock");
+    CHECK(!ubc_native::witness(ubc_native::f::Witness::reservation) &&
+              ubc_native::result_guard.unpack_locked() && !ubc_native::result_guard.permits_next(),
+          "rejected native animation balance locks further orders until load");
+    ubc_native::result_guard.inventory_loaded();
+    CHECK(ubc_native::result_guard.permits_next(), "loading clears animation inventory lock");
+  }
+
+  for (const bool recovers : {true, false}) {
+    WorldFixture wf(files, true, plain_forge, false, cat::Station::forge);
+    wf.set_inventory({{ubc_native::f::cold, 2, 1, ubc::mixed_hotsteel::item_multi}}, "OTHER:1");
+    wf.activate();
+    ubc_native::station = &ubc_native::f::smithy;
+    ubc_native::hero = WorldFixture::hero;
+    ubc_native::world = WorldFixture::world;
+    ubc_native::Context c;
+    c.hero = ubc_native::hero;
+    c.world = ubc_native::world;
+    c.identity_known = true;
+    ubc_native::order = {};
+    auto stock = ubc_native::sample();
+    CHECK(ubc_native::order.open(stock, 1) && ubc_native::order.start(stock),
+          "animation balance retry starts with known material");
+    wf.image.put(WorldFixture::hero + 0x724, 0xffff0000u);
+    CHECK(!ubc_native::witness(ubc_native::f::Witness::reservation) &&
+              ubc_native::retry_forge_balance(c) && !ubc_native::result_guard.unpack_locked(),
+          "unreadable witness pauses the batch without locking after one sample");
+    ++ubc_native::frame;
+    CHECK(ubc_native::retry_forge_balance(c) && ubc_native::retry_forge_balance(c) &&
+              !ubc_native::result_guard.unpack_locked(),
+          "one read per distinct frame");
+    if (recovers)
+      wf.set_inventory({{ubc_native::f::cold, 1, 1, ubc::mixed_hotsteel::item_multi},
+                        {ubc_native::f::hot, 1, 1, ubc::mixed_hotsteel::item_multi}},
+                       "OTHER:2");
+    ++ubc_native::frame;
+    CHECK(!ubc_native::retry_forge_balance(c) &&
+              ubc_native::result_guard.unpack_locked() != recovers,
+          "completed native piece clears uncertainty and persistent read failure locks until load");
+    ubc_native::result_guard.inventory_loaded();
+  }
   // 1. Unknown ZBUGFIXES.DLL (new size) + unknown shw32.dll (new hash), all 3 storage calls patched.
   {
     const ModuleConfig unknown_forge{
@@ -2374,6 +2470,7 @@ int main(int argc, char** argv) {
   const unpack_host::Files files(argv[2], argv[3], argv[4], argv[5], argv[6], argv[7], argv[8],
                                  argv[9]);
   unpack_host::test_befund_a_and_matrix(files);
+  unpack_host::test_idle_module_poll(files);
   unpack_host::test_private_trampoline_route(files);
   unpack_host::test_grind_unpack_unknown_and_lock(files);
   unpack_host::test_dndr_forge_profile_issue_unknown(files);

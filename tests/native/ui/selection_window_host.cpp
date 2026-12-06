@@ -17,6 +17,7 @@ std::array<std::uint8_t, m::view_size> screen{};
 std::vector<std::uint32_t> registered;
 std::array<std::array<std::uint32_t, 2>, 3> links{};
 bool gamepad_present;
+unsigned tested_gamepad_reports;
 void* document;
 unsigned document_constructors, document_destructors;
 const char* context_event;
@@ -40,6 +41,11 @@ void reset() noexcept {
   screen.fill(0);
   registered.clear();
   gamepad_present = false;
+  tested_gamepad_reports = 0;
+  ubc::NativeSelectionUi::report_module_tested = [](const char* name, std::uint32_t) noexcept {
+    if (std::string_view{name} == "ZGAMEPAD.DLL")
+      ++tested_gamepad_reports;
+  };
   document = nullptr;
   document_constructors = document_destructors = 0;
   context_event = nullptr;
@@ -174,6 +180,8 @@ struct LoadedModuleIdentity {
   }
   bool current() const noexcept { return selection_host::gamepad_present; }
   bool observed() const noexcept { return selection_host::gamepad_present; }
+  const char* diagnostic_reason() const noexcept { return nullptr; }
+  bool mark_tested_logged() noexcept { return current(); }
   bool mark_untested_logged() noexcept { return false; }
   std::uint32_t image_size() const noexcept { return 0; }
   lhiver::Digest digest() const noexcept { return {}; }
@@ -277,6 +285,8 @@ void test_window(ubc::ReadOnlyMemory code, void (*check)(bool, const char*)) {
     check(false, "gamepad fixture registers the document above the window handler");
     return;
   }
+  check(tested_gamepad_reports == 1,
+        "tested zGamepad reports its identity when the document opens");
   m::write<int>(document, 4, 2);
   window.close();
   check(!document_destructors && registered.empty() && context_event &&

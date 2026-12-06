@@ -109,6 +109,8 @@ ubc::InventoryPreparation unpack_grind_inventory(const Context& c) {
           return Result::uncertain;
         return Result::prepared;
       });
+  if (result == Result::uncertain)
+    inventory_unpack::interrupted();
   if (result == Result::prepared)
     event("grind_inventory_unpacked");
   else if (result != Result::untouched)

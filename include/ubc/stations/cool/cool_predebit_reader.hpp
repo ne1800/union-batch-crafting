@@ -86,6 +86,7 @@ struct Input {
 struct Capture {
   static constexpr bool native_effect_authorized = false;
   bool known = false;
+  bool post_inventory_unreadable = false;
   Issue issue = Issue::none;
   std::uint32_t failed_address = 0;
   check::Sample failure{};
@@ -686,6 +687,9 @@ private:
                  check::Checks& checks) noexcept {
     auto& v = out.observation;
     const auto issue = station_recipe_snapshot_detail::begin_hands(m, q.job.context.hero, hands_);
+    if (q.phase == Phase::after_original && checks.ok() && issue != StationHandReadIssue::none &&
+        issue != StationHandReadIssue::duplicate)
+      out.post_inventory_unreadable = true;
     checks.equal("hand.read", 0, static_cast<int>(issue));
     const bool read = issue == StationHandReadIssue::none;
     const auto& h = hands_.before;
@@ -712,6 +716,8 @@ private:
     const bool type = read && detail::word(m, left.object, 0, hv);
     const bool main = read && detail::word(m, left.object, 0x154, hm);
     const bool flags = read && detail::word(m, left.object, 0x158, hf);
+    if (q.phase == Phase::after_original && checks.ok() && (!type || !main || !flags))
+      out.post_inventory_unreadable = true;
     checks.equal("hand.vtable", hand_detail::item_vtable, hv, type);
     checks.equal("hand.mainflag", 1, hm, main);
     checks.equal("hand.flags", generated_blade_hand_shape::flags, hf, flags);
@@ -797,7 +803,10 @@ private:
       const auto base = q.modules.parser_extender.base;
       const bool pinned_zpe = dep::detail::module(
           q.modules.parser_extender, dep::parser_extender_size, dep::parser_extender_sha256);
-      if (code.zpe_init_call && pinned_zpe) {
+      if (code.zpe_init_call && q.modules.executable_target) {
+        for (const auto field : {"module.zpe_parser", "module.zpe_record", "module.zpe_header"})
+          checks.skip(field, "skipped", "functional");
+      } else if (code.zpe_init_call && pinned_zpe) {
         std::uint32_t parser = 0, record = 0, header = 0;
         const bool p = detail::word(m, base, 0xc0b1c, parser),
                    r = detail::word(m, base, 0xc44c0, record);
@@ -806,9 +815,7 @@ private:
         checks.test("module.zpe_record", "ausgerichteter Record", record, record && !(record % 4),
                     r);
         checks.test("module.zpe_header", ">0", header, header != 0, h);
-      } else if (code.zpe_init_call && q.modules.executable_target) {
-        for (const auto field : {"module.zpe_parser", "module.zpe_record", "module.zpe_header"})
-          checks.skip(field, "skipped", "untested");
+
       } else {
         for (const auto field : {"module.zpe_parser", "module.zpe_record", "module.zpe_header"})
           checks.record(field, "nur im Wrapper", "Original", true);
@@ -897,6 +904,13 @@ private:
     group(Issue::inventory);
     const auto inv =
         read_packed_inventory(m, c.hero, cool_recipe_catalog::targets, true, inventory_);
+    if (after && checks.ok()) {
+      using I = PackedInventoryIssue;
+      out.post_inventory_unreadable =
+          inv.issue == I::header_unreadable || inv.issue == I::list_unreadable ||
+          inv.issue == I::item_unreadable || inv.issue == I::string_unreadable ||
+          inv.issue == I::verification_unreadable || inv.issue == I::changed_during_read;
+    }
     checks.equal("inventory.read", 0, static_cast<int>(inv.issue));
     checks.flag("inventory.totals", inv.storage_totals_known);
     checks.flag("inventory.unchanged", inv.snapshot_unchanged);
@@ -923,7 +937,10 @@ private:
     v.stocks = {inv.storage_totals_known,
                 {{{16612, inv.total[0], true, true}, {16613, inv.total[1], true, false}}}};
     if (after) {
-      checks.flag("hand.unchanged", station_recipe_snapshot_detail::verify_hands(m, hands_));
+      const bool stable_hands = station_recipe_snapshot_detail::verify_hands(m, hands_);
+      if (checks.ok() && !stable_hands)
+        out.post_inventory_unreadable = true;
+      checks.flag("hand.unchanged", stable_hands);
       group(Issue::alias);
       for (std::size_t i = 0; i < count; ++i) {
         const auto object = rs::detail::u32(inventory_.records[i].node.data() + 4);

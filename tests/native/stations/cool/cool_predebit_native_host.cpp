@@ -30,11 +30,19 @@ public:
     return false;
   }
   static bool executable_image_target(std::uint32_t target,
-                                      void (*)(std::uint32_t, std::uint32_t) noexcept) noexcept {
+                                      void (*)(std::uint32_t, std::uint32_t) noexcept,
+                                      void (*)() noexcept = nullptr) noexcept {
     return executable_image_target(target);
   }
   bool observed() const noexcept { return module.mapping_verified; }
   bool current() const noexcept { return tested && observed(); }
+  const char* diagnostic_reason() const noexcept { return nullptr; }
+  bool mark_tested_logged() noexcept {
+    if (!current() || untested_logged)
+      return false;
+    untested_logged = true;
+    return true;
+  }
   bool mark_untested_logged() noexcept {
     if (!observed() || tested || untested_logged)
       return false;
@@ -288,6 +296,10 @@ std::uint64_t last_serial() { return cool_serial; }
 const cdestroy::Observation& observed_destroy() { return cool_destroy_call; }
 const cdestroy::Binding& destroy_binding() { return cool_destroy_binding; }
 void next_frame() { ++frame; }
+void retry_inventory() {
+  ++frame;
+  retry_inventory_balance(context());
+}
 void damage_actor() { --selection_host::state.health; }
 bool open_receipt() { return success_pending && ui.open_success(pending_success); }
 bool leave_open_receipt() {

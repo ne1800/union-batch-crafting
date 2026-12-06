@@ -41,9 +41,11 @@ struct GamepadModule {
                      lhiver::digest_literal(
                          "081ba2e5db8f9454bf1a00cd7cce6d0443ebd5b258cd41f214fa53e91b11aaec"),
                      true);
-    if (module.mark_untested_logged() && NativeSelectionUi::report_module_untested)
+    if (NativeSelectionUi::report_module_untested && module.mark_untested_logged())
       NativeSelectionUi::report_module_untested("ZGAMEPAD.DLL", module.image_size(),
-                                                module.digest());
+                                                module.digest(), module.diagnostic_reason());
+    else if (NativeSelectionUi::report_module_tested && module.mark_tested_logged())
+      NativeSelectionUi::report_module_tested("ZGAMEPAD.DLL", module.image_size());
     return module.observed();
   }
   static bool current() noexcept { return module.observed(); }

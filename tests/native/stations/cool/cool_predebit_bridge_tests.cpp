@@ -112,6 +112,9 @@ enum class Mode {
   before_remove_focus,
   after_remove_anictrl,
   missing_message,
+  transient_after_read,
+  transient_after_hand_verify,
+  persistent_after_read,
   stock_two_six,
   post_split_pool,
   post_split_focus,
@@ -176,9 +179,18 @@ struct Host {
   static constexpr std::uint32_t body = PreFixture::body_address(), alternate_info = 0x26c00,
                                  message = 0x26800;
   static constexpr auto body_size = ubc::cool_recipe_catalog::single.information->byte_length;
+  bool unreadable_after = true;
+  unsigned post_hand_headers = 0;
   bool production() const { return mode <= Mode::item_noop || mode >= Mode::missing_visual; }
   static bool read(void* raw, std::uint32_t at, void* dest, std::size_t size) noexcept {
     auto& h = *static_cast<Host*>(raw);
+    if ((mode == Mode::transient_after_read || mode == Mode::persistent_after_read) &&
+        h.unreadable_after && h.originals && !h.native.patch.active() &&
+        at == hero + ubc::packed_detail::header_offset)
+      return false;
+    if (mode == Mode::transient_after_hand_verify && h.unreadable_after && h.originals &&
+        !h.native.patch.active() && at == hero + 0x9b0 && ++h.post_hand_headers > 1)
+      return false;
     if (mode == Mode::post_split_pool && h.removes && at == n::node_pool)
       return false;
     if (mode == Mode::patched_queue && h.native.patch.active() && at == n::node_pool)
@@ -1141,11 +1153,15 @@ void check_rejection_log(Host& h) {
              "Queue in jeder tatsächlichen oder projizierten Phase gelesen");
     }
     if (!changed) {
-      const auto bad = log.find("\"quantity\":0,\"phase\":");
-      if (bad != std::string::npos)
-        std::fprintf(stderr, "Erste abweichende Hostprüfung: %.160s\n", log.c_str() + bad);
-      expect(bad == std::string::npos,
-             "vollständiger positiver Aufruf bis zur Originalgrenze lesend projiziert");
+      const std::string zero = "\"quantity\":0,\"phase\":";
+      for (auto pos = log.find(zero); pos != std::string::npos; pos = log.find(zero, pos + 1)) {
+        const auto line = log.substr(pos, log.find('\n', pos) - pos);
+        expect((line.find("\"field\":\"module.zpe_parser\"") != std::string::npos ||
+                line.find("\"field\":\"module.zpe_record\"") != std::string::npos ||
+                line.find("\"field\":\"module.zpe_header\"") != std::string::npos) &&
+                   line.find("\"ist\":\"functional\",\"status\":\"skipped\"") != std::string::npos,
+               "only unused zParserExtender layout checks are skipped");
+      }
     }
     expect(log.find("\"event\":\"cool_checks_complete\"") != std::string::npos &&
                log.find(changed ? "\"field\":\"station.count\",\"soll\":\"1\",\"ist\":\"7\""
@@ -1241,6 +1257,25 @@ void one(const PE& exe, const Dat& dat, const PE& zbug, const PE& core, const PE
   const auto error = GetLastError();
   _fxsave(result_fx);
   _fxrstor(fx);
+  if (mode == Mode::transient_after_read || mode == Mode::transient_after_hand_verify ||
+      mode == Mode::persistent_after_read) {
+    expect(normal && h.originals == 1 && h.removes == 1 && h.result.deferred_inventory().match &&
+               !h.result.unpack_locked(),
+           "unreadable cooling stock retires the receipt and schedules a read");
+    cool_host::retry_inventory();
+    expect(h.result.deferred_inventory().match && !h.result.unpack_locked(),
+           "second unreadable frame can recover");
+    h.unreadable_after = mode == Mode::persistent_after_read;
+    cool_host::retry_inventory();
+    expect(
+        !h.result.deferred_inventory().match && h.result.unpack_locked() == h.unreadable_after &&
+            h.result.permits_next() == !h.unreadable_after && h.originals == 1 && h.removes == 1 &&
+            !h.result.cool_witness().valid && !h.tracker.status().blocked,
+        "cooling resolves or locks after three frames without repeating debit or issuing a receipt");
+    active = nullptr;
+    return;
+  }
+
   __asm {mov eax,fs:[0]}
   __asm { mov seh_after, eax }
   __asm {mov esp_after,esp}
@@ -1335,6 +1370,8 @@ void one(const PE& exe, const Dat& dat, const PE& zbug, const PE& core, const PE
            "das noch aktive Ticket erlaubt keinen zweiten Effekt");
     finish_result(h);
   } else {
+    if (h.executor->extra_entered())
+      expect(h.result.unpack_locked(), "failed observation after predebit locks inventory");
     expect(h.executor->diagnostics().disabled && h.tracker.status().blocked &&
                h.result.state() == ubc::CraftingResultState::failed,
            "Teileffekt oder Fehler bleibt gesperrt");

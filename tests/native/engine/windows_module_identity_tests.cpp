@@ -14,6 +14,62 @@ void check(bool value, const char* label) {
 DWORD WINAPI foreign(void* context) {
   return static_cast<ubc::windows_probe::LoadedModuleIdentity*>(context)->current() ? 1 : 0;
 }
+// Enrol disposable DLLs with an unreadable or oversized backing file.
+void module_file_cases(bool oversized) {
+  using Identity = ubc::windows_probe::LoadedModuleIdentity;
+  wchar_t dir[MAX_PATH]{}, path[MAX_PATH]{}, source[MAX_PATH]{};
+  const auto length = GetSystemDirectoryW(source, MAX_PATH);
+  const auto* suffix = oversized ? L"\\winmm.dll" : L"\\version.dll";
+  const auto suffix_size = std::wcslen(suffix) + 1;
+  if (!length || length + suffix_size > MAX_PATH) {
+    check(false, "system directory for test image");
+    return;
+  }
+  std::copy_n(suffix, suffix_size, source + length);
+  if (!GetTempPathW(MAX_PATH, dir) ||
+      !GetTempFileNameW(dir, oversized ? L"big" : L"shr", 0, path)) {
+    check(false, "temporary module path created");
+    return;
+  }
+  if (!CopyFileW(source, path, FALSE)) {
+    check(false, "system test image copied to temporary path");
+    return;
+  }
+  if (oversized) {
+    HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    LARGE_INTEGER size{};
+    size.QuadPart = 64 * 1024 * 1024 + 1;
+    check(file != INVALID_HANDLE_VALUE && SetFilePointerEx(file, size, nullptr, FILE_BEGIN) &&
+              SetEndOfFile(file),
+          "oversized diagnostic file");
+    if (file != INVALID_HANDLE_VALUE)
+      CloseHandle(file);
+  }
+  const auto loaded = LoadLibraryExW(path, nullptr, DONT_RESOLVE_DLL_REFERENCES);
+  if (!loaded) {
+    check(false, "temporary PE image mapped");
+    DeleteFileW(path);
+    return;
+  }
+  const auto deny = oversized
+                        ? INVALID_HANDLE_VALUE
+                        : CreateFileW(path, GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+  const auto* name = std::wcsrchr(path, L'\\') + 1;
+  Identity strict, retained;
+  check(!strict.acquire(name, 4096, {}) && !strict.observed(),
+        "missing digest rejects strict ABI use");
+  check(retained.acquire(name, 4096, {}, true) && retained.observed() && !retained.current() &&
+            retained.diagnostic_reason() &&
+            std::strcmp(retained.diagnostic_reason(),
+                        oversized ? "file_too_large" : "file_unreadable") == 0 &&
+            retained.mark_untested_logged() && !retained.mark_untested_logged(),
+        "loaded image with unavailable digest stays functional and logs the reason once");
+  if (deny != INVALID_HANDLE_VALUE)
+    CloseHandle(deny);
+  FreeLibrary(GetModuleHandleW(name));
+  DeleteFileW(path); // The temporary host prefix owns the retained image until process exit.
+}
+
 }
 int main() {
   static std::array<wchar_t, 32768> path{};
@@ -143,6 +199,23 @@ int main() {
             "uncommitted MEM_RESERVE address is rejected without logging");
     VirtualFree(reserved, 0, MEM_RELEASE);
   }
+  if (void* pages = VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READ)) {
+    static unsigned overflow = 0;
+    const auto before_logs = trampoline_logs;
+    for (unsigned repeat = 0; repeat < 2; ++repeat)
+      for (unsigned offset = 1; offset <= 70; ++offset)
+        check(Identity::executable_image_target(reinterpret_cast<std::uintptr_t>(pages) + offset,
+                                                log_trampoline, []() noexcept { ++overflow; }),
+              "full log cache still accepts trampoline");
+    check(overflow == 1 && trampoline_logs == before_logs + 62,
+          "64 trampoline entries and one overflow notice");
+    VirtualFree(pages, 0, MEM_RELEASE);
+  } else
+    check(false, "trampoline test page");
+  module_file_cases(false);
+  module_file_cases(true);
+  check(tested_retain.mark_tested_logged() && !tested_retain.mark_tested_logged(),
+        "tested module logged once");
   check(good.acquire(name, size, digest) && good.current(),
         "existing exact loaded image is pinned and readable");
   check(good.base() == reinterpret_cast<std::uintptr_t>(module) && good.image_size() == size &&

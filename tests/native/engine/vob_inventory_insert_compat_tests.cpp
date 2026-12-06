@@ -57,6 +57,26 @@ void facts(const char* engine_path, const char* locator_path, const char* zbug_p
         "complete original code permits original slot without locator");
   check(n::verify_routed_code(f.image.memory(), f.modules).verified,
         "existing strict native route remains positive on original slot");
+  {
+    auto* entry = f.image.at(vi::original_target, 6);
+    std::array<std::uint8_t, 6> saved{};
+    std::memcpy(saved.data(), entry, saved.size());
+    entry[0] = 0xff;
+    entry[1] = 0x25;
+    constexpr std::uint32_t pointer = 0x11100000;
+    vi::vob::detail::put32(entry + 2, pointer);
+    f.image.block(pointer, 4);
+    vi::Binding functional{{}, {}, [](std::uint32_t p) noexcept {
+                             return p == vi::original_target || p == 0x510000 || p == 0x520000;
+                           }};
+    f.image.put(pointer, 0x510000);
+    const auto first = vi::verify(f.image.memory(), &functional);
+    f.image.put(pointer, 0x520000);
+    const auto second = vi::verify(f.image.memory(), &functional);
+    check(first.valid && second.valid && !vi::same(first, second),
+          "unchanged indirect entry bytes retain their resolved destination in each fingerprint");
+    std::memcpy(entry, saved.data(), saved.size());
+  }
   const vi::Binding absent{};
   vi::Verification evidence;
   check(n::verify_routed_code(f.image.memory(), f.modules, absent, &evidence).verified &&

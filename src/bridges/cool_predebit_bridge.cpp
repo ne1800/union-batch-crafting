@@ -257,7 +257,7 @@ void* Executor::run(batch_call::WriterScope& scope, AmountPatch& patch, const Am
   }
   void* value = nullptr;
   AmountOutcome amount;
-  bool accepted = false;
+  bool accepted = false, deferred = false;
   _fxsave(effect_fx_);
   extra_entered_ = original_entered_ = original_returned_ = false;
   operands_restored_ = !patch.active();
@@ -291,25 +291,58 @@ void* Executor::run(batch_call::WriterScope& scope, AmountPatch& patch, const Am
     if (!original_returned_ || !operands_restored_ || !amount.entered || !amount.restored)
       __leave;
     reader::Capture after;
-    if (capture(reader::Phase::after_original, nullptr, after) &&
-        tracker_.original_returned(after.observation, true, true))
-      accepted = guard.cool_predebit_restored(tracker_.witness(), after.observation.frame);
+    if (capture(reader::Phase::after_original, nullptr, after)) {
+      if (tracker_.original_returned(after.observation, true, true))
+        accepted = guard.cool_predebit_restored(tracker_.witness(), after.observation.frame);
+    } else if (after.post_inventory_unreadable &&
+               (after.issue == reader::Issue::inventory || after.issue == reader::Issue::hand) &&
+               !unavailable() && batch_call::writer_undisturbed(scope) &&
+               prepared_.current(*request.info_lease)) {
+      // The callback returned and the bytecode is restored. Retire this job without a
+      // receipt. Only reconcile its two stocks and hands after the writer unwinds.
+      const auto& targets = cool_recipe_catalog::targets;
+      inventory_balance::Snapshot expected;
+      expected.valid = true;
+      expected.hands = prepared_.hands();
+      expected.target_count = targets.size();
+      for (std::size_t i = 0; i < targets.size(); ++i) {
+        expected.targets[i].symbol = targets[i].symbol;
+        expected.targets[i].total =
+            static_cast<std::int32_t>(prepared_.amount().after_callback[i].amount);
+      }
+      deferred = guard.defer_inventory(
+          craft.key, request.frame, targets.data(), expected,
+          [](const inventory_balance::Snapshot& want,
+             const inventory_balance::Snapshot& actual) noexcept {
+            const bool ended = inventory_balance::empty_hands(actual.hands);
+            return actual.target_count == 2 && actual.targets[0].symbol == want.targets[0].symbol &&
+                   actual.targets[1].symbol == want.targets[1].symbol &&
+                   (ended || inventory_balance::same_hands(want.hands, actual.hands)) &&
+                   actual.targets[0].total == want.targets[0].total - (ended ? 1 : 0) &&
+                   actual.targets[1].total == want.targets[1].total;
+          });
+    }
   } __finally {
     if (AbnormalTermination())
       error = GetLastError();
     accepted = accepted && !unavailable() && batch_call::writer_undisturbed(scope);
     // UbcBatchWriter blocks 20775 before releasing the exclusive gate. Restoring
     // the operand alone cannot resolve an uncertain parser or ITEM effect.
-    scope.restore_verified = operands_restored_ && (!extra_entered_ || accepted);
-    if (!accepted) {
+    deferred = deferred && !AbnormalTermination() && !unavailable() &&
+               batch_call::writer_undisturbed(scope);
+    if (deferred)
+      deferred = tracker_.defer_balance();
+    scope.restore_verified = operands_restored_ && (!extra_entered_ || accepted || deferred);
+    if (!accepted && !deferred) {
       tracker_.fail(original_entered_ && !original_returned_ ? debit::Issue::original_exception
                     : !operands_restored_                    ? debit::Issue::amount_restore
                                                              : debit::Issue::original_result);
       if (request.rejection && patch.issue() == AmountIssue::none &&
           amount.issue == AmountIssue::none)
         request.rejection->tracker_failed(request.rejection->phase, tracker_.status().issue);
-      guard.fail(scope.restore_verified ? CraftingResultIssue::contract
-                                        : CraftingResultIssue::restore);
+      guard.fail(extra_entered_ ? CraftingResultIssue::inventory_unpack
+                                : (scope.restore_verified ? CraftingResultIssue::contract
+                                                          : CraftingResultIssue::restore));
       disable();
     }
     writer_ = nullptr;

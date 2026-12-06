@@ -19,8 +19,10 @@ public:
   using InputHandler = int (*)(void*, int);
   static inline InputHandler dispatch = nullptr;
   static inline void (*report_context)(const char*) noexcept = nullptr;
-  static inline void (*report_module_untested)(
-      const char*, std::uint32_t, const std::array<std::uint8_t, 32>&) noexcept = nullptr;
+  static inline void (*report_module_untested)(const char*, std::uint32_t,
+                                               const std::array<std::uint8_t, 32>&,
+                                               const char*) noexcept = nullptr;
+  static inline void (*report_module_tested)(const char*, std::uint32_t) noexcept = nullptr;
   crafting_ui::MenuView menu_view() noexcept;
   bool context_valid() noexcept;
   bool can_suspend() const noexcept;
