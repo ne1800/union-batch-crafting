@@ -425,6 +425,11 @@ void reenter(Image& image) noexcept {
 
 void primitive_readers() {
   Fixture f(cat::recipes[0]);
+  f.image.put(mob + ubc::station_abi::mob_target_state, 0);
+  CHECK(rt::detail::lab(f.image.memory(), f.boundary.context));
+  f.image.put(mob + ubc::station_abi::mob_target_state, 2);
+  CHECK(!rt::detail::lab(f.image.memory(), f.boundary.context));
+  f.image.put(mob + ubc::station_abi::mob_target_state, 1);
   auto p = rt::read_parser(f.image.memory(), f.boundary.context);
   CHECK(p.valid && p.value.self == hero && p.value.hero == hero && p.value.pop_pos == 100 &&
         p.value.data_depth == 0);

@@ -3630,7 +3630,9 @@ void cool_station_context_cases(Fixture& f) {
     check(f.reset(0x3001, 1) && f.native_phase(),
           "known forge context prepares only private station metadata");
     put(f.station.data(), 0x1fc, static_cast<std::uint32_t>(target));
-    check(context().valid == (target == 1), "forge still requires its original target1 contract");
+    const auto forge = context();
+    check(forge.valid && forge.kind == cat::Station::forge && !forge.dialog_ready(),
+          "the forge stays bound at either target during the original effect");
     put(f.symbols[1].data(), 0x18, 13);
     f.string(f.station.data(), 0x1e0, "SMITHCOOL");
     f.string(f.station.data(), 0x1b8, "BSCOOL");
@@ -3651,7 +3653,7 @@ void cool_station_context_cases(Fixture& f) {
       put(f.station.data(), offset, static_cast<std::uint32_t>(original));
     }
     f.string(f.station.data(), 0x1cc, "B_USESTOVE");
-    check(!context().valid, "target0 exception cannot admit another condition profile");
+    check(!context().valid, "neither target admits another cooling condition profile");
   }
 }
 void grind_station_context_cases(Fixture& f) {
@@ -3669,7 +3671,8 @@ void grind_station_context_cases(Fixture& f) {
         "observed grind target1 and exact SMITHSHARP/BSSHARP profile are accepted");
   for (const auto target : {-1, 0, 1, 2}) {
     put(f.station.data(), 0x1fc, static_cast<std::uint32_t>(target));
-    check(context().valid == (target == 1), "grind does not inherit the cooling target0 exception");
+    check(context().valid == (target == 0 || target == 1),
+          "the grindstone accepts both observed targets and rejects other values");
   }
   put(f.station.data(), 0x1fc, 1);
   for (const auto offset : {0x1f4u, 0x1f8u, 0x200u}) {

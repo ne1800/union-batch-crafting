@@ -1181,8 +1181,8 @@ static void run_crafting_frame() {
         original_station = c.station;
     } else if (bow_at_station
                    ? bow_can_open
-                   : (!tobacco_owner.ticket && !original_station && c.valid && c.dialog.waiting &&
-                      c.dialog.open && complete_collection(c) &&
+                   : (!tobacco_owner.ticket && !original_station && c.dialog_ready() &&
+                      complete_collection(c) &&
                       ubc::NativeSelectionUi::callback_is_top(c.dialog.view + a::view_callback) &&
                       integer(0x8d1e38, 8) == 0)) {
       const bool failure = adapter_failed();

@@ -189,7 +189,8 @@ inline bool context(const ReadOnlyMemory& memory,const debit::Context& c) noexce
 inline bool lab(const ReadOnlyMemory& memory,const debit::Context& c) noexcept {
   std::uint32_t state=0,target=0,count=0;
   return station_owns(memory,c.mob,c.hero) && word(memory,c.mob,0x1f4,state,ReadSite::here("station.state")) && state==1 &&
-    word(memory,c.mob,0x1fc,target,ReadSite::here("station.target")) && target==1 && word(memory,c.mob,0x1f8,count,ReadSite::here("station.state_count")) && count==1 &&
+    word(memory,c.mob,station_abi::mob_target_state,target,ReadSite::here("station.target")) && station_abi::valid_dialog_target(target) &&
+    word(memory,c.mob,0x1f8,count,ReadSite::here("station.state_count")) && count==1 &&
     name_is(memory,c.mob,0x1e0,"POTIONALCHEMY") && name_is(memory,c.mob,0x1a4,"ITMI_FLASK") && name_is(memory,c.mob,0x1cc,"");
 }
 struct ParserRead {

@@ -1470,6 +1470,78 @@ run_dialog_unpack(const Files& files, bool is_dndr, const ModuleConfig& cfg,
   return res;
 }
 
+void test_dndr_anvil_dialog_target(const Files& files) {
+  namespace anvil = ubc::dndr::anvil;
+  namespace abi = ubc::station_abi;
+  namespace slots = ubc::station_recipe_snapshot_detail;
+  using Result = ubc::InventoryPreparation;
+  const auto kind = ubc::crafting_catalog::Station::anvil;
+  WorldFixture wf(files, true, ModuleConfig{}, true, kind);
+  const auto stack_flags = ubc::mixed_hotsteel::item_multi | 1u;
+  // Gothic has already unpacked the ten hot steels and put one in the left hand.
+  const std::string other_pack = "ITMISWORDRAW:10,ITMI_NUGGET:10";
+  wf.set_inventory({{anvil::hot, 9, 1, stack_flags}}, other_pack);
+  const auto hands = bind_dialog_hands(wf, true, kind);
+  wf.activate();
+  slots::HandWorkspace original_hands;
+  CHECK(slots::begin_hands(ubc_native::live_memory, wf.hero, original_hands) ==
+                ubc::StationHandReadIssue::none &&
+            original_hands.before.hands.left.symbol == anvil::hot &&
+            original_hands.before.hands.right.symbol == anvil::hammer,
+        "the anvil holds the hot steel on the left and the hammer on the right");
+  const auto prepare = [&](const ubc_native::Context& c) {
+    host.hands = hands;
+    host.snapshot = make_snapshot(c, 0x15001u, hands); // Learned sword.
+    return ubc_native::prepare_ingredient_inventory(c, host.snapshot);
+  };
+  for (const int target : {1, 0, 1}) {
+    wf.image.put(wf.mob + abi::mob_target_state, target);
+    const auto c = ubc_native::context();
+    std::printf("DNdR anvil target=%d owned=%d open=%d waiting=%d valid=%d\n", target,
+                c.ownership_known, c.dialog.open, c.dialog.waiting, c.valid);
+    CHECK(c.dialog_ready() && c.ownership_known && c.kind == kind,
+          "the bound sword dialog stays ready across target 1, 0 and 1");
+    if (target == 0) {
+      CHECK(prepare(c) == Result::untouched && host.calls.empty() && wf.listed_amount(0) == 9 &&
+                wf.current_pack() == other_pack &&
+                slots::verify_hands(ubc_native::live_memory, original_hands),
+            "target zero after Gothic's pure unpack needs no second unpack");
+    }
+  }
+
+  wf.image.put(wf.mob + abi::mob_target_state, 0);
+  const std::string pure_pack = other_pack + ",ITMISWORDRAWHOT:9";
+  wf.set_inventory({}, pure_pack);
+  wf.activate();
+  CHECK(prepare(ubc_native::context()) == Result::untouched && host.calls.empty() &&
+            wf.current_pack() == pure_pack,
+        "pure packed hot steel needs no mixed-stack merge at target zero");
+
+  wf.set_inventory({{anvil::hot, 1, 1, stack_flags}}, other_pack + ",ITMISWORDRAWHOT:8");
+  wf.activate();
+  const auto bound = ubc_native::context();
+  CHECK(prepare(bound) == Result::prepared && host.calls.size() == 1 && wf.listed_amount(0) == 9 &&
+            wf.current_pack() == other_pack &&
+            slots::verify_hands(ubc_native::live_memory, original_hands),
+        "target zero merges the mixed hot steel exactly once beside the reserved steel");
+
+  wf.image.put(abi::information_manager + 0x40, 0);
+  const auto busy = ubc_native::context();
+  CHECK(busy.dialog.open && !busy.dialog_ready(), "a busy original dialog cannot open the menu");
+  wf.image.put(abi::information_manager + 0x40, 1);
+  wf.image.put(wf.dialog_view + ubc::selection_abi::view_opened, 0);
+  wf.image.put(wf.dialog_view + ubc::selection_abi::view_closed, 1);
+  wf.image.put(wf.dialog_view + ubc::selection_abi::view_active, 0);
+  const auto hidden = ubc_native::context();
+  CHECK(ubc_native::same_context(bound, hidden) && hidden.dialog.hidden && !hidden.dialog_ready(),
+        "hiding the original dialog for the overlay keeps the bound anvil context");
+  wf.image.put(wf.mob + abi::mob_target_state, 2);
+  CHECK(!ubc_native::context().valid, "target outside a single-state station is invalid");
+  wf.image.put(wf.mob + abi::mob_target_state, 0);
+  wf.image.put(wf.mob_pos + abi::interaction_position_npc, 0);
+  CHECK(!ubc_native::context().valid, "an anvil that no longer owns the hero is invalid");
+}
+
 // Execute one DNdR animation-station prepare_animation_inventory scenario.
 ubc::InventoryPreparation run_animation_unpack(const Files& files, const ModuleConfig& cfg,
                                                const ubc::dndr::forge::StationProfile& profile,
@@ -2145,6 +2217,7 @@ void test_grind_unpack_unknown_and_lock(const Files& files) {
                             bool use_private_tramp, BalanceFault fault,
                             const char* label) -> Result {
     WorldFixture wf(files, false, cfg, true, cat::Station::grind);
+    wf.image.put(wf.mob + ubc::station_abi::mob_target_state, 0);
     wf.set_inventory(base_listed, "ITMW_SCHWERT1:3");
     if (use_private_tramp) {
       wf.image.block(put_target & ~0xfffu, 0x1000);
@@ -2479,6 +2552,7 @@ int main(int argc, char** argv) {
   }
   const unpack_host::Files files(argv[2], argv[3], argv[4], argv[5], argv[6], argv[7], argv[8],
                                  argv[9]);
+  unpack_host::test_dndr_anvil_dialog_target(files);
   unpack_host::test_befund_a_and_matrix(files);
   unpack_host::test_idle_module_poll(files);
   unpack_host::test_private_trampoline_route(files);
