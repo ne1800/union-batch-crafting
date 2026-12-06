@@ -48,24 +48,32 @@ struct Evidence {
   std::array<std::int32_t, cat::catalog_target_capacity> expected_totals{};
 };
 namespace detail {
-inline bool output_route(const ReadOnlyMemory& memory, std::uint32_t game) noexcept {
+inline bool output_route(const ReadOnlyMemory& memory, std::uint32_t game,
+                         bool (*executable_target)(std::uint32_t) noexcept = nullptr) noexcept {
   // CREATEINVITEMS 6E7C57 skips the entire output when game+28 != 0.
   // Insert reaches World::RemoveVob through the actual +34 vtable slot.
-  std::uint32_t blocked = 0, target = 0;
-  for (unsigned pass = 0; pass < 2; ++pass)
+  std::uint32_t blocked = 0, target = 0, first = 0;
+  for (unsigned pass = 0; pass < 2; ++pass) {
     if (!native::detail::word(memory, game, 0x28, blocked) || blocked ||
-        !native::detail::word(memory, 0x83e174, 0x34, target) || target != 0x7800c0)
+        !native::detail::word(memory, 0x83e174, 0x34, target) ||
+        (target != 0x7800c0 && (!executable_target || !executable_target(target))) ||
+        (pass && target != first))
       return false;
+    first = target;
+  }
   return true;
 }
 inline bool separate_modules(const Input& in) noexcept {
   using zbug_end_compat::detail::overlaps;
-  if (in.locator.mapping_verified &&
+  if (in.locator.mapping_verified && in.renderer.mapping_verified &&
       overlaps(in.locator.base, in.locator.image_size, in.renderer.base, in.renderer.image_size))
     return false;
   for (const auto* m : {&in.modules.zbug, &in.modules.union_core, &in.modules.parser_extender,
                         &in.modules.runtime_crt}) {
-    if (overlaps(m->base, m->image_size, in.renderer.base, in.renderer.image_size) ||
+    if (!m->mapping_verified)
+      continue;
+    if ((in.renderer.mapping_verified &&
+         overlaps(m->base, m->image_size, in.renderer.base, in.renderer.image_size)) ||
         (in.locator.mapping_verified &&
          overlaps(m->base, m->image_size, in.locator.base, in.locator.image_size)))
       return false;
@@ -145,7 +153,7 @@ public:
     } lease{reading_};
     std::uint32_t game = 0;
     if (!native::detail::word(memory, selection_abi::game_pointer, 0, game) ||
-        !detail::output_route(memory, game)) {
+        !detail::output_route(memory, game, in.modules.executable_target)) {
       out.issue = Issue::boundary;
       return out;
     }
@@ -163,7 +171,8 @@ public:
       out.issue = Issue::inventory;
       return out;
     }
-    const auto external = code::verify_externals(memory, lhiver::game_parser);
+    const auto external =
+        code::verify_externals(memory, lhiver::game_parser, in.modules.executable_target);
     if (!external.verified) {
       out.issue = Issue::externals;
       out.failed_address = external.address;
@@ -176,7 +185,7 @@ public:
       out.failed_symbol = out.constructors.symbol;
       return out;
     }
-    const auto engine = native::verify_engine_parts(memory);
+    const auto engine = native::verify_engine_parts(memory, in.modules.executable_target);
     if (!engine.verified) {
       out.issue = Issue::native_code;
       out.failed_address = engine.address;
@@ -189,7 +198,7 @@ public:
       out.failed_address = route.address;
       return out;
     }
-    out.renderer = renderer::verify_forwarding(memory, in.renderer);
+    out.renderer = renderer::verify_forwarding(memory, in.renderer, in.modules.executable_target);
     if (!out.renderer.verified) {
       out.issue = Issue::renderer_path;
       return out;
@@ -226,16 +235,19 @@ public:
     const auto pool_after = native::read_pool(memory, late);
     const auto world_after = native::read_world_lists(memory, late, pool_after);
     const auto modules_after = code::observe_modules(memory, in.modules, context);
-    const auto renderer_after = renderer::verify_forwarding(memory, in.renderer);
+    const auto renderer_after =
+        renderer::verify_forwarding(memory, in.renderer, in.modules.executable_target);
     if (!path::same_capture(out.stock, late) || !constructor_after.values_verified ||
         constructor_after.fingerprint != out.constructors.fingerprint || !sort_after.stable ||
         sort_after.fingerprint != out.sort.fingerprint || !pool_after.stable ||
         pool_after.fingerprint != out.pool.fingerprint || !world_after.stable ||
         world_after.fingerprint != out.world.fingerprint ||
         !detail::same_module_evidence(out.modules, modules_after) ||
-        !renderer::same(out.renderer, renderer_after) || !detail::output_route(memory, game) ||
-        !code::verify_externals(memory, lhiver::game_parser).verified ||
-        !native::verify_engine_parts(memory).verified) {
+        !renderer::same(out.renderer, renderer_after) ||
+        !detail::output_route(memory, game, in.modules.executable_target) ||
+        !code::verify_externals(memory, lhiver::game_parser, in.modules.executable_target)
+             .verified ||
+        !native::verify_engine_parts(memory, in.modules.executable_target).verified) {
       out.issue = Issue::changed;
       return out;
     }

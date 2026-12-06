@@ -137,6 +137,7 @@ template <std::size_t Capacity> struct PackedInventorySnapshotT {
   std::int32_t pack_ability = 0; // Evaluate only with header_known; every !=0 is active.
   std::uint32_t listed_nodes = 0;
   std::uint32_t packed_entries = 0;
+  std::uint32_t pack_length = 0;
   std::array<std::int32_t, Capacity> listed = packed_detail::unknown_amounts<Capacity>();
   std::array<std::int32_t, Capacity> packed = packed_detail::unknown_amounts<Capacity>();
   std::array<std::int32_t, Capacity> total = packed_detail::unknown_amounts<Capacity>();
@@ -517,6 +518,7 @@ read_packed_inventory(const ReadOnlyMemory& memory, std::uint32_t hero,
     result.has_active_marker = packed.active;
     result.any_active_marker = packed.any_active;
     result.packed_entries = packed.count;
+    result.pack_length = length;
     for (std::size_t i = 0; i < target_count; ++i)
       result.duplicate_packed_target[i] = packed.occurrences[i] > 1;
   }

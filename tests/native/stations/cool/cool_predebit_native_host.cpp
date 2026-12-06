@@ -11,6 +11,7 @@
 namespace ubc::cool_host_windows {
 using namespace windows_probe;
 ReadOnlyMemory image;
+std::array<std::pair<std::uint32_t, std::uint32_t>, 5> mapped_images{};
 bool copy_memory(void*, std::uint32_t address, void* out, std::size_t size) noexcept {
   return image.copy(address, out, size);
 }
@@ -18,11 +19,28 @@ class LoadedModuleIdentity {
 public:
   alchemy_extra_dependencies::Module module{};
   bool tested = true;
+  bool untested_logged = false;
   static bool executable_page(std::uint32_t base, std::uint32_t target) noexcept {
     return target - base >= 0x1000;
   }
+  static bool executable_image_target(std::uint32_t target) noexcept {
+    for (const auto& [base, size] : mapped_images)
+      if (base && size > 0x1000 && target >= base + 0x1000 && target - base < size)
+        return true;
+    return false;
+  }
+  static bool executable_image_target(std::uint32_t target,
+                                      void (*)(std::uint32_t, std::uint32_t) noexcept) noexcept {
+    return executable_image_target(target);
+  }
   bool observed() const noexcept { return module.mapping_verified; }
   bool current() const noexcept { return tested && observed(); }
+  bool mark_untested_logged() noexcept {
+    if (!observed() || tested || untested_logged)
+      return false;
+    untested_logged = true;
+    return true;
+  }
   std::uint32_t base() const noexcept { return module.base; }
   std::uint32_t image_size() const noexcept { return module.image_size; }
   lhiver::Digest digest() const noexcept { return module.file_sha256; }
@@ -161,14 +179,36 @@ bool bind(const bridge::Config& io, const xdep::Modules& modules, const Original
   cool_ready = cool_destroy_installed = true;
   cool_serial = cool_job_floor = end_sequence = 0;
   ubc::cool_host_windows::image = io.memory;
+  ubc::cool_host_windows::mapped_images = {{
+      {0x400000, 0x752000},
+      {modules.zbug.mapping_verified ? modules.zbug.base : 0u, modules.zbug.image_size},
+      {modules.union_core.mapping_verified ? modules.union_core.base : 0u,
+       modules.union_core.image_size},
+      {modules.parser_extender.mapping_verified ? modules.parser_extender.base : 0u,
+       modules.parser_extender.image_size},
+      {modules.runtime_crt.mapping_verified ? modules.runtime_crt.base : 0u,
+       modules.runtime_crt.image_size},
+  }};
   cool_predebit_engine.module = {0x400000, 0x752000, s::executable_sha256, true};
   end_zbug_module.module = modules.zbug;
   end_union_module.module = modules.union_core;
   end_zbug_module.tested = modules.zbug.file_sha256 == ubc::zbug_end_compat::zbug_file_sha256;
   end_union_module.tested =
       modules.union_core.file_sha256 == ubc::zbug_end_compat::union_file_sha256;
+  end_zbug_module.untested_logged = false;
+  end_union_module.untested_logged = false;
   extra_zpe_module.module = modules.parser_extender;
+  extra_zpe_module.tested = modules.parser_extender.file_sha256 ==
+                            ubc::alchemy_extra_dependencies::parser_extender_sha256;
+  extra_zpe_module.untested_logged = false;
   extra_crt_module.module = modules.runtime_crt;
+  extra_crt_module.tested =
+      modules.runtime_crt.file_sha256 == ubc::alchemy_extra_dependencies::crt_sha256;
+  extra_crt_module.untested_logged = false;
+  extra_zpe_module.tested = modules.parser_extender.file_sha256 == xdep::parser_extender_sha256;
+  extra_crt_module.tested = modules.runtime_crt.file_sha256 == xdep::crt_sha256;
+  end_zbug_module.untested_logged = end_union_module.untested_logged = false;
+  extra_zpe_module.untested_logged = extra_crt_module.untested_logged = false;
   destroy_dispatch_reader.emplace(GetCurrentThreadId());
   cool_predebit_reader.emplace(GetCurrentThreadId());
   auto config = io;

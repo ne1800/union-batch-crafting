@@ -6,8 +6,8 @@
 namespace ubc::grind_zbug_unpack {
 namespace z=zbug_end_compat;
 using Binding=z::Binding;
-enum class Route {none,original,empty_zbug};
-enum class Issue {none,key,binding,range,unreadable,changed,hero,inventory,nonempty,terminator,code,cookie};
+enum class Route : std::uint8_t {none,original,empty_zbug,functional};
+enum class Issue : std::uint8_t {none,key,binding,range,unreadable,changed,hero,inventory,nonempty,terminator,code,cookie};
 inline constexpr std::uint32_t thunk_rva=0x9b00,wrapper_rva=0x11e30,original_target=0x70f8f0;
 inline constexpr std::uint32_t inventory_offset=0x668,inventory_vtable=0x83c714,cookie_rva=0x59014;
 inline constexpr z::CodeRange thunk{thunk_rva,23,lhiver::digest_literal("a0a1a441b273d8aa4d104e47222b14840156b532ab684514a88adf917728dd77")};
@@ -23,15 +23,15 @@ inline constexpr std::array<z::CodeRange,3> code{{
 struct Verification {
   bool valid=false;
   Issue issue=Issue::key;
-  std::uint32_t address=0;
   Route route=Route::none;
+  bool nul_read=false;
+  std::uint32_t address=0;
   GrindRecipeKey key{};
   Binding binding{};
   std::uint32_t hero=0,vtable=0,cookie=0,thunk_target=0;
   packed_detail::Header header{};
   // Own values derived from the entire 23 bytes, no foreign code pointers.
   lhiver::Digest thunk_sha256{},normalized_thunk_sha256{};
-  bool nul_read=false;
   std::uint8_t nul=0;
   lhiver::Digest fingerprint{};
   static constexpr bool native_effect_authorized=false;
@@ -41,7 +41,8 @@ inline bool module_equal(const z::Module& a,const z::Module& b) noexcept {
   return a.base==b.base&&a.image_size==b.image_size&&a.file_sha256==b.file_sha256&&a.mapping_verified==b.mapping_verified;
 }
 inline bool binding_equal(const Binding& a,const Binding& b) noexcept {
-  return module_equal(a.zbug,b.zbug)&&module_equal(a.union_core,b.union_core);
+  return module_equal(a.zbug,b.zbug)&&module_equal(a.union_core,b.union_core)&&
+    a.executable_target==b.executable_target;
 }
 inline void number(Sha256& h,std::uint32_t v) noexcept {std::array<std::uint8_t,4> b{};z::detail::word(b.data(),v);h.update(b.data(),b.size());}
 inline lhiver::Digest fingerprint(const Verification& e) noexcept {
@@ -73,6 +74,10 @@ inline bool values(const ReadOnlyMemory& m,Verification& out) noexcept {
   const auto pointer=z::detail::u32(out.header.data()+28);out.nul_read=pointer!=0;
   if(pointer&&!read(m,pointer,&out.nul,1,out))return false;
   if(out.nul){out.issue=Issue::terminator;out.address=pointer;return false;}
+  if(out.binding.executable_target){
+    out.route=Route::functional;
+    return true;
+  }
   if(!word(m,out.binding.zbug.base+cookie_rva,out.cookie,out))return false;
   if(!out.cookie){out.issue=Issue::cookie;out.address=out.binding.zbug.base+cookie_rva;return false;}
   std::array<std::uint8_t,23> bytes{};
@@ -87,11 +92,14 @@ inline bool values(const ReadOnlyMemory& m,Verification& out) noexcept {
 }
 }
 inline bool matches(const Verification& e,const GrindRecipeKey& key,const Binding& binding) noexcept {
-  return e.valid&&e.issue==Issue::none&&grind_recipe_snapshot_detail::valid_key(key)&&
-    grind_recipe_snapshot_detail::same_key(e.key,key)&&z::detail::binding_valid(binding)&&detail::binding_equal(e.binding,binding)&&
+  const bool base_ok=e.valid&&e.issue==Issue::none&&grind_recipe_snapshot_detail::valid_key(key)&&
+    grind_recipe_snapshot_detail::same_key(e.key,key)&&detail::binding_equal(e.binding,binding)&&
     e.hero==key.hero&&e.vtable==inventory_vtable&&z::detail::u32(e.header.data())==key.hero&&
-    !z::detail::u32(e.header.data()+32)&&e.nul_read==(z::detail::u32(e.header.data()+28)!=0)&&!e.nul&&e.cookie&&
-    e.route!=Route::none&&e.route==detail::route(e)&&e.fingerprint==detail::fingerprint(e);
+    !z::detail::u32(e.header.data()+32)&&e.nul_read==(z::detail::u32(e.header.data()+28)!=0)&&!e.nul&&
+    e.fingerprint==detail::fingerprint(e);
+  if(!base_ok)return false;
+  if(e.route==Route::functional)return binding.executable_target!=nullptr;
+  return z::detail::binding_valid(binding)&&e.cookie&&e.route!=Route::none&&e.route==detail::route(e);
 }
 inline bool same(const Verification& a,const Verification& b) noexcept {
   return matches(a,b.key,b.binding)&&matches(b,a.key,a.binding)&&a.fingerprint==b.fingerprint;
@@ -106,17 +114,19 @@ inline Verification verify(const ReadOnlyMemory& memory,const Binding& supplied,
   Verification initial;initial.key=current;initial.binding=supplied;
   if(!grind_recipe_snapshot_detail::valid_key(initial.key))return initial;
   if(initial.key.hero%4||!z::detail::range(initial.key.hero,0x1000)){initial.issue=Issue::range;initial.address=initial.key.hero;return initial;}
-  if(!z::detail::binding_valid(initial.binding)){initial.issue=Issue::binding;return initial;}
+  if(!initial.binding.executable_target&&!z::detail::binding_valid(initial.binding)){initial.issue=Issue::binding;return initial;}
   for(unsigned pass=0;pass<2;++pass){
     Verification now;now.key=initial.key;now.binding=initial.binding;
     if(!detail::values(memory,now))return now;
-    for(const auto* m:{&now.binding.zbug,&now.binding.union_core}){
-      const auto c=z::detail::verify_pe(memory,*m,m==&now.binding.zbug?0x68bd012au:0x62b8c69eu);
-      if(!c.valid){now.issue=c.issue==z::Issue::changed?Issue::changed:Issue::binding;now.address=m->base;return now;}
-    }
-    if(now.route==Route::empty_zbug)for(const auto& area:code){
-      const auto c=z::detail::verify_code(memory,now.binding.zbug,area);
-      if(!c.valid){now.issue=c.issue==z::Issue::changed?Issue::changed:Issue::code;now.address=now.binding.zbug.base+area.rva;return now;}
+    if(!now.binding.executable_target){
+      for(const auto* m:{&now.binding.zbug,&now.binding.union_core}){
+        const auto c=z::detail::verify_pe(memory,*m,m==&now.binding.zbug?0x68bd012au:0x62b8c69eu);
+        if(!c.valid){now.issue=c.issue==z::Issue::changed?Issue::changed:Issue::binding;now.address=m->base;return now;}
+      }
+      if(now.route==Route::empty_zbug)for(const auto& area:code){
+        const auto c=z::detail::verify_code(memory,now.binding.zbug,area);
+        if(!c.valid){now.issue=c.issue==z::Issue::changed?Issue::changed:Issue::code;now.address=now.binding.zbug.base+area.rva;return now;}
+      }
     }
     now.fingerprint=detail::fingerprint(now);now.issue=Issue::none;now.valid=true;
     if(pass&&!same(initial,now)){now.valid=false;now.issue=Issue::changed;now.address=now.hero+packed_detail::header_offset;return now;}

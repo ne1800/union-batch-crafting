@@ -53,9 +53,11 @@ std::uint64_t next_grind_serial() noexcept {
   return ++grind_serial;
 }
 bool grind_modules_current() noexcept {
-  return grind_initialized && grind_item_reader && grind_renderer_module.current() &&
-         extra_zpe_module.current() && extra_crt_module.current() && end_zbug_module.current() &&
-         end_union_module.current() && (!grind_locator_bound || grind_locator_module.current());
+  if (!grind_initialized || !grind_item_reader || !initialize_item_modules(false))
+    return false;
+  observe_renderer_module();
+  observe_locator_module();
+  return true;
 }
 ubc::InventoryPreparation unpack_grind_inventory(const Context& c) {
   namespace inventory = ubc::grind_zbug_unpack;
@@ -114,15 +116,16 @@ ubc::InventoryPreparation unpack_grind_inventory(const Context& c) {
   return result;
 }
 shitem::Input grind_read_input(const ubc::GrindRecipeKey& k, bool boundary) noexcept {
-  shitem::Input out{{k, GetCurrentThreadId(), boundary},
-                    extra_modules(),
-                    {grind_renderer_module.base(), grind_renderer_module.image_size(),
-                     grind_renderer_module.digest(), true}};
-  if (grind_locator_bound && grind_locator_module.current() && end_union_module.current())
-    out.inventory_insert = {
-        {grind_locator_module.base(), grind_locator_module.image_size(),
-         grind_locator_module.digest(), true},
-        {end_union_module.base(), end_union_module.image_size(), end_union_module.digest(), true}};
+  shitem::Input out{{k, GetCurrentThreadId(), boundary}, extra_modules(), {}};
+  if (observe_renderer_module())
+    out.renderer = {foreign_renderer_module.base(), foreign_renderer_module.image_size(),
+                    foreign_renderer_module.digest(), true, CraftingModule::executable_page};
+  if (observe_locator_module())
+    out.inventory_insert.locator = {
+        foreign_locator_module.base(), foreign_locator_module.image_size(),
+        foreign_locator_module.digest(), true, CraftingModule::executable_page};
+  out.inventory_insert.union_core = out.modules.union_core;
+  out.inventory_insert.executable_target = out.modules.executable_target;
   return out;
 }
 void initialize_grind(const Context& c) noexcept {
@@ -134,19 +137,12 @@ void initialize_grind(const Context& c) noexcept {
   grind_item_reader.emplace(GetCurrentThreadId());
   grind_preview_reader.emplace(GetCurrentThreadId(), grind_catalogue_reader, *grind_item_reader);
   const bool modules = initialize_item_modules();
-  const bool renderer = grind_renderer_module.acquire(
-      L"g2a_avx2.dll", ubc::bow_item_renderer::image_size, ubc::bow_item_renderer::file_sha256);
-  const auto& locator = ubc::vob_locator_compat::module_profiles[0];
-  // Without an actual module lease, only the original slot is
-  // admissible. The code check still detects an unknown hook.
-  grind_locator_bound = grind_locator_module.acquire(L"UNION_VOB_LOCATOR.DLL", locator.image_size,
-                                                     locator.file_sha256);
+  observe_renderer_module();
+  const bool locator_bound = observe_locator_module();
   ubc::GrindCheck check;
-  if (!check.equal("modules.item", true, modules) ||
-      !check.equal("modules.renderer", true, renderer))
+  if (!check.equal("modules.item", true, modules))
     log_grind_check(check, 0);
-  event(modules && renderer ? "grind_modules_verified" : "grind_modules_rejected",
-        grind_locator_bound ? 1 : 0);
+  event(modules ? "grind_modules_verified" : "grind_modules_rejected", locator_bound ? 1 : 0);
 }
 ubc::GrindMaterialProofs grind_station_proof(const Context& c,
                                              const ubc::GrindRecipeCatalogueCapture& raw,

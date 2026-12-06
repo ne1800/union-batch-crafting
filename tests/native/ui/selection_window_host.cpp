@@ -169,10 +169,14 @@ constexpr auto document_dtor = selection_host::destroy_document;
 namespace ubc::selection_host_windows {
 using namespace windows_probe;
 struct LoadedModuleIdentity {
-  bool acquire(const wchar_t*, std::uint32_t, const lhiver::Digest&) const noexcept {
+  bool acquire(const wchar_t*, std::uint32_t, const lhiver::Digest&, bool = false) const noexcept {
     return selection_host::gamepad_present;
   }
   bool current() const noexcept { return selection_host::gamepad_present; }
+  bool observed() const noexcept { return selection_host::gamepad_present; }
+  bool mark_untested_logged() noexcept { return false; }
+  std::uint32_t image_size() const noexcept { return 0; }
+  lhiver::Digest digest() const noexcept { return {}; }
 };
 constexpr auto copy_memory = selection_host::read;
 bool copy_engine_code(void*, std::uint32_t at, void* out, std::size_t n) noexcept {

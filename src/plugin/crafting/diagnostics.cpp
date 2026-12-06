@@ -365,10 +365,15 @@ void flush_amount_diagnostic(std::uint64_t info_token) noexcept {
       complete &= rows.count != 0 && !rows.overflow;
       for (std::size_t i = 0; i < rows.count; ++i) {
         const auto& row = rows.rows[i];
-        char fields[248]{};
-        std::snprintf(fields, sizeof(fields),
-                      ",\"phase\":%d,\"field\":\"%s\",\"soll\":\"%s\",\"ist\":\"%s\"",
-                      static_cast<int>(phase), row.field, row.expected, row.actual);
+        char fields[264]{};
+        if (row.skipped)
+          std::snprintf(fields, sizeof(fields),
+                        R"(,"phase":%d,"field":"%s","soll":"%s","ist":"%s","status":"skipped")",
+                        static_cast<int>(phase), row.field, row.expected, row.actual);
+        else
+          std::snprintf(fields, sizeof(fields),
+                        ",\"phase\":%d,\"field\":\"%s\",\"soll\":\"%s\",\"ist\":\"%s\"",
+                        static_cast<int>(phase), row.field, row.expected, row.actual);
         event("cool_check_value", static_cast<int>(count++), row.matches ? 1 : 0, fields);
       }
     }

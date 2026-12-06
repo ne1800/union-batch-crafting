@@ -1148,6 +1148,41 @@ void pre_files(const char* ex, const char* da, const char* zb, const char* un, c
     check(closed(late) && !tracker.enter_extra(late.observation).valid && !tracker.call().valid,
           "fresh follow-up likewise rejects the foreign codebase before any mutation");
   }
+  // Honest diagnostics for skipped ZPE checks on an untested zParserExtender.dll:
+  // functional capture passes, and module.zpe_* rows are recorded as skipped/untested
+  // (matches == false, skipped == true), never as passed.
+  {
+    PreFixture f(exe, dat, zbug, core, crt, zpe, renderer);
+    auto reader_storage = std::make_unique<pr::Reader>(7);
+    auto& reader = *reader_storage;
+    const auto accept_exec = [](std::uint32_t target) noexcept {
+      return (target >= 0x401000u && target < 0xb52000u) ||
+             (target >= 0x68001000u && target < 0x68070000u) ||
+             (target >= 0x69001000u && target < 0x69440000u) ||
+             (target >= 0x6a001000u && target < 0x6a0e0000u) ||
+             (target >= 0x6b001000u && target < 0x6b0c0000u);
+    };
+    f.modules.executable_target = accept_exec;
+    f.modules.parser_extender.file_sha256[0] ^= 0xff;
+    patch_call(f.image, 0x76fde0 + 159, f.modules.parser_extender.base + 0x7abc0u);
+    auto report = std::make_unique<pre::check::Report>();
+    const auto e = reader.capture(f.image.memory(), f.input(), report.get());
+    check(e.known && !report->overflow,
+          "unknown ZPE with executable_target passes cooling predebit reader");
+    unsigned skipped_zpe = 0;
+    for (std::size_t i = 0; i < report->count; ++i) {
+      const auto& row = report->rows[i];
+      if (!std::strcmp(row.field, "module.zpe_parser") ||
+          !std::strcmp(row.field, "module.zpe_record") ||
+          !std::strcmp(row.field, "module.zpe_header")) {
+        if (!row.matches && row.skipped && !std::strcmp(row.expected, "skipped") &&
+            !std::strcmp(row.actual, "untested"))
+          ++skipped_zpe;
+      }
+    }
+    check(skipped_zpe == 3,
+          "skipped ZPE checks in cooling predebit are logged as skipped/untested, not passed");
+  }
 }
 }
 // Same file-facts CLI as for bows. Load the renderer only for its fixture base.

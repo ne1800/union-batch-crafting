@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "runtime.hpp"
+#include "inventory_unpack_windows.hpp"
 
 namespace ubc_native {
 bool tobacco_quantity_path(const Context& c, const tobacco::Descriptor& recipe,
@@ -84,40 +85,39 @@ void tobacco_rows(int symbol) noexcept {
 void tobacco_module_checks(ubc::bow_item_native::BowDispatch& targets, bool empty_pack,
                            tobacco::Checks& checks) noexcept {
   const auto modules = extra_modules();
-  const auto externals = ubc::bow_item_code::verify_externals(memory, s::game_parser);
+  const auto externals =
+      ubc::bow_item_code::verify_externals(memory, s::game_parser, modules.executable_target);
   checks.equal("script.externals", 0, static_cast<int>(externals.issue));
   for (unsigned i : {1u, 2u}) {
-    const auto body = ubc::bow_item_native::detail::plain(memory, ubc::bow_item_code::ranges[i]);
+    const auto& area = ubc::bow_item_code::ranges[i];
+    std::uint32_t fn_target = 0;
+    const auto body = xdep::detail::plain_or_entry_hook(
+        memory, {area.address, area.length, area.digest, xdep::RangeKind::complete_function},
+        modules.executable_target, fn_target);
     checks.equal(i == 1 ? "script.create_items" : "script.remove_items", 0,
                  static_cast<int>(body.issue));
   }
   // The game executes HasItems before the debit and Insert for the product.
   // Both target addresses belong to the same order until the child is selected.
   targets.empty_pack = empty_pack;
-  if (tobacco_locator.observed())
-    targets.locator = {tobacco_locator.base(), tobacco_locator.image_size(),
-                       tobacco_locator.digest(), true, CraftingModule::executable_page};
-  const bool plain_hasitems =
-      dndr_active &&
-      ubc::bow_item_native::detail::plain(memory, ubc::bow_item_code::ranges[0]).verified;
-  if (plain_hasitems) {
-    constexpr std::uint32_t original = 0x70c970;
-    checks.flag("module.hasitems", !targets.unpack_target || targets.unpack_target == original);
-    targets.unpack_target = original;
-  } else {
-    const auto unpack = ubc::bow_item_native::detail::hasitems(
-        memory, modules, nullptr, nullptr, &targets,
-        ubc::bow_item_native::detail::PackedHasItems::observed_tobacco_wrapper);
-    checks.equal("module.hasitems", 0, static_cast<int>(unpack.issue));
-    checks.test("module.unpack_target", "gebunden", targets.unpack_target, unpack.verified);
-  }
+  if (observe_locator_module())
+    targets.locator = {foreign_locator_module.base(), foreign_locator_module.image_size(),
+                       foreign_locator_module.digest(), true, CraftingModule::executable_page};
+  const auto unpack = ubc::bow_item_native::detail::hasitems(
+      memory, modules, nullptr, nullptr, &targets,
+      ubc::bow_item_native::detail::PackedHasItems::observed_tobacco_wrapper);
+  checks.equal("module.hasitems", 0, static_cast<int>(unpack.issue));
+  checks.test("module.unpack_target", "gebunden", targets.unpack_target, unpack.verified);
   namespace insert = ubc::vob_inventory_insert_compat;
   std::uint32_t target = 0;
   const bool read_target = read(insert::slot_address, target);
-  const auto bound =
-      ubc::bow_item_native::detail::forwarded(targets.locator, insert::slot_address, target,
-                                              insert::original_target, targets.insert_target);
-  checks.test("module.insert_target", "Original oder gebundene Modulseite", target, bound.verified,
+  const bool insert_ok = read_target &&
+                         (target == insert::original_target ||
+                          (modules.executable_target && modules.executable_target(target))) &&
+                         (!targets.insert_target || targets.insert_target == target);
+  if (insert_ok)
+    targets.insert_target = target;
+  checks.test("module.insert_target", "Original oder gebundene Modulseite", target, insert_ok,
               read_target);
 }
 
@@ -223,7 +223,6 @@ void* execute_tobacco_amount(bc::WriterScope& scope, const tobacco::Descriptor& 
     checks.flag("gate.allowed", late_gate(nullptr, &checks));
   } else
     checks.flag("owner.available", !tobacco_owner.ticket);
-  const auto initial = tobacco::stocks(request.material_snapshot);
   tobacco::Capture sample;
   tobacco_preconditions(c, d, &request, tobacco_targets, sample, checks);
   NativeAmountContext owner, choice;
@@ -262,6 +261,7 @@ void* execute_tobacco_amount(bc::WriterScope& scope, const tobacco::Descriptor& 
         true, false, true, 0, 0, scope.call.symbol, static_cast<int>(request.quantity)};
   }
   ubc::CraftingResult prepared = result_guard;
+  ubc::inventory_balance::Snapshot owner_before{};
   if (child) {
     const ubc::CraftingResultBinding binding{request.key.generation,
                                              frame,
@@ -269,8 +269,12 @@ void* execute_tobacco_amount(bc::WriterScope& scope, const tobacco::Descriptor& 
                                              end_sequence,
                                              request.key.world,
                                              request.key.hero,
-                                             request.key.station};
+                                             request.key.station,
+                                             sample.balance};
     checks.flag("result.binding", prepared.begin(request, binding));
+  } else {
+    checks.flag("owner.balance_before",
+                tobacco_reader.capture_owner_balance(memory, d, ctx, owner_before));
   }
   const auto live = [&] {
     const auto* current = handoff.current_ticket();
@@ -284,23 +288,23 @@ void* execute_tobacco_amount(bc::WriterScope& scope, const tobacco::Descriptor& 
     return stable && windows;
   };
   void* result = nullptr;
-  bool opened = false;
+  bool opened = false, owner_uncertain = false;
   auto settlement = tobacco::Settlement::unpaid;
   DWORD saved = error;
   const auto binding_end = end_sequence;
   bool output_returned = false, may_refund = true, vm_exception = false;
-  const auto read_stock = [&](tobacco::Stock& stock) {
+  const auto read_balance = [&](ubc::inventory_balance::Snapshot& balance) {
     ubc::GrindCheck issue;
     tobacco::Capture fresh;
-    const bool read = may_refund && live() &&
-                      tobacco::lab_flags(memory, c.hero, true, issue, dndr_active) &&
-                      tobacco_reader.capture(memory, d, ctx, fresh, issue) &&
-                      ubc::same_crafting_hands(request.hands, fresh.hands) && live();
+    const bool read =
+        may_refund && live() && tobacco::lab_flags(memory, c.hero, true, issue, dndr_active) &&
+        tobacco_reader.capture(memory, d, ctx, fresh, issue) &&
+        ubc::same_crafting_hands(request.hands, fresh.hands) && fresh.balance.valid && live();
     checks.flag("settle.read", read);
     if (issue.field)
       checks.equal(issue.field, issue.expected, issue.actual);
     if (read)
-      stock = fresh.stock;
+      balance = fresh.balance;
     return read;
   };
   const auto adjust = [&](unsigned i, unsigned count, const tobacco::Stock& observed) {
@@ -365,13 +369,17 @@ void* execute_tobacco_amount(bc::WriterScope& scope, const tobacco::Descriptor& 
     checks.flag("payment.returned", returned);
     // These two VM phases contain neither PRINT nor ENDE. Even an exception
     // after the last removal therefore leaves an unambiguous reconciliation.
-    tobacco::Stock after{};
-    const bool known = read_stock(after);
+    ubc::inventory_balance::Snapshot after_balance{};
+    const bool known = read_balance(after_balance);
+    const bool balance_ok =
+        known && ubc::inventory_balance::matches(sample.balance, after_balance, paid.data(),
+                                                 paid.size(), true);
+    checks.flag("payment.balance", balance_ok);
     constexpr const char* fields[] = {"payment.apple", "payment.flask", "payment.additive",
                                       "payment.product"};
     for (unsigned i = 0; i < paid.size(); ++i)
-      checks.equal(fields[i], paid[i], after[i], known);
-    if (!returned || !known || after != paid || !authorized() || end_sequence != binding_end)
+      checks.equal(fields[i], paid[i], known ? after_balance.targets[i].total : -1, known);
+    if (!returned || !balance_ok || !authorized() || end_sequence != binding_end)
       return false;
     const auto done = tx.completion();
     const bool complete = tx.payment_program(done, checks);
@@ -398,7 +406,8 @@ void* execute_tobacco_amount(bc::WriterScope& scope, const tobacco::Descriptor& 
         output_returned = tobacco_vm_call(scope, staged);
         vm_exception = !output_returned;
         checks.flag("output.returned", output_returned);
-        settlement = tobacco::settle(initial, request.quantity, read_stock, adjust, finish, checks);
+        settlement =
+            tobacco::settle(sample.balance, request.quantity, read_balance, adjust, finish, checks);
         if (vm_exception && settlement == tobacco::Settlement::unpaid) {
           tobacco::Checks recovery(&tobacco_report), old_checks(&tobacco_report);
           tobacco::parser_checks(memory, ctx, recovery, old_checks, dndr_active);
@@ -418,7 +427,17 @@ void* execute_tobacco_amount(bc::WriterScope& scope, const tobacco::Descriptor& 
         InterlockedExchange(&tobacco_unpaid_page, 1);
         result = scope.call_original();
         saved = GetLastError();
-        opened = true;
+        ubc::inventory_balance::Snapshot owner_after{};
+        const bool owner_ok = tobacco_reader.capture_owner_balance(memory, d, ctx, owner_after) &&
+                              tobacco::owner_balance_matches(owner_before, owner_after);
+        checks.flag("owner.balance_after", owner_ok);
+        if (owner_ok) {
+          opened = true;
+        } else {
+          owner_uncertain = true;
+          tobacco_owner = {};
+          InterlockedExchange(&tobacco_unpaid_page, 0);
+        }
       }
     }
   } __finally {
@@ -426,14 +445,18 @@ void* execute_tobacco_amount(bc::WriterScope& scope, const tobacco::Descriptor& 
     if (abnormal)
       saved = GetLastError();
     const bool restored = tx.restore();
-    scope.restore_verified = restored && !abnormal && settlement != tobacco::Settlement::uncertain;
+    const bool inventory_uncertain =
+        child ? (settlement == tobacco::Settlement::uncertain) : owner_uncertain;
+    scope.restore_verified = restored && !abnormal;
     if (!scope.restore_verified) {
       bc::quarantine(d.profile.info());
       bc::quarantine(d.callback.function->symbol);
       result_guard.fail(ubc::CraftingResultIssue::restore);
+    } else if (inventory_uncertain) {
+      inventory_unpack::interrupted();
     }
     checks.flag("script.restored", restored);
-    checks.flag("inventory.settled", settlement != tobacco::Settlement::uncertain);
+    checks.flag("inventory.settled", !inventory_uncertain);
     checks.flag("call.executed", child ? effect_executed : opened);
     if (child && settlement != tobacco::Settlement::completed) {
       for (const char* field :
@@ -462,8 +485,9 @@ void* execute_tobacco_amount(bc::WriterScope& scope, const tobacco::Descriptor& 
       }
     } else
       tobacco_owner_opened = opened && scope.restore_verified;
-    if ((child ? settlement == tobacco::Settlement::unpaid : !opened) && scope.restore_verified &&
-        result_guard.permits_next() && !bc::diagnostics().writes_disabled) {
+    if ((child ? settlement == tobacco::Settlement::unpaid : (!opened && !owner_uncertain)) &&
+        scope.restore_verified && result_guard.permits_next() &&
+        !bc::diagnostics().writes_disabled) {
       tobacco_clean_rejection = true;
       event("tobacco_order_unpaid", d.id, request.quantity);
     }

@@ -102,6 +102,7 @@ enum class NativeCodeMode { original, known_zbug_remove_site, cooling_predebit }
 struct NativeCodePolicy {
   NativeCodeMode mode=NativeCodeMode::original;
   zbug_end_compat::Module zbug{},union_core{};
+  bool (*executable_target)(std::uint32_t target) noexcept=nullptr;
 };
 struct ScriptEvidence {
   bool constructor_and_bindings_match=false,strings_match=false;
@@ -252,11 +253,48 @@ inline bool same_flask(const debit::FlaskStack& a,const debit::FlaskStack& b) no
 
 inline NativeEvidence verify_native(const ReadOnlyMemory& memory,const NativeCodePolicy& policy={}) noexcept {
   NativeEvidence result;
+  const bool functional=policy.executable_target!=nullptr;
+  std::array<std::uint32_t,code_ranges.size()> range_targets{};
+  std::array<std::uint32_t,vtable_entries.size()> slot_targets{};
   for(unsigned pass=0;pass<2;++pass) {
-    for(const auto& range:code_ranges) {
+    for(std::size_t ri=0;ri<code_ranges.size();++ri) {
+      const auto& range=code_ranges[ri];
       Verification read;
+      std::uint32_t target_value=range.address;
       const bool cooling=policy.mode==NativeCodeMode::cooling_predebit;
-      if((cooling||policy.mode==NativeCodeMode::known_zbug_remove_site) && range.address==0x70d080) {
+      if(functional && range.address==0x70d080) {
+        std::array<std::uint8_t,234> a{},b{};
+        if(!memory.copy(range.address,a.data(),a.size()) || !memory.copy(range.address,b.data(),b.size()))
+          read={false,Issue::unreadable,range.address};
+        else if(a!=b)read={false,Issue::changed,range.address};
+        else {
+          constexpr std::size_t offset=0x66;
+          const auto target=0x70d0ebu+script::detail::u32(a.data()+offset+1);
+          const bool call_ok=a[offset]==0xe8 && (target==0x70f8f0 || policy.executable_target(target));
+          if(call_ok) {
+            const bool patched=target!=0x70f8f0;
+            const std::uint32_t original=0x70f8f0u-0x70d0ebu;
+            for(unsigned i=0;i<4;++i)a[offset+1+i]=static_cast<std::uint8_t>(original>>(8u*i));
+            Sha256 hash;hash.update(a.data(),a.size());
+            if(hash.finish()==range.digest) {
+              if(pass && patched!=result.zbug_unpack_call) {result.issue=Issue::changed;return result;}
+              result.zbug_unpack_call=patched;
+              target_value=target;
+              read={true,Issue::none,0};
+            }
+          }
+          if(!read.valid) {
+            std::uint32_t hook_target=0;
+            if(zbug_end_compat::detail::resolve_entry_hook(memory,range.address,policy.executable_target,hook_target) &&
+               call_ok) {
+              if(pass && !result.zbug_unpack_call) {result.issue=Issue::changed;return result;}
+              result.zbug_unpack_call=true;
+              target_value=hook_target;
+              read={true,Issue::none,0};
+            } else read={false,Issue::native_code,call_ok?range.address:0x70d0e6u};
+          }
+        }
+      } else if(!functional && (cooling||policy.mode==NativeCodeMode::known_zbug_remove_site) && range.address==0x70d080) {
         const auto& module=policy.zbug;
         if(!cooling&&(!module.mapping_verified || module.image_size!=zbug_end_compat::zbug_image_size ||
            module.file_sha256!=zbug_end_compat::zbug_file_sha256 ||
@@ -278,20 +316,36 @@ inline NativeEvidence verify_native(const ReadOnlyMemory& memory,const NativeCod
           else {
             if(pass && patched!=result.zbug_unpack_call) {result.issue=Issue::changed;return result;}
             result.zbug_unpack_call=patched;
+            target_value=target;
             const std::uint32_t original=0x70f8f0u-0x70d0ebu;
             for(unsigned i=0;i<4;++i)a[offset+1+i]=static_cast<std::uint8_t>(original>>(8u*i));
             Sha256 hash;hash.update(a.data(),a.size());
             read=hash.finish()==range.digest?Verification{true,Issue::none,0}:Verification{false,Issue::native_code,range.address};
           }
         }
-      } else if(cooling||policy.mode==NativeCodeMode::original || policy.mode==NativeCodeMode::known_zbug_remove_site)
+      } else if(functional || cooling || policy.mode==NativeCodeMode::original || policy.mode==NativeCodeMode::known_zbug_remove_site) {
         read=detail::code_range(memory,range);
-      else read={false,Issue::dependency_evidence,0};
+        if(!read.valid && functional && range.kind==RangeKind::complete_function) {
+          std::uint32_t hook_target=0;
+          if(zbug_end_compat::detail::resolve_entry_hook(memory,range.address,policy.executable_target,hook_target)) {
+            target_value=hook_target;
+            read={true,Issue::none,0};
+          }
+        }
+      } else read={false,Issue::dependency_evidence,0};
       if(!read.valid) {result.issue=read.issue;result.failed_address=read.target;return result;}
+      if(pass && range_targets[ri]!=target_value) {result.issue=Issue::changed;result.failed_address=range.address;return result;}
+      range_targets[ri]=target_value;
     }
-    for(const auto& entry:vtable_entries) {
+    for(std::size_t si=0;si<vtable_entries.size();++si) {
+      const auto& entry=vtable_entries[si];
       std::uint32_t value=0;
-      if(!detail::word(memory,entry.address,0,value) || value!=entry.target) {result.issue=Issue::vtable;result.failed_address=entry.address;return result;}
+      if(!detail::word(memory,entry.address,0,value) ||
+         (value!=entry.target && (!functional || !policy.executable_target(value)))) {
+        result.issue=Issue::vtable;result.failed_address=entry.address;return result;
+      }
+      if(pass && slot_targets[si]!=value) {result.issue=Issue::changed;result.failed_address=entry.address;return result;}
+      slot_targets[si]=value;
     }
   }
   result.reviewed_ranges_match=true;result.vtable_slots_match=true;return result;

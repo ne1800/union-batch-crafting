@@ -1552,6 +1552,86 @@ void alchemy_pool_recording(Fixture& f) {
   preview_cache.invalidate();
 }
 
+void grind_resting_preview_recording(Fixture& f) {
+  check(f.reset(0x3001, 1) && f.native_phase(), "grind resting preview fixture");
+  put(f.symbols[1].data(), 0x18, 11);
+  f.string(f.station.data(), 0x1e0, "SMITHSHARP");
+  f.string(f.station.data(), 0x1b8, "BSSHARP");
+  f.string(f.station.data(), 0x1a4, "");
+  f.string(f.station.data(), 0x1cc, "");
+  put(f.station.data(), 0x1fc, 1);
+  put(f.station.data(), 0x200, 0);
+  check(context().valid && context().kind == cat::Station::grind,
+        "grind resting preview binds actual grind context");
+  const auto k = preview_key(context());
+  rt::detail::Layout layout{};
+  layout.table = address(f.symbol_table.data());
+  layout.count = static_cast<std::uint32_t>(f.symbol_table.size());
+  auto* self = f.symbols[9].data();
+  std::array<std::uint32_t, 5> pool{12, 4096, 0, 0, 3};
+  std::array<std::array<std::uint32_t, 3>, 6> nodes{};
+  const auto start = address(pool.data());
+  const auto rotate = [&](unsigned first, std::uint32_t count) {
+    pool[3] = count ? address(nodes[first].data()) : 0u;
+    pool[4] = count;
+    for (std::uint32_t i = 0; i < count; ++i)
+      nodes[first + i] = {i + 1 < count ? address(nodes[first + i + 1].data()) : 0u,
+                          i ? address(nodes[first + i - 1].data()) : start + 12u, 0u};
+  };
+  const auto record_and_finish = [&](AlchemyStage stage, ubc::CraftingPreviewCache& cache) {
+    put(self, 0x1c, address(f.hero.data()));
+    rotate(0, 3);
+    cache.invalidate();
+    {
+      PreviewRecording recording(cache, k, stage);
+      rt::detail::Symbol actor{};
+      check(rt::detail::lookup_frame_instance(memory, layout, 1679, actor) == rt::Issue::none &&
+                actor.offset == address(f.hero.data()),
+            "grind preview reads SELF through PreviewRecording");
+      std::uint32_t count = 0;
+      check(xdep::read_free_reserve(
+                memory, start, count, [](std::uint32_t) { return true; }, [](std::uint32_t) {},
+                3) == xdep::Issue::none &&
+                count == 3,
+            "grind preview reads 3-node free reserve through frame_pool");
+      check((memory.frame_instances() != nullptr) == (stage != AlchemyStage::confirming) &&
+                (memory.frame_pool(start, 3) != nullptr) == (stage != AlchemyStage::confirming),
+            "only resting grindstone preview enables frame_instances and frame_pool");
+      std::uint32_t hero_word = 0;
+      check(memory.copy(k.owner.hero, &hero_word, 4), "record real hero dependency");
+    }
+    cache.finish(k, stage == AlchemyStage::confirming);
+  };
+  for (const auto stage :
+       {AlchemyStage::opening, AlchemyStage::refreshing, AlchemyStage::confirming}) {
+    auto& cache = stage == AlchemyStage::confirming ? confirmation_reads : preview_cache;
+    record_and_finish(stage, cache);
+    // Rotate SELF+0x1c and free-list nodes across frames.
+    put(self, 0x1c, address(f.other_hero.data()));
+    rotate(3, 3);
+    nodes[0] = nodes[1] = nodes[2] = {};
+    const bool hit =
+        cache.verify_prepared(k, grind_display_memory, stage == AlchemyStage::confirming);
+    check(hit == (stage != AlchemyStage::confirming),
+          "resting grindstone survives volatile SELF and pool rotation while confirmation rejects");
+    if (stage != AlchemyStage::confirming) {
+      // Drop reserve below 3 -> must miss with pool.reserve.
+      rotate(3, 2);
+      check(!cache.verify_prepared(k, grind_display_memory, false) &&
+                !std::strcmp(cache.miss().field, "pool.reserve"),
+            "resting grindstone rejects when pool reserve drops below required count");
+      // Fresh recording + real stock/hero change -> must miss.
+      record_and_finish(stage, cache);
+      const auto saved = f.hero[0];
+      f.hero[0] ^= 1;
+      check(!cache.verify_prepared(k, grind_display_memory, false),
+            "real stock/hero change still invalidates resting grindstone preview");
+      f.hero[0] = saved;
+    }
+    cache.invalidate();
+  }
+}
+
 void alchemy_refresh_after_symbol_changes(Fixture& f) {
   check(f.reset(0x0001, 2) && f.native_phase() && session.open(injected, 0x0001),
         "known healing potion in the alchemy selection");
@@ -2221,6 +2301,48 @@ void install_gate_cases(Fixture& f) {
       check(ammo_installs == 1 && ammo_status_reads == (accept ? 0u : 1u),
             "later ready frames never repeat successful or rejected installation");
     }
+  {
+    // Rejected saw/ammo module hashes log module_untested and ammo_module_rejected cleanly.
+    check(installation_fixture(f, 0x2001, true), "ammo module rejection diagnostic fixture");
+    diagnostic_probe = true;
+    ammo_install_accept = false;
+    diagnostic_status = {};
+    diagnostic_status.fault = ammo::Fault::original_contract;
+    diagnostic_status.runtime_issue = ubc::ammo_runtime::Issue::unreadable;
+    diagnostic_status.compatibility.issue = ubc::ammo_compat_memory::Issue::first_binding;
+    diagnostic_status.module_untested = true;
+    ubc::lhiver::Digest untested_sha{};
+    untested_sha[0] = 0xab;
+    untested_sha[31] = 0xcd;
+    diagnostic_status.modules[0] = {"UNION_VOB_LOCATOR.DLL", true, false, 0x99000, untested_sha};
+    diagnostic_status.modules[1] = {"ZBUGFIXES.DLL", true, true, 0x62000, {}};
+    diagnostic_status.modules[2] = {"UNION_EXT_STAT.DLL", false, false, 0, {}};
+    diagnostic_size = diagnostic_writes = 0;
+    diagnostic_log[0] = 0;
+    log_file = reinterpret_cast<HANDLE>(1);
+    maybe_install_ammo(context());
+    log_file = INVALID_HANDLE_VALUE;
+    check(
+        std::strstr(
+            diagnostic_log,
+            R"("event":"module_untested","frame":100,"detail":626688,"quantity":0,"module":"UNION_VOB_LOCATOR.DLL","size":626688,"sha256":"ab000000000000000000000000000000000000000000000000000000000000cd","status":"untested","reason":"ammo_on_message_pinned")") !=
+            nullptr,
+        "rejected ammo install logs module_untested with pinned reason");
+    check(
+        std::strstr(
+            diagnostic_log,
+            R"("event":"ammo_module_rejected","frame":100,"detail":626688,"quantity":0,"module":"UNION_VOB_LOCATOR.DLL","reason":"module_untested")") !=
+            nullptr,
+        "rejected ammo install logs ammo_module_rejected for untested module");
+    check(
+        std::strstr(
+            diagnostic_log,
+            R"("event":"ammo_module_rejected","frame":100,"detail":0,"quantity":0,"module":"UNION_EXT_STAT.DLL","reason":"module_missing")") !=
+            nullptr,
+        "rejected ammo install logs ammo_module_rejected for missing module on first_binding");
+    check(std::strstr(diagnostic_log, R"("module":"ZBUGFIXES.DLL")") == nullptr,
+          "tested ammo module is not logged as rejected");
+  }
 }
 void registry_tests() {
   bc::Config config;
@@ -4611,6 +4733,7 @@ int main(int argc, char** argv) {
   alchemy_actor_recording(f);
   alchemy_station_reader(f);
   alchemy_pool_recording(f);
+  grind_resting_preview_recording(f);
   for (auto change :
        {AlchemyChange::stock, AlchemyChange::symbol_and_stock, AlchemyChange::lost_recipe,
         AlchemyChange::lost_input, AlchemyChange::repeated_symbol})

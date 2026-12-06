@@ -80,11 +80,11 @@ inline Stock stock_from(const PackedInventorySnapshotT<N>& inv,
   for (std::size_t i = 0; i < profile.items.size(); ++i)
     if (inv.packed_occurrences[i] > 1 || inv.listed_occurrences[i] > 1 || inv.has_active_marker[i])
       return out;
-  if (inv.mixed_representation[0] || inv.mixed_representation[1]) {
-    const auto i = inv.mixed_representation[0] ? 0u : 1u;
-    out.mixed_storage = hand == Hand::empty && !inv.mixed_representation[1 - i] &&
-                        inv.listed_occurrences[i] == 1 && inv.packed_occurrences[i] == 1 &&
-                        inv.listed[i] > 0 && inv.packed[i] > 0 &&
+  // PutInInv/Insert never unpacks packString; a pure-packed output becomes listed + packed
+  // after piece 1 while total[1] remains exact. Only mixed input (items[0]) blocks direct use.
+  if (inv.mixed_representation[0]) {
+    out.mixed_storage = hand == Hand::empty && inv.listed_occurrences[0] == 1 &&
+                        inv.packed_occurrences[0] == 1 && inv.listed[0] > 0 && inv.packed[0] > 0 &&
                         (profile.kind != Station::stove ||
                          (!inv.listed_occurrences[2] && !inv.packed_occurrences[2]));
     return out;

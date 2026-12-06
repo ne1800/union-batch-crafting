@@ -49,21 +49,27 @@ struct PreviewRecording {
   const ubc::CraftingPreviewKey& key;
   ubc::ReadOnlyMemory reads;
   const bool resting_alchemy;
+  const bool resting_grind;
   const char* dialog_change = nullptr;
   inline static thread_local PreviewRecording* active = nullptr;
 
-  PreviewRecording(ubc::CraftingPreviewCache& target,
-                   const ubc::CraftingPreviewKey& inputs) noexcept
+  bool resting_display() const noexcept { return resting_alchemy || resting_grind; }
+
+  PreviewRecording(ubc::CraftingPreviewCache& target, const ubc::CraftingPreviewKey& inputs,
+                   AlchemyStage stage = AlchemyStage::confirming) noexcept
       : PreviewRecording(target, inputs,
                          target.begin(inputs.owner.kind == ubc::crafting_catalog::Station::grind
                                           ? grind_recording_memory
-                                          : catalogue_memory)) {}
+                                          : catalogue_memory),
+                         stage) {}
   PreviewRecording(ubc::CraftingPreviewCache& target, const ubc::CraftingPreviewKey& inputs,
                    ubc::ReadOnlyMemory source,
                    AlchemyStage stage = AlchemyStage::confirming) noexcept
       : cache(target), key(inputs), reads(source),
         resting_alchemy(inputs.owner.kind == ubc::crafting_catalog::Station::alchemy &&
-                        stage != AlchemyStage::confirming) {
+                        stage != AlchemyStage::confirming),
+        resting_grind(inputs.owner.kind == ubc::crafting_catalog::Station::grind &&
+                      stage != AlchemyStage::confirming) {
     active = this;
   }
   ~PreviewRecording() { active = nullptr; }
@@ -94,29 +100,41 @@ inline constexpr ubc::ReadOnlyMemory memory{
                            recording->key.owner.kind == ubc::crafting_catalog::Station::alchemy);
     },
     []() noexcept -> const ubc::ReadOnlyMemory* {
-      return PreviewRecording::active && PreviewRecording::active->resting_alchemy
-                 ? &catalogue_memory
-                 : nullptr;
+      const auto* recording = PreviewRecording::active;
+      if (!recording || !recording->resting_display())
+        return nullptr;
+      return recording->resting_grind ? &grind_recording_memory : &catalogue_memory;
     },
     []() noexcept {
       return PreviewRecording::active &&
              PreviewRecording::active->key.owner.kind == ubc::crafting_catalog::Station::alchemy;
     },
-    [](std::uint32_t pool) noexcept -> const ubc::ReadOnlyMemory* {
-      if (!PreviewRecording::active || !PreviewRecording::active->resting_alchemy)
+    [](std::uint32_t pool, std::uint32_t required) noexcept -> const ubc::ReadOnlyMemory* {
+      const auto* recording = PreviewRecording::active;
+      if (!recording || !recording->resting_display())
         return nullptr;
       const bool available = PreviewRecording::probe(
-          [](std::uintptr_t base, std::uintptr_t) noexcept {
-            return ubc::alchemy_extra_dependencies::has_free_reserve(
-                catalogue_memory, static_cast<std::uint32_t>(base));
-          },
-          pool, 0, "pool.reserve");
-      return available ? &catalogue_memory : nullptr;
+          recording->resting_grind
+              ? [](std::uintptr_t base, std::uintptr_t needed) noexcept {
+                  return ubc::alchemy_extra_dependencies::has_free_reserve(
+                      grind_display_memory, static_cast<std::uint32_t>(base),
+                      static_cast<std::uint32_t>(needed));
+                }
+              : [](std::uintptr_t base, std::uintptr_t needed) noexcept {
+                  return ubc::alchemy_extra_dependencies::has_free_reserve(
+                      catalogue_memory, static_cast<std::uint32_t>(base),
+                      static_cast<std::uint32_t>(needed));
+                },
+          pool, required, "pool.reserve");
+      return available ? (recording->resting_grind ? &grind_recording_memory : &catalogue_memory)
+                       : nullptr;
     }};
 
 // All crafting module identities live for the lifetime of the adapter. Their
 // file hashes and base addresses are pinned by acquire(). The observed mapping
 // and the executable protection of a particular target can still change.
+void log_foreign_trampoline(std::uint32_t address, std::uint32_t protect) noexcept;
+
 class CraftingModule : public ubc::windows_probe::LoadedModuleIdentity {
   using Identity = ubc::windows_probe::LoadedModuleIdentity;
 
@@ -142,6 +160,14 @@ public:
                                            static_cast<std::uint32_t>(target));
         },
         base, address, "module.executable_page");
+  }
+  static bool executable_image_target(std::uint32_t address) noexcept {
+    return PreviewRecording::probe(
+        [](std::uintptr_t target, std::uintptr_t) noexcept {
+          return Identity::executable_image_target(static_cast<std::uint32_t>(target),
+                                                   log_foreign_trampoline);
+        },
+        address, 0, "module.executable_image_target");
   }
 };
 } // namespace ubc_native

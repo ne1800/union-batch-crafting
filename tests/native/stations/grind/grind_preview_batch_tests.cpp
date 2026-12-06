@@ -1692,6 +1692,287 @@ void files(char** argv) {
     }
   }
 }
+void resting_frame_isolation() {
+  namespace dep = ubc::alchemy_extra_dependencies;
+  namespace nat = ubc::bow_item_native;
+  namespace rs = ubc::runtime_script;
+  // Build a minimal image with parser layout, volatile symbols (B_SAY.OTH, SELF, ITEM),
+  // a stock slot, and a node_pool with rotatable free nodes.
+  Image image;
+  constexpr std::uint32_t table = 0x20000, sym_base = 0x30000, name_base = 0x40000, code = 0x50000,
+                          stock_addr = 0x60000;
+  constexpr std::uint32_t pool_base = nat::node_pool;
+  image.block(ubc::lhiver::game_parser, 0x60);
+  image.put(ubc::lhiver::game_parser + 0x18, table);
+  image.put(ubc::lhiver::game_parser + 0x1c, ubc::lhiver::symbol_count);
+  image.put(ubc::lhiver::game_parser + 0x20, ubc::lhiver::symbol_count);
+  image.put(ubc::lhiver::game_parser + 0x48, code);
+  image.put(ubc::lhiver::game_parser + 0x50, code + ubc::lhiver::code_length);
+  image.put(ubc::lhiver::game_parser + 0x54, ubc::lhiver::code_length);
+  image.block(table, ubc::lhiver::symbol_count * 4);
+  image.block(stock_addr, 16);
+  image.put(stock_addr, 7);
+
+  auto make_sym = [&](std::uint32_t id, const char* name, std::uint32_t type, std::uint32_t flags,
+                      std::uint32_t elements, std::uint32_t offset, std::int32_t parent) {
+    const auto addr = sym_base + id * 0x40u;
+    const auto naddr = name_base + id * 0x20u;
+    image.block(addr, 0x3c);
+    image.block(naddr, std::strlen(name) + 1);
+    std::memcpy(image.at(naddr, std::strlen(name) + 1), name, std::strlen(name) + 1);
+    image.put(table + id * 4u, addr);
+    image.put(addr + 8, naddr);
+    image.put(addr + 12, static_cast<std::uint32_t>(std::strlen(name)));
+    image.put(addr + 16, static_cast<std::uint32_t>(std::strlen(name) + 1));
+    image.put(addr + 0x1c, offset);
+    image.put(addr + 0x20, elements | (type << 12u) | (flags << 16u));
+    image.put(addr + 0x38, parent < 0 ? 0u : sym_base + static_cast<std::uint32_t>(parent) * 0x40u);
+    return addr;
+  };
+  const auto c_npc = make_sym(1537, "C_NPC", 4, 0, 1, 0, -1);
+  (void)c_npc;
+  const auto c_item = make_sym(1584, "C_ITEM", 4, 0, 44, 0, -1);
+  (void)c_item;
+  const auto self_sym = make_sym(1679, "SELF", 7, 1, 0, 0x11110000, 1537);
+  const auto item_sym = make_sym(1682, "ITEM", 7, 1, 0, 0x22220000, 1584);
+  const auto oth_sym = make_sym(14648, "B_SAY.OTH", 7, 0, 0, 0x33330000, -1);
+
+  image.block(pool_base, 20);
+  image.put(pool_base, 12);
+  image.put(pool_base + 4, 4096);
+  image.put(pool_base + 8, 0x70000);
+  image.block(0x8a2558, 4);
+  image.put(0x8a2558, 0);
+  image.block(0x8d8780, 4);
+  image.put(0x8d8780, 0);
+
+  const auto set_pool = [&](std::uint32_t first_node, std::uint32_t count) {
+    image.put(pool_base + 12, count ? first_node : 0u);
+    image.put(pool_base + 16, count);
+    for (std::uint32_t i = 0; i < count; ++i) {
+      const auto n = first_node + i * 16u;
+      image.block(n, 12);
+      image.put(n, i + 1 < count ? n + 16u : 0u);
+      image.put(n + 4, i ? n - 16u : pool_base + 12u);
+    }
+  };
+
+  struct Env {
+    Image* img;
+    ubc::CraftingPreviewCache* cache;
+    ubc::ReadOnlyMemory raw;
+    bool resting;
+  };
+  static Env* env = nullptr;
+  enum class Between { volatile_only, low_reserve, broken_backlink, stock_change, promote };
+  const auto run_capture = [&](bool resting, bool mutate_in_frame, bool use_pages,
+                               Between between = Between::volatile_only) {
+    set_pool(0x80000, 4);
+    image.put(self_sym + 0x1c, 0x11110000);
+    image.put(item_sym + 0x1c, 0x22220000);
+    image.put(oth_sym + 0x1c, 0x33330000);
+    image.put(stock_addr, 7);
+    auto cache = std::make_unique<ubc::CraftingPreviewCache>();
+    ubc::CraftingPreviewKey pkey{};
+    pkey.owner = {1, 7, 0x8000, 0x2000, 0x8800, 0x9000, ubc::crafting_catalog::Station::grind};
+    Env current{&image, cache.get(), image.memory(), resting};
+    env = &current;
+    const auto rec_mem = cache->begin(current.raw);
+    static ubc::ReadOnlyMemory rec_copy{};
+    rec_copy = rec_mem;
+    ubc::ReadOnlyMemory source{
+        &rec_copy,
+        [](void* ctx, std::uint32_t a, void* out, std::size_t n) noexcept {
+          return static_cast<ubc::ReadOnlyMemory*>(ctx)->copy(a, out, n);
+        },
+        []() noexcept { return true; },
+        []() noexcept -> const ubc::ReadOnlyMemory* { return env->resting ? &env->raw : nullptr; },
+        nullptr,
+        [](std::uint32_t p, std::uint32_t req) noexcept -> const ubc::ReadOnlyMemory* {
+          if (!env->resting)
+            return nullptr;
+          const auto probe = [](std::uintptr_t base, std::uintptr_t needed) noexcept {
+            return dep::has_free_reserve(env->raw, static_cast<std::uint32_t>(base),
+                                         static_cast<std::uint32_t>(needed));
+          };
+          const bool ok = probe(p, req);
+          env->cache->observe(probe, p, req, ok, "pool.reserve");
+          return ok ? &env->raw : nullptr;
+        }};
+    Frames frame;
+    auto ledger = std::make_unique<Ledger>();
+    check(ledger->begin(source, frame.source(), frame.value, 7), "resting ledger begins");
+    const auto eval = [&] {
+      const auto m = ledger->memory();
+      rs::detail::Layout layout{};
+      rs::detail::Symbol s{};
+      const ubc::lhiver::SymbolBinding oth_b{"B_SAY.OTH", 14648, 7, 0, 0, -1};
+      std::uint32_t qty = 0, promoted = 0;
+      return rs::detail::read_layout(m, ubc::lhiver::game_parser, ubc::lhiver::profile, layout) ==
+                 rs::Issue::none &&
+             rs::detail::check_binding(m, layout, oth_b) == rs::Issue::none &&
+             rs::detail::lookup_frame_instance(m, layout, 1679, s) == rs::Issue::none &&
+             s.offset == 0x11110000 &&
+             (between != Between::promote ||
+              (m.copy(self_sym + 0x1c, &promoted, 4) && promoted == 0x11110000)) &&
+             rs::detail::lookup_frame_instance(m, layout, 1682, s) == rs::Issue::none &&
+             s.offset == 0x22220000 && nat::read_pool_allocations(m, 3).stable &&
+             m.copy(stock_addr, &qty, 4) && qty == 7;
+    };
+    check(eval() && ledger->freeze() && eval(), "both passes evaluate deterministically");
+    if (mutate_in_frame) {
+      image.put(self_sym + 0x1c, 0x99990000);
+      check(!ledger->seal(use_pages ? &current.raw : nullptr),
+            "within-frame change to SELF+0x1c still fails ReadSet seal");
+      env = nullptr;
+      return;
+    }
+    check(ledger->seal(use_pages ? &current.raw : nullptr) && ledger->published(),
+          "unmodified capture seals cleanly");
+    cache->finish(pkey, !resting);
+
+    // Rotate volatile symbols (B_SAY.OTH, SELF, ITEM) and pool free nodes between frames.
+    image.put(oth_sym + 0x1c, 0x44440000);
+    image.put(self_sym + 0x1c, 0x55550000);
+    image.put(item_sym + 0x1c, 0x66660000);
+    set_pool(0x90000, 5);
+    if (!resting) {
+      check(!cache->verify_prepared(pkey, current.raw, true),
+            "strict confirmation rejects volatile symbol and pool changes across frames");
+    } else if (between == Between::volatile_only) {
+      check(cache->verify_prepared(pkey, current.raw, false),
+            "resting grindstone cache survives volatile symbols and rotated pool reserve");
+    } else if (between == Between::low_reserve) {
+      set_pool(0x90000, 2);
+      check(!cache->verify_prepared(pkey, current.raw, false) &&
+                !std::strcmp(cache->miss().field, "pool.reserve"),
+            "pool reserve drop below required invalidates resting cache");
+    } else if (between == Between::broken_backlink) {
+      image.put(0x90010 + 4, 0);
+      check(!cache->verify_prepared(pkey, current.raw, false) &&
+                !std::strcmp(cache->miss().field, "pool.reserve"),
+            "broken pool backlink invalidates resting cache");
+    } else if (between == Between::stock_change) {
+      image.put(stock_addr, 6);
+      check(!cache->verify_prepared(pkey, current.raw, false),
+            "real stock change still triggers recompute on resting grindstone cache");
+    } else if (between == Between::promote) {
+      check(!cache->verify_prepared(pkey, current.raw, false),
+            "span also read through regular memory is promoted into cross-frame cache");
+    }
+    env = nullptr;
+  };
+  for (const bool use_pages : {false, true}) {
+    for (const auto b : {Between::volatile_only, Between::low_reserve, Between::broken_backlink,
+                         Between::stock_change, Between::promote})
+      run_capture(true, false, use_pages, b);
+    run_capture(true, true, use_pages);
+    run_capture(false, false, use_pages);
+  }
+}
+void frame_owner_and_pool_source_guards() {
+  // 1. Single active ReadSet frame owner and safe out-of-order destruction.
+  {
+    Image image_a, image_b;
+    fill(image_a, 0x1000, 16);
+    fill(image_b, 0x1000, 16);
+    static ubc::ReadOnlyMemory raw_a{}, raw_b{};
+    raw_a = image_a.memory();
+    raw_b = image_b.memory();
+    const ubc::ReadOnlyMemory source_a{
+        raw_a.context,
+        raw_a.read,
+        nullptr,
+        []() noexcept -> const ubc::ReadOnlyMemory* { return &raw_a; },
+        nullptr,
+        [](std::uint32_t, std::uint32_t) noexcept -> const ubc::ReadOnlyMemory* { return &raw_a; }};
+    const ubc::ReadOnlyMemory source_b{
+        raw_b.context,
+        raw_b.read,
+        nullptr,
+        []() noexcept -> const ubc::ReadOnlyMemory* { return &raw_b; },
+        nullptr,
+        [](std::uint32_t, std::uint32_t) noexcept -> const ubc::ReadOnlyMemory* { return &raw_b; }};
+    Frames frame;
+    auto ledger_a = std::make_unique<Ledger>();
+    auto ledger_b = std::make_unique<Ledger>();
+    std::uint32_t word = 0;
+    check(ledger_a->begin(source_a, frame.source(), frame.value, 7),
+          "first ReadSet acquires thread-local frame owner");
+    check(!ledger_b->begin(source_b, frame.source(), frame.value, 7) &&
+              ledger_b->issue() == batch::Issue::reentry,
+          "concurrent second ReadSet rejects instead of stealing active frame owner");
+    const auto mem_a = ledger_a->memory();
+    const auto* fi_a = mem_a.frame_instances ? mem_a.frame_instances() : nullptr;
+    check(fi_a != nullptr && fi_a->copy(0x1000, &word, 4) && ledger_a->freeze(),
+          "original active ReadSet retains frame ownership after rejected second begin");
+    const auto* fi_a2 = mem_a.frame_instances ? mem_a.frame_instances() : nullptr;
+    check(fi_a2 != nullptr && fi_a2->copy(0x1000, &word, 4) && ledger_a->seal() &&
+              ledger_a->published(),
+          "original active ReadSet replays and seals cleanly");
+    // Destroy out-of-order (a before b) and confirm no dangling pointer blocks a fresh owner.
+    ledger_a.reset();
+    ledger_b.reset();
+    auto ledger_c = std::make_unique<Ledger>();
+    check(ledger_c->begin(source_a, frame.source(), frame.value, 7),
+          "fresh ReadSet acquires frame owner cleanly after out-of-order teardown");
+    // Destroy ledger_c while still actively recording (before seal) and ensure cleanup releases it.
+    ledger_c.reset();
+    auto ledger_d = std::make_unique<Ledger>();
+    check(ledger_d->begin(source_b, frame.source(), frame.value, 7) &&
+              ledger_d->memory().copy(0x1000, &word, 4) && ledger_d->freeze() &&
+              ledger_d->memory().copy(0x1000, &word, 4) && ledger_d->seal() &&
+              ledger_d->published(),
+          "destroying an active ReadSet before seal releases frame ownership cleanly");
+  }
+  // 2. frame_pool_source_ single-slot guard rejects diverging non-null pool sources.
+  {
+    Image image_a, image_b;
+    fill(image_a, 0x2000, 16);
+    fill(image_b, 0x2000, 16);
+    static ubc::ReadOnlyMemory raw_a{}, raw_b{};
+    raw_a = image_a.memory();
+    raw_b = image_b.memory();
+    const ubc::ReadOnlyMemory diverging{
+        raw_a.context,
+        raw_a.read,
+        nullptr,
+        nullptr,
+        nullptr,
+        [](std::uint32_t pool, std::uint32_t) noexcept -> const ubc::ReadOnlyMemory* {
+          if (pool == 1)
+            return nullptr;
+          if (pool == 2)
+            return &raw_a;
+          if (pool == 3)
+            return &raw_a;
+          return &raw_b;
+        }};
+    Frames frame;
+    auto ledger = std::make_unique<Ledger>();
+    std::uint32_t word = 0;
+    check(ledger->begin(diverging, frame.source(), frame.value, 7),
+          "pool source guard recording starts");
+    const auto m = ledger->memory();
+    check(m.frame_pool(1, 1) == nullptr, "null pool probe is tolerated without poisoning slot");
+    const auto* p2 = m.frame_pool(2, 1);
+    const auto* p3 = m.frame_pool(3, 1);
+    check(p2 != nullptr && p3 != nullptr && p2->copy(0x2000, &word, 4) &&
+              p3->copy(0x2004, &word, 4),
+          "identical pool sources share the single frame_pool_source_ slot");
+    check(ledger->freeze() && m.frame_pool(2, 1)->copy(0x2000, &word, 4) &&
+              m.frame_pool(3, 1)->copy(0x2004, &word, 4) && ledger->seal() && ledger->published(),
+          "consistent pool probes replay and seal cleanly");
+    check(ledger->begin(diverging, frame.source(), frame.value, 7),
+          "diverging pool source recording starts");
+    const auto m2 = ledger->memory();
+    check(m2.frame_pool(2, 1) != nullptr && m2.frame_pool(2, 1)->copy(0x2000, &word, 4),
+          "first non-null pool source binds frame_pool_source_");
+    check(m2.frame_pool(4, 1) == nullptr && ledger->issue() == batch::Issue::scope &&
+              !ledger->freeze() && !ledger->published(),
+          "diverging second non-null pool source is rejected with Issue::scope");
+  }
+}
 }
 int main(int argc, char** argv) {
   using namespace preview_test;
@@ -1704,6 +1985,8 @@ int main(int argc, char** argv) {
   seal_boundaries();
   private_read_gates();
   grouped_source_reads();
+  resting_frame_isolation();
+  frame_owner_and_pool_source_guards();
   static_assert(sizeof(batch::Reader) <= 768u * 1024u,
                 "fixed preview reader including both result copies stays below 768 KiB");
   static_assert(sizeof(std::optional<batch::Reader>) + sizeof(batch::Publication) <= 896u * 1024u,

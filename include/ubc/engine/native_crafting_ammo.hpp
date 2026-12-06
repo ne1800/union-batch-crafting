@@ -40,12 +40,21 @@ struct CaptureDiagnostic {
   ammo_runtime::Issue first_issue = ammo_runtime::Issue::none;
   std::uint32_t vm_pc = 0, expected_pc = 0, caller = 0, expected_caller = 0;
 };
+struct ModuleDiagnostic {
+  const char* name = nullptr;
+  bool loaded = false;
+  bool tested = false;
+  std::uint32_t image_size = 0;
+  lhiver::Digest sha256{};
+};
 struct Status {
   bool configured = false, install_attempted = false, installed = false;
   bool healthy = false, owner_thread = false, effect_entered = false;
+  bool module_untested = false;
   Fault fault = Fault::none;
   ammo_runtime::Issue runtime_issue = ammo_runtime::Issue::none;
   ammo_compat_memory::Diagnostic compatibility{};
+  std::array<ModuleDiagnostic, vob_locator_compat::module_count> modules{};
   presentation::Status tracker{};
   CaptureDiagnostic capture{};
 };

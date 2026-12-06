@@ -854,6 +854,33 @@ if(WIN32)
         PRIVATE /Brepro /INCREMENTAL:NO
     )
     add_executable(
+        ubc_ingredient_unpack_host_tests
+        tests/native/stations/ingredient_unpack_host_tests.cpp
+        src/ui/native_crafting_ui.cpp
+        src/ui/native_selection_ui.cpp
+        src/bridges/frame_bridge.cpp
+        src/bridges/batch_call_bridge.cpp
+        src/writers/alchemy_extra_writer.cpp
+        src/bridges/alchemy_flask_debit_bridge.cpp
+        src/bridges/cool_predebit_bridge.cpp
+        src/writers/spirit_writer.cpp
+        src/bridges/spirit_flask_debit_bridge.cpp
+    )
+    target_include_directories(ubc_ingredient_unpack_host_tests PRIVATE include)
+    target_compile_definitions(
+        ubc_ingredient_unpack_host_tests
+        PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UBC_ENABLE_DNDR
+    )
+    target_link_libraries(
+        ubc_ingredient_unpack_host_tests
+        PRIVATE kernel32 user32
+    )
+    target_compile_options(ubc_ingredient_unpack_host_tests PRIVATE /W4 /WX)
+    target_link_options(
+        ubc_ingredient_unpack_host_tests
+        PRIVATE /Brepro /INCREMENTAL:NO /DYNAMICBASE:NO /BASE:0x54000000
+    )
+    add_executable(
         ubc_native_crafting_ammo_tests
         tests/native/engine/native_crafting_ammo_tests.cpp
         src/bridges/ammo_presentation_bridge.cpp

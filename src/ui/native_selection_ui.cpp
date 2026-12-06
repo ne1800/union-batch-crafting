@@ -36,11 +36,17 @@ CallbackState detach_callback(void* callback) noexcept {
 struct GamepadModule {
   static bool present() noexcept { return GetModuleHandleW(L"ZGAMEPAD.DLL") != nullptr; }
   static bool acquire() noexcept {
-    return module.acquire(
-        L"ZGAMEPAD.DLL", 0x99000,
-        lhiver::digest_literal("081ba2e5db8f9454bf1a00cd7cce6d0443ebd5b258cd41f214fa53e91b11aaec"));
+    if (!module.observed())
+      module.acquire(L"ZGAMEPAD.DLL", 0x99000,
+                     lhiver::digest_literal(
+                         "081ba2e5db8f9454bf1a00cd7cce6d0443ebd5b258cd41f214fa53e91b11aaec"),
+                     true);
+    if (module.mark_untested_logged() && NativeSelectionUi::report_module_untested)
+      NativeSelectionUi::report_module_untested("ZGAMEPAD.DLL", module.image_size(),
+                                                module.digest());
+    return module.observed();
   }
-  static bool current() noexcept { return module.current(); }
+  static bool current() noexcept { return module.observed(); }
   static inline w::LoadedModuleIdentity module;
 };
 crafting_ui::GamepadIdentity gamepad_identity;

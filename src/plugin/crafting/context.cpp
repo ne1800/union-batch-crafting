@@ -345,26 +345,74 @@ bool complete_collection(const Context& c, ubc::SelectionChoices* choice_out) no
   return true;
 }
 
+void log_foreign_trampoline(std::uint32_t address, std::uint32_t protect) noexcept {
+  char fields[96]{};
+  std::snprintf(fields, sizeof(fields), R"(,"address":"0x%08x","protect":"0x%x")", address,
+                protect);
+  event("foreign_trampoline", static_cast<int>(address), static_cast<int>(protect), fields);
+}
+void log_module_untested(const char* name, std::uint32_t size, const ubc::lhiver::Digest& digest,
+                         const char* reason) noexcept {
+  char hex[65]{};
+  constexpr char digits[] = "0123456789abcdef";
+  for (std::size_t i = 0; i < digest.size(); ++i) {
+    hex[2 * i] = digits[digest[i] >> 4];
+    hex[2 * i + 1] = digits[digest[i] & 15];
+  }
+  char fields[256]{};
+  if (reason && *reason)
+    std::snprintf(fields, sizeof(fields),
+                  R"(,"module":"%s","size":%u,"sha256":"%s","status":"untested","reason":"%s")",
+                  name, size, hex, reason);
+  else
+    std::snprintf(fields, sizeof(fields),
+                  R"(,"module":"%s","size":%u,"sha256":"%s","status":"untested")", name, size, hex);
+  event("module_untested", static_cast<int>(size), 0, fields);
+}
+bool observe_foreign_module(CraftingModule& mod, const wchar_t* wide_name, const char* log_name,
+                            std::uint32_t expected_size,
+                            const ubc::lhiver::Digest& expected_digest) noexcept {
+  if (!mod.observed())
+    mod.acquire(wide_name, expected_size, expected_digest, true);
+  if (!mod.observed())
+    return false;
+  if (mod.mark_untested_logged())
+    log_module_untested(log_name, mod.image_size(), mod.digest());
+  return true;
+}
+bool observe_renderer_module() noexcept {
+  namespace render = ubc::bow_item_renderer;
+  return observe_foreign_module(foreign_renderer_module, L"g2a_avx2.dll", "g2a_avx2.dll",
+                                render::image_size, render::file_sha256);
+}
+bool observe_locator_module() noexcept {
+  const auto& locator = ubc::vob_locator_compat::module_profiles[0];
+  return observe_foreign_module(foreign_locator_module, L"UNION_VOB_LOCATOR.DLL",
+                                "UNION_VOB_LOCATOR.DLL", locator.image_size, locator.file_sha256);
+}
 void initialize_end_compatibility() noexcept {
-  if (end_compatibility_attempted)
-    return;
-  end_compatibility_attempted = true;
   namespace z = ubc::zbug_end_compat;
-  end_zbug_module.acquire(L"ZBUGFIXES.DLL", z::zbug_image_size, z::zbug_file_sha256, true);
-  end_union_module.acquire(L"shw32.dll", z::union_image_size, z::union_file_sha256, true);
-  if (end_zbug_module.current() && end_union_module.current())
+  observe_foreign_module(end_zbug_module, L"ZBUGFIXES.DLL", "ZBUGFIXES.DLL", z::zbug_image_size,
+                         z::zbug_file_sha256);
+  observe_foreign_module(end_union_module, L"shw32.dll", "shw32.dll", z::union_image_size,
+                         z::union_file_sha256);
+  if (!end_compatibility_attempted && end_zbug_module.current() && end_union_module.current()) {
+    end_compatibility_attempted = true;
     event("end_modules_verified");
+  }
 }
 const ubc::zbug_end_compat::Binding* end_compatibility(bool predebit) noexcept {
-  if (predebit ? (!end_zbug_module.observed() || !end_union_module.observed())
-               : (!end_zbug_module.current() || !end_union_module.current()))
+  initialize_end_compatibility();
+  if (predebit && !end_union_module.observed())
     return nullptr;
   const auto page = CraftingModule::executable_page;
-  end_compatibility_binding = {
-      {end_zbug_module.base(), end_zbug_module.image_size(), end_zbug_module.digest(), true, page},
-      {end_union_module.base(), end_union_module.image_size(), end_union_module.digest(), true,
-       page},
-      predebit};
+  const auto make = [&](const CraftingModule& mod) noexcept -> ubc::zbug_end_compat::Module {
+    if (!mod.observed())
+      return {};
+    return {mod.base(), mod.image_size(), mod.digest(), true, page};
+  };
+  end_compatibility_binding = {make(end_zbug_module), make(end_union_module), predebit,
+                               CraftingModule::executable_image_target};
   return &end_compatibility_binding;
 }
 ubc::station_end_contract::PathVerification end_path(std::uint32_t mob, bool predebit) noexcept {
@@ -389,22 +437,34 @@ std::uint64_t next_extra_serial() noexcept {
 xdebit::Context extra_context(const Context& c) noexcept {
   return {generation, GetCurrentThreadId(), s::game_parser, c.game, c.world, c.hero, c.station};
 }
-xdep::Modules extra_modules(bool predebit) noexcept {
-  const auto* plugins = end_compatibility(predebit);
-  if (!plugins || !extra_zpe_module.current() || !extra_crt_module.current())
-    return {};
-  const auto value = [](const auto& m) noexcept {
-    return xdep::Module{m.base(), m.image_size(), m.digest(), true};
-  };
-  return {plugins->zbug, plugins->union_core, value(extra_zpe_module), value(extra_crt_module)};
-}
 bool initialize_item_modules(bool predebit) noexcept {
-  const bool zpe = extra_zpe_module.current() ||
-                   extra_zpe_module.acquire(L"zParserExtender.dll", xdep::parser_extender_size,
-                                            xdep::parser_extender_sha256);
-  const bool crt = extra_crt_module.current() ||
-                   extra_crt_module.acquire(L"msvcr100.dll", 0xbe000, xdep::crt_sha256);
-  return zpe && crt && end_compatibility(predebit);
+  initialize_end_compatibility();
+  observe_foreign_module(extra_zpe_module, L"zParserExtender.dll", "zParserExtender.dll",
+                         xdep::parser_extender_size, xdep::parser_extender_sha256);
+  observe_foreign_module(extra_crt_module, L"msvcr100.dll", "msvcr100.dll", 0xbe000,
+                         xdep::crt_sha256);
+  // 2-blade cooling predebit still inspects internal msvcr100.dll heap/newmode RVAs.
+  if (predebit)
+    return extra_crt_module.current() && end_compatibility(true) != nullptr;
+  return end_compatibility(false) != nullptr;
+}
+xdep::Modules extra_modules(bool predebit) noexcept {
+  if (!initialize_item_modules(predebit))
+    return {};
+  const auto* plugins = end_compatibility(predebit);
+  if (!plugins)
+    return {};
+  const auto value = [](const CraftingModule& mod) noexcept -> xdep::Module {
+    if (!mod.observed())
+      return {};
+    return {mod.base(), mod.image_size(), mod.digest(), true, CraftingModule::executable_page};
+  };
+  return {plugins->zbug, plugins->union_core, value(extra_zpe_module), value(extra_crt_module),
+          CraftingModule::executable_image_target};
+}
+bool dndr_item_modules(xdep::Modules& out) noexcept {
+  out = extra_modules(false);
+  return out.executable_target != nullptr;
 }
 bool matches_station_profile(std::uint32_t mob, cat::Station kind) noexcept {
   if (kind == cat::Station::stove)

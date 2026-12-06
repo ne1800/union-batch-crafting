@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "ubc/stations/tobacco/tobacco_runtime.hpp"
+#include "ubc/core/crafting_result.hpp"
 #include "ubc/core/crafting_session.hpp"
 #include "../../helpers/bow_item_test_values.hpp"
 #include <cstdio>
@@ -560,10 +561,189 @@ void vanilla_dat(const char* path) {
       transaction(ram, recipe, n);
   }
 }
+void faulty_hasitems_balance_cases() {
+  static ubc::PackedInventoryWorkspace work{};
+  static ubc::inventory_balance::Scratch scratch{};
+  const auto& d = t::recipes[0]; // Honigtabak
+  ubc::StationRecipeHands lab_hands{};
+  lab_hands.left_slot_known = lab_hands.right_slot_known = lab_hands.interact_item_known = true;
+  lab_hands.interact_item = 0x900;
+  lab_hands.hands.right = {1, d.targets[1].symbol, 1, 0x900};
+
+  auto capture_targets = [&](const ubc::PackedInventoryTarget* targets, std::size_t count,
+                             const std::vector<std::pair<std::int32_t, std::int32_t>>& listed,
+                             const std::string& packed_text, const ubc::StationRecipeHands& hands) {
+    work = {};
+    ubc::PackedInventorySnapshotT<6> inv{};
+    inv.target_count = count;
+    inv.header_known = inv.listed_known = inv.packed_known = inv.storage_totals_known =
+        inv.stable_boundary_verified = inv.snapshot_unchanged = true;
+    inv.pack_ability = 1;
+    inv.listed_nodes = static_cast<std::uint32_t>(listed.size());
+    for (std::size_t i = 0; i < count; ++i)
+      inv.listed[i] = inv.packed[i] = inv.total[i] = 0;
+    for (std::size_t i = 0; i < listed.size(); ++i) {
+      auto& rec = work.records[i];
+      const auto amt = static_cast<std::uint32_t>(listed[i].second);
+      const auto sym = static_cast<std::uint32_t>(listed[i].first);
+      for (unsigned b = 0; b < 4; ++b) {
+        rec.item_fields[b] = static_cast<std::uint8_t>(amt >> (8u * b));
+        rec.item_fields[4 + b] = static_cast<std::uint8_t>(sym >> (8u * b));
+      }
+      for (std::size_t k = 0; k < count; ++k)
+        if (targets[k].symbol == listed[i].first) {
+          inv.listed[k] += listed[i].second;
+          ++inv.listed_occurrences[k];
+        }
+    }
+    std::memcpy(work.packed_bytes.data(), packed_text.c_str(), packed_text.size() + 1);
+    inv.pack_length = static_cast<std::uint32_t>(packed_text.size());
+    std::uint32_t pos = 0;
+    while (pos < inv.pack_length) {
+      ubc::packed_detail::PackEntry entry{};
+      REQUIRE(ubc::packed_detail::next_entry(work.packed_bytes.data(), inv.pack_length, pos,
+                                             entry) == ubc::PackedInventoryIssue::none);
+      ++inv.packed_entries;
+      for (std::size_t k = 0; k < count; ++k)
+        if (entry.name == targets[k].name) {
+          inv.packed[k] += static_cast<std::int32_t>(entry.amount);
+          ++inv.packed_occurrences[k];
+          inv.duplicate_packed_target[k] = inv.packed_occurrences[k] > 1;
+          inv.has_active_marker[k] = inv.has_active_marker[k] || entry.active;
+        }
+    }
+    for (std::size_t k = 0; k < count; ++k)
+      inv.total[k] = inv.listed[k] + inv.packed[k];
+    return ubc::inventory_balance::capture(work, inv, targets, count, hands, scratch);
+  };
+
+  // 1. Child settlement with packed additive & foreign items + packString.
+  const auto before_bal = capture_targets(
+      d.targets.data(), 4, {{d.targets[0].symbol, 6}, {d.targets[1].symbol, 5}, {9999, 500}},
+      "RING:1E,ITFO_HONEY:1,QUEST:1", lab_hands);
+  REQUIRE(before_bal.valid && before_bal.targets[2].packed == 1 &&
+          before_bal.other_listed_count == 1 && before_bal.other_packed_count == 2);
+
+  // Clean foreign HasItems unpack of ITFO_HONEY during settle: completes cleanly.
+  {
+    const auto produced_bal = capture_targets(d.targets.data(), 4,
+                                              {{d.targets[0].symbol, 6},
+                                               {d.targets[1].symbol, 5},
+                                               {d.targets[2].symbol, 1},
+                                               {d.targets[3].symbol, 3},
+                                               {9999, 500}},
+                                              "RING:1E,QUEST:1", lab_hands);
+    t::Checks checks;
+    unsigned adjusts = 0;
+    const auto res = t::settle(
+        before_bal, 3,
+        [&](ubc::inventory_balance::Snapshot& out) {
+          out = produced_bal;
+          return true;
+        },
+        [&](unsigned, unsigned, const t::Stock&) {
+          ++adjusts;
+          return true;
+        },
+        [&](const t::Stock&, bool& entered) {
+          entered = true;
+          return true;
+        },
+        checks);
+    REQUIRE(res == t::Settlement::completed && adjusts == 0 && checks.ok());
+  }
+
+  // Faulty foreign HasItems wrapper during child settle: mutating foreign listed item,
+  // mutating packString (drop/alter/active-bit), mutating hands, or increasing packed target
+  // MUST return Settlement::uncertain with 0 refunds.
+  enum class Fault { foreign_listed, drop_pack, alter_pack, strip_active, hands, extra_packed };
+  for (const auto fault : {Fault::foreign_listed, Fault::drop_pack, Fault::alter_pack,
+                           Fault::strip_active, Fault::hands, Fault::extra_packed}) {
+    std::vector<std::pair<std::int32_t, std::int32_t>> listed{{d.targets[0].symbol, 6},
+                                                              {d.targets[1].symbol, 5},
+                                                              {d.targets[2].symbol, 1},
+                                                              {d.targets[3].symbol, 3},
+                                                              {9999, 500}};
+    std::string pack = "RING:1E,QUEST:1";
+    auto hands = lab_hands;
+    if (fault == Fault::foreign_listed)
+      listed[4].second = 499;
+    else if (fault == Fault::drop_pack)
+      pack = "RING:1E";
+    else if (fault == Fault::alter_pack)
+      pack = "RING:1E,QUEST:2";
+    else if (fault == Fault::strip_active)
+      pack = "RING:1,QUEST:1";
+    else if (fault == Fault::hands)
+      hands.interact_item = 0x999;
+    else if (fault == Fault::extra_packed) {
+      listed[0].second = 5;
+      pack = "RING:1E,ITMI_APFELTABAK:1,QUEST:1";
+    }
+    const auto corrupt_bal = capture_targets(d.targets.data(), 4, listed, pack, hands);
+    t::Checks checks;
+    unsigned adjusts = 0, finishes = 0;
+    const auto res = t::settle(
+        before_bal, 3,
+        [&](ubc::inventory_balance::Snapshot& out) {
+          out = corrupt_bal;
+          return true;
+        },
+        [&](unsigned, unsigned, const t::Stock&) {
+          ++adjusts;
+          return true;
+        },
+        [&](const t::Stock&, bool&) {
+          ++finishes;
+          return true;
+        },
+        checks);
+    REQUIRE(res == t::Settlement::uncertain && adjusts == 0 && finishes == 0);
+  }
+
+  // 2. Owner call (PC_ITMI_TABAK_INFO) unpacking all three flavour additives:
+  std::array<ubc::PackedInventoryTarget, 6> owner_targets{{d.targets[0], d.targets[1], d.targets[2],
+                                                           d.targets[3], t::recipes[1].targets[2],
+                                                           t::recipes[2].targets[2]}};
+  const auto owner_before = capture_targets(
+      owner_targets.data(), 6, {{d.targets[0].symbol, 6}, {d.targets[1].symbol, 5}, {9999, 500}},
+      "RING:1E,ITFO_HONEY:1,ITPL_SWAMPHERB:2,ITPL_MUSHROOM_01:3,QUEST:1", lab_hands);
+  REQUIRE(owner_before.valid);
+  // Clean unpack of all 3 additives preserves totals, foreign items, packString, and hands.
+  const auto owner_clean_after = capture_targets(owner_targets.data(), 6,
+                                                 {{d.targets[0].symbol, 6},
+                                                  {d.targets[1].symbol, 5},
+                                                  {d.targets[2].symbol, 1},
+                                                  {t::recipes[1].targets[2].symbol, 2},
+                                                  {t::recipes[2].targets[2].symbol, 3},
+                                                  {9999, 500}},
+                                                 "RING:1E,QUEST:1", lab_hands);
+  REQUIRE(t::owner_balance_matches(owner_before, owner_clean_after));
+  // Faulty HasItems wrapper during owner call mutating a foreign item or packString rejects!
+  const auto owner_bad_foreign = capture_targets(owner_targets.data(), 6,
+                                                 {{d.targets[0].symbol, 6},
+                                                  {d.targets[1].symbol, 5},
+                                                  {d.targets[2].symbol, 1},
+                                                  {t::recipes[1].targets[2].symbol, 2},
+                                                  {t::recipes[2].targets[2].symbol, 3},
+                                                  {9999, 499}},
+                                                 "RING:1E,QUEST:1", lab_hands);
+  REQUIRE(!t::owner_balance_matches(owner_before, owner_bad_foreign));
+  const auto owner_bad_pack = capture_targets(owner_targets.data(), 6,
+                                              {{d.targets[0].symbol, 6},
+                                               {d.targets[1].symbol, 5},
+                                               {d.targets[2].symbol, 1},
+                                               {t::recipes[1].targets[2].symbol, 2},
+                                               {t::recipes[2].targets[2].symbol, 3},
+                                               {9999, 500}},
+                                              "RING:1E", lab_hands);
+  REQUIRE(!t::owner_balance_matches(owner_before, owner_bad_pack));
+}
 }
 int main(int argc, char** argv) {
   REQUIRE(t::script_profile().valid());
   refund_failures();
+  faulty_hasitems_balance_cases();
   vanilla_bindings();
   REQUIRE(t::dndr_maximum({0, 2, 1, 0}, false) == 0);
   REQUIRE(t::dndr_maximum({6, 5, 1, 0}, true) == 1);

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "ubc/engine/inventory_balance.hpp"
 #include "ubc/engine/script_window.hpp"
 #include "ubc/catalogs/tobacco_recipe_catalog.hpp"
 #include "ubc/stations/tobacco/tobacco_parser.hpp"
@@ -232,5 +233,61 @@ Settlement settle(const Stock& before, std::uint32_t n, Read read, Adjust adjust
     }
   }
   return now == before ? Settlement::unpaid : Settlement::uncertain;
+}
+
+inline bool owner_balance_matches(const inventory_balance::Snapshot& before,
+                                  const inventory_balance::Snapshot& after) noexcept {
+  if (!before.valid || !after.valid || before.target_count != 6 || after.target_count != 6)
+    return false;
+  std::array<std::int32_t, 6> totals{};
+  for (std::size_t i = 0; i < 6; ++i)
+    totals[i] = before.targets[i].total;
+  if (!inventory_balance::matches(before, after, totals.data(), 6, true))
+    return false;
+  for (std::size_t i : {std::size_t{0}, std::size_t{1}, std::size_t{3}})
+    if (after.targets[i].listed != before.targets[i].listed ||
+        after.targets[i].packed != before.targets[i].packed)
+      return false;
+  return true;
+}
+
+// Full-inventory settlement: verifies all unrelated listed and packed entries
+// (via digests), hands, and per-type listed+packed splits on every read.
+template <class ReadBalance, class Adjust, class Finish>
+Settlement settle(const inventory_balance::Snapshot& before_balance, std::uint32_t n,
+                  ReadBalance read_balance, Adjust adjust, Finish finish, Checks& checks) {
+  if (!before_balance.valid || before_balance.target_count != 4)
+    return Settlement::uncertain;
+  Stock before{};
+  for (std::size_t i = 0; i < 4; ++i) {
+    const auto& t = before_balance.targets[i];
+    if (t.listed < 0 || t.packed < 0 || std::int64_t{t.listed} + t.packed != t.total)
+      return Settlement::uncertain;
+    before[i] = t.total;
+  }
+  const auto read_checked = [&](Stock& stock) {
+    inventory_balance::Snapshot now{};
+    if (!read_balance(now))
+      return false;
+    const bool other_listed = now.valid &&
+                              now.other_listed_count == before_balance.other_listed_count &&
+                              now.other_listed_digest == before_balance.other_listed_digest;
+    const bool other_packed = now.valid &&
+                              now.other_packed_count == before_balance.other_packed_count &&
+                              now.other_packed_digest == before_balance.other_packed_digest;
+    const bool hands_ok =
+        now.valid && inventory_balance::same_hands(before_balance.hands, now.hands);
+    const bool split_ok = inventory_balance::targets_split_consistent(before_balance, now);
+    checks.flag("settle.other_listed", other_listed);
+    checks.flag("settle.other_packed", other_packed);
+    checks.flag("settle.hands", hands_ok);
+    checks.flag("settle.packed_split", split_ok);
+    if (!other_listed || !other_packed || !hands_ok || !split_ok)
+      return false;
+    for (std::size_t i = 0; i < 4; ++i)
+      stock[i] = now.targets[i].total;
+    return true;
+  };
+  return settle(before, n, read_checked, adjust, finish, checks);
 }
 } // namespace ubc::tobacco

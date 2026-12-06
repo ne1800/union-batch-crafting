@@ -126,6 +126,7 @@ SOURCE_ROUTES = (
     (re.compile(r"(^|/)alchemy_(extra|recipe)"), "alchemy_extra"),
     (re.compile(r"(^|/)station_recipe"), "station"),
     (re.compile(r"(^|/)(recipe_|lhiver_recipe)"), "base"),
+    (re.compile(r"(^|/)dndr_"), "dndr"),
     (re.compile(r"(^|/)(anvil|ore|spirit|bow|cool|grind|tobacco)_"), None),
 )
 

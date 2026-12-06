@@ -11,6 +11,7 @@ void forge_leave_world() noexcept;
 bool forge_event(void* menu, int key) noexcept;
 void forge_start(void* mob, void* npc) noexcept;
 void forge_end(void* mob, void* npc, int flag, std::uint32_t caller) noexcept;
+const char* forge_profile_issue(std::uint32_t target_mob) noexcept;
 #endif
 struct Context {
   bool valid = false, identity_known = false, station_known = false, ownership_known = false;
@@ -119,6 +120,13 @@ bool linked_step_info(const ubc::SelectionInfo& info, const ubc::CraftingStep* s
 std::uint32_t current_info_effect(const Context& c) noexcept;
 bool navigation_contract() noexcept;
 bool complete_collection(const Context& c, ubc::SelectionChoices* choice_out = nullptr) noexcept;
+void log_module_untested(const char* name, std::uint32_t size, const ubc::lhiver::Digest& digest,
+                         const char* reason = nullptr) noexcept;
+bool observe_foreign_module(CraftingModule& mod, const wchar_t* wide_name, const char* log_name,
+                            std::uint32_t expected_size,
+                            const ubc::lhiver::Digest& expected_digest) noexcept;
+bool observe_renderer_module() noexcept;
+bool observe_locator_module() noexcept;
 void initialize_end_compatibility() noexcept;
 const ubc::zbug_end_compat::Binding* end_compatibility(bool predebit = false) noexcept;
 ubc::station_end_contract::PathVerification end_path(std::uint32_t mob,
@@ -127,6 +135,7 @@ std::uint64_t next_extra_serial() noexcept;
 xdebit::Context extra_context(const Context& c) noexcept;
 xdep::Modules extra_modules(bool predebit = false) noexcept;
 bool initialize_item_modules(bool predebit = false) noexcept;
+bool dndr_item_modules(xdep::Modules& out) noexcept;
 bool bow_modules_current() noexcept;
 bool matches_station_profile(std::uint32_t mob, cat::Station kind) noexcept;
 bool common_bindings_verified() noexcept;

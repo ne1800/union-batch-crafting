@@ -13,14 +13,22 @@ struct ReadSite {
   unsigned line = 0, column = 0;
   const char* field = nullptr;
   static constexpr ReadSite here(const char* field = nullptr,
+#ifdef __has_builtin
 #if __has_builtin(__builtin_FILE_NAME)
                                  const char* file = __builtin_FILE_NAME(),
 #else
                                  const char* file = __builtin_FILE(),
 #endif
+#else
+                                 const char* file = __builtin_FILE(),
+#endif
                                  unsigned line = __builtin_LINE(),
+#ifdef __has_builtin
 #if __has_builtin(__builtin_COLUMN)
                                  unsigned column = __builtin_COLUMN()
+#else
+                                 unsigned column = 0
+#endif
 #else
                                  unsigned column = 0
 #endif
@@ -65,14 +73,14 @@ struct ReadOnlyMemory {
   // Full live readers retain their original contiguous observation.
   bool (*precise_parser_reads)() noexcept = nullptr;
 
-  // The resting alchemy display can check temporary script instances within
-  // one capture without making their values dependencies of subsequent frames.
+  // A resting display (alchemy or grindstone) can check temporary script instances
+  // within one capture without making their values dependencies of subsequent frames.
   const ReadOnlyMemory* (*frame_instances)() noexcept = nullptr;
 
   bool (*record_sites)() noexcept = nullptr;
   // A resting display may retain a live reserve check in place of exact
   // inter-frame free-list addresses. Full readers use their original source.
-  const ReadOnlyMemory* (*frame_pool)(std::uint32_t) noexcept = nullptr;
+  const ReadOnlyMemory* (*frame_pool)(std::uint32_t, std::uint32_t) noexcept = nullptr;
 
   bool copy(std::uint32_t address, void* output, std::size_t size,
             ReadSite site = ReadSite::here()) const noexcept {

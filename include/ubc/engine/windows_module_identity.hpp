@@ -5,6 +5,7 @@
 #include "ubc/catalogs/lhiver_recipe_profile.hpp"
 #include "ubc/engine/read_only_memory.hpp"
 #include <cwchar>
+#include <utility>
 
 namespace ubc::windows_probe {
 // Only use after DllMain on the game thread. The loader provides the file
@@ -21,13 +22,15 @@ public:
                bool retain_untested = false) noexcept {
     if (attempted_)
       return false;
-    attempted_ = true;
     owner_ = GetCurrentThreadId();
     if (!name || !*name || !image_size || image_size > 64u * 1024u * 1024u)
       return false;
     HMODULE loaded = nullptr;
     if (!GetModuleHandleExW(0, name, &loaded))
       return false;
+    // Only latch after the loader confirms the module is mapped, so a module
+    // loaded after an earlier probe can still be pinned and audited later.
+    attempted_ = true;
     module_ = loaded;
     const auto length = GetModuleFileNameW(module_, path_.data(), static_cast<DWORD>(path_.size()));
     bool good = length && length < path_.size();
@@ -93,6 +96,65 @@ public:
     return access == PAGE_EXECUTE || access == PAGE_EXECUTE_READ ||
            access == PAGE_EXECUTE_READWRITE || access == PAGE_EXECUTE_WRITECOPY;
   }
+  struct ExecutableTarget {
+    bool valid = false;
+    bool private_trampoline = false;
+    std::uint32_t protection = 0;
+  };
+  using TrampolineObserver = void (*)(std::uint32_t target, std::uint32_t protection) noexcept;
+  static ExecutableTarget query_executable_target(std::uint32_t target,
+                                                  bool* loader_called = nullptr) noexcept {
+    if (loader_called)
+      *loader_called = false;
+    if (!target)
+      return {};
+    const auto* address = reinterpret_cast<const void*>(static_cast<std::uintptr_t>(target));
+    MEMORY_BASIC_INFORMATION page{};
+    if (VirtualQuery(address, &page, sizeof(page)) != sizeof(page) || page.State != MEM_COMMIT ||
+        (page.Protect & PAGE_GUARD))
+      return {};
+    const auto access = page.Protect & 0xffu;
+    const bool exec = access == PAGE_EXECUTE || access == PAGE_EXECUTE_READ ||
+                      access == PAGE_EXECUTE_READWRITE || access == PAGE_EXECUTE_WRITECOPY;
+    if (!exec)
+      return {};
+    if (page.Type == MEM_PRIVATE)
+      return {true, true, static_cast<std::uint32_t>(page.Protect)};
+    if (page.Type != MEM_IMAGE || !page.AllocationBase)
+      return {};
+    if (!verified_image_base(page.AllocationBase, address, loader_called))
+      return {};
+    return {true, false, static_cast<std::uint32_t>(page.Protect)};
+  }
+  static bool mark_private_trampoline_logged(std::uint32_t target,
+                                             std::uint32_t protection) noexcept {
+    static thread_local std::array<std::pair<std::uint32_t, std::uint32_t>, 64> seen{};
+    static thread_local std::size_t count = 0;
+    for (std::size_t i = 0; i < count; ++i)
+      if (seen[i].first == target && seen[i].second == protection)
+        return false;
+    if (count == seen.size())
+      return false;
+    seen[count++] = {target, protection};
+    return true;
+  }
+  static bool executable_image_target(std::uint32_t target) noexcept {
+    return query_executable_target(target).valid;
+  }
+  static bool executable_image_target(std::uint32_t target,
+                                      TrampolineObserver on_private) noexcept {
+    const auto info = query_executable_target(target);
+    if (info.valid && info.private_trampoline && on_private &&
+        mark_private_trampoline_logged(target, info.protection))
+      on_private(target, info.protection);
+    return info.valid;
+  }
+  bool mark_untested_logged() noexcept {
+    if (!observed() || tested_ || untested_logged_)
+      return false;
+    untested_logged_ = true;
+    return true;
+  }
   bool observed() const noexcept {
     if (!valid_ || !module_ || file_ == INVALID_HANDLE_VALUE || owner_ != GetCurrentThreadId() ||
         mapped_size() != image_size_)
@@ -108,7 +170,29 @@ public:
   lhiver::Digest digest() const noexcept { return valid_ ? digest_ : lhiver::Digest{}; }
 
 private:
-  bool attempted_ = false, valid_ = false, tested_ = false;
+  static bool verified_image_base(void* allocation_base, const void* address,
+                                  bool* loader_called) noexcept {
+    static thread_local std::array<void*, 64> known_bases{};
+    static thread_local std::size_t known_count = 0;
+    for (std::size_t i = 0; i < known_count; ++i)
+      if (known_bases[i] == allocation_base)
+        return true;
+    if (loader_called)
+      *loader_called = true;
+    HMODULE loaded = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                                GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            reinterpret_cast<LPCWSTR>(address), &loaded) ||
+        !loaded || page_base_mismatch(allocation_base, loaded))
+      return false;
+    if (known_count < known_bases.size())
+      known_bases[known_count++] = allocation_base;
+    return true;
+  }
+  static bool page_base_mismatch(void* allocation_base, HMODULE loaded) noexcept {
+    return allocation_base != reinterpret_cast<void*>(loaded);
+  }
+  bool attempted_ = false, valid_ = false, tested_ = false, untested_logged_ = false;
   HMODULE module_ = nullptr;
   HANDLE file_ = INVALID_HANDLE_VALUE;
   DWORD owner_ = 0;

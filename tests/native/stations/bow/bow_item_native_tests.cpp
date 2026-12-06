@@ -174,6 +174,66 @@ void data_cases() {
     check(!n::read_pool(m.memory(), snapshot()).stable, "pool change across passes rejects");
   }
   {
+    // Resting frame_pool splits static pool header (0..11) from volatile free-list (+12/+16/nodes).
+    Image m;
+    pool(m, 4);
+    struct Tracker {
+      Image* image;
+      ubc::ReadOnlyMemory raw;
+      bool allow_frame = true;
+      unsigned main_volatile_reads = 0, frame_volatile_reads = 0;
+      std::uint32_t last_required = 0;
+    };
+    static Tracker* active_tracker = nullptr;
+    Tracker t{&m, m.memory()};
+    active_tracker = &t;
+    ubc::ReadOnlyMemory frame_mem{
+        &t, [](void* ctx, std::uint32_t addr, void* out, std::size_t size) noexcept {
+          auto& tr = *static_cast<Tracker*>(ctx);
+          ++tr.frame_volatile_reads;
+          return tr.raw.copy(addr, out, size);
+        }};
+    static ubc::ReadOnlyMemory* frame_ptr = nullptr;
+    frame_ptr = &frame_mem;
+    ubc::ReadOnlyMemory display{
+        &t,
+        [](void* ctx, std::uint32_t addr, void* out, std::size_t size) noexcept {
+          auto& tr = *static_cast<Tracker*>(ctx);
+          if (addr >= n::node_pool + 12 && addr < n::node_pool + 20)
+            ++tr.main_volatile_reads;
+          if (addr >= 0x50000 && addr < 0x60000)
+            ++tr.main_volatile_reads;
+          return tr.raw.copy(addr, out, size);
+        },
+        nullptr,
+        nullptr,
+        nullptr,
+        [](std::uint32_t p, std::uint32_t req) noexcept -> const ubc::ReadOnlyMemory* {
+          active_tracker->last_required = req;
+          if (!active_tracker->allow_frame)
+            return nullptr;
+          return n::dep::has_free_reserve(active_tracker->raw, p, req) ? frame_ptr : nullptr;
+        }};
+    const auto r4 = n::read_pool_allocations(display, 4);
+    check(r4.stable && r4.reuse_path && t.last_required == 4 && t.main_volatile_reads == 0 &&
+              t.frame_volatile_reads > 0,
+          "resting frame_pool keeps free_head, free_count and free links off the main cache");
+    // When required exceeds free_count (5 > 4), has_free_reserve returns false -> falls back to main.
+    t.main_volatile_reads = t.frame_volatile_reads = 0;
+    const auto r5 = n::read_pool_allocations(display, 5);
+    check(r5.stable && r5.growth_required && t.last_required == 5 && t.main_volatile_reads > 0 &&
+              t.frame_volatile_reads == 0,
+          "growth path falls back to full 20-byte pool read through main memory");
+    // Confirmation (frame_pool == nullptr) reads everything through main memory.
+    t.allow_frame = false;
+    t.main_volatile_reads = t.frame_volatile_reads = 0;
+    const auto strict = n::read_pool_allocations(display, 4);
+    check(strict.stable && t.frame_volatile_reads == 0 && t.main_volatile_reads > 0,
+          "confirmation without frame_pool records free links through main memory");
+    active_tracker = nullptr;
+    frame_ptr = nullptr;
+  }
+  {
     Image m;
     pool(m);
     world_lists(m);
@@ -443,6 +503,100 @@ void files(const char* exe_path, const char* dat_path, const char* zbug_path,
     f.image.put(f.modules.union_core.base + 0x812e8, f.modules.runtime_crt.base + 0x10234);
     check(!n::verify_pool_path(f.image.memory(), f.modules, snapshot()).verified,
           "changed allocator destination cannot authorize growth");
+  }
+  // Functional mode with unknown module versions/sizes through real bow_item_native::hasitems
+  // and routed_code (listed bow, packed bow, insert vslot, grind routed code, and rejections).
+  {
+    ModuleFixture f(exe, zbug, core);
+    const auto accept_exec = [](std::uint32_t target) noexcept {
+      return (target >= 0x401000u && target < 0xb52000u) ||
+             (target >= 0x68001000u && target < 0x68070000u) ||
+             (target >= 0x69001000u && target < 0x69440000u) ||
+             (target >= 0x6a001000u && target < 0x6a0e0000u) ||
+             (target >= 0x6b001000u && target < 0x6b0c0000u) ||
+             (target >= 0x6e001000u && target < 0x6e020000u);
+    };
+    f.modules.executable_target = accept_exec;
+    // Mutate all four foreign modules to unknown SHA-256 and unknown image sizes.
+    f.modules.zbug.file_sha256[0] ^= 0xff;
+    f.modules.zbug.image_size = 0x69000;
+    f.image.blocks[f.modules.zbug.base].resize(f.modules.zbug.image_size, 0);
+    pe_header(f.image, f.modules.zbug, 0x11112222, 0x10000000);
+    f.modules.union_core.file_sha256[0] ^= 0xff;
+    f.modules.union_core.image_size = 0x43a000;
+    f.image.blocks[f.modules.union_core.base].resize(f.modules.union_core.image_size, 0);
+    pe_header(f.image, f.modules.union_core, 0x22223333, 0x10000000);
+    f.modules.parser_extender.file_sha256[0] ^= 0xff;
+    f.modules.parser_extender.image_size = 0xdf000;
+    pe_header(f.image, f.modules.parser_extender, 0x33334444, 0x10000000);
+    f.modules.runtime_crt.file_sha256[0] ^= 0xff;
+    f.modules.runtime_crt.image_size = 0xc0000;
+    pe_header(f.image, f.modules.runtime_crt, 0x44445555, 0x78aa0000);
+    // Point HasItems, unpack, PutInInv and vslot to new RVAs inside the unknown modules.
+    const auto z = f.modules.zbug.base;
+    patch_call(f.image, 0x6e73b0, z + 0x14500);
+    patch_call(f.image, 0x70ca01, z + 0x14600);
+    patch_call(f.image, 0x70cb66, z + 0x14600);
+    for (const auto call : {0x730857u, 0x73087au, 0x7308d0u})
+      patch_call(f.image, call, z + 0x14700);
+    f.image.put(ubc::vob_inventory_insert_compat::slot_address, 0x6e004000u);
+
+    check(n::verify_zbug_hasitems(f.image.memory(), f.modules).verified,
+          "unknown foreign module version passes bow_item_native::hasitems");
+    n::BowDispatch bow_listed{};
+    check(n::verify_routed_parts(f.image.memory(), f.modules, snapshot(), &bow_listed).verified &&
+              bow_listed.unpack_target == z + 0x14500 && bow_listed.insert_target == 0x6e004000u,
+          "unknown foreign module version passes bow_item_native::routed_code (listed)");
+    auto packed_snap = snapshot();
+    packed_snap.packed_entries = 3;
+    for (std::size_t i = 0; i < 3; ++i) {
+      packed_snap.materials[i].listed = 0;
+      packed_snap.materials[i].packed = 100;
+      packed_snap.materials[i].total = 100;
+    }
+    n::BowDispatch bow_packed{};
+    check(n::verify_routed_parts(f.image.memory(), f.modules, packed_snap, &bow_packed).verified &&
+              !bow_packed.empty_pack && bow_packed.unpack_target == z + 0x14500,
+          "unknown foreign module version passes bow_item_native::routed_code (packed)");
+
+    // Grind routed code with unknown modules and empty packString passes with Route::functional.
+    ubc::vob_inventory_insert_compat::Binding insert_binding{{}, f.modules.union_core, accept_exec};
+    ubc::vob_inventory_insert_compat::Verification insert_ev{};
+    ubc::grind_zbug_unpack::Verification unpack_ev{};
+    f.image.block(hero, 0x1000);
+    put(f.image, ubc::station_abi::hero_pointer, hero);
+    f.image.put(hero + 0x668, ubc::grind_zbug_unpack::inventory_vtable);
+    f.image.put(hero + ubc::packed_detail::header_offset, hero);
+    f.image.put(hero + ubc::packed_detail::header_offset + 28, 0);
+    f.image.put(hero + ubc::packed_detail::header_offset + 32, 0);
+    const ubc::GrindRecipeKey gkey{1, 8, 7, world, hero, 0x8800, 0x9000, 11};
+    check(n::verify_grind_routed_code(f.image.memory(), f.modules, gkey, insert_binding, &insert_ev,
+                                      &unpack_ev)
+                  .verified &&
+              insert_ev.route == ubc::vob_inventory_insert_compat::Route::functional &&
+              unpack_ev.route == ubc::grind_zbug_unpack::Route::functional,
+          "unknown foreign module version passes verify_grind_routed_code");
+
+    // Non-executable target at HasItems / unpack / PutInInv / vslot must still reject.
+    patch_call(f.image, 0x6e73b0, 0x01900000u);
+    check(!n::verify_zbug_hasitems(f.image.memory(), f.modules).verified,
+          "non-executable target at HasItems rejects in functional mode");
+    patch_call(f.image, 0x6e73b0, z + 0x14500);
+    f.image.put(ubc::vob_inventory_insert_compat::slot_address, 0x01900000u);
+    n::BowDispatch bad_insert{};
+    check(!n::verify_routed_parts(f.image.memory(), f.modules, snapshot(), &bad_insert).verified,
+          "non-executable target at insert vslot rejects in functional mode");
+    f.image.put(ubc::vob_inventory_insert_compat::slot_address, 0x6e004000u);
+    // Entry hook on 0x6e72e0 + non-E8 opcode at 0x6e73b0 must reject (no !is_call bypass).
+    std::array<std::uint8_t, 5> saved_entry{};
+    std::memcpy(saved_entry.data(), f.image.at(0x6e72e0, 5), 5);
+    f.image.at(0x6e72e0, 1)[0] = 0xe9;
+    f.image.put(0x6e72e1, 0x6e005000u - 0x6e72e5u);
+    f.image.at(0x6e73b0, 1)[0] = 0x90;
+    check(!n::verify_zbug_hasitems(f.image.memory(), f.modules).verified,
+          "corrupted non-E8 HasItems callsite rejects even with valid entry hook");
+    f.image.at(0x6e73b0, 1)[0] = 0xe8;
+    std::memcpy(f.image.at(0x6e72e0, 5), saved_entry.data(), 5);
   }
 }
 }

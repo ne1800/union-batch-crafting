@@ -157,7 +157,7 @@ struct AlchemyPreparation {
       std::snprintf(reader, sizeof(reader), "%s:%u:%u", miss.reader.file, miss.reader.line,
                     miss.reader.column);
     const auto* field = reader[0] && !std::strcmp(miss.field, "context") ? reader : miss.field;
-    char fields[360]{};
+    char fields[512]{};
     std::snprintf(
         fields, sizeof(fields),
         R"(,"reason":"%s","field":"%s","subject":%u,"length":%u,"offset":%u,"reader":"%s","address":%u,"before":%llu,"after":%llu,"row":%d)",
@@ -400,7 +400,7 @@ Capture capture_opening(const Context& c, ubc::BowMenuTrace* trace) noexcept {
   inputs.selection = UINT32_MAX;
   inputs.quantity = 0;
   const auto serial = grind_preview_input_serial;
-  PreviewRecording recording(preview_cache, inputs);
+  PreviewRecording recording(preview_cache, inputs, AlchemyStage::opening);
   GrindPreviewLease opening(c, false);
   const bool report = report_grind_preview(opening);
   auto result = capture(c, &opening);
@@ -477,7 +477,7 @@ bool refresh_menu_preview(const Context& c, uidiag::Frame& diagnostic,
     bool report = false;
     std::optional<PreviewRecording> recording;
     if (!gate)
-      recording.emplace(preview_cache, before);
+      recording.emplace(preview_cache, before, AlchemyStage::refreshing);
     {
       std::optional<GrindPreviewLease> shared_grind;
       if (session.phase() != Phase::original && c.kind == cat::Station::grind) {
@@ -773,6 +773,23 @@ void maybe_install_ammo(const Context& c) noexcept {
             static_cast<int>(failure.compatibility.compatibility));
       event("ammo_compatibility_site", static_cast<int>(failure.compatibility.stage),
             static_cast<int>(failure.compatibility.address));
+      for (const auto& mod : failure.modules) {
+        if (!mod.name)
+          continue;
+        if (mod.loaded && !mod.tested) {
+          log_module_untested(mod.name, mod.image_size, mod.sha256, "ammo_on_message_pinned");
+          char fields[128]{};
+          std::snprintf(fields, sizeof(fields), R"(,"module":"%s","reason":"module_untested")",
+                        mod.name);
+          event("ammo_module_rejected", static_cast<int>(mod.image_size), 0, fields);
+        } else if (!mod.loaded &&
+                   failure.compatibility.issue == ubc::ammo_compat_memory::Issue::first_binding) {
+          char fields[128]{};
+          std::snprintf(fields, sizeof(fields), R"(,"module":"%s","reason":"module_missing")",
+                        mod.name);
+          event("ammo_module_rejected", 0, 0, fields);
+        }
+      }
     } else
       event("ammo_hooks_installed");
   }

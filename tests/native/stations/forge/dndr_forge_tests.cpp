@@ -109,6 +109,70 @@ void packed() {
   inv.packed_occurrences[0] = 2;
   REQUIRE(maximum(stock_from(inv, work, Hand::empty)) == 0);
 }
+void packed_output_becomes_mixed() {
+  // Slot 19: pure packed cold + pure packed hot (ITMISWORDRAW:0+3, ITMISWORDRAWHOT:0+10).
+  // Piece 1 unpacks cold and PutInInv inserts a listed hot node (1+10 -> mixed output).
+  static ubc::PackedInventoryWorkspace work{};
+  const auto set_packed = [&](const char* s) {
+    std::memcpy(work.packed_bytes.data(), s, std::strlen(s) + 1);
+  };
+  ubc::PackedInventorySnapshotT<2> inv;
+  inv.storage_totals_known = inv.snapshot_unchanged = inv.stable_boundary_verified = true;
+  inv.total = {3, 10};
+  inv.packed = {3, 10};
+  inv.packed_occurrences = {1, 1};
+  set_packed("ITMISWORDRAW:3,OTHER:2,ITMISWORDRAWHOT:10");
+  auto before = stock_from(inv, work, Hand::empty);
+  REQUIRE(before.unambiguous && before.input_count == 3 && before.output_count == 10 &&
+          maximum(before) == 3);
+  Order order;
+  REQUIRE(order.open(before, 2) && order.start(before));
+  // Piece 1: cold unpacked on reservation (2 listed, 0 packed), hot still pure packed (0+10).
+  inv.total = {2, 10};
+  inv.listed = {2, 0};
+  inv.packed = {0, 10};
+  inv.listed_occurrences = {1, 0};
+  inv.packed_occurrences = {0, 1};
+  set_packed("OTHER:2,ITMISWORDRAWHOT:10");
+  REQUIRE(order.observe(Witness::reservation, stock_from(inv, work, Hand::reserved), 1));
+  REQUIRE(order.observe(Witness::insert, stock_from(inv, work, Hand::left_cold), 2));
+  REQUIRE(order.observe(Witness::exchange, stock_from(inv, work, Hand::left_hot), 3));
+  // DEF_REMOVE_ITEM -> PutInInv -> Insert adds listed ITMISWORDRAWHOT (1 listed + 10 packed).
+  inv.total[1] = 11;
+  inv.listed[1] = 1;
+  inv.listed_occurrences[1] = 1;
+  inv.mixed_representation[1] = true;
+  const auto after_piece1 = stock_from(inv, work, Hand::empty);
+  REQUIRE(after_piece1.unambiguous && after_piece1.output_count == 11);
+  REQUIRE(order.observe(Witness::remove, after_piece1, 4));
+  REQUIRE(order.observe(Witness::end, after_piece1, 5));
+  REQUIRE(order.observe(Witness::neutral, after_piece1, 6));
+  // Piece 2: Insert increments the listed hot node (2 listed + 10 packed).
+  REQUIRE(order.start(after_piece1));
+  inv.total[0] = 1;
+  inv.listed[0] = 1;
+  REQUIRE(order.observe(Witness::reservation, stock_from(inv, work, Hand::reserved), 11));
+  REQUIRE(order.observe(Witness::insert, stock_from(inv, work, Hand::left_cold), 12));
+  REQUIRE(order.observe(Witness::exchange, stock_from(inv, work, Hand::left_hot), 13));
+  inv.total[1] = 12;
+  inv.listed[1] = 2;
+  const auto after_piece2 = stock_from(inv, work, Hand::empty);
+  REQUIRE(after_piece2.unambiguous && after_piece2.output_count == 12);
+  REQUIRE(order.observe(Witness::remove, after_piece2, 14));
+  REQUIRE(order.observe(Witness::end, after_piece2, 15));
+  REQUIRE(order.observe(Witness::neutral, after_piece2, 16));
+  REQUIRE(order.completed() == 2 && !order.active());
+  // Fault guards on mixed output remain strict: duplicate listed/packed or active marker reject.
+  auto bad = inv;
+  bad.listed_occurrences[1] = 2;
+  REQUIRE(!stock_from(bad, work, Hand::empty).unambiguous);
+  bad = inv;
+  bad.packed_occurrences[1] = 2;
+  REQUIRE(!stock_from(bad, work, Hand::empty).unambiguous);
+  bad = inv;
+  bad.has_active_marker[1] = true;
+  REQUIRE(!stock_from(bad, work, Hand::empty).unambiguous);
+}
 void mixed_animation_stock() {
   static ubc::PackedInventoryWorkspace work{};
   for (const auto& station : {smithy, pan, stove}) {
@@ -122,9 +186,15 @@ void mixed_animation_stock() {
     const auto ready = [&] { return stock_from(inv, work, Hand::empty, station); };
     REQUIRE(ready().mixed_storage && maximum(ready()) == 0);
     REQUIRE(!stock_from(inv, work, Hand::reserved, station).mixed_storage);
+    // Mixed output alongside mixed input still requests unpacking of the input stack.
     inv.mixed_representation[1] = true;
-    REQUIRE(!ready().mixed_storage);
+    inv.listed_occurrences[1] = inv.packed_occurrences[1] = 1;
+    inv.listed[1] = 1;
+    inv.packed[1] = 10;
+    REQUIRE(ready().mixed_storage && maximum(ready()) == 0);
     inv.mixed_representation[1] = false;
+    inv.listed_occurrences[1] = inv.packed_occurrences[1] = 0;
+    inv.listed[1] = inv.packed[1] = 0;
     inv.has_active_marker[0] = true;
     REQUIRE(!ready().mixed_storage);
     inv.has_active_marker[0] = false;
@@ -241,6 +311,7 @@ int main() {
   replay(1, 4, INT32_MAX - 1);
   faults();
   packed();
+  packed_output_becomes_mixed();
   mixed_animation_stock();
   input_dispatch();
   menu();
