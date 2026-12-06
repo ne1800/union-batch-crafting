@@ -111,12 +111,11 @@ Context context() noexcept {
     if (!found)
       return c;
   }
-  // SMITHCOOL/rewind0 keeps the original INFO selection open at S1 with target
-  // 0. The binding was observed live before and after a wait of >45s (0.0.20),
-  // with the generated left blade still present. Only this fully recognized
-  // profile may use target 0. All previous stations still require target 1.
-  const auto target = integer(c.station, 0x1fc, ubc::ReadSite::here("station.target"));
-  if (target != 1 && !(c.kind == cat::Station::cool && target == 0))
+  // Menu entry needs an open, waiting selection. The binding also follows
+  // the original view while the crafting menu hides it.
+  const auto target =
+      integer(c.station, s::mob_target_state, ubc::ReadSite::here("station.target"));
+  if (!s::valid_dialog_target(target))
     return c;
 #ifdef UBC_PLAYER_RELEASE
   if (player_image.failure[static_cast<unsigned>(c.kind)] || !player_scripts_match(c.kind))

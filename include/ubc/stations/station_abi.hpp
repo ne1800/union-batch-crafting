@@ -81,6 +81,11 @@ inline constexpr std::uint32_t interaction_node_position = 0x00;
 inline constexpr std::uint32_t interaction_node_next = 0x04;
 inline constexpr std::uint32_t interaction_position_npc = 0x44;
 
+// A one-state station can keep its dialogue at S1 with either target.
+inline constexpr bool valid_dialog_target(std::uint32_t target) noexcept {
+  return target == 0 || target == 1;
+}
+
 // AIVAR is a MEMBER with absolute NPC offset 648 (0x288). GetDataAdr
 // 0x7A1C96..0x7A1CA0 forms instance_adr + offset + 4*index. The runtime
 // profile must still check member offset, element count, and index.

@@ -36,7 +36,8 @@ void bow_station_checks(const Context& c, ubc::BowMenuTrace& trace) noexcept {
   trace.equal("station.owns_hero", 1, station_owns(c.station, c.hero));
   trace.equal("station.state", 1, integer(c.station, 0x1f4));
   trace.equal("station.state_count", 1, integer(c.station, 0x1f8));
-  trace.equal("station.target", 1, integer(c.station, 0x1fc));
+  const auto target = integer(c.station, s::mob_target_state);
+  trace.value("station.target", "0..1", target, s::valid_dialog_target(target));
   trace.equal("station.rewind", bcat::station.rewind, integer(c.station, 0x200));
   const auto hero = rt::read_symbol_address(memory, s::game_parser, ubc::lhiver::hero_symbol);
   std::uint32_t bound = 0;
@@ -103,8 +104,8 @@ bool bow_entry(const Context& c, ubc::BowMenuTrace& trace) noexcept {
   else
     trace.check("dialog.input_owner", "Dialogcallback", "View unlesbar", false);
   trace.equal("entry.global_menu", 0, global_menu);
-  return !original_station && c.valid && c.dialog.waiting && c.dialog.open && collection &&
-         expected && top == expected && global_menu == 0;
+  return !original_station && c.dialog_ready() && collection && expected && top == expected &&
+         global_menu == 0;
 }
 nav::Page alchemy_page(const Context& c) noexcept {
   if (!c.valid || c.kind != cat::Station::alchemy || !navigation_contract())

@@ -21,6 +21,8 @@ struct Context {
   std::uint32_t game = 0, world = 0, hero = 0, station = 0;
   cat::Station kind = cat::Station::stove;
   ubc::SelectionDialog dialog{};
+
+  bool dialog_ready() const noexcept { return valid && dialog.waiting && dialog.open; }
 };
 // The observer context persists even after a failed batch. Engine addresses
 // bind the scope. They do not represent fresh RAM reads at each probe.
