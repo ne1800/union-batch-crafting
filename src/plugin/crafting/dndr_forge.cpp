@@ -513,9 +513,9 @@ bool retry_forge_balance(const Context& c) noexcept {
   stock.unreadable = true;
   if (c.identity_known && c.hero == hero && c.world == world)
     stock = sample();
-  if (stock.unreadable && --witness_retry.attempts_left)
-    return true;
-  if (!order.remaining_piece_matches(witness_retry.event, stock)) {
+  if (stock.unreadable || !order.remaining_piece_matches(witness_retry.event, stock)) {
+    if (--witness_retry.attempts_left)
+      return true;
     station_event(stock.unreadable ? "balance_uncertain" : "balance_rejected",
                   static_cast<int>(witness_retry.event));
     inventory_unpack::interrupted();

@@ -261,6 +261,13 @@ void successful_chains() {
                 !handoff.begin(next, example.plan, example.observation) &&
                 !handoff.acknowledge_result(false),
             "callback return is not permission to start another recipe");
+      if (descriptor.bow || descriptor.tobacco) {
+        auto expired = handoff;
+        expired.cancel(ubc::CraftingHandoffIssue::unverified_result);
+        check(!expired.active() && expired.cancelled() &&
+                  !expired.guards_input(example.observation) && !expired.acknowledge_result(true),
+              "a cancelled result releases the original handoff without crediting its effect");
+      }
       check(handoff.acknowledge_result(true) && handoff.state() == State::finished &&
                 !handoff.guards_input(example.observation),
             "explicit positive external result verification retires the chain");

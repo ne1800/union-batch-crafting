@@ -399,7 +399,6 @@ void* execute_tobacco_amount(bc::WriterScope& scope, const tobacco::Descriptor& 
       return false;
     may_refund = false;
     result_guard = prepared;
-    result_guard.inventory_effect_entered();
     effect_executed = true;
     const bool completed = tobacco_vm_call(scope, result);
     if (!completed)
