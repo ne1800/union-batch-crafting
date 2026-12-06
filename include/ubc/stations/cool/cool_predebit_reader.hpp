@@ -808,7 +808,7 @@ private:
         checks.test("module.zpe_header", ">0", header, header != 0, h);
       } else if (code.zpe_init_call && q.modules.executable_target) {
         for (const auto field : {"module.zpe_parser", "module.zpe_record", "module.zpe_header"})
-          checks.record(field, "funktional geprueft", "ungetestetes Modul", true);
+          checks.skip(field, "skipped", "untested");
       } else {
         for (const auto field : {"module.zpe_parser", "module.zpe_record", "module.zpe_header"})
           checks.record(field, "nur im Wrapper", "Original", true);

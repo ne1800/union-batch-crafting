@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "ubc/engine/inventory_balance.hpp"
 #include "ubc/engine/read_group.hpp"
 #include "ubc/stations/bow/bow_recipe_snapshot.hpp"
 #include "ubc/core/sha256.hpp"
@@ -125,6 +126,7 @@ struct Snapshot {
   Insertion insertion = Insertion::unknown;
   bool original_sorter_bound = false;
   lhiver::Digest fingerprint{};
+  inventory_balance::Snapshot balance{};
 };
 namespace detail {
 inline bool key(const BowRecipeKey& a, const BowRecipeKey& b) noexcept {
@@ -497,6 +499,12 @@ public:
       return out;
     }
     out.hands = hands;
+    out.balance = inventory_balance::capture(inventory_, stock, d.targets.data, d.targets.count,
+                                             hands, balance_scratch_);
+    if (!out.balance.valid) {
+      out.issue = Issue::inventory;
+      return out;
+    }
     out.fingerprint = hash.finish();
     out.captured = true;
     return out;
@@ -508,6 +516,7 @@ private:
   PackedInventoryWorkspace inventory_{};
   hd::HandWorkspace hands_{};
   std::array<detail::Fields, max_packed_inventory_nodes> fields_{};
+  inventory_balance::Scratch balance_scratch_{};
 };
 // Recognition only of own observations; no release from digest equality.
 inline bool same_capture(const Snapshot& early, const Snapshot& late) noexcept {
@@ -561,6 +570,7 @@ inline bool same_capture(const Snapshot& early, const Snapshot& late) noexcept {
   return a.unpack_create == b.unpack_create && a.split_create == b.split_create &&
          a.whole_remove == b.whole_remove && a.new_output_node == b.new_output_node &&
          a.merge_output == b.merge_output &&
-         a.materialized_object_evidence == b.materialized_object_evidence;
+         a.materialized_object_evidence == b.materialized_object_evidence &&
+         inventory_balance::same_snapshot(early.balance, late.balance);
 }
 } // namespace ubc::bow_item_path

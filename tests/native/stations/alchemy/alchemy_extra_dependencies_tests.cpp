@@ -570,6 +570,22 @@ void local(const PE& exe, const PE& zpe) {
                  .known_ranges_match);
       fn.memory.put(site + 1, prev);
     }
+    // Entry hook + corrupted non-E8 opcode at 0x70d0e6 (+0x66) or 0x76fe7f (+159) MUST reject!
+    for (const auto& [entry, site] : std::array<std::pair<std::uint32_t, std::uint32_t>, 2>{
+             {{0x70d080u, 0x70d0e6u}, {0x76fde0u, 0x76fe7fu}}}) {
+      std::array<std::uint8_t, 5> saved_fn{};
+      std::memcpy(saved_fn.data(), fn.memory.at(entry, 5), 5);
+      const auto saved_op = fn.memory.at(site, 1)[0];
+      fn.memory.at(entry, 1)[0] = 0xe9;
+      fn.memory.put(entry + 1, 0x6e004000u - (entry + 5u));
+      CHECK(d::verify_known_code(fn.memory.view(), fn.modules, d::expected_targets)
+                .known_ranges_match);
+      fn.memory.at(site, 1)[0] = 0x90;
+      CHECK(!d::verify_known_code(fn.memory.view(), fn.modules, d::expected_targets)
+                 .known_ranges_match);
+      fn.memory.at(site, 1)[0] = saved_op;
+      fn.memory.bytes(entry, saved_fn.data(), 5);
+    }
   }
   const auto call = [&](std::uint32_t address, std::uint32_t target) {
     f.memory.put(address + 1, target - (address + 5u));
@@ -1082,6 +1098,68 @@ void functional_module_cases() {
     // Non-hook byte rejects
     m.at(fn, 1)[0] = 0x90;
     CHECK(!ubc::zbug_end_compat::detail::resolve_entry_hook(m.view(), fn, accept_loaded, resolved));
+  }
+  // functional_patched_call: non-E8 at offset >= 16 must reject even with a valid entry hook!
+  {
+    Memory m;
+    constexpr std::uint32_t fn = 0x70f860, call_off = 0x2c, orig_target = 0x70f8f0,
+                            good_target = 0x6e004000, good_hook = 0x6e005000;
+    constexpr std::size_t len = 64;
+    m.block(fn, len);
+    std::array<std::uint8_t, len> orig_body{};
+    orig_body.fill(0x90);
+    orig_body[call_off] = 0xe8;
+    const auto rel_orig = orig_target - (fn + call_off + 5u);
+    for (unsigned b = 0; b < 4; ++b)
+      orig_body[call_off + 1 + b] = static_cast<std::uint8_t>(rel_orig >> (8u * b));
+    const auto orig_digest = d::detail::digest(orig_body.data(), orig_body.size());
+    const d::CodeRange range{fn, len, orig_digest, d::RangeKind::complete_function};
+    bool patched = false;
+    std::uint32_t target_out = 0;
+
+    // 1. Original unpatched body passes.
+    m.bytes(fn, orig_body.data(), len);
+    CHECK(d::detail::functional_patched_call(m.view(), range, call_off, orig_target, accept_loaded,
+                                             patched, target_out)
+              .valid &&
+          !patched && target_out == orig_target);
+
+    // 2. Patched E8 to executable target with intact body passes.
+    m.put(fn + call_off + 1, good_target - (fn + call_off + 5u));
+    CHECK(d::detail::functional_patched_call(m.view(), range, call_off, orig_target, accept_loaded,
+                                             patched, target_out)
+              .valid &&
+          patched && target_out == good_target);
+
+    // 3. Valid entry hook (E9) + intact valid E8 at call_off passes.
+    m.at(fn, 1)[0] = 0xe9;
+    m.put(fn + 1, good_hook - (fn + 5u));
+    CHECK(d::detail::functional_patched_call(m.view(), range, call_off, orig_target, accept_loaded,
+                                             patched, target_out)
+              .valid &&
+          patched && target_out == good_hook);
+
+    // 4. Valid entry hook (E9) + non-E8 at call_off (e.g. NOP / JMP / indirect) MUST REJECT!
+    for (const std::uint8_t bad_op : {std::uint8_t{0x90}, std::uint8_t{0xe9}, std::uint8_t{0xff}}) {
+      m.at(fn + call_off, 1)[0] = bad_op;
+      CHECK(!d::detail::functional_patched_call(m.view(), range, call_off, orig_target,
+                                                accept_loaded, patched, target_out)
+                 .valid);
+    }
+
+    // 5. No entry hook + non-E8 at call_off rejects.
+    m.bytes(fn, orig_body.data(), len);
+    m.at(fn + call_off, 1)[0] = 0x90;
+    CHECK(!d::detail::functional_patched_call(m.view(), range, call_off, orig_target, accept_loaded,
+                                              patched, target_out)
+               .valid);
+
+    // 6. No entry hook + valid E8 at call_off + altered byte elsewhere in body rejects.
+    m.bytes(fn, orig_body.data(), len);
+    m.at(fn + call_off + 8, 1)[0] ^= 1;
+    CHECK(!d::detail::functional_patched_call(m.view(), range, call_off, orig_target, accept_loaded,
+                                              patched, target_out)
+               .valid);
   }
 }
 } // namespace

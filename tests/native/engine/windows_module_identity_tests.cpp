@@ -78,22 +78,70 @@ int main() {
   check(tested_retain.acquire(name, size, digest, true) && tested_retain.current() &&
             tested_retain.observed() && !tested_retain.mark_untested_logged(),
         "known version with retain_untested stays tested and never logs untested");
-  check(ubc::windows_probe::LoadedModuleIdentity::executable_image_target(
-            static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(&foreign))),
-        "executable code inside loaded image passes executable_image_target");
-  check(!ubc::windows_probe::LoadedModuleIdentity::executable_image_target(
-            static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(module))),
+  using Identity = ubc::windows_probe::LoadedModuleIdentity;
+  static unsigned trampoline_logs = 0;
+  static std::uint32_t last_trampoline_addr = 0, last_trampoline_protect = 0;
+  const auto log_trampoline = [](std::uint32_t addr, std::uint32_t protect) noexcept {
+    ++trampoline_logs;
+    last_trampoline_addr = addr;
+    last_trampoline_protect = protect;
+  };
+  bool loader_called = false;
+  const auto code_addr = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(&foreign));
+  const auto first_img = Identity::query_executable_target(code_addr, &loader_called);
+  check(first_img.valid && !first_img.private_trampoline && loader_called,
+        "first MEM_IMAGE code probe verifies image base via UNCHANGED_REFCOUNT");
+  const auto second_img = Identity::query_executable_target(code_addr, &loader_called);
+  check(second_img.valid && !second_img.private_trampoline && !loader_called,
+        "repeated MEM_IMAGE code probe avoids loader lock in hot path");
+  check(Identity::executable_image_target(code_addr, log_trampoline) && trampoline_logs == 0,
+        "MEM_IMAGE target never logs foreign_trampoline");
+  check(!Identity::executable_image_target(
+            static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(module)), log_trampoline) &&
+            trampoline_logs == 0,
         "read-only PE header page is rejected by executable_image_target");
-  check(!ubc::windows_probe::LoadedModuleIdentity::executable_image_target(0),
+  check(!Identity::executable_image_target(0, log_trampoline) && trampoline_logs == 0,
         "null address is rejected by executable_image_target");
-  if (void* exec_mem =
-          VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE)) {
-    const auto addr = reinterpret_cast<std::uintptr_t>(exec_mem);
+  // MEM_PRIVATE executable trampolines (RWX and RX) pass and log once; RW, guard, reserve, free reject.
+  if (void* rwx = VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE)) {
+    const auto addr = reinterpret_cast<std::uintptr_t>(rwx);
+    if (addr <= UINT32_MAX) {
+      const auto a32 = static_cast<std::uint32_t>(addr);
+      check(Identity::executable_image_target(a32, log_trampoline) && trampoline_logs == 1 &&
+                last_trampoline_addr == a32 && last_trampoline_protect == PAGE_EXECUTE_READWRITE,
+            "VirtualAlloc RWX MEM_PRIVATE passes and logs foreign_trampoline once");
+      check(Identity::executable_image_target(a32, log_trampoline) && trampoline_logs == 1,
+            "repeated VirtualAlloc RWX probe does not duplicate foreign_trampoline log");
+      DWORD old_prot = 0;
+      if (VirtualProtect(rwx, 4096, PAGE_EXECUTE_READ, &old_prot)) {
+        check(Identity::executable_image_target(a32, log_trampoline) && trampoline_logs == 2 &&
+                  last_trampoline_addr == a32 && last_trampoline_protect == PAGE_EXECUTE_READ,
+              "VirtualAlloc RX MEM_PRIVATE passes and logs foreign_trampoline with RX protection");
+        check(Identity::executable_image_target(a32, log_trampoline) && trampoline_logs == 2,
+              "repeated VirtualAlloc RX probe does not duplicate foreign_trampoline log");
+      }
+      if (VirtualProtect(rwx, 4096, PAGE_EXECUTE_READ | PAGE_GUARD, &old_prot)) {
+        check(!Identity::executable_image_target(a32, log_trampoline) && trampoline_logs == 2,
+              "executable MEM_PRIVATE with PAGE_GUARD is rejected without logging");
+      }
+      if (VirtualProtect(rwx, 4096, PAGE_READWRITE, &old_prot)) {
+        check(!Identity::executable_image_target(a32, log_trampoline) && trampoline_logs == 2,
+              "non-executable RW MEM_PRIVATE is rejected without logging");
+      }
+      VirtualFree(rwx, 0, MEM_RELEASE);
+      check(!Identity::executable_image_target(a32, log_trampoline) && trampoline_logs == 2,
+            "freed MEM_FREE address is rejected without logging");
+    } else {
+      VirtualFree(rwx, 0, MEM_RELEASE);
+    }
+  }
+  if (void* reserved = VirtualAlloc(nullptr, 4096, MEM_RESERVE, PAGE_EXECUTE_READWRITE)) {
+    const auto addr = reinterpret_cast<std::uintptr_t>(reserved);
     if (addr <= UINT32_MAX)
-      check(!ubc::windows_probe::LoadedModuleIdentity::executable_image_target(
-                static_cast<std::uint32_t>(addr)),
-            "executable non-image private memory is rejected by executable_image_target");
-    VirtualFree(exec_mem, 0, MEM_RELEASE);
+      check(!Identity::executable_image_target(static_cast<std::uint32_t>(addr), log_trampoline) &&
+                trampoline_logs == 2,
+            "uncommitted MEM_RESERVE address is rejected without logging");
+    VirtualFree(reserved, 0, MEM_RELEASE);
   }
   check(good.acquire(name, size, digest) && good.current(),
         "existing exact loaded image is pinned and readable");

@@ -286,7 +286,7 @@ inline NativeEvidence verify_native(const ReadOnlyMemory& memory,const NativeCod
           if(!read.valid) {
             std::uint32_t hook_target=0;
             if(zbug_end_compat::detail::resolve_entry_hook(memory,range.address,policy.executable_target,hook_target) &&
-               (a[offset]!=0xe8 || target==0x70f8f0 || policy.executable_target(target))) {
+               call_ok) {
               if(pass && !result.zbug_unpack_call) {result.issue=Issue::changed;return result;}
               result.zbug_unpack_call=true;
               target_value=hook_target;

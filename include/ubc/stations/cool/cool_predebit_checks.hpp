@@ -11,6 +11,7 @@ struct Sample {
   const char* field = nullptr;
   char expected[72]{}, actual[80]{};
   bool matches = false;
+  bool skipped = false;
   int reason = 0;
 };
 struct Report {
@@ -25,10 +26,14 @@ struct Report {
       auto& prior = rows[i];
       if (std::strcmp(prior.field, sample.field))
         continue;
-      if (sample.matches || (!prior.matches && !std::strcmp(prior.actual, sample.actual) &&
-                             !std::strcmp(prior.expected, sample.expected)))
+      if (sample.matches ||
+          (sample.skipped && prior.skipped && !std::strcmp(prior.actual, sample.actual) &&
+           !std::strcmp(prior.expected, sample.expected)) ||
+          (!prior.matches && !prior.skipped && !sample.skipped &&
+           !std::strcmp(prior.actual, sample.actual) &&
+           !std::strcmp(prior.expected, sample.expected)))
         return;
-      if (prior.matches) {
+      if (prior.matches || prior.skipped) {
         prior = sample;
         return;
       }
@@ -46,6 +51,19 @@ public:
   int reason = 0;
   bool collecting() const noexcept { return report_ != nullptr; }
   bool ok() const noexcept { return !first.field; }
+  bool skip(const char* field, const char* want, const char* actual) noexcept {
+    if (!report_)
+      return true;
+    Sample row;
+    row.field = field;
+    row.matches = false;
+    row.skipped = true;
+    row.reason = reason;
+    std::snprintf(row.expected, sizeof(row.expected), "%s", want);
+    std::snprintf(row.actual, sizeof(row.actual), "%s", actual);
+    report_->add(row);
+    return true;
+  }
   bool record(const char* field, const char* want, const char* actual, bool matches) noexcept {
     if (matches && !report_)
       return true;

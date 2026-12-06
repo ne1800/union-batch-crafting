@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "ubc/catalogs/crafting_catalog.hpp"
+#include "ubc/engine/inventory_balance.hpp"
 #include "ubc/stations/cool/cool_predebit_admission.hpp"
 #include "ubc/core/recipe_result.hpp"
 #include "ubc/stations/station_recipe_result.hpp"
@@ -25,6 +26,7 @@ struct CraftingResultBinding {
   // Directly before the single effect, after completed original navigation.
   std::uint64_t generation = 0, start_frame = 0, collection = 0, end_sequence = 0;
   std::uint32_t world = 0, hero = 0, station = 0;
+  inventory_balance::Snapshot inventory_balance{};
 };
 struct CraftingResultEndWitness {
   // Only a matching EndInteraction-AFTER after a normal exit. A callback
@@ -94,6 +96,8 @@ struct CraftingResultObservation {
   CraftingResultBranchWitness branch{};
   // Fresh complete value report in the later end-stable frame.
   CraftingGrindValues grind{};
+  // Full inventory post-balance (other listed/packed digests, hands, target split).
+  inventory_balance::Snapshot inventory_balance{};
 };
 struct CraftingResultProduced {
   std::int32_t symbol = -1, amount = -1;
@@ -210,8 +214,16 @@ public:
           return fail(CraftingResultIssue::contract), false;
       expected_[i] = expected[i];
     }
+    if (binding.inventory_balance.valid) {
+      if (binding.inventory_balance.target_count != expected.count)
+        return fail(CraftingResultIssue::contract), false;
+      for (std::size_t i = 0; i < expected.count; ++i)
+        if (binding.inventory_balance.targets[i].symbol != expected[i].symbol)
+          return fail(CraftingResultIssue::contract), false;
+    }
     count_ = expected.count;
     binding_ = binding;
+    before_balance_ = binding.inventory_balance;
     production_ = production(d);
     last_frame_ = binding.start_frame;
     has_end_ = false;
@@ -247,22 +259,34 @@ public:
     if (!v.identity_known || !v.station_known || !v.production_known || !has_end_ ||
         v.frame <= end_frame_ || v.station || v.production)
       return state_;
+    const auto fail_balance = [&](CraftingResultIssue normal_issue) noexcept {
+      return fail(before_balance_.valid ? CraftingResultIssue::inventory_unpack : normal_issue);
+    };
     if (v.stock_known && !matching_stock(v.items))
-      return fail(CraftingResultIssue::stock);
+      return fail_balance(CraftingResultIssue::stock);
     bool empty = v.hands_known;
     if (v.hands_known) {
       for (const auto* hand : {&v.hands.hands.left, &v.hands.hands.right}) {
         if (hand->state == -1)
           empty = false;
         else if (hand->state != 0 || hand->object)
-          return fail(CraftingResultIssue::hands);
+          return fail_balance(CraftingResultIssue::hands);
       }
       if (v.hands.interact_item_known && v.hands.interact_item)
-        return fail(CraftingResultIssue::anchor);
+        return fail_balance(CraftingResultIssue::anchor);
       empty = empty && v.hands.interact_item_known;
     }
-    if (v.stock_known && empty)
+    if (v.stock_known && empty) {
+      if (before_balance_.valid) {
+        std::array<std::int32_t, crafting_catalog::target_capacity> totals{};
+        for (std::size_t i = 0; i < count_; ++i)
+          totals[i] = static_cast<std::int32_t>(expected_[i].total);
+        if (!inventory_balance::matches(before_balance_, v.inventory_balance, totals.data(), count_,
+                                        false))
+          return fail(CraftingResultIssue::inventory_unpack);
+      }
       state_ = CraftingResultState::verified;
+    }
     return state_;
   }
   CraftingResultState fail(CraftingResultIssue issue) noexcept {
@@ -300,6 +324,7 @@ private:
   CraftingResultState state_ = CraftingResultState::idle;
   CraftingResultIssue issue_ = CraftingResultIssue::none;
   CraftingResultBinding binding_{};
+  inventory_balance::Snapshot before_balance_{};
   std::array<RecipeResultItem, crafting_catalog::target_capacity> expected_{};
   std::size_t count_ = 0;
   std::uint64_t last_frame_ = 0, end_frame_ = 0;

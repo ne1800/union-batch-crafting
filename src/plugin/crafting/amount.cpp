@@ -441,13 +441,15 @@ void* __cdecl execute_original_amount(void* raw) {
   const auto& request = handoff.request();
   const auto* recipe = cat::find(request.id);
   const auto* ticket = handoff.current_ticket();
-  const ubc::CraftingResultBinding binding{request.key.generation,
-                                           frame,
-                                           ticket ? ticket->offer.collection : 0,
-                                           end_sequence,
-                                           request.key.world,
-                                           request.key.hero,
-                                           request.key.station};
+  ubc::CraftingResultBinding binding{request.key.generation,
+                                     frame,
+                                     ticket ? ticket->offer.collection : 0,
+                                     end_sequence,
+                                     request.key.world,
+                                     request.key.hero,
+                                     request.key.station};
+  if (recipe && recipe->bow)
+    binding.inventory_balance = bow_order_balance;
   if (!recipe || !result_guard.begin(request, binding)) {
     handoff.cancel(ubc::CraftingHandoffIssue::resources);
     SetLastError(incoming_error);
@@ -705,12 +707,14 @@ bool verify_bow_amount(const bc::WriterScope& scope, const cat::Descriptor& reci
   // closure, before the first operand patch. N1 does not establish Nmax.
   if (!bow_modules_current() || !same_context(c, context()) || !late_gate())
     return false;
+  bow_order_balance = proof.stock.balance;
   event("bow_item_path_verified", static_cast<int>(recipe.id), static_cast<int>(request.quantity));
   return true;
 }
 void* __cdecl execute_amount(bc::WriterScope& scope) {
   const auto incoming_error = GetLastError();
   scope.restore_verified = true;
+  bow_order_balance = {};
   const auto& request = handoff.request();
   const auto* recipe = cat::find(request.id);
 #ifdef UBC_PLAYER_RELEASE

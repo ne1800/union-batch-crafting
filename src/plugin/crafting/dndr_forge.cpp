@@ -160,16 +160,16 @@ bool bind_input() noexcept {
   captured_device = device;
   return true;
 }
-const char* profile_issue() noexcept {
+const char* profile_issue_for(Address target_mob) noexcept {
   Address table{}, method{};
-  if (!read(mob, table) || !field(table, 0xec, method) || method != enter ||
+  if (!read(target_mob, table) || !field(table, 0xec, method) || method != enter ||
       !field(table, 0xd0, method) || method != forge_sites[3].address ||
       !field(table, 0xe0, method) || method != 0x720f40)
     return "forge_vtable_rejected";
   if (const auto* bad = ubc::crafting_ui::verify_code(memory, forge_profile::routes.data(),
                                                       forge_profile::routes.size(), nullptr))
     return bad;
-  if (!end_path(mob).valid)
+  if (!end_path(target_mob).valid)
     return "forge_end_path_rejected";
   const auto* b = end_compatibility();
   if (!b || !b->executable_target)
@@ -190,6 +190,7 @@ const char* profile_issue() noexcept {
     return "forge_item_patch_rejected";
   return bind_input() ? nullptr : "forge_input_device_rejected";
 }
+const char* profile_issue() noexcept { return profile_issue_for(mob); }
 bool held(bool directions = false) noexcept {
   if (window.buttons_held())
     return true;
@@ -425,6 +426,9 @@ void install_forge() noexcept {
                            addr(&interact), addr(&secondary_input), addr(&world_key_toggled)}) &&
       forge_hooks.install(addr(&primary_input));
   event(installed_forge ? "forge_hooks_installed" : "forge_hooks_rejected");
+}
+const char* forge_profile_issue(std::uint32_t target_mob) noexcept {
+  return profile_issue_for(target_mob);
 }
 void forge_start(void* object, void* npc) noexcept {
   if (belongs(object, npc))
