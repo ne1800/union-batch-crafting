@@ -215,24 +215,14 @@ public:
     if (!station_recipe_snapshot_detail::verify_hands(memory, hands_))
       out.hand_issue = StationHandReadIssue::changed;
     if (out.hand_issue == StationHandReadIssue::none)
-      out.balance = inventory_balance::capture(inventory_, inv, recipe.targets.data(),
-                                               recipe.targets.size(), out.hands, balance_scratch_);
+      out.balance =
+          inventory_balance::capture(inv, recipe.targets.data(), recipe.targets.size(), out.hands);
     return check.equal("hand.stable", true, out.hand_issue == StationHandReadIssue::none) &&
            check.equal("inventory.balance", true, out.balance.valid) &&
            check.equal("station.stable", true, rt::detail::context(memory, context));
   }
 
-  // Captures all six tobacco-relevant targets (apple, flask, all three flavour
-  // additives, and product) plus digests of every other listed/packed item and hands.
-  bool capture_owner_balance(const ReadOnlyMemory& memory, const Descriptor& recipe,
-                             const alchemy_flask_debit::Context& context,
-                             inventory_balance::Snapshot& out) noexcept {
-    out = {};
-    if (!rt::detail::context(memory, context) || !rt::detail::lab(memory, context))
-      return false;
-    if (station_recipe_snapshot_detail::begin_hands(memory, context.hero, hands_) !=
-        StationHandReadIssue::none)
-      return false;
+  static std::array<PackedInventoryTarget, 6> owner_targets(const Descriptor& recipe) noexcept {
     std::array<PackedInventoryTarget, 6> targets{};
     for (std::size_t i = 0; i < 4; ++i)
       targets[i] = recipe.targets[i];
@@ -244,8 +234,21 @@ public:
       if (extra < targets.size())
         targets[extra++] = candidate.targets[2];
     }
-    if (extra != targets.size())
+    return targets;
+  }
+
+  // Captures all six tobacco-relevant targets (apple, flask, all three flavour
+  // additives, and product) and the hero’s hands.
+  bool capture_owner_balance(const ReadOnlyMemory& memory, const Descriptor& recipe,
+                             const alchemy_flask_debit::Context& context,
+                             inventory_balance::Snapshot& out) noexcept {
+    out = {};
+    if (!rt::detail::context(memory, context) || !rt::detail::lab(memory, context))
       return false;
+    if (station_recipe_snapshot_detail::begin_hands(memory, context.hero, hands_) !=
+        StationHandReadIssue::none)
+      return false;
+    const auto targets = owner_targets(recipe);
     const auto inv = read_packed_inventory<6>(memory, context.hero, targets.data(), targets.size(),
                                               true, inventory_);
     if (!inv.storage_totals_known || !inv.snapshot_unchanged ||
@@ -253,15 +256,13 @@ public:
         !station_recipe_snapshot_detail::verify_hands(memory, hands_) ||
         !rt::detail::context(memory, context))
       return false;
-    out = inventory_balance::capture(inventory_, inv, targets.data(), targets.size(), hands_.before,
-                                     balance_scratch_);
+    out = inventory_balance::capture(inv, targets.data(), targets.size(), hands_.before);
     return out.valid;
   }
 
 private:
   PackedInventoryWorkspace inventory_{};
   station_recipe_snapshot_detail::HandWorkspace hands_{};
-  inventory_balance::Scratch balance_scratch_{};
 };
 inline Stock stocks(const CraftingState& state) noexcept {
   Stock out{};

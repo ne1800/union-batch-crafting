@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-#include "ubc/core/sha256.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <limits>
@@ -30,7 +29,6 @@ constexpr Hand exchanged_hand(Station station) noexcept {
 }
 struct Stock {
   int input_count = -1, output_count = -1;
-  std::array<std::uint8_t, 32> other{};
   Hand hand = Hand::unknown;
   bool unambiguous = false;
   // Stove identities are compared only within one interaction, without dereferencing them.
@@ -38,6 +36,7 @@ struct Stock {
   int stored_pans = -1;
   bool stored_pan_entry = false;
   bool mixed_storage = false;
+  bool unreadable = false;
   bool stove_pan_absent() const noexcept { return stored_pans == 0 && !stored_pan_entry; }
 };
 
@@ -212,6 +211,57 @@ public:
       return false;
     }
   }
+  bool witness_balance_matches(Witness w, const Stock& s) const noexcept {
+    Hand hand;
+    switch (w) {
+    case Witness::reservation:
+      hand = Hand::reserved;
+      break;
+    case Witness::insert:
+      hand = inserted_hand(station_);
+      break;
+    case Witness::create:
+      hand = Hand::right_pan;
+      break;
+    case Witness::exchange:
+      hand = exchanged_hand(station_);
+      break;
+    case Witness::remove:
+    case Witness::end:
+    case Witness::neutral:
+      hand = Hand::empty;
+      break;
+    default:
+      return false;
+    }
+    return matches(s, -1, hand == Hand::empty ? 1 : 0, hand);
+  }
+  // Once an unreadable witness stops the batch, Gothic can still finish its current piece.
+  // Accept its observed stage or a later native handoff, without crediting or replaying a piece.
+  bool remaining_piece_matches(Witness from, const Stock& s) const noexcept {
+    switch (from) {
+    case Witness::reservation:
+      if (witness_balance_matches(Witness::reservation, s))
+        return true;
+      [[fallthrough]];
+    case Witness::insert:
+    case Witness::create:
+      if (witness_balance_matches(station_ == Station::stove ? Witness::create : Witness::insert,
+                                  s))
+        return true;
+      [[fallthrough]];
+    case Witness::exchange:
+      if (witness_balance_matches(Witness::exchange, s))
+        return true;
+      [[fallthrough]];
+    case Witness::remove:
+    case Witness::end:
+    case Witness::neutral:
+      return witness_balance_matches(Witness::remove, s);
+    default:
+      return false;
+    }
+  }
   Phase phase() const noexcept { return phase_; }
   unsigned selected() const noexcept { return selected_; }
   unsigned completed() const noexcept { return completed_; }
@@ -220,7 +270,7 @@ private:
   bool matches(const Stock& s, int debit, int credit, Hand hand) const noexcept {
     const int n = static_cast<int>(completed_);
     return s.unambiguous && (station_ != Station::stove || s.stove_pan_absent()) &&
-           s.hand == hand && s.other == baseline_.other && s.stored_pans == baseline_.stored_pans &&
+           s.hand == hand && s.stored_pans == baseline_.stored_pans &&
            s.input_count == baseline_.input_count - n + debit &&
            s.output_count == baseline_.output_count + n + credit;
   }

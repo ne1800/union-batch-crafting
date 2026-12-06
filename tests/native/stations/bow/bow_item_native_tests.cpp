@@ -547,6 +547,28 @@ void files(const char* exe_path, const char* dat_path, const char* zbug_path,
     check(n::verify_routed_parts(f.image.memory(), f.modules, snapshot(), &bow_listed).verified &&
               bow_listed.unpack_target == z + 0x14500 && bow_listed.insert_target == 0x6e004000u,
           "unknown foreign module version passes bow_item_native::routed_code (listed)");
+    struct SwappedCalls {
+      ubc::ReadOnlyMemory base;
+      std::uint32_t first, second;
+      unsigned reads = 0;
+      static bool copy(void* raw, std::uint32_t address, void* out, std::size_t length) noexcept {
+        auto& self = *static_cast<SwappedCalls*>(raw);
+        if (!self.base.copy(address, out, length))
+          return false;
+        if (address == 0x730800 && length == ubc::bow_item_code::ranges[6].length) {
+          const bool swap = self.reads++ >= 2;
+          auto* bytes = static_cast<std::uint8_t*>(out);
+          n::dep::detail::put(bytes + 0x58, (swap ? self.second : self.first) - 0x73085c);
+          n::dep::detail::put(bytes + 0x7b, (swap ? self.first : self.second) - 0x73087f);
+        }
+        return true;
+      }
+    } changed{f.image.memory(), z + 0x14700, z + 0x14800};
+    n::BowDispatch swapped{};
+    check(!n::verify_routed_parts({&changed, SwappedCalls::copy}, f.modules, snapshot(), &swapped)
+                  .verified &&
+              changed.reads == 4,
+          "ordered PutInInv targets detect a swap between verified reads");
     auto packed_snap = snapshot();
     packed_snap.packed_entries = 3;
     for (std::size_t i = 0; i < 3; ++i) {

@@ -15,6 +15,13 @@
 namespace ubc::windows_probe {
 inline OwnedCodeRanges owned_code_ranges{};
 
+inline bool executable_protection(DWORD protection) noexcept {
+  const auto access = protection & 0xffu;
+  return !(protection & PAGE_GUARD) &&
+         (access == PAGE_EXECUTE || access == PAGE_EXECUTE_READ ||
+          access == PAGE_EXECUTE_READWRITE || access == PAGE_EXECUTE_WRITECOPY);
+}
+
 inline bool readable(const void* pointer, std::size_t size, bool executable = false,
                      bool engine = false) noexcept {
   auto current = reinterpret_cast<std::uintptr_t>(pointer);
@@ -33,8 +40,7 @@ inline bool readable(const void* pointer, std::size_t size, bool executable = fa
         (memory.AllocationBase != reinterpret_cast<void*>(0x00400000u) || memory.Type != MEM_IMAGE))
       return false;
     const auto access = memory.Protect & 0xffu;
-    const bool can_execute = access == PAGE_EXECUTE_READ || access == PAGE_EXECUTE_READWRITE ||
-                             access == PAGE_EXECUTE_WRITECOPY;
+    const bool can_execute = executable_protection(memory.Protect) && access != PAGE_EXECUTE;
     if (executable ? !can_execute
                    : !(can_execute || access == PAGE_READONLY || access == PAGE_READWRITE ||
                        access == PAGE_WRITECOPY))

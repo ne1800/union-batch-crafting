@@ -73,7 +73,7 @@ inline Check verify_externals(const ReadOnlyMemory& memory,std::uint32_t parser,
       if(symbol.type!=b.type||symbol.flags!=b.flags||symbol.elements!=b.elements||symbol.parent||
         (b.check_offset&&symbol.offset!=static_cast<std::uint32_t>(b.offset)))return {false,Issue::binding,0,b.symbol};
       const auto target=b.symbol==160?0x6e72e0u:b.symbol==170?0x6e7b60u:b.symbol==184?0x6e8200u:0u;
-      if(target&&symbol.data!=target&&(!executable_target||!executable_target(symbol.data)))
+      if(target && (executable_target ? !executable_target(symbol.data) : symbol.data!=target))
         return {false,Issue::target,symbol.data,b.symbol};
       if(pass&&!station_recipe_runtime::detail::same_symbol(first[i],symbol))return {false,Issue::changed,symbol.address,b.symbol};
       first[i]=symbol;

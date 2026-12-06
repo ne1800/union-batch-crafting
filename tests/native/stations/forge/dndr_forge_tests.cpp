@@ -14,7 +14,7 @@ void check(bool condition, int line) {
   }
 }
 #define REQUIRE(x) check((x), __LINE__)
-Stock storage(int c, int h, Hand hand = Hand::empty) { return {c, h, {}, hand, true}; }
+Stock storage(int c, int h, Hand hand = Hand::empty) { return {c, h, hand, true}; }
 constexpr std::array<Witness, 6> events{Witness::reservation, Witness::insert, Witness::exchange,
                                         Witness::remove,      Witness::end,    Witness::neutral};
 constexpr std::array<Hand, 6> hands{Hand::reserved, Hand::left_cold, Hand::left_hot,
@@ -55,7 +55,7 @@ void faults() {
         ev = events[(target + 5) % 6];
         break;
       case 2:
-        s.other[0] = 1;
+        ++s.input_count;
         break;
       case 3:
         s.hand = Hand::unknown;
@@ -102,7 +102,7 @@ void packed() {
   REQUIRE(order.open(before, 2) && order.start(before) &&
           order.observe(Witness::reservation, reserved, 2));
   std::memcpy(work.packed_bytes.data(), "OTHER:3", sizeof("OTHER:3"));
-  REQUIRE(!order.observe(Witness::insert, stock_from(inv, work, Hand::left_cold), 3));
+  REQUIRE(order.observe(Witness::insert, stock_from(inv, work, Hand::left_cold), 3));
   inv.mixed_representation[0] = true;
   REQUIRE(maximum(stock_from(inv, work, Hand::empty)) == 0);
   inv.mixed_representation[0] = false;
@@ -162,13 +162,13 @@ void packed_output_becomes_mixed() {
   REQUIRE(order.observe(Witness::end, after_piece2, 15));
   REQUIRE(order.observe(Witness::neutral, after_piece2, 16));
   REQUIRE(order.completed() == 2 && !order.active());
-  // Fault guards on mixed output remain strict: duplicate listed/packed or active marker reject.
+  // Output may move between listed stacks and packed entries while its sum stays exact.
   auto bad = inv;
   bad.listed_occurrences[1] = 2;
-  REQUIRE(!stock_from(bad, work, Hand::empty).unambiguous);
+  REQUIRE(stock_from(bad, work, Hand::empty).unambiguous);
   bad = inv;
   bad.packed_occurrences[1] = 2;
-  REQUIRE(!stock_from(bad, work, Hand::empty).unambiguous);
+  REQUIRE(stock_from(bad, work, Hand::empty).unambiguous);
   bad = inv;
   bad.has_active_marker[1] = true;
   REQUIRE(!stock_from(bad, work, Hand::empty).unambiguous);

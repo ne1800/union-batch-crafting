@@ -172,17 +172,17 @@ verify_range(const ReadOnlyMemory& memory, const CodeRange& wanted, const Instal
             std::uint64_t{wanted.address} + wanted.length)
       return {false, PathIssue::range};
     const auto offset = z::call_address - wanted.address;
+    const auto target = z::call_address + 5u + u32(first.data() + offset + 1);
+    if (compatibility && compatibility->executable_target &&
+        !compatibility->executable_target(target))
+      return {false, PathIssue::compatibility};
     if (std::memcmp(first.data() + offset, z::original_call.data(), z::original_call.size())) {
       if (!compatibility || first[offset] != 0xe8)
         return {false, PathIssue::compatibility};
-      const auto target = z::call_address + 5u + u32(first.data() + offset + 1);
-      if (compatibility->executable_target) {
-        if (!compatibility->executable_target(target))
-          return {false, PathIssue::compatibility};
-      } else if (compatibility->cooling_predebit) {
+      if (!compatibility->executable_target && compatibility->cooling_predebit) {
         if (!z::detail::cooling_forward(*compatibility, target))
           return {false, PathIssue::compatibility};
-      } else {
+      } else if (!compatibility->executable_target) {
         const auto proof = z::verify(memory, *compatibility);
         if (!proof.valid || target != proof.call_target)
           return {false, PathIssue::compatibility};

@@ -3,7 +3,7 @@
 #include "ubc/stations/forge/dndr_forge.hpp"
 #include "ubc/engine/packed_inventory.hpp"
 #include "ubc/stations/station_recipe_snapshot.hpp"
-#include <string_view>
+#include <array>
 
 namespace ubc::dndr::forge {
 struct StationProfile {
@@ -73,13 +73,17 @@ inline Stock stock_from(const PackedInventorySnapshotT<N>& inv,
   Stock out;
   out.hand = hand;
   if (inv.issue != PackedInventoryIssue::none || !inv.storage_totals_known ||
-      !inv.snapshot_unchanged || !inv.stable_boundary_verified || hand == Hand::unknown)
+      !inv.snapshot_unchanged || !inv.stable_boundary_verified) {
+    out.unreadable = true;
+    return out;
+  }
+  if (hand == Hand::unknown)
     return out;
   if (inv.target_count != (profile.kind == Station::stove ? 3u : 2u) || inv.target_count > N)
     return out;
-  for (std::size_t i = 0; i < profile.items.size(); ++i)
-    if (inv.packed_occurrences[i] > 1 || inv.listed_occurrences[i] > 1 || inv.has_active_marker[i])
-      return out;
+  if (inv.packed_occurrences[0] > 1 || inv.listed_occurrences[0] > 1 || inv.has_active_marker[0] ||
+      inv.has_active_marker[1])
+    return out;
   // PutInInv/Insert never unpacks packString; a pure-packed output becomes listed + packed
   // after piece 1 while total[1] remains exact. Only mixed input (items[0]) blocks direct use.
   if (inv.mixed_representation[0]) {
@@ -89,39 +93,14 @@ inline Stock stock_from(const PackedInventorySnapshotT<N>& inv,
                          (!inv.listed_occurrences[2] && !inv.packed_occurrences[2]));
     return out;
   }
-  // Compare all unrelated entries, including packed names, amounts and equipped markers.
-  // Removing a material entry can change list links and packed-string offsets.
-  Sha256 digest;
-  for (std::uint32_t i = 0; i < inv.listed_nodes; ++i) {
-    if (profile.kind == Station::stove) {
+  out.input_count = inv.total[0];
+  out.output_count = inv.total[1];
+  if (profile.kind == Station::stove) {
+    for (std::uint32_t i = 0; i < inv.listed_nodes; ++i) {
       const auto item = packed_detail::little_u32(work.records[i].node.data() + 4);
       if (item == anchor || item == prop)
         return out;
     }
-    const auto& fields = work.records[i].item_fields;
-    const int symbol = script_addresses::reference(packed_detail::little_i32(fields.data() + 4));
-    if (symbol != profile.items[0].symbol && symbol != profile.items[1].symbol)
-      digest.update(fields.data(), fields.size());
-  }
-  constexpr char separator = '\0';
-  digest.update(&separator, 1);
-  std::string_view packed(reinterpret_cast<const char*>(work.packed_bytes.data()));
-  while (!packed.empty()) {
-    const auto comma = packed.find(',');
-    const auto entry = packed.substr(0, comma);
-    const auto name = entry.substr(0, entry.find(':'));
-    if (name != profile.items[0].name && name != profile.items[1].name) {
-      digest.update(entry.data(), entry.size());
-      digest.update(&separator, 1);
-    }
-    if (comma == packed.npos)
-      break;
-    packed.remove_prefix(comma + 1);
-  }
-  out.other = digest.finish();
-  out.input_count = inv.total[0];
-  out.output_count = inv.total[1];
-  if (profile.kind == Station::stove) {
     out.stored_pans = inv.total[2];
     // DestroyInteractItem can also remove a stored instance. Even a listed
     // zero-quantity PANFULL is an entry, independent of the material totals.

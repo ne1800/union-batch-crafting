@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "runtime.hpp"
+#include "inventory_unpack_windows.hpp"
 
 namespace ubc_native {
 int __fastcall observe_destroy(void*, void*, void*);
@@ -651,13 +652,13 @@ void* execute_cool_predebit(bc::WriterScope& scope, const ubc::AmountMemory& wri
     }
     const auto& request = handoff.request();
     const auto* ticket = handoff.current_ticket();
-    const ubc::CraftingResultBinding binding{request.key.generation,
-                                             frame,
-                                             ticket ? ticket->offer.collection : 0,
-                                             end_sequence,
-                                             request.key.world,
-                                             request.key.hero,
-                                             request.key.station};
+    ubc::CraftingResultBinding binding{request.key.generation,
+                                       frame,
+                                       ticket ? ticket->offer.collection : 0,
+                                       end_sequence,
+                                       request.key.world,
+                                       request.key.hero,
+                                       request.key.station};
     cool_active_entry = {};
     cool_destroy_call = {};
     cool_destroy_binding = {};
@@ -671,6 +672,8 @@ void* execute_cool_predebit(bc::WriterScope& scope, const ubc::AmountMemory& wri
     result = cool_predebit_executor->run(scope, amount_patch, writable, run, result_guard, request,
                                          binding);
     error = GetLastError();
+    if (result_guard.deferred_inventory().match)
+      handoff.cancel(ubc::CraftingHandoffIssue::resources);
   } __finally {
     _fxsave(fx);
     if (AbnormalTermination())
@@ -684,8 +687,10 @@ void* execute_cool_predebit(bc::WriterScope& scope, const ubc::AmountMemory& wri
     if (!cool_predebit_journal.close(cool_fence_token) || !bc::writer_undisturbed(scope)) {
       rejection.gate(rejection.phase, cpre::Gate::closing);
       result_guard.fail(ubc::CraftingResultIssue::destroy);
-      if (effect_executed)
+      if (effect_executed) {
+        inventory_unpack::interrupted();
         scope.restore_verified = false;
+      }
       if (cool_predebit_executor)
         cool_predebit_executor->disable();
     }

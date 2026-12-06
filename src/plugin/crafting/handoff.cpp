@@ -549,7 +549,8 @@ void observe_result(const Context& c) noexcept {
   value.collection_known = c.valid && complete_collection(c);
   value.collection = rows.generation;
   std::array<ubc::RecipeResultItem, cat::target_capacity> items{};
-  if (recipe && c.identity_known && c.world == request.key.world && c.hero == request.key.hero) {
+  if (recipe && result_guard.needs_stock(value) && c.identity_known &&
+      c.world == request.key.world && c.hero == request.key.hero) {
     const auto inventory = ubc::read_packed_inventory<cat::target_capacity>(
         memory, c.hero, recipe->targets.data, recipe->targets.count, true, result_workspace);
     value.stock_known = inventory.storage_totals_known && inventory.snapshot_unchanged &&
@@ -564,9 +565,8 @@ void observe_result(const Context& c) noexcept {
     if (value.hands_known)
       value.hands = result_hands.before;
     if ((recipe->bow || recipe->tobacco) && value.stock_known && value.hands_known)
-      value.inventory_balance = ubc::inventory_balance::capture(
-          result_workspace, inventory, recipe->targets.data, recipe->targets.count, value.hands,
-          result_balance_scratch);
+      value.inventory_balance = ubc::inventory_balance::capture(inventory, recipe->targets.data,
+                                                                recipe->targets.count, value.hands);
     if (recipe->dndr_recipe && recipe->dndr_recipe->branched()) {
       const auto branch =
           rt::symbol_int(memory, s::game_parser, ubc::dndr::bloodfly, ubc::dndr::layout_profile);
@@ -581,7 +581,8 @@ void observe_result(const Context& c) noexcept {
     if (fresh.world != c.world || fresh.hero != c.hero || fresh.station != c.station)
       value.stock_known = false;
   }
-  if (recipe && recipe->tobacco && value.identity_known && value.station_known && !c.station) {
+  if (recipe && recipe->tobacco && value.stock_known && value.hands_known && value.identity_known &&
+      value.station_known && !c.station) {
     ubc::GrindCheck check;
     if (!tobacco::lab_flags(memory, c.hero, false, check, dndr_active)) {
       log_tobacco_check(check, recipe->id);
@@ -593,7 +594,7 @@ void observe_result(const Context& c) noexcept {
     result_guard.observe(value);
   const auto elapsed = GetTickCount64() - result_started;
   if (elapsed > 30000)
-    result_guard.timeout();
+    result_guard.timeout(frame);
   if (result_guard.state() == ubc::CraftingResultState::verified) {
     handoff.acknowledge_result(true);
     for (std::size_t i = 0; i < value.items.count; ++i)

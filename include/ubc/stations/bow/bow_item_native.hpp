@@ -307,6 +307,7 @@ inline Check routed_code(const ReadOnlyMemory& memory,const dep::Modules& module
   vob_inventory_insert_compat::Verification initial_insert{};
   std::array<std::uint32_t,bow_item_code::ranges.size()> range_targets{};
   std::array<std::uint32_t,bow_item_code::slots.size()> slot_targets{};
+  std::array<std::uint32_t,3> put_targets{};
   for(unsigned pass=0;pass<2;++pass){
     for(std::size_t i=1;i<bow_item_code::ranges.size();++i){const auto& area=bow_item_code::ranges[i];
       std::uint32_t target_value=area.address;
@@ -320,14 +321,19 @@ inline Check routed_code(const ReadOnlyMemory& memory,const dep::Modules& module
       }else if(i==6){
         std::array<std::uint8_t,dep::code_capacity> bytes{};
         if(!dep::detail::twice(memory,area.address,bytes.data(),area.length).valid)return detail::fail(Issue::unreadable,area.address);
+        if(modules.executable_target && !modules.executable_target(area.address))
+          return detail::fail(Issue::code,area.address);
         bool calls_ok=true;
-        for(const auto offset:{0x57u,0x7au,0xd0u}){
+        constexpr std::array<std::uint32_t,3> offsets{{0x57u,0x7au,0xd0u}};
+        for(std::size_t j=0;j<offsets.size();++j){
+          const auto offset=offsets[j];
           const auto t=bytes[offset]==0xe8?area.address+offset+5u+rs::detail::u32(bytes.data()+offset+1):0u;
           const bool ok=bytes[offset]==0xe8&&(modules.executable_target
-            ? (t==0x749350u||modules.executable_target(t))
+            ? modules.executable_target(t)
             : t==modules.zbug.base+0x11c80);
           if(!ok){calls_ok=false;if(!modules.executable_target)return detail::fail(Issue::dispatch,area.address+offset);break;}
-          target_value^=t;
+          if(pass && put_targets[j]!=t)return detail::fail(Issue::changed,area.address+offset);
+          put_targets[j]=t;
           dep::detail::put(bytes.data()+offset+1,0x749350u-area.address-offset-5u);
         }
         const bool body_ok=calls_ok&&dep::detail::digest(bytes.data(),area.length)==area.digest;
@@ -352,7 +358,7 @@ inline Check routed_code(const ReadOnlyMemory& memory,const dep::Modules& module
         std::uint32_t target=0;
         if(!word(memory,slot.address,0,target))return fail(Issue::unreadable,slot.address);
         if(modules.executable_target){
-          if(target!=vob_inventory_insert_compat::original_target&&!modules.executable_target(target))
+          if(!modules.executable_target(target))
             return fail(Issue::dispatch,slot.address);
           if(bow->insert_target&&bow->insert_target!=target)return fail(Issue::changed,slot.address);
           bow->insert_target=target;

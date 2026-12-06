@@ -13,6 +13,7 @@ struct ScreenNotice {
   ULONGLONG visible_since = 0, retry_at = 0;
   ubc::ui_text::Language language = nullptr;
 } unpack_notice;
+bool unpack_notice_started = false;
 
 bool left_station(const Context& visit, const Context& c) noexcept {
   return visit.station && c.identity_known &&
@@ -604,6 +605,10 @@ static void draw_screen_notice(ScreenNotice& notice, ubc::ui_text::Label label, 
 }
 
 void show_unpack_notice(const Context& c, ULONGLONG now) noexcept {
+  if (!unpack_notice_started) {
+    unpack_notice = {c, true};
+    unpack_notice_started = true;
+  }
   if (left_station(unpack_notice.visit, c))
     unpack_notice.visit = {};
   if (c.valid && !unpack_notice.visit.station)
@@ -620,25 +625,25 @@ bool finish_inventory_preparation(const Context& c, ubc::InventoryPreparation re
     preview_cache.invalidate();
   } else if (result == Result::uncertain) {
     result_guard.fail(ubc::CraftingResultIssue::inventory_unpack);
-    unpack_notice = {c, true};
     show_unpack_notice(c, GetTickCount64());
   } else if (result == Result::original)
     original_hint(c, ubc::ui_text::Label::menu_unavailable_stock);
   return result != Result::untouched;
 }
 
-void inventory_unpack::interrupted() noexcept {
-  unpack_notice = {{}, true};
-  result_guard.fail(ubc::CraftingResultIssue::inventory_unpack);
-}
-
 void inventory_loaded() noexcept {
+#ifdef UBC_ENABLE_DNDR
+  forget_forge_balance();
+#endif
   reset_ingredient_inventory();
   checked_ingredients = checked_grind = {};
   original_station = rejected_view_station = 0;
   unpack_notice = {};
-  if (result_guard.unpack_locked()) {
+  unpack_notice_started = false;
+  if (result_guard.unpack_locked() || result_guard.deferred_inventory().match) {
     result_guard.inventory_loaded();
+    tobacco_owner = {};
+    InterlockedExchange(&tobacco_unpaid_page, 0);
     event("inventory_unpack_unlocked");
   }
 }
@@ -885,6 +890,16 @@ static bool observe_script_notice(std::uint32_t game, bool& pending) noexcept {
   return true;
 }
 #endif
+static bool retry_inventory_balance(const Context& c) noexcept {
+  const auto& pending = result_guard.deferred_inventory();
+  if (pending.due(frame)) {
+    const auto stock = c.identity_known && c.world == pending.world && c.hero == pending.hero
+                           ? pending.read(live_memory, result_workspace, result_hands)
+                           : ubc::inventory_balance::Snapshot{};
+    result_guard.observe_deferred_inventory(frame, stock);
+  }
+  return result_guard.deferred_inventory().match != nullptr;
+}
 static void run_crafting_frame() {
   if (frame_depth == 1 && !update_depth && !info_depth && !choice_depth && !station_depth &&
       !collection_depth) {
@@ -900,6 +915,12 @@ static void run_crafting_frame() {
     }
     if (left_station(checked_grind, c))
       checked_grind = {};
+#ifdef UBC_ENABLE_DNDR
+    if (retry_forge_balance(c))
+      return;
+#endif
+    if (retry_inventory_balance(c))
+      return;
     if (result_guard.unpack_locked()) {
       show_unpack_notice(c, GetTickCount64());
       return;
@@ -926,13 +947,13 @@ static void run_crafting_frame() {
         InterlockedExchange(&tobacco_unpaid_page, 0);
     }
     if (grind_measurement_mode) {
-      initialize_end_compatibility();
+      initialize_end_compatibility(true);
       initialize_cool(c);
       initialize_grind(c);
       measure_grind_preview(c);
       return;
     }
-    initialize_end_compatibility();
+    initialize_end_compatibility(true);
     if (bow_diagnosis) {
       initialize_bow(c);
       observe_bow_entry(c, bow_candidate(c));

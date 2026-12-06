@@ -96,7 +96,7 @@ struct CraftingResultObservation {
   CraftingResultBranchWitness branch{};
   // Fresh complete value report in the later end-stable frame.
   CraftingGrindValues grind{};
-  // Full inventory post-balance (other listed/packed digests, hands, target split).
+  // Recipe ingredients, output, their packed amounts and hands.
   inventory_balance::Snapshot inventory_balance{};
 };
 struct CraftingResultProduced {
@@ -214,16 +214,8 @@ public:
           return fail(CraftingResultIssue::contract), false;
       expected_[i] = expected[i];
     }
-    if (binding.inventory_balance.valid) {
-      if (binding.inventory_balance.target_count != expected.count)
-        return fail(CraftingResultIssue::contract), false;
-      for (std::size_t i = 0; i < expected.count; ++i)
-        if (binding.inventory_balance.targets[i].symbol != expected[i].symbol)
-          return fail(CraftingResultIssue::contract), false;
-    }
     count_ = expected.count;
     binding_ = binding;
-    before_balance_ = binding.inventory_balance;
     production_ = production(d);
     last_frame_ = binding.start_frame;
     has_end_ = false;
@@ -259,34 +251,22 @@ public:
     if (!v.identity_known || !v.station_known || !v.production_known || !has_end_ ||
         v.frame <= end_frame_ || v.station || v.production)
       return state_;
-    const auto fail_balance = [&](CraftingResultIssue normal_issue) noexcept {
-      return fail(before_balance_.valid ? CraftingResultIssue::inventory_unpack : normal_issue);
-    };
     if (v.stock_known && !matching_stock(v.items))
-      return fail_balance(CraftingResultIssue::stock);
+      return fail(CraftingResultIssue::stock);
     bool empty = v.hands_known;
     if (v.hands_known) {
       for (const auto* hand : {&v.hands.hands.left, &v.hands.hands.right}) {
         if (hand->state == -1)
           empty = false;
         else if (hand->state != 0 || hand->object)
-          return fail_balance(CraftingResultIssue::hands);
+          return fail(CraftingResultIssue::hands);
       }
       if (v.hands.interact_item_known && v.hands.interact_item)
-        return fail_balance(CraftingResultIssue::anchor);
+        return fail(CraftingResultIssue::anchor);
       empty = empty && v.hands.interact_item_known;
     }
-    if (v.stock_known && empty) {
-      if (before_balance_.valid) {
-        std::array<std::int32_t, crafting_catalog::target_capacity> totals{};
-        for (std::size_t i = 0; i < count_; ++i)
-          totals[i] = static_cast<std::int32_t>(expected_[i].total);
-        if (!inventory_balance::matches(before_balance_, v.inventory_balance, totals.data(), count_,
-                                        false))
-          return fail(CraftingResultIssue::inventory_unpack);
-      }
+    if (v.stock_known && empty)
       state_ = CraftingResultState::verified;
-    }
     return state_;
   }
   CraftingResultState fail(CraftingResultIssue issue) noexcept {
@@ -324,7 +304,6 @@ private:
   CraftingResultState state_ = CraftingResultState::idle;
   CraftingResultIssue issue_ = CraftingResultIssue::none;
   CraftingResultBinding binding_{};
-  inventory_balance::Snapshot before_balance_{};
   std::array<RecipeResultItem, crafting_catalog::target_capacity> expected_{};
   std::size_t count_ = 0;
   std::uint64_t last_frame_ = 0, end_frame_ = 0;
@@ -456,6 +435,17 @@ private:
       out.ready_storage_known = out.end_storage_known = true;
       out.end_overflow = 0;
     }
+    if (binding.inventory_balance.valid) {
+      if (binding.inventory_balance.target_count > inventory_balance::target_capacity ||
+          binding.inventory_balance.target_count != d->targets.count)
+        return bad_contract();
+      for (std::size_t i = 0; i < d->targets.count; ++i) {
+        const auto& stock = binding.inventory_balance.targets[i];
+        if (stock.symbol != rows[i].symbol || stock.total != rows[i].stored)
+          return bad_contract();
+        expected_balance_[i] = static_cast<std::int32_t>(expected[i].total);
+      }
+    }
     bool started = false;
     if (d->route == crafting_catalog::Route::base) {
       const RecipeResultBinding b{
@@ -486,6 +476,9 @@ private:
     production_ = crafting_result_detail::production(*d);
     last_frame_ = binding.start_frame;
     end_frame_ = 0;
+    inventory_effect_pending_ = false;
+    unreadable_frames_ = 0;
+    last_unreadable_frame_ = 0;
     has_end_ = restore_verified_ = false;
     destroy_verified_ = false;
     destroy_frame_ = 0;
@@ -598,6 +591,51 @@ public:
     skill_frame_ = value.frame;
     return true;
   }
+  // A normal callback with restored operands can leave its stock unreadable.
+  // Cancel its receipt and allow only two more read-only samples on later frames.
+  bool defer_inventory(const CraftingKey& key, std::uint64_t frame,
+                       const PackedInventoryTarget* targets,
+                       const inventory_balance::Snapshot& expected,
+                       inventory_balance::DeferredRead::Match match) noexcept {
+    if (state_ == CraftingResultState::failed || deferred_.match || !match || !targets ||
+        !expected.valid || !expected.target_count ||
+        expected.target_count > deferred_.targets.size())
+      return false;
+    *this = {};
+    std::copy_n(targets, expected.target_count, deferred_.targets.begin());
+    deferred_.expected = expected;
+    deferred_.world = key.world;
+    deferred_.hero = key.hero;
+    deferred_.last_frame = frame;
+    deferred_.match = match;
+    deferred_.attempts_left = inventory_balance::read_attempts - 1;
+    return true;
+  }
+  const inventory_balance::DeferredRead& deferred_inventory() const noexcept { return deferred_; }
+  void observe_deferred_inventory(std::uint64_t frame,
+                                  const inventory_balance::Snapshot& actual) noexcept {
+    if (!deferred_.due(frame))
+      return;
+    deferred_.last_frame = frame;
+    if (!actual.valid && --deferred_.attempts_left)
+      return;
+    const bool settled = actual.valid && deferred_.match(deferred_.expected, actual);
+    deferred_ = {};
+    if (!settled)
+      fail(CraftingResultIssue::inventory_unpack);
+  }
+  bool needs_stock(const CraftingResultObservation& value) const noexcept {
+    return !binding_.inventory_balance.valid ||
+           (has_end_ && value.stable_boundary_verified && value.frame > end_frame_ &&
+            value.identity_known && value.station_known && !value.station &&
+            value.production_known && !value.production);
+  }
+  bool has_inventory_balance() const noexcept { return binding_.inventory_balance.valid; }
+  void inventory_effect_entered() noexcept {
+    inventory_effect_pending_ = has_inventory_balance();
+    if (inventory_effect_pending_ && state_ == CraftingResultState::failed)
+      unpack_locked_ = true;
+  }
   CraftingResultState observe(const CraftingResultObservation& value) noexcept {
     if (state_ != CraftingResultState::waiting || value.generation < binding_.generation)
       return state_;
@@ -613,6 +651,22 @@ public:
       return fail(CraftingResultIssue::context);
     if (value.production_known && value.production && value.production != production_)
       return fail(CraftingResultIssue::context);
+    if (has_inventory_balance() && needs_stock(value)) {
+      if (!value.stock_known || !value.hands_known || !value.inventory_balance.valid) {
+        if (value.frame != last_unreadable_frame_) {
+          last_unreadable_frame_ = value.frame;
+          ++unreadable_frames_;
+        }
+        return unreadable_frames_ < inventory_balance::read_attempts
+                   ? state_
+                   : fail(CraftingResultIssue::inventory_unpack);
+      }
+      unreadable_frames_ = 0;
+      if (!inventory_balance::matches(binding_.inventory_balance, value.inventory_balance,
+                                      expected_balance_.data(),
+                                      binding_.inventory_balance.target_count, false))
+        return fail(CraftingResultIssue::inventory_unpack);
+    }
     if (route_ == crafting_catalog::Route::spirit) {
       const auto& b = value.branch;
       if (b.known && b.value != request_.material_snapshot.branch_value)
@@ -705,14 +759,26 @@ public:
         return state_;
       if (!copy_success(value))
         return fail(CraftingResultIssue::stock);
+      inventory_effect_pending_ = false;
       state_ = CraftingResultState::verified;
     }
     return state_;
   }
-  CraftingResultState timeout() noexcept {
-    return state_ == CraftingResultState::waiting ? fail(CraftingResultIssue::timeout) : state_;
+  CraftingResultState timeout(std::uint64_t frame = 0) noexcept {
+    if (frame && unreadable_frames_ && last_unreadable_frame_ == frame)
+      return state_;
+    return state_ == CraftingResultState::waiting
+               ? fail(has_inventory_balance() ? CraftingResultIssue::inventory_unpack
+                                              : CraftingResultIssue::timeout)
+               : state_;
   }
   CraftingResultState fail(CraftingResultIssue issue) noexcept {
+    if (deferred_.match) {
+      deferred_ = {};
+      unpack_locked_ = true;
+    }
+    if (inventory_effect_pending_)
+      unpack_locked_ = true;
     if (issue == CraftingResultIssue::inventory_unpack)
       unpack_locked_ = true;
     else if (issue_ == CraftingResultIssue::inventory_unpack)
@@ -732,14 +798,16 @@ public:
   CraftingResultIssue issue() const noexcept { return issue_; }
   bool unpack_locked() const noexcept { return unpack_locked_; }
   void inventory_loaded() noexcept {
-    unpack_locked_ = false;
+    deferred_ = {};
+    inventory_effect_pending_ = unpack_locked_ = false;
     if (issue_ == CraftingResultIssue::inventory_unpack)
       *this = {};
   }
   bool permits_next() const noexcept {
-    return state_ == CraftingResultState::idle ||
-           (state_ == CraftingResultState::verified &&
-            (!success_.quantity_receipt_required || success_.quantity_receipt_verified));
+    return !deferred_.match &&
+           (state_ == CraftingResultState::idle ||
+            (state_ == CraftingResultState::verified &&
+             (!success_.quantity_receipt_required || success_.quantity_receipt_verified)));
   }
   // Material success remains readable for correct display. A mandatory
   // receipt is only bound from the real submitted_receipt of own UI;
@@ -891,10 +959,14 @@ private:
   StationRecipeResult<crafting_catalog::target_capacity> station_;
   crafting_result_detail::EndedGuard ended_;
   CraftingResultState state_ = CraftingResultState::idle;
-  bool unpack_locked_ = false;
+  bool inventory_effect_pending_ = false, unpack_locked_ = false;
+  inventory_balance::DeferredRead deferred_{};
+  unsigned unreadable_frames_ = 0;
+  std::uint64_t last_unreadable_frame_ = 0;
   CraftingResultIssue issue_ = CraftingResultIssue::none;
   crafting_catalog::Route route_ = crafting_catalog::Route::base;
   CraftingRequest request_{};
+  std::array<std::int32_t, inventory_balance::target_capacity> expected_balance_{};
   CraftingResultBinding binding_{};
   CraftingResultSuccess success_{};
   cool_predebit::admission::Prepared predebit_{};

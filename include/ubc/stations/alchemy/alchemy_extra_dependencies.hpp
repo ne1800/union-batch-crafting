@@ -197,6 +197,8 @@ inline Check plain_or_entry_hook(const ReadOnlyMemory& m, const CodeRange& c,
                                  bool (*executable_target)(std::uint32_t) noexcept,
                                  std::uint32_t& target_out) noexcept {
   target_out = c.address;
+  if (executable_target && !executable_target(c.address))
+    return fail(Issue::code, c.address);
   const auto r = plain(m, c);
   if (r.valid)
     return r;
@@ -231,6 +233,8 @@ inline Check functional_patched_call(const ReadOnlyMemory& m, const CodeRange& c
                                      bool& patched, std::uint32_t& target_out) noexcept {
   patched = false;
   target_out = 0;
+  if (executable_target && !executable_target(c.address))
+    return fail(Issue::code, c.address);
   if (c.length < 5 || offset > c.length - 5)
     return fail(Issue::range, c.address);
   std::array<std::uint8_t, code_capacity> bytes{};
@@ -241,7 +245,7 @@ inline Check functional_patched_call(const ReadOnlyMemory& m, const CodeRange& c
   const auto target =
       is_call ? c.address + offset + 5u + script::detail::u32(bytes.data() + offset + 1) : 0u;
   const bool target_ok =
-      is_call && (target == original || (executable_target && executable_target(target)));
+      is_call && (executable_target ? executable_target(target) : target == original);
   if (target_ok) {
     auto normalized = bytes;
     put(normalized.data() + offset + 1, original - (c.address + offset + 5u));
@@ -404,7 +408,7 @@ inline Check functional_slot(const ReadOnlyMemory& m, const runtime::VtableEntry
   if (a != b)
     return fail(Issue::changed, s.address);
   target_out = a;
-  return (a == s.target || (executable_target && executable_target(a)))
+  return (executable_target ? executable_target(a) : a == s.target)
              ? ok()
              : fail(Issue::vtable, s.address);
 }

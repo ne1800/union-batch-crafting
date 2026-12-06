@@ -351,6 +351,7 @@ void log_foreign_trampoline(std::uint32_t address, std::uint32_t protect) noexce
                 protect);
   event("foreign_trampoline", static_cast<int>(address), static_cast<int>(protect), fields);
 }
+void log_trampoline_overflow() noexcept { event("foreign_trampoline_limit", 64); }
 void log_module_untested(const char* name, std::uint32_t size, const ubc::lhiver::Digest& digest,
                          const char* reason) noexcept {
   char hex[65]{};
@@ -360,7 +361,11 @@ void log_module_untested(const char* name, std::uint32_t size, const ubc::lhiver
     hex[2 * i + 1] = digits[digest[i] & 15];
   }
   char fields[256]{};
-  if (reason && *reason)
+  if (reason && digest == ubc::lhiver::Digest{})
+    std::snprintf(fields, sizeof(fields),
+                  R"(,"module":"%s","size":%u,"sha256":null,"status":"untested","reason":"%s")",
+                  name, size, reason);
+  else if (reason && *reason)
     std::snprintf(fields, sizeof(fields),
                   R"(,"module":"%s","size":%u,"sha256":"%s","status":"untested","reason":"%s")",
                   name, size, hex, reason);
@@ -368,6 +373,12 @@ void log_module_untested(const char* name, std::uint32_t size, const ubc::lhiver
     std::snprintf(fields, sizeof(fields),
                   R"(,"module":"%s","size":%u,"sha256":"%s","status":"untested")", name, size, hex);
   event("module_untested", static_cast<int>(size), 0, fields);
+}
+void log_module_tested(const char* name, std::uint32_t size) noexcept {
+  char fields[128]{};
+  std::snprintf(fields, sizeof(fields), R"(,"module":"%s","size":%u,"status":"tested")", name,
+                size);
+  event("module_tested", static_cast<int>(size), 0, fields);
 }
 bool observe_foreign_module(CraftingModule& mod, const wchar_t* wide_name, const char* log_name,
                             std::uint32_t expected_size,
@@ -377,7 +388,9 @@ bool observe_foreign_module(CraftingModule& mod, const wchar_t* wide_name, const
   if (!mod.observed())
     return false;
   if (mod.mark_untested_logged())
-    log_module_untested(log_name, mod.image_size(), mod.digest());
+    log_module_untested(log_name, mod.image_size(), mod.digest(), mod.diagnostic_reason());
+  else if (mod.mark_tested_logged())
+    log_module_tested(log_name, mod.image_size());
   return true;
 }
 bool observe_renderer_module() noexcept {
@@ -390,7 +403,15 @@ bool observe_locator_module() noexcept {
   return observe_foreign_module(foreign_locator_module, L"UNION_VOB_LOCATOR.DLL",
                                 "UNION_VOB_LOCATOR.DLL", locator.image_size, locator.file_sha256);
 }
-void initialize_end_compatibility() noexcept {
+void initialize_end_compatibility(bool idle_frame) noexcept {
+  // Order admission and stability rechecks bypass the idle polling interval.
+  if (idle_frame) {
+    static ULONGLONG next = 0;
+    const auto now = GetTickCount64();
+    if (now < next)
+      return;
+    next = now + 2000;
+  }
   namespace z = ubc::zbug_end_compat;
   observe_foreign_module(end_zbug_module, L"ZBUGFIXES.DLL", "ZBUGFIXES.DLL", z::zbug_image_size,
                          z::zbug_file_sha256);

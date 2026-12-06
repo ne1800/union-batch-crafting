@@ -28,7 +28,7 @@ constexpr std::array<Step, 6> piece{{
     {Witness::neutral, Hand::empty, 1, "unknown"},
 }};
 
-Stock stock(int raw, int cooked, Hand hand = Hand::empty) { return {raw, cooked, {}, hand, true}; }
+Stock stock(int raw, int cooked, Hand hand = Hand::empty) { return {raw, cooked, hand, true}; }
 void quantities(unsigned selected, int initial) {
   Order order;
   auto current = stock(initial, 4);
@@ -73,7 +73,7 @@ void interruptions() {
     reject(stopped, next.witness, valid, next.animation);
     reject(order, piece[(i + piece.size() - 1) % piece.size()].witness, valid, next.animation);
     auto changed = valid;
-    ++changed.other[0];
+    ++changed.input_count;
     reject(order, next.witness, changed, next.animation);
     changed = valid;
     ++changed.output_count;
@@ -131,8 +131,8 @@ void packed() {
   REQUIRE(order.observe(Witness::insert, sample(Hand::right_raw), 2, "T_PAN_S0_2_S1"));
   REQUIRE(order.pan_workpiece(sample(Hand::right_raw)));
   set_packed("OTHER:3,ITFOMUTTON:1");
-  REQUIRE(!order.pan_workpiece(sample(Hand::right_raw)));
-  REQUIRE(!order.observe(Witness::exchange, sample(Hand::left_cooked), 3, "T_PAN_S1_2_S0"));
+  REQUIRE(order.pan_workpiece(sample(Hand::right_raw)));
+  REQUIRE(order.observe(Witness::exchange, sample(Hand::left_cooked), 3, "T_PAN_S1_2_S0"));
   // Mixed input still blocks; mixed output (1 listed + 1 packed from PutInInv) is unambiguous.
   inv.mixed_representation[0] = true;
   REQUIRE(maximum(sample(Hand::empty)) == 0);

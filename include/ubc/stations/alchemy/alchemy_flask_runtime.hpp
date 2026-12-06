@@ -262,6 +262,9 @@ inline NativeEvidence verify_native(const ReadOnlyMemory& memory,const NativeCod
       Verification read;
       std::uint32_t target_value=range.address;
       const bool cooling=policy.mode==NativeCodeMode::cooling_predebit;
+      if(functional && !policy.executable_target(range.address)) {
+        result.issue=Issue::native_code;result.failed_address=range.address;return result;
+      }
       if(functional && range.address==0x70d080) {
         std::array<std::uint8_t,234> a{},b{};
         if(!memory.copy(range.address,a.data(),a.size()) || !memory.copy(range.address,b.data(),b.size()))
@@ -270,7 +273,7 @@ inline NativeEvidence verify_native(const ReadOnlyMemory& memory,const NativeCod
         else {
           constexpr std::size_t offset=0x66;
           const auto target=0x70d0ebu+script::detail::u32(a.data()+offset+1);
-          const bool call_ok=a[offset]==0xe8 && (target==0x70f8f0 || policy.executable_target(target));
+          const bool call_ok=a[offset]==0xe8 && policy.executable_target(target);
           if(call_ok) {
             const bool patched=target!=0x70f8f0;
             const std::uint32_t original=0x70f8f0u-0x70d0ebu;
@@ -341,7 +344,7 @@ inline NativeEvidence verify_native(const ReadOnlyMemory& memory,const NativeCod
       const auto& entry=vtable_entries[si];
       std::uint32_t value=0;
       if(!detail::word(memory,entry.address,0,value) ||
-         (value!=entry.target && (!functional || !policy.executable_target(value)))) {
+         (functional ? !policy.executable_target(value) : value!=entry.target)) {
         result.issue=Issue::vtable;result.failed_address=entry.address;return result;
       }
       if(pass && slot_targets[si]!=value) {result.issue=Issue::changed;result.failed_address=entry.address;return result;}

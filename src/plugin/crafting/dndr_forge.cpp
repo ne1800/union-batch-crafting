@@ -48,6 +48,11 @@ bool installed_forge{}, pending{}, locked{}, forward_sent{}, closing{}, passthro
 ULONGLONG deadline{}, last_tick{};
 std::uint64_t ended_frame{};
 unsigned message_depth{};
+struct WitnessRetry {
+  f::Witness event = f::Witness::none;
+  std::uint64_t last_frame = 0;
+  unsigned attempts_left = 0;
+} witness_retry;
 
 template <typename T> Address addr(T* p) noexcept { return reinterpret_cast<Address>(p); }
 bool active() noexcept { return pending || window.opened() || order.active(); }
@@ -75,13 +80,19 @@ f::Stock sample() noexcept {
   const auto stock = ubc::read_packed_inventory<3>(
       memory, hero, stove ? f::stove_items.data() : station->items.data(),
       stove ? f::stove_items.size() : station->items.size(), true, inventory);
-  if (h::begin_hands(memory, hero, hands) != ubc::StationHandReadIssue::none ||
-      !h::verify_hands(memory, hands))
-    return {};
+  const auto hand_issue = h::begin_hands(memory, hero, hands);
+  if (hand_issue != ubc::StationHandReadIssue::none || !h::verify_hands(memory, hands)) {
+    f::Stock missing;
+    missing.unreadable = hand_issue != ubc::StationHandReadIssue::duplicate;
+    return missing;
+  }
   const auto& v = hands.before;
   const auto anchor = ubc::hand_detail::read_object(memory, v.interact_item);
-  return f::stock_from(stock, inventory, f::hand_state(v, anchor, *station), *station,
-                       anchor.object, v.hands.right.object);
+  auto result = f::stock_from(stock, inventory, f::hand_state(v, anchor, *station), *station,
+                              anchor.object, v.hands.right.object);
+  if (anchor.state < 0)
+    result.unreadable = true;
+  return result;
 }
 bool world_ok() noexcept {
   Address game{}, current{}, actor{}, hw{}, mw{};
@@ -166,7 +177,8 @@ const char* profile_issue_for(Address target_mob) noexcept {
       !field(table, 0xd0, method) || method != forge_sites[3].address ||
       !field(table, 0xe0, method) || method != 0x720f40)
     return "forge_vtable_rejected";
-  if (const auto* bad = ubc::crafting_ui::verify_code(memory, forge_profile::routes.data(),
+  const ubc::ReadOnlyMemory code{nullptr, w::copy_engine_code};
+  if (const auto* bad = ubc::crafting_ui::verify_code(code, forge_profile::routes.data(),
                                                       forge_profile::routes.size(), nullptr))
     return bad;
   if (!end_path(target_mob).valid)
@@ -174,10 +186,14 @@ const char* profile_issue_for(Address target_mob) noexcept {
   const auto* b = end_compatibility();
   if (!b || !b->executable_target)
     return "forge_modules_rejected";
+  std::uint32_t entry_target{};
+  if (!xdep::detail::plain_or_entry_hook(memory, forge_profile::put_in_inv, b->executable_target,
+                                         entry_target)
+           .valid)
+    return "forge_put_in_inventory_code";
   for (Address where : {0x721e53u, 0x754805u, 0x74adb6u}) {
     const auto target = branch(where, 0xe8);
-    if (!target ||
-        (target != ubc::zbug_end_compat::original_put_in_inv && !b->executable_target(target)))
+    if (!b->executable_target(target))
       return "forge_storage_path_rejected";
   }
   std::uint64_t nops{};
@@ -185,7 +201,9 @@ const char* profile_issue_for(Address target_mob) noexcept {
   std::array<std::uint8_t, 7> reset{};
   constexpr std::array<std::uint8_t, 7> expected{{0xc7, 0x43, 0x18, 0, 0, 0, 0}};
   if (!read(0x720d85, nops) || nops != UINT64_C(0x9090909090909090) || !stub ||
-      !read(stub, reset) || reset != expected || branch(stub + 7, 0xe8) != 0x74a340 ||
+      !b->executable_target(stub) || !w::readable(reinterpret_cast<void*>(stub), 17, true) ||
+      !b->executable_target(0x74a340) || !b->executable_target(0x7547a0) || !read(stub, reset) ||
+      reset != expected || branch(stub + 7, 0xe8) != 0x74a340 ||
       branch(stub + 12, 0xe9) != 0x7547a0)
     return "forge_item_patch_rejected";
   return bind_input() ? nullptr : "forge_input_device_rejected";
@@ -235,6 +253,12 @@ int __fastcall world_key_toggled(void* device, void*, unsigned short key) {
 }
 bool witness(f::Witness what) noexcept {
   const auto stock = sample();
+  if (stock.unreadable) {
+    witness_retry = {what, frame, ubc::inventory_balance::read_attempts - 1};
+    station_event("balance_read_retry", static_cast<int>(what));
+    stop("order_stopped");
+    return false;
+  }
   obs::Animation animation;
   if (station->kind != f::Station::forge &&
       (what == f::Witness::insert || what == f::Witness::create || what == f::Witness::exchange ||
@@ -255,10 +279,16 @@ bool witness(f::Witness what) noexcept {
     std::snprintf(fields, sizeof(fields), format, stock.input_count, stock.output_count,
                   static_cast<int>(stock.hand));
   }
-  station_event(ok ? "witness" : "balance_rejected", static_cast<int>(what),
-                static_cast<int>(order.completed()), fields);
-  if (!ok)
+  const bool wrong_balance = !ok && !order.witness_balance_matches(what, stock);
+  station_event(ok              ? "witness"
+                : wrong_balance ? "balance_rejected"
+                                : "witness_rejected",
+                static_cast<int>(what), static_cast<int>(order.completed()), fields);
+  if (!ok) {
+    if (wrong_balance)
+      inventory_unpack::interrupted();
     stop("order_stopped");
+  }
   return ok;
 }
 int __fastcall occupancy(void* object, void*, void* npc) {
@@ -269,10 +299,12 @@ int __fastcall occupancy(void* object, void*, void* npc) {
   const auto error = GetLastError();
   // Only these two keyboard/gamepad action branches go on to reserve the item.
   // AI, reachability checks, NPC decisions and the original entry keep their answer.
-  const auto* profile =
-      !actual && own_thread() && !result_guard.unpack_locked() && addr(npc) == observed_hero
-          ? station_profile(addr(object))
-          : nullptr;
+  const auto* profile = !actual && own_thread() && !result_guard.unpack_locked() &&
+                                !result_guard.deferred_inventory().match &&
+                                witness_retry.event == f::Witness::none &&
+                                addr(npc) == observed_hero
+                            ? station_profile(addr(object))
+                            : nullptr;
   if (!profile) {
     SetLastError(error);
     return actual;
@@ -469,6 +501,27 @@ void forge_leave_world() noexcept {
     window.close();
     closing = locked = passthrough = false;
   }
+}
+void forget_forge_balance() noexcept { witness_retry = {}; }
+bool retry_forge_balance(const Context& c) noexcept {
+  if (witness_retry.event == f::Witness::none)
+    return false;
+  if (frame <= witness_retry.last_frame)
+    return true;
+  witness_retry.last_frame = frame;
+  f::Stock stock;
+  stock.unreadable = true;
+  if (c.identity_known && c.hero == hero && c.world == world)
+    stock = sample();
+  if (stock.unreadable && --witness_retry.attempts_left)
+    return true;
+  if (!order.remaining_piece_matches(witness_retry.event, stock)) {
+    station_event(stock.unreadable ? "balance_uncertain" : "balance_rejected",
+                  static_cast<int>(witness_retry.event));
+    inventory_unpack::interrupted();
+  }
+  forget_forge_balance();
+  return false;
 }
 void retry_forge_context_cleanup() noexcept { window.retry_context_cleanup(); }
 void forge_frame() {

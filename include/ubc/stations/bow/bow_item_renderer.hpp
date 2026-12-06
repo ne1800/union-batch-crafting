@@ -111,6 +111,7 @@ inline ForwardEvidence verify_forwarding(const ReadOnlyMemory& memory,const Modu
       for(std::size_t i=0;i<2;++i){
         const auto& engine=native::engine_ranges[15+i];
         std::uint32_t target=engine.address;
+        if(!executable_target(engine.address)){out.verified=false;out.issue=Issue::dispatch;return out;}
         if(!native::detail::plain(memory,engine).verified){
           if(!zbug_end_compat::detail::resolve_entry_hook(memory,engine.address,executable_target,target)){
             out.verified=false;out.issue=Issue::dispatch;return out;

@@ -40,6 +40,8 @@ inline Verification verify(const ReadOnlyMemory& memory,
   const bool functional = binding.executable_target != nullptr;
   const bool forwarded =
       functional ? binding.executable_target(target) : z::detail::cooling_forward(binding, target);
+  if (functional && (!binding.executable_target(body.address) || !forwarded))
+    return {false, Issue::call, call_address};
   if (!original) {
     if (call[0] != 0xe8)
       return {false, Issue::call, call_address};

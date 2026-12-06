@@ -130,10 +130,11 @@ inline constexpr ubc::ReadOnlyMemory memory{
                        : nullptr;
     }};
 
-// All crafting module identities live for the lifetime of the adapter. Their
-// file hashes and base addresses are pinned by acquire(). The observed mapping
-// and the executable protection of a particular target can still change.
+// Enrolled modules retain their loader reference for the adapter lifetime.
+// The optional file hash identifies a tested build. Page protections are live.
 void log_foreign_trampoline(std::uint32_t address, std::uint32_t protect) noexcept;
+
+void log_trampoline_overflow() noexcept;
 
 class CraftingModule : public ubc::windows_probe::LoadedModuleIdentity {
   using Identity = ubc::windows_probe::LoadedModuleIdentity;
@@ -165,7 +166,7 @@ public:
     return PreviewRecording::probe(
         [](std::uintptr_t target, std::uintptr_t) noexcept {
           return Identity::executable_image_target(static_cast<std::uint32_t>(target),
-                                                   log_foreign_trampoline);
+                                                   log_foreign_trampoline, log_trampoline_overflow);
         },
         address, 0, "module.executable_image_target");
   }

@@ -196,8 +196,10 @@ Settlement settle(const Stock& before, std::uint32_t n, Read read, Adjust adjust
                                     "settle.product"};
   for (unsigned i = 0; i < now.size(); ++i)
     checks.equal(fields[i], produced[i], now[i], known);
+  if (!known)
+    return Settlement::uncertain;
   bool payment_entered = false;
-  if (known && now == produced && finish(paid, payment_entered))
+  if (now == produced && finish(paid, payment_entered))
     return Settlement::completed;
 
   // Re-read fresh even after rejected final check. Only reconcile
@@ -251,8 +253,7 @@ inline bool owner_balance_matches(const inventory_balance::Snapshot& before,
   return true;
 }
 
-// Full-inventory settlement: verifies all unrelated listed and packed entries
-// (via digests), hands, and per-type listed+packed splits on every read.
+// Each settlement read verifies the hands and the listed and packed shares of its four recipe items.
 template <class ReadBalance, class Adjust, class Finish>
 Settlement settle(const inventory_balance::Snapshot& before_balance, std::uint32_t n,
                   ReadBalance read_balance, Adjust adjust, Finish finish, Checks& checks) {
@@ -269,20 +270,12 @@ Settlement settle(const inventory_balance::Snapshot& before_balance, std::uint32
     inventory_balance::Snapshot now{};
     if (!read_balance(now))
       return false;
-    const bool other_listed = now.valid &&
-                              now.other_listed_count == before_balance.other_listed_count &&
-                              now.other_listed_digest == before_balance.other_listed_digest;
-    const bool other_packed = now.valid &&
-                              now.other_packed_count == before_balance.other_packed_count &&
-                              now.other_packed_digest == before_balance.other_packed_digest;
     const bool hands_ok =
         now.valid && inventory_balance::same_hands(before_balance.hands, now.hands);
     const bool split_ok = inventory_balance::targets_split_consistent(before_balance, now);
-    checks.flag("settle.other_listed", other_listed);
-    checks.flag("settle.other_packed", other_packed);
     checks.flag("settle.hands", hands_ok);
     checks.flag("settle.packed_split", split_ok);
-    if (!other_listed || !other_packed || !hands_ok || !split_ok)
+    if (!hands_ok || !split_ok)
       return false;
     for (std::size_t i = 0; i < 4; ++i)
       stock[i] = now.targets[i].total;

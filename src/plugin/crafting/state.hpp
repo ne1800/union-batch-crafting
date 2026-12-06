@@ -172,7 +172,6 @@ extern ubc::AnvilRecipeCatalogueReader anvil_catalogue_reader;
 extern ubc::OreRecipeCatalogueReader ore_catalogue_reader;
 extern ubc::station_recipe_snapshot_detail::HandWorkspace result_hands, end_hands;
 extern ubc::PackedInventoryWorkspace result_workspace;
-extern ubc::inventory_balance::Scratch result_balance_scratch;
 extern ubc::inventory_balance::Snapshot bow_order_balance;
 extern ubc::CraftingSession session;
 extern ubc::NativeCraftingUi ui;

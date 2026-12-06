@@ -160,7 +160,8 @@ enum class Stage {
   extra_verified,
   calling_original,
   returned,
-  failed
+  failed,
+  awaiting_balance
 };
 enum class Issue {
   none,
@@ -277,12 +278,18 @@ public:
     }
     return false;
   }
+  bool defer_balance() noexcept {
+    if (status_.blocked || status_.stage != Stage::calling_original)
+      return false;
+    call_ = {};
+    status_.stage = Stage::awaiting_balance;
+    return true;
+  }
   bool admit(const Job& job, const Observation& before) noexcept {
-    // Only a fully completed writer can accept a later order. The
-    // result guard checks end and receipt of the predecessor first.
-    if (status_.stage == Stage::returned && job.id > job_.id &&
-        job.writer_token > job_.writer_token && job.info_token > job_.info_token &&
-        before.serial > last_serial_)
+    // The result guard admits a later job only after the receipt or deferred balance.
+    if ((status_.stage == Stage::returned || status_.stage == Stage::awaiting_balance) &&
+        job.id > job_.id && job.writer_token > job_.writer_token &&
+        job.info_token > job_.info_token && before.serial > last_serial_)
       status_ = {};
     if (status_.stage != Stage::idle || status_.blocked || !valid(job) ||
         !same_job(job, before.job))

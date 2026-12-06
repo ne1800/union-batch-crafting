@@ -56,7 +56,7 @@ inline bool output_route(const ReadOnlyMemory& memory, std::uint32_t game,
   for (unsigned pass = 0; pass < 2; ++pass) {
     if (!native::detail::word(memory, game, 0x28, blocked) || blocked ||
         !native::detail::word(memory, 0x83e174, 0x34, target) ||
-        (target != 0x7800c0 && (!executable_target || !executable_target(target))) ||
+        (executable_target ? !executable_target(target) : target != 0x7800c0) ||
         (pass && target != first))
       return false;
     first = target;

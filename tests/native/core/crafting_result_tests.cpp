@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "ubc/core/crafting_result.hpp"
+#include "../helpers/parser_image.hpp"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -195,6 +196,113 @@ const c::Descriptor& descriptor(c::Station station) {
       return d;
   std::abort();
 }
+void recipe_balance_retries() {
+  using namespace ubc::inventory_balance;
+  static ubc::PackedInventoryWorkspace inventory;
+  static ubc::station_recipe_snapshot_detail::HandWorkspace hands;
+  for (const auto route : {c::Route::bow, c::Route::tobacco}) {
+    const auto recipe = std::find_if(c::recipes.begin(), c::recipes.end(), [route](const auto& d) {
+      return d.route == route && d.completion == c::Completion::end_production;
+    });
+    check(recipe != c::recipes.end(), "full-balance route has a recipe");
+    if (recipe == c::recipes.end())
+      continue;
+    Fixture f(*recipe, 1);
+    ubc::test::Memory image;
+    image.bytes.resize(0x10000);
+    const auto hero = f.request.key.hero;
+    const auto header = hero + ubc::packed_detail::header_offset;
+    image.put(header, hero);
+    image.put(header + 4, 1);
+    image.put(header + 16, 0x5000);
+    image.put(header + 28, 0x3300);
+    image.put(header + 32, 6);
+    std::memcpy(&image.bytes[0x3300], "RING:1", 7);
+    image.put(hero + 0x9b0, 0x4000);
+    image.put(hero + 0x9b4, 2);
+    image.put(hero + 0x9b8, 2);
+    for (unsigned i = 0; i < 2; ++i) {
+      const auto slot = 0x4100u + i * 0x100, name = 0x4400u + i * 0x100;
+      const auto* label = i ? "ZS_RIGHTHAND" : "ZS_LEFTHAND";
+      image.put(0x4000 + 4 * i, slot);
+      image.put(slot + 8, name);
+      image.put(slot + 12, static_cast<std::uint32_t>(std::strlen(label)));
+      std::memcpy(&image.bytes[name], label, std::strlen(label) + 1);
+    }
+    const auto count = recipe->targets.count;
+    auto put_items = [&](bool end) {
+      for (std::size_t i = 0; i <= count; ++i) {
+        const auto node = static_cast<std::uint32_t>(0x5000 + i * 16);
+        const auto item = static_cast<std::uint32_t>(0x6000 + i * 0x400);
+        image.put(node + 4, item);
+        image.put(node + 8, i < count ? node + 16 : 0);
+        const auto amount = i == count ? 100
+                            : end      ? f.ended[i].total
+                                       : f.request.material_snapshot.materials[i].stored;
+        const auto symbol = i == count ? 99999 : recipe->targets[i].symbol;
+        image.put(item + 0x32c, static_cast<std::uint32_t>(amount));
+        image.put(item + 0x330, static_cast<std::uint32_t>(symbol));
+      }
+    };
+    const auto capture = [&] {
+      const auto inv = ubc::read_packed_inventory<target_capacity>(
+          image.memory(), hero, recipe->targets.data, count, true, inventory);
+      namespace hd = ubc::station_recipe_snapshot_detail;
+      if (hd::begin_hands(image.memory(), hero, hands) != ubc::StationHandReadIssue::none ||
+          !hd::verify_hands(image.memory(), hands))
+        return Snapshot{};
+      return ubc::inventory_balance::capture(inv, recipe->targets.data, count, hands.before);
+    };
+    put_items(false);
+    f.binding.inventory_balance = capture();
+    check(f.binding.inventory_balance.valid, "real reader accepts all baseline target kinds");
+    for (unsigned fault = 0; fault < 6; ++fault) {
+      ubc::CraftingResult result;
+      check(result.begin(f.request, f.binding) && f.restore(result),
+            "order binds its recipe stock");
+      auto observation = f.observation(true);
+      check(!result.needs_stock(observation), "waiting for station end needs no inventory read");
+      check(result.end_after(f.witness()) && result.needs_stock(observation),
+            "end enables observation");
+      put_items(true);
+      image.denied.clear();
+      image.bytes[0x3305] = '1';
+      if (fault == 0 || fault == 2)
+        image.deny(0x3300, 7);
+      if (fault == 1 || fault == 3)
+        image.deny(0x4100, 4);
+      if (fault == 4) {
+        image.put(0x6000 + static_cast<std::uint32_t>(count) * 0x400 + 0x32c, 99);
+        image.bytes[0x3305] = '2';
+      }
+      if (fault == 5)
+        image.put(0x6000 + 0x32c, 900);
+      const auto observe = [&] {
+        observation.inventory_balance = capture();
+        observation.hands_known = observation.stock_known = observation.inventory_balance.valid;
+        observation.hands = observation.inventory_balance.hands;
+        return result.observe(observation);
+      };
+      if (fault < 4) {
+        check(observe() == State::waiting && observe() == State::waiting && !result.unpack_locked(),
+              "a single unreadable frame does not consume multiple retries");
+        ++observation.frame;
+        if (fault < 2)
+          image.denied.clear();
+        else {
+          check(observe() == State::waiting, "second unreadable frame permits one more read");
+          ++observation.frame;
+        }
+      }
+      const bool accepted = fault < 2 || fault == 4;
+      check(
+          observe() == (accepted ? State::verified : State::failed) &&
+              result.unpack_locked() == !accepted,
+          "recovered reads and unrelated changes pass; persistent failures and wrong recipe totals lock");
+    }
+  }
+}
+
 void all_routes() {
   for (const auto& d : c::recipes)
     for (const auto n : {1u, 2u, 9u})
@@ -1095,6 +1203,7 @@ void extra_restore_contract() {
 }
 }
 int main() {
+  recipe_balance_retries();
   all_routes();
   invalid_requests();
   observations_and_failure();

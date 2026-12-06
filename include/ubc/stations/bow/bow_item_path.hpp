@@ -499,8 +499,7 @@ public:
       return out;
     }
     out.hands = hands;
-    out.balance = inventory_balance::capture(inventory_, stock, d.targets.data, d.targets.count,
-                                             hands, balance_scratch_);
+    out.balance = inventory_balance::capture(stock, d.targets.data, d.targets.count, hands);
     if (!out.balance.valid) {
       out.issue = Issue::inventory;
       return out;
@@ -516,7 +515,6 @@ private:
   PackedInventoryWorkspace inventory_{};
   hd::HandWorkspace hands_{};
   std::array<detail::Fields, max_packed_inventory_nodes> fields_{};
-  inventory_balance::Scratch balance_scratch_{};
 };
 // Recognition only of own observations; no release from digest equality.
 inline bool same_capture(const Snapshot& early, const Snapshot& late) noexcept {

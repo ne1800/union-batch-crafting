@@ -471,6 +471,7 @@ void* __cdecl execute_original_amount(void* raw) {
     }
   }
   void* value = nullptr;
+  result_guard.inventory_effect_entered();
   effect_executed = true;
   DWORD original_error = incoming_error;
   SetLastError(incoming_error);

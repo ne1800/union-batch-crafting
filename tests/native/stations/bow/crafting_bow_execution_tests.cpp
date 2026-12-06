@@ -29,10 +29,6 @@ ubc::bow_item_runtime::Evidence evidence(const ubc::CraftingRequest& r) {
   e.stock.balance.valid = true;
   e.stock.balance.target_count = r.material_snapshot.target_count;
   e.stock.balance.hands = r.hands;
-  e.stock.balance.other_listed_count = 1;
-  e.stock.balance.other_packed_count = 2;
-  e.stock.balance.other_listed_digest[0] = 0x42;
-  e.stock.balance.other_packed_digest[0] = 0x77;
   for (std::size_t i = 0; i < r.material_snapshot.target_count; ++i) {
     const auto& m = r.material_snapshot.materials[i];
     e.stock.materials[i].symbol = m.symbol;
@@ -278,12 +274,9 @@ int main() {
   ubc::gate_bow_modules(unrelated, false);
   check(unrelated.recipes[c::cool_begin].contract && unrelated.recipes[c::cool_begin].maximum == 7,
         "Bow module gate never changes another family");
-  // Faulty foreign HasItems wrapper with packed bow materials: changing a foreign listed item,
-  // altering packString, leaving spurious packed targets, or corrupting hands fails post-balance
-  // and locks crafting with CraftingResultIssue::inventory_unpack until save load.
+  // HasItems may unpack recipe materials while another plugin changes unrelated inventory.
   {
     static ubc::PackedInventoryWorkspace work{};
-    static ubc::inventory_balance::Scratch scratch{};
     const auto& bow_desc = *c::find(c::recipes[c::bow_begin].id);
     const auto r = request(bow_desc.id, 2);
     auto proof = evidence(r);
@@ -315,12 +308,12 @@ int main() {
           }
       }
       std::memcpy(work.packed_bytes.data(), packed_text.c_str(), packed_text.size() + 1);
-      inv.pack_length = static_cast<std::uint32_t>(packed_text.size());
+      const auto pack_length = static_cast<std::uint32_t>(packed_text.size());
       std::uint32_t pos = 0;
-      while (pos < inv.pack_length) {
+      while (pos < pack_length) {
         ubc::packed_detail::PackEntry entry{};
-        check(ubc::packed_detail::next_entry(work.packed_bytes.data(), inv.pack_length, pos,
-                                             entry) == ubc::PackedInventoryIssue::none,
+        check(ubc::packed_detail::next_entry(work.packed_bytes.data(), pack_length, pos, entry) ==
+                  ubc::PackedInventoryIssue::none,
               "valid synthetic packString entry");
         ++inv.packed_entries;
         for (std::size_t t = 0; t < bow_desc.targets.count; ++t)
@@ -333,8 +326,8 @@ int main() {
       }
       for (std::size_t t = 0; t < bow_desc.targets.count; ++t)
         inv.total[t] = inv.listed[t] + inv.packed[t];
-      return ubc::inventory_balance::capture(work, inv, bow_desc.targets.data,
-                                             bow_desc.targets.count, current_hands, scratch);
+      return ubc::inventory_balance::capture(inv, bow_desc.targets.data, bow_desc.targets.count,
+                                             current_hands);
     };
 
     // Before: all 3 bow inputs stored purely packed, plus foreign listed gold & packed ring/quest.
@@ -402,34 +395,32 @@ int main() {
               !clean_res.unpack_locked(),
           "clean bow order with packed inputs verifies without lock");
 
-    // Faulty HasItems wrapper #1: mutates a foreign listed item (gold 500 -> 499) while all bow
-    // target totals match expected!
-    auto foreign_mutated_listed = clean_listed;
-    foreign_mutated_listed[0].second = 499;
-    const auto bad_foreign =
-        make_balance(foreign_mutated_listed, "RING:1E,ITPO_HEALTH_03:5,QUEST:1", r.hands);
-    check(!ubc::verify_bow_post_balance(proof, bad_foreign),
-          "faulty HasItems mutating foreign listed item fails bow post-balance");
-    ubc::CraftingResult lock_res;
-    check(run_bow_end(bad_foreign, r.hands, lock_res) == ubc::CraftingResultState::failed &&
-              lock_res.issue() == ubc::CraftingResultIssue::inventory_unpack &&
-              lock_res.unpack_locked() && !lock_res.permits_next(),
-          "foreign item mutation locks bow crafting until save load");
-    lock_res.inventory_loaded();
-    check(!lock_res.unpack_locked() && lock_res.permits_next(),
-          "save load unlocks bow unpack lock");
-
-    // Faulty HasItems wrapper #2: mutates packString (drops QUEST:1 or alters ITPO_HEALTH_03 or
-    // strips active marker from RING:1E) while all bow targets match!
-    for (const char* bad_pack : {"RING:1E,ITPO_HEALTH_03:5", "RING:1E,ITPO_HEALTH_03:4,QUEST:1",
-                                 "RING:1,ITPO_HEALTH_03:5,QUEST:1"}) {
-      const auto bad_pack_bal = make_balance(clean_listed, bad_pack, r.hands);
-      check(!ubc::verify_bow_post_balance(proof, bad_pack_bal),
-            "faulty HasItems mutating packString fails bow post-balance");
-      ubc::CraftingResult res;
-      check(run_bow_end(bad_pack_bal, r.hands, res) == ubc::CraftingResultState::failed &&
-                res.issue() == ubc::CraftingResultIssue::inventory_unpack && res.unpack_locked(),
-            "packString mutation locks bow crafting until save load");
+    auto split_material = clean_listed;
+    const auto input_symbol = bow_desc.costs[0].symbol;
+    for (auto& entry : split_material) {
+      if (entry.first == input_symbol && entry.second > 1) {
+        --entry.second;
+        break;
+      }
+    }
+    split_material.emplace_back(input_symbol, 1);
+    const auto split_balance =
+        make_balance(split_material, "QUEST:1,RING:1E,ITPO_HEALTH_03:5", r.hands);
+    ubc::CraftingResult split_result;
+    check(ubc::verify_bow_post_balance(proof, split_balance) &&
+              run_bow_end(split_balance, r.hands, split_result) ==
+                  ubc::CraftingResultState::verified,
+          "split listed material with the correct total passes");
+    auto changed_list = clean_listed;
+    changed_list[0].second = 499;
+    for (const char* pack : {"RING:1E,ITPO_HEALTH_03:5", "RING:1E,ITPO_HEALTH_03:4,QUEST:1",
+                             "RING:1,ITPO_HEALTH_03:5,QUEST:1"}) {
+      const auto balance = make_balance(changed_list, pack, r.hands);
+      ubc::CraftingResult result;
+      check(ubc::verify_bow_post_balance(proof, balance) &&
+                run_bow_end(balance, r.hands, result) == ubc::CraftingResultState::verified &&
+                !result.unpack_locked(),
+            "unrelated listed and packed changes allow the bow order");
     }
 
     // Faulty HasItems wrapper #3: leaves non-empty hand or spurious packed output target.

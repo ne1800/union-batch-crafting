@@ -1124,6 +1124,17 @@ void functional_module_cases() {
               .valid &&
           !patched && target_out == orig_target);
 
+    const auto not_executable = [](std::uint32_t) noexcept { return false; };
+    CHECK(!d::detail::plain_or_entry_hook(m.view(), range, not_executable, target_out).valid);
+    CHECK(!d::detail::functional_patched_call(m.view(), range, call_off, orig_target,
+                                              not_executable, patched, target_out)
+               .valid);
+    m.block(0x12345000u, 4);
+    m.put(0x12345000u, orig_target);
+    CHECK(!d::detail::functional_slot(m.view(), {0x12345000u, orig_target}, not_executable,
+                                      target_out)
+               .valid);
+
     // 2. Patched E8 to executable target with intact body passes.
     m.put(fn + call_off + 1, good_target - (fn + call_off + 5u));
     CHECK(d::detail::functional_patched_call(m.view(), range, call_off, orig_target, accept_loaded,
