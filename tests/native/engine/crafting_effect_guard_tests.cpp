@@ -1838,6 +1838,19 @@ void inventory_unpack_cases(Fixture& f) {
     }
     result_guard = {};
   }
+  check(f.reset(0x8001, 2), "bow order has a dispatched final callback");
+  const auto callback = handoff.enter_callback(dispatched_ticket, f.prepared,
+                                               dispatched_ticket.offer, {true, true, true, 1, 1});
+  check(handoff.callback_return(callback) &&
+            handoff.state() == ubc::CraftingHandoffState::result_pending,
+        "returned bow callback awaits its balance");
+  inventory_unpack::interrupted();
+  Game_LoadBegin_SaveGame();
+  check(result_guard.unpack_locked() && handoff.active(),
+        "a balance error stays locked during load");
+  Game_LoadEnd_SaveGame();
+  check(result_guard.permits_next() && !handoff.active(),
+        "loading after a bow discrepancy also retires the interrupted handoff");
   check(f.reset(0x2001) && f.native_phase(), "verified subsequent saw order is available");
   const auto request = handoff.request();
   const ubc::CraftingResultBinding binding{

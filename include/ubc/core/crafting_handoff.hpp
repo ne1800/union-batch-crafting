@@ -590,7 +590,8 @@ enum class CraftingHandoffIssue {
   offer,
   caller,
   reentry,
-  counter
+  counter,
+  unverified_result
 };
 enum class CraftingHandoffDecision { ordinary, block, execute };
 struct CraftingHandoffOffer {
@@ -936,8 +937,9 @@ public:
     cancelled_ = true;
     if (issue_ == CraftingHandoffIssue::none)
       issue_ = issue;
-    if (state_ == CraftingHandoffState::result_pending)
-      return; // Already started effect needs result check.
+    if (state_ == CraftingHandoffState::result_pending &&
+        issue != CraftingHandoffIssue::unverified_result)
+      return; // An external interruption cannot retire an unfinished result check.
     if (state_ == CraftingHandoffState::dispatched || state_ == CraftingHandoffState::executing ||
         state_ == CraftingHandoffState::awaiting_collection ||
         state_ == CraftingHandoffState::quarantined || callback_active_)

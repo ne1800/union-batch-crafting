@@ -7,7 +7,7 @@
 #include "ubc/stations/station_recipe_result.hpp"
 
 namespace ubc {
-enum class CraftingResultState { idle, waiting, verified, failed };
+enum class CraftingResultState { idle, waiting, verified, failed, cancelled };
 enum class CraftingResultIssue {
   none,
   contract,
@@ -234,7 +234,8 @@ public:
     end_frame_ = v.frame;
     return true;
   }
-  CraftingResultState observe(const CraftingResultObservation& v) noexcept {
+  CraftingResultState observe(const CraftingResultObservation& v,
+                              bool final_balance = false) noexcept {
     if (state_ != CraftingResultState::waiting || v.generation < binding_.generation)
       return state_;
     if (v.generation != binding_.generation)
@@ -248,8 +249,8 @@ public:
       return fail(CraftingResultIssue::context);
     if (v.production_known && v.production && v.production != production_)
       return fail(CraftingResultIssue::context);
-    if (!v.identity_known || !v.station_known || !v.production_known || !has_end_ ||
-        v.frame <= end_frame_ || v.station || v.production)
+    if (!v.identity_known || !v.station_known || !v.production_known ||
+        (!has_end_ && !final_balance) || v.frame <= end_frame_ || v.station || v.production)
       return state_;
     if (v.stock_known && !matching_stock(v.items))
       return fail(CraftingResultIssue::stock);
@@ -320,7 +321,7 @@ private:
 // re-proven by this quantity reconstruction. All values are copied.
 // Views must only refer to own valid objects for the respective call.
 //
-// Error lock, generation, and frame boundary apply across ALL routes.
+// Generation and frame boundaries apply across all routes. An abandoned recipe has no receipt.
 // N1 also requires restored(true). Success follows only a later
 // full observation frame. receipt is the global job generation.
 class CraftingResult {
@@ -476,7 +477,6 @@ private:
     production_ = crafting_result_detail::production(*d);
     last_frame_ = binding.start_frame;
     end_frame_ = 0;
-    inventory_effect_pending_ = false;
     unreadable_frames_ = 0;
     last_unreadable_frame_ = 0;
     has_end_ = restore_verified_ = false;
@@ -602,6 +602,7 @@ public:
         expected.target_count > deferred_.targets.size())
       return false;
     *this = {};
+    request_.key = key;
     std::copy_n(targets, expected.target_count, deferred_.targets.begin());
     deferred_.expected = expected;
     deferred_.world = key.world;
@@ -624,19 +625,28 @@ public:
     if (!settled)
       fail(CraftingResultIssue::inventory_unpack);
   }
-  bool needs_stock(const CraftingResultObservation& value) const noexcept {
-    return !binding_.inventory_balance.valid ||
-           (has_end_ && value.stable_boundary_verified && value.frame > end_frame_ &&
-            value.identity_known && value.station_known && !value.station &&
-            value.production_known && !value.production);
+  bool needs_stock(const CraftingResultObservation& value, bool at_timeout = false) const noexcept {
+    if (!has_inventory_balance())
+      return true;
+    return (has_end_ || at_timeout) && (!at_timeout || restore_verified_) &&
+           value.stable_boundary_verified &&
+           value.frame > (has_end_ ? end_frame_ : binding_.start_frame) && value.identity_known &&
+           value.world == binding_.world && value.hero == binding_.hero && value.station_known &&
+           !value.station && value.production_known && !value.production;
   }
   bool has_inventory_balance() const noexcept { return binding_.inventory_balance.valid; }
-  void inventory_effect_entered() noexcept {
-    inventory_effect_pending_ = has_inventory_balance();
-    if (inventory_effect_pending_ && state_ == CraftingResultState::failed)
-      unpack_locked_ = true;
+
+  // At the deadline a restored recipe can settle from an idle station and its actual final stock,
+  // even when the end hook was missed. A paused or unreadable order simply expires.
+  CraftingResultState observe(const CraftingResultObservation& value,
+                              bool at_timeout = false) noexcept {
+    observe_frame(value, at_timeout);
+    return at_timeout && value.generation == binding_.generation ? timeout() : state_;
   }
-  CraftingResultState observe(const CraftingResultObservation& value) noexcept {
+
+private:
+  CraftingResultState observe_frame(const CraftingResultObservation& value,
+                                    bool at_timeout) noexcept {
     if (state_ != CraftingResultState::waiting || value.generation < binding_.generation)
       return state_;
     if (value.generation != binding_.generation)
@@ -651,8 +661,11 @@ public:
       return fail(CraftingResultIssue::context);
     if (value.production_known && value.production && value.production != production_)
       return fail(CraftingResultIssue::context);
-    if (has_inventory_balance() && needs_stock(value)) {
+    const bool read_balance = has_inventory_balance() && needs_stock(value, at_timeout);
+    if (read_balance) {
       if (!value.stock_known || !value.hands_known || !value.inventory_balance.valid) {
+        if (at_timeout)
+          return state_;
         if (value.frame != last_unreadable_frame_) {
           last_unreadable_frame_ = value.frame;
           ++unreadable_frames_;
@@ -725,7 +738,7 @@ public:
       verified = state == StationRecipeResultState::verified;
     } else if (crafting_result_detail::separate_ended_route(route_)) {
       auto next = ended_;
-      const auto state = next.observe(value);
+      const auto state = next.observe(value, at_timeout && read_balance);
       if (state == CraftingResultState::failed)
         return fail(next.issue());
       // A still-missing spirit end receipt must not prematurely
@@ -757,37 +770,40 @@ public:
       if (route_ == crafting_catalog::Route::grind &&
           (!destroy_verified_ || !skill_verified_ || !(value.grind == grind_expected_)))
         return state_;
-      if (!copy_success(value))
+      if (!copy_success(value, has_end_ || (at_timeout && read_balance)))
         return fail(CraftingResultIssue::stock);
-      inventory_effect_pending_ = false;
       state_ = CraftingResultState::verified;
     }
     return state_;
   }
-  CraftingResultState timeout(std::uint64_t frame = 0) noexcept {
-    if (frame && unreadable_frames_ && last_unreadable_frame_ == frame)
-      return state_;
-    return state_ == CraftingResultState::waiting
-               ? fail(has_inventory_balance() ? CraftingResultIssue::inventory_unpack
-                                              : CraftingResultIssue::timeout)
-               : state_;
+
+public:
+  CraftingResultState timeout() noexcept {
+    return state_ == CraftingResultState::waiting ? fail(CraftingResultIssue::timeout) : state_;
   }
   CraftingResultState fail(CraftingResultIssue issue) noexcept {
-    if (deferred_.match) {
-      deferred_ = {};
-      unpack_locked_ = true;
-    }
-    if (inventory_effect_pending_)
-      unpack_locked_ = true;
+    const bool cancel_order =
+        deferred_.match || (has_inventory_balance() && (issue == CraftingResultIssue::timeout ||
+                                                        issue == CraftingResultIssue::context ||
+                                                        issue == CraftingResultIssue::restore));
+    deferred_ = {};
     if (issue == CraftingResultIssue::inventory_unpack)
       unpack_locked_ = true;
     else if (issue_ == CraftingResultIssue::inventory_unpack)
       issue_ = issue == CraftingResultIssue::none ? CraftingResultIssue::contract : issue;
     if (state_ != CraftingResultState::failed) {
       issue_ = issue == CraftingResultIssue::none ? CraftingResultIssue::contract : issue;
-      state_ = CraftingResultState::failed;
       success_ = {};
       restore_verified_ = false;
+      if (cancel_order && !unpack_locked_) {
+        // A later generation may start after this order has been abandoned.
+        base_ = {};
+        station_ = {};
+        ended_ = {};
+        state_ = CraftingResultState::cancelled;
+        return state_;
+      }
+      state_ = CraftingResultState::failed;
       base_.fail(RecipeResultIssue::contract);
       station_.fail(StationRecipeResultIssue::contract);
       ended_.fail(CraftingResultIssue::contract);
@@ -799,13 +815,16 @@ public:
   bool unpack_locked() const noexcept { return unpack_locked_; }
   void inventory_loaded() noexcept {
     deferred_ = {};
-    inventory_effect_pending_ = unpack_locked_ = false;
+    unpack_locked_ = false;
     if (issue_ == CraftingResultIssue::inventory_unpack)
       *this = {};
   }
+  bool cancelled_order(const CraftingKey& key) const noexcept {
+    return state_ == CraftingResultState::cancelled && request_.key == key;
+  }
   bool permits_next() const noexcept {
     return !deferred_.match &&
-           (state_ == CraftingResultState::idle ||
+           (state_ == CraftingResultState::idle || state_ == CraftingResultState::cancelled ||
             (state_ == CraftingResultState::verified &&
              (!success_.quantity_receipt_required || success_.quantity_receipt_verified)));
   }
@@ -899,7 +918,7 @@ private:
       return CraftingResultIssue::contract;
     }
   }
-  bool copy_success(const CraftingResultObservation& value) noexcept {
+  bool copy_success(const CraftingResultObservation& value, bool ended) noexcept {
     const auto* d = crafting_catalog::find(request_.id);
     if (!d || !value.stock_known || !value.items.data || value.items.count != d->targets.count)
       return false;
@@ -912,7 +931,7 @@ private:
     out.quantity = request_.quantity;
     out.quantity_receipt_required =
         crafting_quantity_receipt_required(request_.id, request_.quantity);
-    out.terminal = has_end_ ? CraftingResultTerminal::ended : CraftingResultTerminal::ready;
+    out.terminal = ended ? CraftingResultTerminal::ended : CraftingResultTerminal::ready;
     const auto& selected = request_.material_snapshot;
     out.branch_known = selected.branch_known;
     out.branch_value = selected.branch_value;
@@ -959,7 +978,7 @@ private:
   StationRecipeResult<crafting_catalog::target_capacity> station_;
   crafting_result_detail::EndedGuard ended_;
   CraftingResultState state_ = CraftingResultState::idle;
-  bool inventory_effect_pending_ = false, unpack_locked_ = false;
+  bool unpack_locked_ = false;
   inventory_balance::DeferredRead deferred_{};
   unsigned unreadable_frames_ = 0;
   std::uint64_t last_unreadable_frame_ = 0;

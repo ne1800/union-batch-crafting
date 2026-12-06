@@ -201,7 +201,8 @@ void drive_handoff(const Context& c, const ubc::CraftingHandoffObservation* init
                    ubc::CraftingPreviewCache* restored_reads) noexcept {
   if (!handoff.active())
     return;
-  const auto current = initial ? *initial : observation(c, true);
+  const bool needs_materials = handoff.state() != ubc::CraftingHandoffState::result_pending;
+  const auto current = initial ? *initial : observation(c, true, needs_materials);
   if (GetTickCount64() - handoff_started > 30000)
     handoff.cancel(ubc::CraftingHandoffIssue::timeout);
   handoff.observe(current);
@@ -548,8 +549,10 @@ void observe_result(const Context& c) noexcept {
   value.selection_done = c.dialog.done;
   value.collection_known = c.valid && complete_collection(c);
   value.collection = rows.generation;
+  const auto elapsed = GetTickCount64() - result_started;
+  const bool at_timeout = elapsed > 30000;
   std::array<ubc::RecipeResultItem, cat::target_capacity> items{};
-  if (recipe && result_guard.needs_stock(value) && c.identity_known &&
+  if (recipe && result_guard.needs_stock(value, at_timeout) && c.identity_known &&
       c.world == request.key.world && c.hero == request.key.hero) {
     const auto inventory = ubc::read_packed_inventory<cat::target_capacity>(
         memory, c.hero, recipe->targets.data, recipe->targets.count, true, result_workspace);
@@ -591,10 +594,9 @@ void observe_result(const Context& c) noexcept {
   }
   if ((!extra_job || (recipe && extra_result_complete(c, *recipe))) &&
       (!spirit_job || (recipe && spirit_result_complete(c, *recipe, value))))
-    result_guard.observe(value);
-  const auto elapsed = GetTickCount64() - result_started;
-  if (elapsed > 30000)
-    result_guard.timeout(frame);
+    result_guard.observe(value, at_timeout);
+  else if (at_timeout)
+    result_guard.timeout();
   if (result_guard.state() == ubc::CraftingResultState::verified) {
     handoff.acknowledge_result(true);
     for (std::size_t i = 0; i < value.items.count; ++i)

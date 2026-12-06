@@ -641,6 +641,8 @@ void inventory_loaded() noexcept {
   unpack_notice = {};
   unpack_notice_started = false;
   if (result_guard.unpack_locked() || result_guard.deferred_inventory().match) {
+    if (handoff.state() == ubc::CraftingHandoffState::result_pending)
+      handoff.cancel(ubc::CraftingHandoffIssue::unverified_result);
     result_guard.inventory_loaded();
     tobacco_owner = {};
     InterlockedExchange(&tobacco_unpaid_page, 0);
@@ -893,10 +895,14 @@ static bool observe_script_notice(std::uint32_t game, bool& pending) noexcept {
 static bool retry_inventory_balance(const Context& c) noexcept {
   const auto& pending = result_guard.deferred_inventory();
   if (pending.due(frame)) {
-    const auto stock = c.identity_known && c.world == pending.world && c.hero == pending.hero
-                           ? pending.read(live_memory, result_workspace, result_hands)
-                           : ubc::inventory_balance::Snapshot{};
-    result_guard.observe_deferred_inventory(frame, stock);
+    if (c.identity_known && (c.world != pending.world || c.hero != pending.hero)) {
+      result_guard.fail(ubc::CraftingResultIssue::context);
+    } else {
+      const auto stock = c.identity_known
+                             ? pending.read(live_memory, result_workspace, result_hands)
+                             : ubc::inventory_balance::Snapshot{};
+      result_guard.observe_deferred_inventory(frame, stock);
+    }
   }
   return result_guard.deferred_inventory().match != nullptr;
 }
@@ -971,6 +977,11 @@ static void run_crafting_frame() {
       maybe_install_ammo(c);
     }
     observe_result(c);
+    if (handoff.state() == ubc::CraftingHandoffState::result_pending &&
+        result_guard.cancelled_order(handoff.request().key)) {
+      handoff.cancel(ubc::CraftingHandoffIssue::unverified_result);
+      event("amount_result_failed", static_cast<int>(result_guard.issue()));
+    }
     observe_ammo_frame_health();
     if (success_pending && ammo_job && !ammo_notice_ready && ammo::healthy()) {
       const auto notice = ammo::take_notice();

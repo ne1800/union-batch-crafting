@@ -738,27 +738,30 @@ void faulty_hasitems_balance_cases() {
                                                    {9999, 500}},
                                                   "RING:1E", lab_hands);
   REQUIRE(t::owner_balance_matches(owner_before, owner_changed_pack));
-  for (unsigned fault = 0; fault < 4; ++fault) {
-    ubc::CraftingResult guard;
-    REQUIRE(guard.defer_inventory({}, 10, owner_targets.data(), owner_before,
+  ubc::CraftingResult pending;
+  REQUIRE(pending.defer_inventory({}, 10, owner_targets.data(), owner_before,
                                   t::owner_balance_matches));
-    guard.observe_deferred_inventory(10, {});
-    guard.observe_deferred_inventory(11, {});
-    guard.observe_deferred_inventory(11, {});
-    REQUIRE(!guard.unpack_locked() && !guard.permits_next());
-    auto after = owner_changed_pack;
-    if (fault == 1) {
-      --after.targets[0].listed;
-      --after.targets[0].total;
-    }
-    if (fault == 2)
-      after = {};
-    if (fault == 3)
-      guard.fail(ubc::CraftingResultIssue::restore);
+  pending.observe_deferred_inventory(10, {});
+  pending.observe_deferred_inventory(11, {});
+  pending.observe_deferred_inventory(11, {});
+  REQUIRE(!pending.unpack_locked() && !pending.permits_next());
+  auto recovered = pending;
+  recovered.observe_deferred_inventory(12, owner_changed_pack);
+  REQUIRE(!recovered.unpack_locked() && recovered.permits_next());
+  auto mismatch = owner_changed_pack;
+  --mismatch.targets[0].listed;
+  --mismatch.targets[0].total;
+  for (const auto& after : {mismatch, ubc::inventory_balance::Snapshot{}}) {
+    auto guard = pending;
     guard.observe_deferred_inventory(12, after);
-    REQUIRE(guard.unpack_locked() == (fault != 0) && guard.permits_next() == (fault == 0));
-    if (fault == 3)
-      REQUIRE(guard.issue() == ubc::CraftingResultIssue::restore);
+    REQUIRE(guard.unpack_locked() && !guard.permits_next());
+  }
+  for (const auto issue : {ubc::CraftingResultIssue::restore, ubc::CraftingResultIssue::context,
+                           ubc::CraftingResultIssue::timeout}) {
+    auto guard = pending;
+    guard.fail(issue);
+    guard.observe_deferred_inventory(12, {});
+    REQUIRE(guard.issue() == issue && !guard.unpack_locked() && guard.permits_next());
   }
 }
 }

@@ -256,6 +256,69 @@ void recipe_balance_retries() {
     put_items(false);
     f.binding.inventory_balance = capture();
     check(f.binding.inventory_balance.valid, "real reader accepts all baseline target kinds");
+    for (const auto issue : {Issue::timeout, Issue::context, Issue::restore}) {
+      ubc::CraftingResult result;
+      check(result.begin(f.request, f.binding) && f.restore(result), "bound order starts");
+      if (issue == Issue::timeout)
+        result.timeout();
+      else
+        result.fail(issue);
+      ubc::CraftingResultSuccess receipt;
+      check(result.issue() == issue && !result.unpack_locked() && result.permits_next() &&
+                !result.success(receipt),
+            "timeout, context or restore ends the bound order without locking the next order");
+      auto next = f.request;
+      next.material_snapshot.generation = ++next.key.generation;
+      auto binding = f.binding;
+      binding.generation = next.key.generation;
+      ++binding.start_frame;
+      check(result.begin(next, binding), "a new bound order starts after a single order failure");
+    }
+    enum class Deadline {
+      matched,
+      mismatch,
+      unreadable,
+      still_working,
+      context_missing,
+      not_restored
+    };
+    for (const auto scenario :
+         {Deadline::matched, Deadline::mismatch, Deadline::unreadable, Deadline::still_working,
+          Deadline::context_missing, Deadline::not_restored}) {
+      ubc::CraftingResult result;
+      check(result.begin(f.request, f.binding) &&
+                (scenario == Deadline::not_restored || f.restore(result)),
+            "deadline binds the order");
+      // The end hook was never observed. The wall clock can expire during a pause.
+      auto observation = f.observation(scenario != Deadline::still_working);
+      observation.identity_known = scenario != Deadline::context_missing;
+      const bool can_read = scenario == Deadline::matched || scenario == Deadline::mismatch ||
+                            scenario == Deadline::unreadable;
+      check(!result.needs_stock(observation) && result.needs_stock(observation, true) == can_read,
+            "a deadline requests one final read only in a known, finished context");
+      put_items(true);
+      image.denied.clear();
+      if (scenario == Deadline::mismatch)
+        image.put(0x6000 + 0x32c, 900);
+      if (scenario == Deadline::unreadable)
+        image.deny(0x3300, 7);
+      observation.inventory_balance = can_read ? capture() : Snapshot{};
+      observation.stock_known = observation.hands_known = observation.inventory_balance.valid;
+      observation.hands = observation.inventory_balance.hands;
+      result.observe(observation, true);
+      ubc::CraftingResultSuccess receipt;
+      check(result.success(receipt) == (scenario == Deadline::matched) &&
+                result.unpack_locked() == (scenario == Deadline::mismatch),
+            "only a proved deadline balance grants a receipt or locks a mismatch");
+      if (scenario == Deadline::matched)
+        check(receipt.terminal == ubc::CraftingResultTerminal::ended && receipt.restore_verified,
+              "the fallback receipt describes a completed, restored order");
+      else if (scenario != Deadline::mismatch)
+        check(result.issue() == Issue::timeout && result.cancelled_order(f.request.key) &&
+                  result.permits_next(),
+              "inconclusive deadline ends only the current order");
+    }
+    image.denied.clear();
     for (unsigned fault = 0; fault < 6; ++fault) {
       ubc::CraftingResult result;
       check(result.begin(f.request, f.binding) && f.restore(result),

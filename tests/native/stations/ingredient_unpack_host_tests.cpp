@@ -2292,39 +2292,49 @@ void test_dndr_forge_profile_issue_unknown(const Files& files) {
     CHECK(ubc_native::result_guard.permits_next(), "loading clears animation inventory lock");
   }
 
-  for (const bool recovers : {true, false}) {
-    WorldFixture wf(files, true, plain_forge, false, cat::Station::forge);
-    wf.set_inventory({{ubc_native::f::cold, 2, 1, ubc::mixed_hotsteel::item_multi}}, "OTHER:1");
-    wf.activate();
-    ubc_native::station = &ubc_native::f::smithy;
-    ubc_native::hero = WorldFixture::hero;
-    ubc_native::world = WorldFixture::world;
-    ubc_native::Context c;
-    c.hero = ubc_native::hero;
-    c.world = ubc_native::world;
-    c.identity_known = true;
-    ubc_native::order = {};
-    auto stock = ubc_native::sample();
-    CHECK(ubc_native::order.open(stock, 1) && ubc_native::order.start(stock),
-          "animation balance retry starts with known material");
-    wf.image.put(WorldFixture::hero + 0x724, 0xffff0000u);
-    CHECK(!ubc_native::witness(ubc_native::f::Witness::reservation) &&
-              ubc_native::retry_forge_balance(c) && !ubc_native::result_guard.unpack_locked(),
-          "unreadable witness pauses the batch without locking after one sample");
-    ++ubc_native::frame;
-    CHECK(ubc_native::retry_forge_balance(c) && ubc_native::retry_forge_balance(c) &&
-              !ubc_native::result_guard.unpack_locked(),
-          "one read per distinct frame");
-    if (recovers)
-      wf.set_inventory({{ubc_native::f::cold, 1, 1, ubc::mixed_hotsteel::item_multi},
-                        {ubc_native::f::hot, 1, 1, ubc::mixed_hotsteel::item_multi}},
-                       "OTHER:2");
-    ++ubc_native::frame;
-    CHECK(!ubc_native::retry_forge_balance(c) &&
+  for (const bool transition : {false, true})
+    for (const bool recovers : {true, false}) {
+      WorldFixture wf(files, true, plain_forge, false, cat::Station::forge);
+      wf.set_inventory({{ubc_native::f::cold, 2, 1, ubc::mixed_hotsteel::item_multi}}, "OTHER:1");
+      wf.activate();
+      ubc_native::station = &ubc_native::f::smithy;
+      ubc_native::hero = WorldFixture::hero;
+      ubc_native::world = WorldFixture::world;
+      ubc_native::Context c;
+      c.hero = ubc_native::hero;
+      c.world = ubc_native::world;
+      c.identity_known = true;
+      ubc_native::order = {};
+      auto stock = ubc_native::sample();
+      CHECK(ubc_native::order.open(stock, 1) && ubc_native::order.start(stock),
+            "animation balance retry starts with known material");
+      wf.image.put(WorldFixture::hero + 0x724, 0xffff0000u);
+      CHECK(!ubc_native::witness(ubc_native::f::Witness::reservation) &&
+                ubc_native::retry_forge_balance(c) && !ubc_native::result_guard.unpack_locked(),
+            "unreadable witness pauses the batch without locking after one sample");
+      if (transition) {
+        // The material left storage; the handoff and product have not appeared yet.
+        wf.set_inventory({{ubc_native::f::cold, 1, 1, ubc::mixed_hotsteel::item_multi}}, "OTHER:1");
+        const auto interim = ubc_native::sample();
+        CHECK(interim.unambiguous && !ubc_native::order.remaining_piece_matches(
+                                         ubc_native::f::Witness::reservation, interim),
+              "intermediate stock is readable and not yet the expected result");
+      }
+      ++ubc_native::frame;
+      CHECK(ubc_native::retry_forge_balance(c) && ubc_native::retry_forge_balance(c) &&
+                !ubc_native::result_guard.unpack_locked(),
+            "a transitional or unreadable sample gets the remaining frame");
+      if (recovers)
+        wf.set_inventory({{ubc_native::f::cold, 1, 1, ubc::mixed_hotsteel::item_multi},
+                          {ubc_native::f::hot, 1, 1, ubc::mixed_hotsteel::item_multi}},
+                         "OTHER:2");
+      ++ubc_native::frame;
+      CHECK(
+          !ubc_native::retry_forge_balance(c) &&
               ubc_native::result_guard.unpack_locked() != recovers,
-          "completed native piece clears uncertainty and persistent read failure locks until load");
-    ubc_native::result_guard.inventory_loaded();
-  }
+          "completed piece recovers; a persistent missing or mismatched balance locks until load");
+      ubc_native::result_guard.inventory_loaded();
+    }
   // 1. Unknown ZBUGFIXES.DLL (new size) + unknown shw32.dll (new hash), all 3 storage calls patched.
   {
     const ModuleConfig unknown_forge{
