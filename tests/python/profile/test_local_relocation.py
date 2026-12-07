@@ -582,8 +582,8 @@ class EditionRelocationTest(unittest.TestCase):
                 compile_tool("relocation_probe.cpp", work / "probe"),
             )
 
-            total = 21
-            callbacks = 12
+            total = 25
+            callbacks = 16
 
             def check(label, active):
                 result = campaign.relocate(campaign.dat, label, player=True)

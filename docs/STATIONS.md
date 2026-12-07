@@ -119,7 +119,9 @@ The campfire also offers the original 1/5/10/all choices for ordinary meat. Choo
 
 ## Refined tobacco
 
-Choose honey, swampweed or mushroom tobacco at the alchemy table. Each portion costs one apple tobacco and one laboratory flask. One honey, swampweed or mushroom is sufficient for the entire order. Cancelling the mod menu before Craft preserves stock. Multiple portions require safe removal of the extra apple tobacco and flasks from storage. The three profiles passed the in-game comparison in 0.0.52. In the original dialogue, choosing BACK after opening the variety selector consumes one apple tobacco.
+**Marcello L’Hiver.** Choose honey, swampweed or mushroom tobacco at the alchemy table. Each portion costs one apple tobacco and one laboratory flask. One honey, swampweed or mushroom is sufficient for the entire order. Cancelling the mod menu before Craft preserves stock. Multiple portions require safe removal of the extra apple tobacco and flasks from storage. The three profiles passed the in-game comparison in 0.0.52. In the original dialogue, choosing BACK after opening the variety selector consumes one apple tobacco.
+
+**German L’Hiver Edition 1.3.** Honey, swampweed, mushroom and double apple tobacco each use one apple tobacco, one laboratory flask and one flavouring per portion. Three portions of honey tobacco use three units of honey. The quantity menu counts the flask already in the hero’s hand. If the table opens its original dialogue while the flasks are packed, leave the table, open your inventory and return.
 
 <a id="cooling"></a>
 

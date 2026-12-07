@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-#include "ubc/catalogs/edition_alchemy_profile.hpp"
+#include "ubc/catalogs/crafting_catalog.hpp"
+#include "ubc/stations/alchemy/dndr_alchemy.hpp"
 #include "ubc/engine/runtime_script.hpp"
 #include <array>
 #include <cstddef>
@@ -828,6 +829,27 @@ void test_diagnostic_layout_and_limits() {
   }
 }
 
+void test_edition_potion_learning() {
+  Fixture f;
+  constexpr std::uint32_t values = 0x18000;
+  f.image.put(symbol_address(8) + 0x18, values);
+  for (unsigned learned = 0; learned < 6; ++learned) {
+    for (unsigned tier = 0; tier < 6; ++tier)
+      f.image.put(values + 4 * tier, learned == tier);
+    for (unsigned tier = 0; tier < 6; ++tier) {
+      const auto* recipe = ubc::crafting_catalog::find(0x20001 + tier)->dndr_recipe;
+      const auto value =
+          ubc::dndr::recipe_knowledge(*recipe, [&](unsigned symbol, unsigned element) {
+            if (symbol != 1445)
+              return rs::SymbolInt{};
+            return rs::symbol_int_element(f.image.memory(), parser, 8, element, f.expected);
+          });
+      require(value.valid && (value.value == 1) == (learned == tier),
+              "each Edition potion reads only its own learned tier");
+    }
+  }
+}
+
 void test_array_values_and_local_contract() {
   Fixture f;
   constexpr std::uint32_t values = 0x18000;
@@ -934,6 +956,7 @@ int main() {
   test_diagnostic_contract_groups();
   test_diagnostic_layout_and_limits();
   test_array_values_and_local_contract();
+  test_edition_potion_learning();
   std::printf("Runtime-Skript: %u checks, %u failures\n", checks, failures);
   return failures ? 1 : 0;
 }

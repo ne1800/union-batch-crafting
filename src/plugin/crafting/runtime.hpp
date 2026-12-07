@@ -47,6 +47,7 @@ struct NativeAmountContext {
 void capture_dndr(Capture&, const Context&, bool) noexcept;
 void* run_dndr_amount(bc::WriterScope&, const ubc::AmountMemory&, const NativeAmountContext&,
                       const ubc::dndr::Recipe&, ubc::AmountOutcome&);
+bool guarded_vm_call(const bc::WriterScope&, void*&) noexcept;
 void* __cdecl execute_original_amount(void*);
 // The full copy of 4096 objects persists. Exactly one reader holds it
 // until its projection finishes. Reentry must not replace this storage.

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "ubc/stations/alchemy/edition_mixture.hpp"
 #include "ubc/core/crafting_handoff.hpp"
 #include "ubc/core/crafting_session.hpp"
 #include "ubc/core/crafting_result.hpp"
@@ -192,7 +193,113 @@ static bool edition_lab_recipes() {
   return true;
 }
 
+static bool edition_mixture_plans() {
+  constexpr int additives[]{8035, 8569, 8589, 7996};
+  constexpr int products[]{8528, 8529, 8526, 8527};
+  for (unsigned i = 0; i < 4; ++i) {
+    const auto* entry = crafting_catalog::find(0x2b001 + i);
+    if (!entry || entry->costs.count != 3 || entry->outputs.count != 1 ||
+        crafting_catalog::units(entry->costs, 8525) != 1 ||
+        crafting_catalog::units(entry->costs, 8434) != 1 ||
+        crafting_catalog::units(entry->costs, additives[i]) != 1 ||
+        crafting_catalog::units(entry->outputs, products[i]) != 1)
+      return false;
+    for (unsigned flag : {0u, 12448u, 12467u, 12544u}) {
+      const auto plan = make_crafting_plan({CraftingPageKind::edition_alchemy, flag}, entry->id, 3);
+      if (!plan.valid() ||
+          plan.count != (flag == 12544 ? 2u
+                         : flag        ? 4u
+                                       : 3u) ||
+          plan.steps[plan.count - 2].function_symbol != 12559 ||
+          plan.effect()->invocation != recipe_catalog::Invocation::choice ||
+          plan.effect()->owner_instance != 12557 ||
+          plan.effect()->function_symbol != static_cast<int>(12561 + i))
+        return false;
+    }
+    if (make_crafting_plan({CraftingPageKind::dndr_alchemy, 10120}, entry->id, 2).valid())
+      return false;
+  }
+  return true;
+}
+
+static bool edition_mixture_settlement() {
+  namespace mix = ubc::edition::mixture;
+  const mix::Stock original{7, 4, 1, 5};
+  // Exercise native zero/partial debits, partial or failed creation, a failed
+  // refund, an unreadable hand, and an unrelated mutation during settlement.
+  for (int scenario = 0; scenario < 8; ++scenario) {
+    auto inv = original;
+    bool created = false;
+    const auto result = mix::settle(
+        original, 2,
+        [&]() {
+          if (scenario != 1) {
+            inv[2] -= 1;
+            inv[0] -= scenario == 2 || scenario == 5 ? 1 : 2;
+            if (scenario != 2 && scenario != 5)
+              inv[1] -= 2;
+          }
+          if (scenario == 7)
+            ++inv[1];
+          return true;
+        },
+        [&](unsigned target, unsigned count, bool add) {
+          if (target == 3 && add)
+            created = true;
+          if (scenario == 5 && add)
+            return false;
+          const auto actual = scenario == 3 && target == 3 && add ? 1 : static_cast<int>(count);
+          inv[target] += add ? actual : -actual;
+          return !(scenario == 4 && target == 3 && add);
+        },
+        [&](mix::Stock& observed) {
+          observed = inv;
+          return scenario != 6;
+        });
+    if (scenario == 0) {
+      if (result != mix::Settlement::produced || inv != mix::Stock{5, 2, 0, 7})
+        return false;
+    } else if (scenario == 5 || scenario == 6) {
+      if (result != mix::Settlement::uncertain || created)
+        return false;
+    } else if (scenario == 7) {
+      if (result != mix::Settlement::unchanged || created || inv != original)
+        return false;
+    } else if (result != mix::Settlement::unchanged || inv != original ||
+               (created != (scenario == 3 || scenario == 4)))
+      return false;
+  }
+  for (const auto& recipe : ubc::edition::recipes) {
+    if (!recipe.choice)
+      continue;
+    d::AlchemyBody body;
+    body.length = body.prefix = recipe.choice->byte_length;
+    for (unsigned i = 0; i < body.length; ++i)
+      body.original[i] = static_cast<std::uint8_t>(i);
+    body.prepared = body.original;
+    if (mix::payment(body, recipe, 1) || !mix::payment(body, recipe, 3) || body.prepared[75] != 60)
+      return false;
+    for (unsigned i = 0; i < 3; ++i) {
+      unsigned at = i * 25;
+      const auto word = [&](unsigned offset) {
+        return runtime_script::detail::u32(body.prepared.data() + at + offset);
+      };
+      if (body.prepared[at + 20] != 76 || word(21) != recipe.choice->byte_offset + 75 ||
+          word(11) != (i == 0 ? 2u : 3u) ||
+          word(6) != static_cast<unsigned>(recipe.targets[i ? i - 1 : 2].symbol))
+        return false;
+    }
+    mix::completion(body);
+    if (!std::equal(body.original.begin() + 60, body.original.begin() + 76, body.prepared.begin()))
+      return false;
+  }
+  return true;
+}
 int main() {
+  if (!edition_mixture_settlement())
+    return 32;
+  if (!edition_mixture_plans())
+    return 34;
   if (!edition_lab_recipes())
     return 32;
   const auto* edition = crafting_catalog::find(0x20004);

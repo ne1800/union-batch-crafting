@@ -11,7 +11,7 @@ bool configure_batch_symbols(Config& config, bool dndr_active,
     static_assert(edition::recipes.size() + edition::work_owners.size() <=
                   std::tuple_size<decltype(config.symbols)>::value);
     for (const auto& recipe : edition::recipes)
-      config.symbols[config.symbol_count++] = static_cast<int>(recipe.effect->information->symbol);
+      config.symbols[config.symbol_count++] = static_cast<int>(recipe.callback().symbol);
     for (const auto* owner : edition::work_owners)
       config.symbols[config.symbol_count++] = static_cast<int>(owner->information->symbol);
     return true;
@@ -20,7 +20,7 @@ bool configure_batch_symbols(Config& config, bool dndr_active,
     static_assert(ubc::dndr::recipes.size() + tobacco::dndr_recipes.size() + 1 <=
                   std::tuple_size<decltype(config.symbols)>::value);
     for (const auto& recipe : ubc::dndr::recipes)
-      config.symbols[config.symbol_count++] = static_cast<int>(recipe.effect->information->symbol);
+      config.symbols[config.symbol_count++] = static_cast<int>(recipe.callback().symbol);
     config.symbols[config.symbol_count++] = tobacco::dndr_profile.info();
     for (const auto& recipe : tobacco::dndr_recipes)
       config.symbols[config.symbol_count++] = static_cast<int>(recipe.callback.function->symbol);

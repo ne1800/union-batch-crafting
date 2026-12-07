@@ -48,6 +48,10 @@ struct Formula {
   OutputForm form;
   int reserve = flask;
   const recipe_catalog::Owner* failure_end = &owners.front();
+  const lhiver::Function* choice = nullptr;
+  constexpr const lhiver::Function& callback() const noexcept {
+    return choice ? *choice : *effect->information;
+  }
   constexpr bool at_anvil() const noexcept { return reserve == anvil::hot; }
 };
 inline constexpr std::array<Formula, 20> alchemy_formulas{{
@@ -497,7 +501,7 @@ inline constexpr auto recipes = make_recipes(formulas, storage);
 template <class Recipes>
 constexpr const Recipe* callback(const Recipes& recipes, unsigned symbol) noexcept {
   for (const auto& recipe : recipes)
-    if (recipe.effect->information->symbol == symbol)
+    if (recipe.callback().symbol == symbol)
       return &recipe;
   return nullptr;
 }

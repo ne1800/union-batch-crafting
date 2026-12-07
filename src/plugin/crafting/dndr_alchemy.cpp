@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "runtime.hpp"
 #include "ubc/stations/edition_work.hpp"
+#include "ubc/stations/alchemy/edition_mixture.hpp"
 #include "ubc/stations/alchemy/dndr_alchemy.hpp"
 #include "ubc/stations/anvil/dndr_anvil.hpp"
 
@@ -13,9 +14,9 @@ template <std::size_t N> constexpr auto inventory_targets(const std::array<d::It
   return targets;
 }
 static rt::SymbolInt knowledge(const d::Recipe& r) noexcept {
-  if (!r.talent)
-    return {true, 1, rt::Issue::none}; // The ordinary joint has no knowledge condition.
-  return rt::symbol_int_element(memory, s::game_parser, r.talent, r.element, d::layout_profile);
+  return d::recipe_knowledge(r, [](unsigned talent, unsigned element) {
+    return rt::symbol_int_element(memory, s::game_parser, talent, element, d::layout_profile);
+  });
 }
 
 template <std::size_t R, std::size_t I>
@@ -278,14 +279,113 @@ void capture_dndr(Capture& captured, const Context& c, bool boundary) noexcept {
   }
 }
 
+namespace mix = ubc::edition::mixture;
+static void* run_mixture(bc::WriterScope& scope, const ubc::AmountMemory& adapter,
+                         const NativeAmountContext& binding, const d::Recipe& recipe,
+                         ubc::AmountOutcome& outcome) {
+  const auto error = GetLastError();
+  DWORD saved = error;
+  const auto& request = handoff.request();
+  const auto& f = *recipe.choice;
+  const auto c = context();
+  const auto end = end_sequence;
+  d::AlchemyBody body;
+  static ubc::PackedInventoryWorkspace inventory;
+  static ubc::station_recipe_snapshot_detail::HandWorkspace hands;
+  void* result = nullptr;
+  bool unsettled = false;
+  bool window_intact = true;
+  const auto live = [&] {
+    const auto* ticket = handoff.current_ticket();
+    return ticket && ubc::crafting_handoff_detail::same_ticket(*ticket, dispatched_ticket) &&
+           effect_authorized && !handoff.cancelled() && native_update && update_depth == 1 &&
+           choice_depth == 1 && !info_depth && !collection_depth && !station_depth &&
+           result_guard.permits_next() && end_sequence == end && ui.focused() &&
+           bc::writer_undisturbed(scope) && same_context(c, context());
+  };
+  const auto read = [&](mix::Stock& totals) {
+    if (!window_intact || !live() ||
+        ubc::station_recipe_snapshot_detail::begin_hands(memory, c.hero, hands) !=
+            ubc::StationHandReadIssue::none ||
+        !ubc::same_crafting_hands(request.hands, hands.before))
+      return false;
+    const auto inv =
+        ubc::read_packed_inventory<4>(memory, c.hero, recipe.targets.data, 4, true, inventory);
+    if (inv.issue != ubc::PackedInventoryIssue::none || !inv.storage_totals_known ||
+        !inv.snapshot_unchanged || !inv.stable_boundary_verified ||
+        !ubc::station_recipe_snapshot_detail::verify_hands(memory, hands) || !live())
+      return false;
+    for (unsigned i = 0; i < 4; ++i) {
+      if (inv.packed[i] || inv.total[i] < 0 || inv.has_active_marker[i] ||
+          inv.listed_occurrences[i] > 1 || inv.duplicate_packed_target[i] ||
+          inv.mixed_representation[i])
+        return false;
+      totals[i] = inv.total[i];
+    }
+    return true;
+  };
+  const auto run = [&] {
+    if (!live())
+      return false;
+    void* ignored = nullptr;
+    const bool returned = body.install() && live() && guarded_vm_call(scope, ignored);
+    window_intact = body.restore();
+    return window_intact && returned && live();
+  };
+  const auto change = [&](unsigned i, unsigned count, bool create) {
+    body.prepared = body.original;
+    return mix::item(body, 0, recipe.targets[i].symbol, count, create) && run();
+  };
+  __try {
+    mix::Stock before{};
+    bool bound =
+        recipe.targets.count == 4 && request.material_snapshot.target_count == 4 &&
+        body.capture(adapter, ubc::script_addresses::address(binding.layout.code, f.byte_offset), f,
+                     f.byte_length) &&
+        read(before);
+    for (unsigned i = 0; bound && i < 4; ++i) {
+      const auto& m = request.material_snapshot.materials[i];
+      bound = m.symbol == recipe.targets[i].symbol && m.stored == before[i];
+    }
+    if (bound && mix::payment(body, recipe, request.quantity)) {
+      unsettled = true;
+      SetLastError(error);
+      const auto settlement = mix::settle(before, request.quantity, run, change, read);
+      unsettled = settlement != mix::Settlement::unchanged;
+      if (settlement == mix::Settlement::produced && live()) {
+        body.prepared = body.original;
+        mix::completion(body);
+        if (body.install() && live()) {
+          result = execute_original_amount(&scope);
+          saved = GetLastError();
+          outcome.entered = effect_executed;
+          unsettled = !outcome.entered;
+        }
+      }
+    }
+    if (!outcome.entered)
+      outcome.issue = ubc::AmountIssue::contract;
+  } __finally {
+    scope.restore_verified = body.restore();
+    if (unsettled || !scope.restore_verified || AbnormalTermination())
+      result_guard.fail(ubc::CraftingResultIssue::contract);
+    outcome.restored = scope.restore_verified;
+    SetLastError(saved);
+  }
+  return result;
+}
+
 void* run_dndr_amount(bc::WriterScope& scope, const ubc::AmountMemory& writable,
                       const NativeAmountContext& context, const ubc::dndr::Recipe& recipe,
                       ubc::AmountOutcome& outcome) {
   const auto n = handoff.request().quantity;
-  const auto& f = *recipe.effect->information;
+  const auto& f = recipe.callback();
   const auto address = ubc::script_addresses::address(context.layout.code, f.byte_offset);
-  const bool needs_reserve = recipe.at_anvil() && recipe.costs.count == 1 && n > 1;
-  NativeAmountContext reserve_context{context.layout, &d::anvil::spare, false};
+  if (recipe.choice && n > 1)
+    return run_mixture(scope, writable, context, recipe, outcome);
+  const bool needs_reserve = n > 1 && recipe.at_anvil() && recipe.costs.count == 1;
+  const auto& spare = d::anvil::spare;
+  NativeAmountContext reserve_context{context.layout, &spare, false};
   auto reserve_memory = writable;
   reserve_memory.context = &reserve_context;
   d::AlchemyBody body, reserve_body;
@@ -295,9 +395,11 @@ void* run_dndr_amount(bc::WriterScope& scope, const ubc::AmountMemory& writable,
   __try {
     if (bc::writer_undisturbed(scope) && body.capture(writable, address, f, f.byte_length) &&
         (!needs_reserve ||
-         reserve_body.capture(reserve_memory, context.layout.code + d::anvil::spare.byte_offset,
-                              d::anvil::spare, d::anvil::spare.byte_length)) &&
-        (recipe.at_anvil()
+         reserve_body.capture(
+             reserve_memory, ubc::script_addresses::address(context.layout.code, spare.byte_offset),
+             spare, spare.byte_length)) &&
+        (recipe.choice ? n == 1
+         : recipe.at_anvil()
              ? d::prepare_anvil_batch(body, recipe, n, needs_reserve ? &reserve_body : nullptr)
              : d::prepare_batch(body, recipe, n)) &&
         (!needs_reserve || reserve_body.install()) &&

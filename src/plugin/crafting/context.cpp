@@ -274,6 +274,10 @@ bool linked_step_info(const ubc::SelectionInfo& info, const ubc::CraftingStep* s
       step->invocation != basecat::Invocation::info || step->owner_instance != info.instance ||
       step->function_symbol != info.function)
     return false;
+  if (edition_active && info.instance == ubc::edition::owners.back().instance)
+    return step->before == ubc::CraftingPage{ubc::CraftingPageKind::edition_alchemy, 12544} &&
+           step->after == ubc::CraftingPage{ubc::CraftingPageKind::tobacco_choices,
+                                            static_cast<unsigned>(info.instance)};
   if (info.instance == active_tobacco().owner.instance)
     return step->before == (dndr_active
                                 ? ubc::CraftingPage{ubc::CraftingPageKind::dndr_alchemy, 10120}

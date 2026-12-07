@@ -288,7 +288,7 @@ ubc::CraftingPage page(const Context& c, ubc::BowMenuTrace* trace) noexcept {
   if (c.kind == cat::Station::stove)
     return c.dialog.mode == 1 ? ubc::crafting_stove_page() : ubc::CraftingPage{};
   if (edition_active) {
-    if (c.kind != cat::Station::alchemy || c.dialog.mode != 1)
+    if (c.kind != cat::Station::alchemy || (c.dialog.mode != 1 && c.dialog.mode != 2))
       return {};
     unsigned selected = 0;
     for (const auto flag : ubc::edition::lab_flags) {
@@ -300,6 +300,13 @@ ubc::CraftingPage page(const Context& c, ubc::BowMenuTrace* trace) noexcept {
           return {};
         selected = flag;
       }
+    }
+    if (c.dialog.mode == 2) {
+      const auto owner = ubc::read_selection_info(memory, c.dialog.info);
+      if (selected == 12544 && linked(owner) &&
+          owner.instance == ubc::edition::owners.back().instance)
+        return {ubc::CraftingPageKind::tobacco_choices, static_cast<unsigned>(owner.instance)};
+      return {};
     }
     return {ubc::CraftingPageKind::edition_alchemy, selected};
   }

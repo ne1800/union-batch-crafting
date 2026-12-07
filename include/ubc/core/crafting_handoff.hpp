@@ -87,7 +87,8 @@ inline grind_recipe_navigation::PageEvidence crafting_grind_page(CraftingPage pa
 }
 inline bool valid_crafting_page(CraftingPage page) noexcept {
   if (page.kind == CraftingPageKind::tobacco_choices)
-    return page.value == static_cast<unsigned>(tobacco::owner.instance) ||
+    return page.value == static_cast<unsigned>(edition::owners.back().instance) ||
+           page.value == static_cast<unsigned>(tobacco::owner.instance) ||
            page.value == static_cast<unsigned>(dndr_tobacco::owner.instance);
   if (page.kind == CraftingPageKind::stove_info)
     return !page.value;
@@ -222,13 +223,16 @@ inline CraftingPlan make_crafting_plan(CraftingPage source, crafting_catalog::Re
       if (const auto* c = category(desired.value))
         step(CraftingStepKind::start, *c->start, desired);
     }
-    if (dndr_choice) {
-      const CraftingPage choices{CraftingPageKind::tobacco_choices, dndr_tobacco::owner.instance};
-      step(CraftingStepKind::open_owner, dndr_tobacco::owner, choices);
+    if (dndr_choice || r->choice) {
+      const auto& owner = dndr_choice ? dndr_tobacco::owner : *r->effect;
+      const auto& child = dndr_choice ? *recipe->tobacco->callback.function : *r->choice;
+      const CraftingPage choices{CraftingPageKind::tobacco_choices,
+                                 static_cast<unsigned>(owner.instance)};
+      step(CraftingStepKind::open_owner, owner, choices);
       out.steps[out.count++] = {CraftingStepKind::effect,
                                 recipe_catalog::Invocation::choice,
-                                dndr_tobacco::owner.instance,
-                                static_cast<int>(recipe->tobacco->callback.function->symbol),
+                                owner.instance,
+                                static_cast<int>(child.symbol),
                                 choices,
                                 {}};
     } else
