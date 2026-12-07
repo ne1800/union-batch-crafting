@@ -1170,9 +1170,10 @@ void capacity_shapes(const PE& exe, const Dat& dat, const PE& zbug, const PE& co
                      const PE& zpe, const PE& renderer, const PE& locator) {
   constexpr std::array<unsigned, 4> quantities{{1, 2, 5, 3}}, stocks{{11, 10, 8, 3}},
       outputs{{2, 3, 5, 10}}, skills{{3, 4, 6, 11}};
+  constexpr unsigned over_capacity_nodes = 13000;
   for (std::size_t scenario = 0; scenario < quantities.size(); ++scenario) {
     std::size_t empty_spans = 0, empty_bytes = 0;
-    for (const unsigned world_nodes : {0u, 3835u, 7931u, 12000u}) {
+    for (const unsigned world_nodes : {0u, 3835u, 7931u, over_capacity_nodes}) {
       GrindFixture f(exe, dat, zbug, core, crt, zpe, renderer, g::recipes[0],
                      static_cast<std::int32_t>(stocks[scenario]), true, true);
       f.image.put(output_object + 0x32c, outputs[scenario]);
@@ -1199,8 +1200,6 @@ void capacity_shapes(const PE& exe, const Dat& dat, const PE& zbug, const PE& co
       }
       auto input = f.input();
       input.inventory_insert = install_locator(f, locator);
-      f.image.put(f.modules.zbug.base + ubc::grind_zbug_unpack::thunk_rva + 11,
-                  f.modules.zbug.base + ubc::grind_zbug_unpack::wrapper_rva);
       f.image.put(hero + 0x724, 0x40000);
       Frames frame;
       Count source{f.image, frame, nullptr, 0, 0, {}};
@@ -1259,7 +1258,7 @@ void capacity_shapes(const PE& exe, const Dat& dat, const PE& zbug, const PE& co
       const bool captured =
           bounded->capture_selection(display ? display->begin(f.image.memory()) : f.image.memory(),
                                      frame.source(), frame.value, input, selection);
-      if (world_nodes < 12000)
+      if (world_nodes != over_capacity_nodes)
         check(
             captured && bounded->publish(*publication) &&
                 batch::find(*publication, selection.current.callback, selection.current.quantity),
@@ -1296,8 +1295,7 @@ void files(char** argv) {
       zbug(argv[4], ubc::zbug_end_compat::zbug_file_sha256),
       core(argv[5], ubc::zbug_end_compat::union_file_sha256);
   const PE crt(argv[6], run::dep::crt_sha256), zpe(argv[7], run::dep::parser_extender_sha256),
-      renderer(argv[8], renderer_code::file_sha256),
-      locator(argv[9], vi::locator_profile.file_sha256);
+      renderer(argv[8], renderer_code::file_sha256), locator(argv[9], locator_profile.file_sha256);
   const Dat dat(argv[3]);
   capacity_shapes(exe, dat, zbug, core, crt, zpe, renderer, locator);
   // Actual catalog/guild decision. No external selection snapshot taken in
@@ -1510,8 +1508,6 @@ void files(char** argv) {
     auto input = f.input();
     if (variant == 2) {
       input.inventory_insert = install_locator(f, locator);
-      f.image.put(f.modules.zbug.base + ubc::grind_zbug_unpack::thunk_rva + 11,
-                  f.modules.zbug.base + ubc::grind_zbug_unpack::wrapper_rva);
       f.image.put(hero + 0x724, 0x40000);
     }
     Frames frame;
@@ -1581,9 +1577,9 @@ void files(char** argv) {
     check(!prototype->publish(*publication) && publication->count == 0,
           "even a successful copy is not published in another current frame");
   }
-  const std::array<std::uint32_t, 9> changed{{input_object + 0x32c, hero + 0x728, hero + 0x230,
-                                              0x31030, 0x6e8200, 0x83c758, renderer_base + 0x7ec00,
-                                              station_test::symbol(10505) + 0x18, 0x8d8780}};
+  const std::array<std::uint32_t, 9> changed{
+      {input_object + 0x32c, hero + 0x728, hero + 0x230, 0x31030, 0x6e8200, 0x83c758,
+       n::engine_ranges[15].address, station_test::symbol(10505) + 0x18, 0x8d8780}};
   for (const auto address : changed) {
     GrindFixture f(exe, dat, zbug, core, crt, zpe, renderer);
     Frames frame;
@@ -1633,8 +1629,6 @@ void files(char** argv) {
     auto prototype = std::make_unique<batch::Reader>(7, catalogue_reader, reader);
     auto input = f.input();
     const auto wanted = requests(false);
-    f.image.put(f.modules.zbug.base + ubc::grind_zbug_unpack::thunk_rva + 11,
-                f.modules.zbug.base + ubc::grind_zbug_unpack::wrapper_rva);
     f.image.put(hero + 0x724, 0x40000);
     Count c{f.image, frame, prototype.get(), 0, 0, {}, 1, 0x40000, false, nullptr, nullptr, 0};
     check(!prototype->capture(c.memory(), frame.source(), frame.value, input, wanted.data(), 2) &&

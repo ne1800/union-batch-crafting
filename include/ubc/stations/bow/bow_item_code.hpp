@@ -6,9 +6,9 @@
 namespace ubc::bow_item_code {
 namespace rs=runtime_script;
 namespace dep=alchemy_extra_dependencies;
-// Additional fixed original bodies for bow. No CALL masking or acceptance
-// of a foreign entry JMP. The old known module fields are checked
-// exclusively by dep::verify_known_code with its tight origin binding.
+// Reference bodies for bow engine calls. The original-code reader compares
+// these ranges byte for byte. The routed reader uses the same references
+// to check the currently bound call targets and entry hooks.
 struct CodeRange {std::uint32_t address,length;lhiver::Digest digest;};
 inline constexpr std::array<CodeRange,15> ranges{{
   {0x6e72e0,244,lhiver::digest_literal("481717adcba9af978541fdb48f8a7838bdb387f9157c1d1956aa7131ecc174c7")}, // NpcHasItems
@@ -85,11 +85,11 @@ struct ModuleEvidence {
   bool observed=false;Issue issue=Issue::none;
   dep::KnownCode code{};dep::PendingFacts dispatch{};dep::ObjectEvidence objects{};
 };
-// Real code/PE/export/IAT/object reads. The module values must originate
-// from held own WindowsModuleIdentity leases. No name lookup, no
-// 'historically once loaded', and no synthetic true in the adapter.
-// Also observed is only this partial closure; it excludes the new
-// sort/pool/visual paths and therefore produces no execution ticket.
+// Observe current module headers, engine targets, parser and objects.
+// The Windows adapter supplies module values from its held image leases.
+// Recheck the allocator entry and ITEM binding around the object read.
+// The caller separately verifies the sort, pool and visual paths
+// when composing the complete item observation.
 inline ModuleEvidence observe_modules(const ReadOnlyMemory& memory,const dep::Modules& modules,
     const alchemy_flask_debit::Context& context,const dep::VerificationPolicy& policy={}) noexcept {
   ModuleEvidence out;out.code=dep::verify_known_code(memory,modules,dep::expected_targets,false,policy);
@@ -104,8 +104,7 @@ inline ModuleEvidence observe_modules(const ReadOnlyMemory& memory,const dep::Mo
   const auto again=dep::read_pending_facts(memory,modules,dep::ReadDepth::reviewed_entry_points,policy);
   if(!again.read_stable||!again.allocator_boundary_verified||!again.wrapper_dispatch_verified||
     !again.engine_version_verified||!dep::same(again.item,out.dispatch.item,policy.dndr_script)||
-    again.allocator_entry!=out.dispatch.allocator_entry||again.allocator_forward!=out.dispatch.allocator_forward||
-    again.wrapper_record!=out.dispatch.wrapper_record||again.engine_version_entry!=out.dispatch.engine_version_entry){out.issue=Issue::changed;return out;}
+    again.allocator_entry!=out.dispatch.allocator_entry){out.issue=Issue::changed;return out;}
   const auto code_after=dep::verify_known_code(memory,modules,dep::expected_targets,false,policy);
   const auto objects_after=dep::read_objects(memory,context,policy.require_mob_binding);
   if(!code_after.known_ranges_match||code_after.zbug_unpack_call!=out.code.zbug_unpack_call||code_after.zpe_init_call!=out.code.zpe_init_call||

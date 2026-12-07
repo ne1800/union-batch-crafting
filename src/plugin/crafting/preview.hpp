@@ -154,14 +154,6 @@ public:
         },
         reinterpret_cast<std::uintptr_t>(static_cast<const Identity*>(this)), 0, "module.observed");
   }
-  static bool executable_page(std::uint32_t base, std::uint32_t address) noexcept {
-    return PreviewRecording::probe(
-        [](std::uintptr_t module_base, std::uintptr_t target) noexcept {
-          return Identity::executable_page(static_cast<std::uint32_t>(module_base),
-                                           static_cast<std::uint32_t>(target));
-        },
-        base, address, "module.executable_page");
-  }
   static bool executable_image_target(std::uint32_t address) noexcept {
     return PreviewRecording::probe(
         [](std::uintptr_t target, std::uintptr_t) noexcept {

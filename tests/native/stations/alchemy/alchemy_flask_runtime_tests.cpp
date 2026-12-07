@@ -869,40 +869,15 @@ void rejection_cases(const LocalFacts& facts) {
 void native_policy_cases(const LocalFacts& facts) {
   Fixture f(cat::recipes[0], &facts);
   constexpr std::uint32_t base = 0x50000000;
-  f.image.block(base, 4096);
-  f.image.put(base, 0x5a4d);
-  f.image.put(base + 60, 128);
-  f.image.put(base + 128, 0x4550);
-  f.image.put(base + 132, 0x14c);
-  f.image.put(base + 136, 0x68bd012a);
-  f.image.put(base + 148, 224);
-  f.image.put(base + 152, 0x10b);
-  f.image.put(base + 180, 0x10000000);
-  f.image.put(base + 208, ubc::zbug_end_compat::zbug_image_size);
-  rt::NativeCodePolicy policy{
-      rt::NativeCodeMode::known_zbug_remove_site,
-      {base, ubc::zbug_end_compat::zbug_image_size, ubc::zbug_end_compat::zbug_file_sha256, true}};
+  rt::NativeCodePolicy policy{[](std::uint32_t address) noexcept {
+    return (address >= 0x401000 && address < 0x800000) || address == base + 0x11e30;
+  }};
   CHECK(rt::verify_native(f.image.memory(), policy).reviewed_ranges_match);
   CHECK(!rt::verify_native(f.image.memory(), policy).zbug_unpack_call);
   f.image.put(0x70d0e7, base + 0x11e30u - 0x70d0ebu);
   CHECK(!rt::verify_native(f.image.memory()).reviewed_ranges_match);
   auto matched = rt::verify_native(f.image.memory(), policy);
   CHECK(matched.reviewed_ranges_match && matched.vtable_slots_match && matched.zbug_unpack_call);
-  auto bad = policy;
-  bad.zbug.mapping_verified = false;
-  CHECK(!rt::verify_native(f.image.memory(), bad).reviewed_ranges_match);
-  bad = policy;
-  bad.zbug.file_sha256[0] ^= 1;
-  CHECK(!rt::verify_native(f.image.memory(), bad).reviewed_ranges_match);
-  bad = policy;
-  bad.zbug.image_size++;
-  CHECK(!rt::verify_native(f.image.memory(), bad).reviewed_ranges_match);
-  bad = policy;
-  bad.mode = static_cast<rt::NativeCodeMode>(99);
-  CHECK(!rt::verify_native(f.image.memory(), bad).reviewed_ranges_match);
-  f.image.put(base + 136, 0);
-  CHECK(!rt::verify_native(f.image.memory(), policy).reviewed_ranges_match);
-  f.image.put(base + 136, 0x68bd012a);
   f.image.put(0x70d0e7, base + 0x11e31u - 0x70d0ebu);
   CHECK(!rt::verify_native(f.image.memory(), policy).reviewed_ranges_match);
   f.image.put(0x70d0e7, base + 0x11e30u - 0x70d0ebu);

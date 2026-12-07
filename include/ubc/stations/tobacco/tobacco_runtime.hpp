@@ -140,7 +140,6 @@ struct Capture {
   std::array<std::uint32_t, 2> objects{};
   StationRecipeHands hands{};
   inventory_balance::Snapshot balance{};
-  bool empty_pack = false;
   bool packed_flask = false;
   StationHandReadIssue hand_issue = StationHandReadIssue::none;
 };
@@ -166,7 +165,6 @@ public:
       return false;
     if (inv.storage_totals_known && inv.snapshot_unchanged)
       out.stock = inv.total;
-    out.empty_pack = inv.packed_entries == 0;
     const bool dndr_campaign = &recipe.profile == &dndr_profile;
     out.packed_flask = inv.packed[1] != 0;
     if (dndr_campaign && (!check.equal("inventory.boundary", true, inv.stable_boundary_verified) ||

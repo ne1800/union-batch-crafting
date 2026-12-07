@@ -177,16 +177,8 @@ verify_range(const ReadOnlyMemory& memory, const CodeRange& wanted, const Instal
         !compatibility->executable_target(target))
       return {false, PathIssue::compatibility};
     if (std::memcmp(first.data() + offset, z::original_call.data(), z::original_call.size())) {
-      if (!compatibility || first[offset] != 0xe8)
+      if (!compatibility || !compatibility->executable_target || first[offset] != 0xe8)
         return {false, PathIssue::compatibility};
-      if (!compatibility->executable_target && compatibility->cooling_predebit) {
-        if (!z::detail::cooling_forward(*compatibility, target))
-          return {false, PathIssue::compatibility};
-      } else if (!compatibility->executable_target) {
-        const auto proof = z::verify(memory, *compatibility);
-        if (!proof.valid || target != proof.call_target)
-          return {false, PathIssue::compatibility};
-      }
       std::memcpy(first.data() + offset, z::original_call.data(), z::original_call.size());
     }
   }
@@ -198,7 +190,7 @@ verify_range(const ReadOnlyMemory& memory, const CodeRange& wanted, const Instal
 
 // Only fixed hash ranges; only the proven own 6-byte end hook is
 // normalized in the hash map. Optionally additionally applies exactly
-// the freshly verified ZBug PutInInv CALL; no arbitrary foreign
+// the verified executable PutInInv CALL; no arbitrary foreign
 // prefix is skipped. vtable comes from the previously alive-bound
 // Mob. After original neither this Mob nor an old hand/slot/choice
 // pointer is dereferenced. Two complete passes, additionally double

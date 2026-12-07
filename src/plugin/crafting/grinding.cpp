@@ -121,11 +121,11 @@ shitem::Input grind_read_input(const ubc::GrindRecipeKey& k, bool boundary) noex
   shitem::Input out{{k, GetCurrentThreadId(), boundary}, extra_modules(), {}};
   if (observe_renderer_module())
     out.renderer = {foreign_renderer_module.base(), foreign_renderer_module.image_size(),
-                    foreign_renderer_module.digest(), true, CraftingModule::executable_page};
+                    foreign_renderer_module.digest(), true};
   if (observe_locator_module())
-    out.inventory_insert.locator = {
-        foreign_locator_module.base(), foreign_locator_module.image_size(),
-        foreign_locator_module.digest(), true, CraftingModule::executable_page};
+    out.inventory_insert.locator = {foreign_locator_module.base(),
+                                    foreign_locator_module.image_size(),
+                                    foreign_locator_module.digest(), true};
   out.inventory_insert.union_core = out.modules.union_core;
   out.inventory_insert.executable_target = out.modules.executable_target;
   return out;

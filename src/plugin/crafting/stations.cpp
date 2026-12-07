@@ -163,10 +163,10 @@ bitem::Input bow_read_input(const ubc::CraftingKey& k) noexcept {
   input.modules = extra_modules();
   if (observe_renderer_module())
     input.renderer = {foreign_renderer_module.base(), foreign_renderer_module.image_size(),
-                      foreign_renderer_module.digest(), true, CraftingModule::executable_page};
+                      foreign_renderer_module.digest(), true};
   if (observe_locator_module())
     input.locator = {foreign_locator_module.base(), foreign_locator_module.image_size(),
-                     foreign_locator_module.digest(), true, CraftingModule::executable_page};
+                     foreign_locator_module.digest(), true};
   return input;
 }
 void initialize_bow(const Context& c) noexcept {

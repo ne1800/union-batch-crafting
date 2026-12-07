@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "runtime.hpp"
+#include "ubc/engine/vob_locator_compat.hpp"
 #include "ubc/stations/player_recipe_contract.hpp"
 
 namespace ubc_native {
@@ -425,13 +426,12 @@ const ubc::zbug_end_compat::Binding* end_compatibility(bool predebit) noexcept {
   initialize_end_compatibility();
   if (predebit && !end_union_module.observed())
     return nullptr;
-  const auto page = CraftingModule::executable_page;
   const auto make = [&](const CraftingModule& mod) noexcept -> ubc::zbug_end_compat::Module {
     if (!mod.observed())
       return {};
-    return {mod.base(), mod.image_size(), mod.digest(), true, page};
+    return {mod.base(), mod.image_size(), mod.digest(), true};
   };
-  end_compatibility_binding = {make(end_zbug_module), make(end_union_module), predebit,
+  end_compatibility_binding = {make(end_zbug_module), make(end_union_module),
                                CraftingModule::executable_image_target};
   return &end_compatibility_binding;
 }
@@ -477,7 +477,7 @@ xdep::Modules extra_modules(bool predebit) noexcept {
   const auto value = [](const CraftingModule& mod) noexcept -> xdep::Module {
     if (!mod.observed())
       return {};
-    return {mod.base(), mod.image_size(), mod.digest(), true, CraftingModule::executable_page};
+    return {mod.base(), mod.image_size(), mod.digest(), true};
   };
   return {plugins->zbug, plugins->union_core, value(extra_zpe_module), value(extra_crt_module),
           CraftingModule::executable_image_target};

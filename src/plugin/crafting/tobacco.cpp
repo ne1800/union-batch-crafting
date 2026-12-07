@@ -82,7 +82,7 @@ void tobacco_rows(int symbol) noexcept {
     event("tobacco_check_value", symbol, row.matches ? 1 : 0, fields);
   }
 }
-void tobacco_module_checks(ubc::bow_item_native::BowDispatch& targets, bool empty_pack,
+void tobacco_module_checks(ubc::bow_item_native::BowDispatch& targets,
                            tobacco::Checks& checks) noexcept {
   const auto modules = extra_modules();
   const auto externals =
@@ -99,21 +99,16 @@ void tobacco_module_checks(ubc::bow_item_native::BowDispatch& targets, bool empt
   }
   // The game executes HasItems before the debit and Insert for the product.
   // Both target addresses belong to the same order until the child is selected.
-  targets.empty_pack = empty_pack;
-  if (observe_locator_module())
-    targets.locator = {foreign_locator_module.base(), foreign_locator_module.image_size(),
-                       foreign_locator_module.digest(), true, CraftingModule::executable_page};
-  const auto unpack = ubc::bow_item_native::detail::hasitems(
-      memory, modules, nullptr, nullptr, &targets,
-      ubc::bow_item_native::detail::PackedHasItems::observed_tobacco_wrapper);
+  observe_locator_module();
+  const auto unpack =
+      ubc::bow_item_native::detail::hasitems(memory, modules, nullptr, nullptr, &targets);
   checks.equal("module.hasitems", 0, static_cast<int>(unpack.issue));
   checks.test("module.unpack_target", "gebunden", targets.unpack_target, unpack.verified);
   namespace insert = ubc::vob_inventory_insert_compat;
   std::uint32_t target = 0;
   const bool read_target = read(insert::slot_address, target);
-  const bool insert_ok = read_target &&
-                         (modules.executable_target ? modules.executable_target(target)
-                                                    : target == insert::original_target) &&
+  const bool insert_ok = read_target && modules.executable_target &&
+                         modules.executable_target(target) &&
                          (!targets.insert_target || targets.insert_target == target);
   if (insert_ok)
     targets.insert_target = target;
@@ -155,7 +150,7 @@ void tobacco_preconditions(const Context& c, const tobacco::Descriptor& d,
     }
   }
   checks.flag("admission.complete", admission.ok());
-  tobacco_module_checks(targets, sample.empty_pack, checks);
+  tobacco_module_checks(targets, checks);
   const auto end = end_path(c.station);
   checks.equal("station.end", 0, static_cast<int>(end.issue));
 }
@@ -317,7 +312,7 @@ void* execute_tobacco_amount(bc::WriterScope& scope, const tobacco::Descriptor& 
   const auto adjust = [&](unsigned i, unsigned count, const tobacco::Stock& observed) {
     tobacco::Checks recovery(&tobacco_report), legacy_recovery(&tobacco_report);
     tobacco::parser_checks(memory, ctx, recovery, legacy_recovery, dndr_active);
-    tobacco_module_checks(tobacco_targets, sample.empty_pack, recovery);
+    tobacco_module_checks(tobacco_targets, recovery);
     tobacco::Transaction::PaymentCode code;
     if (!recovery.ok() || !live() || !tx.adjustment(d, i, count, observed, code) ||
         !tx.payment_program(code, checks) || !ready_to_call())
@@ -358,7 +353,7 @@ void* execute_tobacco_amount(bc::WriterScope& scope, const tobacco::Descriptor& 
   const auto finish = [&](const tobacco::Stock& paid, bool& entered) {
     tobacco::Checks final_checks(&tobacco_report), old_checks(&tobacco_report);
     tobacco::parser_checks(memory, ctx, final_checks, old_checks, dndr_active);
-    tobacco_module_checks(tobacco_targets, sample.empty_pack, final_checks);
+    tobacco_module_checks(tobacco_targets, final_checks);
     const bool permitted = output_returned && authorized();
     checks.equal("payment.collection", ticket ? ticket->offer.collection : 0, rows.generation);
     checks.flag("payment.authorized", permitted);

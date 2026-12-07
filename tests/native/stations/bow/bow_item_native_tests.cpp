@@ -309,6 +309,15 @@ void pe_header(Image& m, const n::dep::Module& module, std::uint32_t stamp,
   m.put(module.base + 0xb4, preferred);
   m.put(module.base + 0xd0, module.image_size);
 }
+bool accept_exec(std::uint32_t target) noexcept {
+  return (target >= 0x401000u && target < 0xb52000u) ||
+         (target >= 0x68001000u && target < 0x68070000u) ||
+         (target >= 0x69001000u && target < 0x69440000u) ||
+         (target >= 0x6a001000u && target < 0x6a0e0000u) ||
+         (target >= 0x6b001000u && target < 0x6b0c0000u) || target == 0x6c050f50u ||
+         target == 0x760aec00u || target == 0x760aec10u ||
+         (target >= 0x6e001000u && target < 0x6e020000u);
+}
 struct ModuleFixture {
   Image image;
   n::dep::Modules modules;
@@ -318,14 +327,15 @@ struct ModuleFixture {
                {0x69000000, ubc::zbug_end_compat::union_image_size,
                 ubc::zbug_end_compat::union_file_sha256, true},
                {0x6a000000, n::dep::parser_extender_size, n::dep::parser_extender_sha256, true},
-               {0x6b000000, 0xbe000, n::dep::crt_sha256, true}};
+               {0x6b000000, 0xbe000, n::dep::crt_sha256, true},
+               accept_exec};
     zbug.load(image, modules.zbug.base);
     core.load(image, modules.union_core.base);
     // These two metadata fixtures test only the API dependency
     // boundary. They do not establish positive ZPE or CRT code identity.
     pe_header(image, modules.parser_extender, 0x62b4dbf2, 0x10000000);
     pe_header(image, modules.runtime_crt, 0x4ba1dbbe, 0x78aa0000);
-    const auto z = modules.zbug.base, u = modules.union_core.base;
+    const auto z = modules.zbug.base;
     for (const auto& area : ubc::bow_item_code::ranges)
       exe.copy(image, area.address, area.length);
     exe.copy(image, 0x83c804, 0x80);
@@ -335,27 +345,6 @@ struct ModuleFixture {
     patch_call(image, 0x70cb66, z + 0x11e30);
     for (const auto call : {0x730857u, 0x73087au, 0x7308d0u})
       patch_call(image, call, z + 0x11c80);
-    image.put(z + 0x45130, u + 0x3e96c8);
-    image.put(z + 0x45164, u + 0x2d670);
-    image.put(z + 0x59840, ubc::lhiver::game_parser);
-    image.put(u + 0x3e96c8 + 8, 4);
-    // The packed Union file stub differs from the loaded export. Only
-    // this separately pinned four-byte getter is synthetic runtime code.
-    const std::array<std::uint8_t, 4> version{{0x8b, 0x41, 0x08, 0xc3}};
-    std::memcpy(image.at(u + 0x2d670, 4), version.data(), 4);
-    image.put(z + 0x59014, 0xa17439b5);
-    exe.copy(image, 0x721e53, 5);
-    patch_call(image, 0x721e53, z + 0x11c80);
-    image.put(z + 0x4515c, u + 0x31aa0);
-    image.put(z + 0x451a0, u + 0x12c70);
-    image.put(z + 0x5df70, 0x62000000);
-    image.put(z + 0x5df78, 2);
-    image.put(z + 0x5df7c, 0x749350);
-    image.put(z + 0x5df80, z + 0x11c80);
-    image.put(z + 0x5df84, 2);
-    image.block(0x62000000, 24);
-    image.put(0x62000000, u + 0x81df8);
-    image.put(0x62000000 + 20, 0x749350);
   }
   void growth(const PE& exe, const PE& crt) {
     Fixture symbols;
@@ -365,21 +354,11 @@ struct ModuleFixture {
                         cls.parent_index);
     for (const auto& b : symbols.image.blocks)
       image.blocks[b.first] = b.second;
-    const auto z = modules.parser_extender.base, u = modules.union_core.base,
-               c = modules.runtime_crt.base;
-    image.blocks[z].resize(modules.parser_extender.image_size);
-    crt.load(image, c);
-    image.put(z + 0xc0b1c, ubc::lhiver::game_parser);
-    image.put(z + 0xc44c0, 0x63000000);
-    image.put(z + 0xa91fc, u + 0x31aa0);
-    image.put(z + 0xa9230, u + 0x2d670);
-    image.put(z + 0xa92e4, u + 0x3e96c8);
-    image.block(0x63000000, 24);
-    image.put(0x63000000, u + 0x81df8);
-    image.put(0x63000000 + 20, 0x711bd0);
+    const auto u = modules.union_core.base;
+    crt.load(image, modules.runtime_crt.base);
     put(image, ubc::alchemy_flask_runtime::current_parser_pointer, ubc::lhiver::game_parser);
     put(image, 0x82e30c, u + 0x35450);
-    image.put(u + 0x812e8, c + 0x10233);
+    image.put(u + 0x812e8, modules.runtime_crt.base + 0x10233);
     const std::array<std::uint8_t, 6> thunk{{0x55, 0x8b, 0xec, 0x5d, 0xff, 0x25}};
     std::memcpy(image.at(u + 0x35450, 10), thunk.data(), 6);
     image.put(u + 0x35456, u + 0x812e8);
@@ -406,7 +385,7 @@ void files(const char* exe_path, const char* dat_path, const char* zbug_path,
   Image code;
   for (const auto& r : n::engine_ranges)
     exe.copy(code, r.address, r.length);
-  check(n::verify_engine_parts(code.memory()).verified,
+  check(n::verify_engine_parts(code.memory(), accept_exec).verified,
         "all fifteen extra complete original native functions from exact EXE");
   pool(code);
   check(n::verify_pool_path(code.memory(), {}, snapshot()).verified,
@@ -418,7 +397,7 @@ void files(const char* exe_path, const char* dat_path, const char* zbug_path,
     const auto& r = n::engine_ranges[i];
     auto* b = code.at(r.address, r.length);
     b[r.length - 1] ^= 1;
-    check(!n::verify_engine_parts(code.memory()).verified,
+    check(!n::verify_engine_parts(code.memory(), accept_exec).verified,
           "last byte of every extra function is guarded");
     b[r.length - 1] ^= 1;
   }
@@ -448,39 +427,10 @@ void files(const char* exe_path, const char* dat_path, const char* zbug_path,
       core(union_path, ubc::zbug_end_compat::union_file_sha256);
   {
     ModuleFixture f(exe, zbug, core);
-    check(
-        n::verify_zbug_hasitems(f.image.memory(), f.modules).verified,
-        "real ZBug code, relocated exact imports and engine version compose narrow HasItems path");
+    check(n::verify_zbug_hasitems(f.image.memory(), f.modules).verified,
+          "known module uses the executable HasItems target");
     check(n::verify_routed_parts(f.image.memory(), f.modules, snapshot()).verified,
-          "exact known CALL set and positive direct PutInInv chain");
-  }
-  for (const auto& r : n::zbug_ranges) {
-    ModuleFixture f(exe, zbug, core);
-    *f.image.at(f.modules.zbug.base + r.rva + r.length - 1, 1) ^= 1;
-    check(!n::verify_zbug_hasitems(f.image.memory(), f.modules).verified,
-          "all reachable ZBug thunks including cookie and release have complete guards");
-  }
-  for (unsigned which = 0; which < 8; ++which) {
-    ModuleFixture f(exe, zbug, core);
-    const auto z = f.modules.zbug.base;
-    if (which == 0)
-      f.image.put(z + 0x45164, f.modules.union_core.base + 0x2d671);
-    if (which == 1)
-      f.image.put(z + 0x59840, 0);
-    if (which == 2)
-      f.image.put(f.modules.union_core.base + 0x3e96c8 + 8, 3);
-    if (which == 3)
-      *f.image.at(0x6e73af, 1) ^= 1;
-    if (which == 4)
-      patch_call(f.image, 0x70ca01, z + 0x11e31);
-    if (which == 5)
-      patch_call(f.image, 0x70cb66, z + 0x11e31);
-    if (which == 6)
-      patch_call(f.image, 0x73087a, z + 0x11c81);
-    if (which == 7)
-      f.image.put(0x62000000 + 12, 1);
-    check(!n::verify_routed_parts(f.image.memory(), f.modules, snapshot()).verified,
-          "wrong import/version/caller/fallback or non-direct dispatch rejects");
+          "known module binds the current PutInInv targets");
   }
   {
     ModuleFixture f(exe, zbug, core);
@@ -499,8 +449,8 @@ void files(const char* exe_path, const char* dat_path, const char* zbug_path,
     f.growth(exe, crt);
     const auto p = n::verify_pool_path(f.image.memory(), f.modules, snapshot());
     check(p.verified && p.one_growth && p.required == 7,
-          "actual original pool code and exact Union/CRT export chain allow one growth path");
-    f.image.put(f.modules.union_core.base + 0x812e8, f.modules.runtime_crt.base + 0x10234);
+          "pool code and executable allocator allow one growth path");
+    f.image.put(0x82e30c, 0x01900000);
     check(!n::verify_pool_path(f.image.memory(), f.modules, snapshot()).verified,
           "changed allocator destination cannot authorize growth");
   }
@@ -508,15 +458,7 @@ void files(const char* exe_path, const char* dat_path, const char* zbug_path,
   // and routed_code (listed bow, packed bow, insert vslot, grind routed code, and rejections).
   {
     ModuleFixture f(exe, zbug, core);
-    const auto accept_exec = [](std::uint32_t target) noexcept {
-      return (target >= 0x401000u && target < 0xb52000u) ||
-             (target >= 0x68001000u && target < 0x68070000u) ||
-             (target >= 0x69001000u && target < 0x69440000u) ||
-             (target >= 0x6a001000u && target < 0x6a0e0000u) ||
-             (target >= 0x6b001000u && target < 0x6b0c0000u) ||
-             (target >= 0x6e001000u && target < 0x6e020000u);
-    };
-    f.modules.executable_target = accept_exec;
+
     // Mutate all four foreign modules to unknown SHA-256 and unknown image sizes.
     f.modules.zbug.file_sha256[0] ^= 0xff;
     f.modules.zbug.image_size = 0x69000;
@@ -578,7 +520,7 @@ void files(const char* exe_path, const char* dat_path, const char* zbug_path,
     }
     n::BowDispatch bow_packed{};
     check(n::verify_routed_parts(f.image.memory(), f.modules, packed_snap, &bow_packed).verified &&
-              !bow_packed.empty_pack && bow_packed.unpack_target == z + 0x14500,
+              bow_packed.unpack_target == z + 0x14500,
           "unknown foreign module version passes bow_item_native::routed_code (packed)");
 
     // Grind routed code with unknown modules and empty packString passes with Route::functional.

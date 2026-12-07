@@ -9,9 +9,7 @@ void __cdecl cool_remove_after(void*, const rcall::Invocation&, std::uint64_t, s
 ubc::alchemy_flask_runtime::NativeCodePolicy cool_native_policy(bool predebit = false) noexcept {
   const auto* plugins = end_compatibility(predebit);
   if (plugins)
-    return {predebit ? ubc::alchemy_flask_runtime::NativeCodeMode::cooling_predebit
-                     : ubc::alchemy_flask_runtime::NativeCodeMode::known_zbug_remove_site,
-            plugins->zbug, plugins->union_core, plugins->executable_target};
+    return {plugins->executable_target};
   return {};
 }
 cpath::OwnedPatches cool_owned_patches() noexcept {

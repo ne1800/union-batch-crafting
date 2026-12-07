@@ -105,22 +105,18 @@ struct Fixture {
     runtime.inventory_insert.valid = true;
     runtime.inventory_insert.route = ubc::vob_inventory_insert_compat::Route::original;
     runtime.inventory_insert.slot_target = ubc::vob_inventory_insert_compat::original_target;
-    // Synthetic observation of original-route values only, like the other
-    // partial checks of shared values. A separate host tests actual 23B/747B
-    // reads. This contributes neither original bytes nor a reader bypass.
+    // The full reader validates the empty pack string in its own suite.
     auto& unpack = runtime.unpack;
     namespace u = ubc::grind_zbug_unpack;
     unpack.valid = true;
     unpack.issue = u::Issue::none;
-    unpack.route = u::Route::original;
+    unpack.route = u::Route::functional;
     unpack.key = source.key;
     unpack.binding = {{0x68000000, u::z::zbug_image_size, u::z::zbug_file_sha256, true},
                       {0x69000000, u::z::union_image_size, u::z::union_file_sha256, true}};
     unpack.hero = source.key.hero;
     unpack.vtable = u::inventory_vtable;
-    unpack.cookie = 0xa17439b5;
-    unpack.thunk_target = u::original_target;
-    unpack.thunk_sha256 = unpack.normalized_thunk_sha256 = u::thunk.sha256;
+    unpack.binding.executable_target = [](std::uint32_t) noexcept { return false; };
     u::z::detail::word(unpack.header.data(), source.key.hero);
     unpack.fingerprint = u::detail::fingerprint(unpack);
     runtime.key = source.key;
@@ -363,13 +359,13 @@ void catalogue_and_projection() {
       f.runtime.unpack.valid = false;
       break;
     case 32:
-      f.runtime.unpack.binding.zbug.mapping_verified = false;
+      f.runtime.unpack.binding.executable_target = nullptr;
       break;
     case 33:
       f.runtime.unpack.binding.union_core.file_sha256[0] ^= 1;
       break;
     case 34:
-      f.runtime.unpack.normalized_thunk_sha256[0] ^= 1;
+      f.runtime.unpack.fingerprint[0] ^= 1;
       break;
     case 35:
       f.runtime.unpack.header[32] = 1;

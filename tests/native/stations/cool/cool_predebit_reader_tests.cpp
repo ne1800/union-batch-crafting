@@ -17,9 +17,6 @@ struct PreFixture : RuntimeFixture {
   PreFixture(const PE& exe, const Dat& dat, const PE& zbug, const PE& core, const PE& crt,
              const PE& zpe, const PE& renderer)
       : RuntimeFixture(exe, dat, zbug, core, crt, zpe, renderer) {
-    // Synthetic plugin image: the PE header precedes RVA 0x1000.
-    modules.zbug.executable_page = modules.union_core.executable_page =
-        [](std::uint32_t base, std::uint32_t target) noexcept { return target - base >= 0x1000; };
     const auto assembly = ubc::cool_recipe_runtime::assemble(ubc::cool_recipe_catalog::recipe);
     const auto profile = assembly.profile();
     for (std::size_t i = 0; i < profile.binding_count; ++i)
@@ -721,12 +718,18 @@ void pre_files(const char* ex, const char* da, const char* zb, const char* un, c
               "full reused malloc range uses CRT preferred base");
         *b ^= 1;
       }
-    for (const auto at :
-         {0x82f104u + 0x3c, 0x83e174u + 0x6c, 0x83c804u + 0x78, 0x82fdb8u, 0x8922a4u}) {
+    for (const auto slot : {0x82f104u + 0x3c, 0x83e174u + 0x6c, 0x83c804u + 0x78}) {
+      const auto target = u32(f.image.at(slot, 4));
+      f.image.put(slot, 0x01900000u);
+      check(closed(reader.capture(f.image.memory(), f.input())),
+            "virtual destinations must remain executable");
+      f.image.put(slot, target);
+    }
+    for (const auto at : {0x82fdb8u, 0x8922a4u}) {
       auto* b = f.image.at(at, 1);
       *b ^= 1;
       check(closed(reader.capture(f.image.memory(), f.input())),
-            "actual virtual destinations and string lookup data remain bound");
+            "string lookup data remains bound");
       *b ^= 1;
     }
   }
@@ -762,8 +765,6 @@ void pre_files(const char* ex, const char* da, const char* zb, const char* un, c
                            {f.modules.runtime_crt.base + 0x11f8, 0},
                            {f.modules.runtime_crt.base + 0x11fc, 0},
                            {0x82e308, 0x12345678},
-                           {f.modules.parser_extender.base + 0xc0b1c, 0x1234},
-                           {f.modules.parser_extender.base + 0xc44c0, 0},
                            {PreFixture::body_address() + 62, 3},
                            {station_test::symbol(1590) + 0x1c, 0x150}};
     for (const auto c : changes) {

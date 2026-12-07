@@ -72,8 +72,7 @@ void cases() {
   call.quantity = UINT32_MAX;
   CHECK(!reader.restore_targets(f.memory.view(), call, in).valid);
   const auto policy = r::code_policy(f.modules);
-  CHECK(policy.mode == rt::NativeCodeMode::known_zbug_remove_site &&
-        policy.zbug.base == f.modules.zbug.base);
+  CHECK(policy.executable_target == f.modules.executable_target);
 }
 }
 int main(int argc, char** argv) {

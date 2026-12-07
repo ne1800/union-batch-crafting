@@ -1095,9 +1095,8 @@ struct WorldFixture {
     }
     if (cfg.patch_zbug) {
       const std::uint32_t rva =
-          (cfg.zbug == ModState::unknown_hash || cfg.zbug == ModState::unknown_size)
-              ? 0x12340u
-              : ubc::grind_zbug_unpack::wrapper_rva;
+          (cfg.zbug == ModState::unknown_hash || cfg.zbug == ModState::unknown_size) ? 0x12340u
+                                                                                     : 0x11e30u;
       image.patch_call(0x70f860 + 0x2c, zbug_base + rva);
       image.patch_call(0x70d080 + 0x66, zbug_base + rva);
     }
@@ -2479,8 +2478,8 @@ void test_tobacco_module_checks_unknown(const Files& files) {
   };
 
   // 1. All 5 modules unknown (ZBUGFIXES, shw32, ZPE, msvcr100, UNION_VOB_LOCATOR),
-  //    patched 0x6e73b0 + 0x83c758 -> PASS for both empty_pack = true and false.
-  for (const bool empty_pack : {true, false}) {
+  //    patched 0x6e73b0 + 0x83c758 -> PASS with executable call and slot targets.
+  {
     const ModuleConfig unknown_all{
         ModState::unknown_size, ModState::unknown_size, ModState::verified, false, false,
         ModState::unknown_hash, ModState::unknown_hash};
@@ -2499,7 +2498,7 @@ void test_tobacco_module_checks_unknown(const Files& files) {
     wf.activate();
     ubc::bow_item_native::BowDispatch targets{};
     ubc::tobacco::Checks checks{};
-    ubc_native::tobacco_module_checks(targets, empty_pack, checks);
+    ubc_native::tobacco_module_checks(targets, checks);
     CHECK(checks.ok() && targets.unpack_target == hasitems_target &&
               targets.insert_target == insert_target && count_events("module_untested") == 5,
           "tobacco_module_checks passes with 5 unknown modules and new patched targets");
@@ -2518,7 +2517,7 @@ void test_tobacco_module_checks_unknown(const Files& files) {
     wf.activate();
     ubc::bow_item_native::BowDispatch targets{};
     ubc::tobacco::Checks checks{};
-    ubc_native::tobacco_module_checks(targets, false, checks);
+    ubc_native::tobacco_module_checks(targets, checks);
     CHECK(checks.ok() && targets.unpack_target == priv + 0x30u &&
               targets.insert_target == priv + 0x50u &&
               count_events("foreign_trampoline", R"("address":"0x05500030","protect":"0x40")") == 1,
@@ -2537,7 +2536,7 @@ void test_tobacco_module_checks_unknown(const Files& files) {
     wf.activate();
     ubc::bow_item_native::BowDispatch targets{};
     ubc::tobacco::Checks checks{};
-    ubc_native::tobacco_module_checks(targets, false, checks);
+    ubc_native::tobacco_module_checks(targets, checks);
     CHECK(!checks.ok(), "tobacco_module_checks rejects non-executable target");
   }
 }

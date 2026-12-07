@@ -49,15 +49,14 @@ struct Evidence {
 };
 namespace detail {
 inline bool output_route(const ReadOnlyMemory& memory, std::uint32_t game,
-                         bool (*executable_target)(std::uint32_t) noexcept = nullptr) noexcept {
+                         bool (*executable_target)(std::uint32_t) noexcept) noexcept {
   // CREATEINVITEMS 6E7C57 skips the entire output when game+28 != 0.
   // Insert reaches World::RemoveVob through the actual +34 vtable slot.
   std::uint32_t blocked = 0, target = 0, first = 0;
   for (unsigned pass = 0; pass < 2; ++pass) {
     if (!native::detail::word(memory, game, 0x28, blocked) || blocked ||
         !native::detail::word(memory, 0x83e174, 0x34, target) ||
-        (executable_target ? !executable_target(target) : target != 0x7800c0) ||
-        (pass && target != first))
+        (!executable_target || !executable_target(target)) || (pass && target != first))
       return false;
     first = target;
   }
@@ -88,10 +87,7 @@ inline bool same_module_evidence(const code::ModuleEvidence& a,
          a.code.zpe_error_call == b.code.zpe_error_call &&
          a.code.ikarus_handler == b.code.ikarus_handler &&
          dep::same(a.dispatch.item, b.dispatch.item) &&
-         a.dispatch.allocator_entry == b.dispatch.allocator_entry &&
-         a.dispatch.allocator_forward == b.dispatch.allocator_forward &&
-         a.dispatch.wrapper_record == b.dispatch.wrapper_record &&
-         a.dispatch.engine_version_entry == b.dispatch.engine_version_entry;
+         a.dispatch.allocator_entry == b.dispatch.allocator_entry;
 }
 inline bool whole_paths(const path::Snapshot& s, const native::WorldListEvidence& world) noexcept {
   if (!world.stable)
@@ -191,7 +187,7 @@ public:
       out.failed_address = engine.address;
       return out;
     }
-    native::BowDispatch dispatch{in.locator};
+    native::BowDispatch dispatch{};
     const auto route = native::verify_routed_parts(memory, in.modules, out.stock, &dispatch);
     if (!route.verified) {
       out.issue = Issue::native_code;
