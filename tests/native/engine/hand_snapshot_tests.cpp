@@ -148,7 +148,7 @@ void shifted_edition_hands(MemoryImage& image) {
       image.put(slot(i) + 0x30, ref ? item(i) : 0);
       image.put(slot(i) + 0x18, ref ? 1 : 0);
       image.put(item(i) + 0x32c, 1);
-      image.put(item(i) + 0x330, ref + 37);
+      image.put(item(i) + 0x330, static_cast<std::uint32_t>(ref + 37));
     }
     image.put(hero + 0x968, right ? item(1) : item(0));
     check(reader::begin_hands(image.memory(), hero, work) == ubc::StationHandReadIssue::none &&
