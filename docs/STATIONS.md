@@ -40,7 +40,7 @@ With zGamepad, use the D-pad to browse recipes. Press A or Right to open the amo
 
 ![The zGamepad footer reads “A next · B back · D-pad left/right ±1”. At the saw, two bundles add 60 bolts and use two wood and two raw steel.](images/controller-menu-en.webp)
 
-On the keyboard, Up/Down selects a recipe, Enter opens the amount and Tab changes focus. Left/Right changes the amount by one. Enter confirms and Escape goes back.
+On the keyboard, Up/Down selects a recipe, Enter opens the amount and Tab changes focus. Left/Right changes the amount by one. Enter confirms and Escape goes back. After you press Esc in the quantity selector, the amount is kept as long as the menu stays open, the same recipe stays selected and its recipe and stock data stay the same.
 
 On a recipe blocked by a safety check, A or Enter opens the original dialogue for single crafting. If ingredients are missing, the recipe stays selected and the menu shows the shortage.
 

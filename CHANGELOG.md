@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.85** In Night of the Raven the anvil opens the quantity selector when you start smithing. The alchemy table and anvil can use packed or split ingredients. The forge, frying pan and stove count output already in your pack. In Marcello L’Hiver the grindstone reuses its preview while the selection and stock stay the same. UBC checks the functions it needs from unfamiliar versions of supported Union plugins. At the bow bench, when mixing tobacco and at animated stations, UBC retries a temporarily unreadable stock check up to twice. An interrupted bow or tobacco order with matching stock leaves the next order available.
+
 - **0.0.84** The alchemy menu now stays open in busy places instead of falling back to the original dialogue.
 
 - **0.0.83** At the alchemy table, the recipe menu can keep your selection when script data changes during a stock check. It rechecks the full recipe list once per opening.
@@ -71,6 +73,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.85** In Die Nacht des Raben öffnet der Amboss beim Schmieden die Mengenwahl. Alchemietisch und Amboss können gepackte und aufgeteilte Zutaten verwenden. Esse, Pfanne und Herd zählen bereits gepackte Exemplare des Ergebnisses mit. In Marcello L’Hiver verwendet der Schleifstein die Vorschau weiter, solange Auswahl und Bestand gleich bleiben. Bei unbekannten Versionen unterstützter Union-Plugins prüft UBC die benötigten Funktionen. An der Bogenbank, beim Tabakmischen und an Animationsstationen liest UBC einen vorübergehend unlesbaren Bestand noch bis zu zweimal nach. Nach einem unterbrochenen Bogen- oder Tabakauftrag mit passender Bilanz bleibt der nächste Auftrag möglich.
 
 - **0.0.84** Das Alchemiemenü bleibt auch an belebten Orten offen und fällt dort nicht mehr zum Originaldialog zurück.
 

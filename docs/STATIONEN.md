@@ -40,7 +40,7 @@ Mit zGamepad blätterst du mit dem Steuerkreuz durch die Rezepte. A oder Rechts 
 
 ![Die zGamepad-Fußzeile zeigt „A weiter · B zurück · links/rechts ±1“. An der Säge ergeben zwei Bündel 60 Bolzen und verbrauchen zwei Holz und zwei Rohstahl.](images/controller-menu-de.webp)
 
-Auf der Tastatur wählst du mit Auf/Ab ein Rezept. Enter öffnet die Menge, Tab wechselt das Feld. Links/Rechts ändert die Menge um eins, Enter bestätigt und Esc geht zurück.
+Auf der Tastatur wählst du mit Auf/Ab ein Rezept. Enter öffnet die Menge, Tab wechselt das Feld. Links/Rechts ändert die Menge um eins, Enter bestätigt und Esc geht zurück. Nach Esc aus der Mengenwahl bleibt die Menge erhalten, solange dasselbe Rezept im geöffneten Menü ausgewählt bleibt und sich die Rezept- und Bestandsdaten nicht ändern.
 
 Scheitert eine Sicherheitsprüfung, öffnet A oder Enter auf dem Rezept den Originaldialog für die Einzelherstellung. Fehlen Zutaten, bleibt das Rezept ausgewählt und das Menü zeigt den Materialmangel an.
 
