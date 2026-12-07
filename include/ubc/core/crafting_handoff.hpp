@@ -846,8 +846,8 @@ public:
            matches_offer(actual, offer) &&
            crafting_handoff_detail::same_offer(ticket_.offer, offer) &&
            crafting_handoff_detail::same_resources(request_.material_snapshot, actual.materials) &&
-           same_crafting_hands(request_.hands, actual.hands) && actual.frame >= last_frame_ &&
-           actual.frame - step_frame_ <= frame_limit_;
+           same_crafting_hands(request_.key.kind, request_.hands, actual.hands) &&
+           actual.frame >= last_frame_ && actual.frame - step_frame_ <= frame_limit_;
   }
 
   CraftingHandoffCallback enter_callback(const CraftingHandoffTicket& ticket,
@@ -1051,7 +1051,7 @@ private:
       return false;
     }
     if (!crafting_handoff_detail::valid_hands(request_, value.hands) ||
-        !same_crafting_hands(request_.hands, value.hands)) {
+        !same_crafting_hands(request_.key.kind, request_.hands, value.hands)) {
       cancel(CraftingHandoffIssue::hands);
       return false;
     }

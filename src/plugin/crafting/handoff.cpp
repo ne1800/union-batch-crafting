@@ -581,8 +581,11 @@ void observe_result(const Context& c) noexcept {
     if (recipe->grind)
       value.grind = read_grind_result_values(request);
     const auto fresh = context();
-    if (fresh.world != c.world || fresh.hero != c.hero || fresh.station != c.station)
+    if (fresh.world != c.world || fresh.hero != c.hero || fresh.station != c.station ||
+        !fresh.identity_known || !fresh.station_known) {
       value.stock_known = false;
+      value.hands_known = false;
+    }
   }
   if (recipe && recipe->tobacco && value.stock_known && value.hands_known && value.identity_known &&
       value.station_known && !c.station) {
@@ -620,8 +623,7 @@ void observe_result(const Context& c) noexcept {
       if (!profile || !read_ammo_context(nullptr, current) ||
           !ammo::observe_result({current, success.receipt, profile->callback, request.quantity,
                                  profile->output, delta, ap::ResultState::matched_ready, true})) {
-        result_guard.fail(ubc::CraftingResultIssue::contract);
-        return;
+        ammo_job = false;
       }
     }
     pending_success = ubc::crafting_ui::success_notice(success);

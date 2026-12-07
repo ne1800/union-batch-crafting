@@ -551,8 +551,8 @@ int main() {
           "mismatched ready/end source contract is rejected");
     snapshot = example(Kind::saw);
     snapshot.hands.right_tmp_level = 1;
-    check(!ubc::valid_crafting_snapshot(snapshot),
-          "temporary saw cannot satisfy nonconsumed native tool contract");
+    check(ubc::valid_crafting_snapshot(snapshot),
+          "saw selection needs a held tool with the required kind and amount");
     snapshot = example(Kind::stove);
     check(!snapshot.hands.interact_item_known && ubc::valid_crafting_snapshot(snapshot),
           "base route does not invent or require uncaptured anchor metadata");

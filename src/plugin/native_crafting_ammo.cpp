@@ -2,8 +2,6 @@
 #include <windows.h>
 #include "ubc/engine/native_crafting_ammo.hpp"
 #include "ubc/engine/windows_probe.hpp"
-#include "ubc/engine/windows_module_identity.hpp"
-#include "ubc/stations/saw/ammo_compat_memory.hpp"
 #include "../bridges/ammo_presentation_bridge.hpp"
 
 #if !defined(_WIN32) || !defined(_M_IX86)
@@ -23,39 +21,8 @@ namespace w = windows_probe;
 #if !defined(UBC_NATIVE_CRAFTING_AMMO_HOST)
 struct Backend {
   static w::Hooks<r::HookSite, r::hook_count> hooks;
-  static std::array<w::LoadedModuleIdentity, vob_locator_compat::module_count> modules;
-  static ammo_compat_memory::Reader reader;
-  static bool attempted;
-  static constexpr std::array<const char*, vob_locator_compat::module_count> module_names{
-      {"UNION_VOB_LOCATOR.DLL", "ZBUGFIXES.DLL", "UNION_EXT_STAT.DLL", "shw32.dll",
-       "ZTORCHCONTROL.DLL"}};
-  static bool bind(void*, vob_locator_compat::Modules& result) noexcept {
-    for (std::size_t i = 0; i < modules.size(); ++i) {
-      if (!modules[i].current())
-        return false;
-      result.bases[i] = modules[i].base();
-    }
-    return true;
-  }
-  static void resolve() noexcept {
-    if (attempted)
-      return;
-    attempted = true;
-    constexpr std::array<const wchar_t*, 5> names{{L"UNION_VOB_LOCATOR.DLL", L"ZBUGFIXES.DLL",
-                                                   L"UNION_EXT_STAT.DLL", L"shw32.dll",
-                                                   L"ZTORCHCONTROL.DLL"}};
-    for (std::size_t i = 0; i < modules.size(); ++i) {
-      const auto& profile = vob_locator_compat::module_profiles[i];
-      // Retain untested modules solely to report exact name/size/hash diagnostics on fallback.
-      // bind() still enforces modules[i].current() (exact pinned OnMessage chain).
-      modules[i].acquire(names[i], profile.image_size, profile.file_sha256, true);
-    }
-  }
-  static ReadOnlyMemory memory() noexcept { return reader.memory(); }
-  static r::Verification original() noexcept {
-    resolve();
-    return r::verify_original_code(memory());
-  }
+  static ReadOnlyMemory memory() noexcept { return {nullptr, w::copy_memory}; }
+  static r::Verification original() noexcept { return r::verify_original_code(memory()); }
   static r::Verification installed(const r::InstalledHooks& proof) noexcept {
     return r::verify_installed_code(memory(), proof);
   }
@@ -85,9 +52,6 @@ struct Backend {
   }
 };
 w::Hooks<r::HookSite, r::hook_count> Backend::hooks(r::hook_sites);
-std::array<w::LoadedModuleIdentity, vob_locator_compat::module_count> Backend::modules{};
-bool Backend::attempted = false;
-ammo_compat_memory::Reader Backend::reader({nullptr, w::copy_memory}, nullptr, Backend::bind);
 #else
 using Backend = native_crafting_ammo_host::Backend;
 #endif
@@ -536,17 +500,6 @@ Status status() noexcept {
     out.effect_entered = effect_entered;
     out.tracker = tracker.status();
     out.capture = capture_diagnostic;
-#if !defined(UBC_NATIVE_CRAFTING_AMMO_HOST)
-    out.compatibility = Backend::reader.diagnostic();
-    for (std::size_t i = 0; i < Backend::modules.size(); ++i) {
-      const auto& mod = Backend::modules[i];
-      const bool loaded = mod.observed();
-      const bool tested = mod.current();
-      out.modules[i] = {Backend::module_names[i], loaded, tested, mod.image_size(), mod.digest()};
-      if (loaded && !tested)
-        out.module_untested = true;
-    }
-#endif
   }
   return out;
 }

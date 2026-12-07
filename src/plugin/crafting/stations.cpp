@@ -670,7 +670,7 @@ static Capture capture_catalogue(const Context& c, const GrindPreviewLease* shar
   if ((!result_guard.permits_next() && !active_extra_admission(c) && !active_spirit_admission(c)) ||
       adapter_failed())
     block_runtime();
-  if (c.kind == cat::Station::saw && !ammo::permits_next())
+  if (c.kind == cat::Station::saw && !saw_on_message_available())
     block_runtime();
   return captured;
 }

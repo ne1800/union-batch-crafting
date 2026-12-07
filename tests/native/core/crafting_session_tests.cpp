@@ -254,8 +254,15 @@ int main() {
         s.material_known = false;
         break;
       }
+      if (mode == 7) {
+        check(session.refresh(snapshot), "an equivalent saw tool preserves the selection");
+        neutral(session, frame);
+        check(bool(session.take(snapshot, true)) == pending,
+              "only an existing confirmation survives tool replacement");
+        continue;
+      }
       check(!session.refresh(snapshot) && session.phase() == Phase::selecting && !session.armed(),
-            "evidence amount or hand-identity change cancels pending and disarms selection");
+            "changed recipe evidence cancels the pending selection");
       neutral(session, frame);
       check(!session.take(snapshot, true), "refresh never silently recreates prior confirmation");
     }

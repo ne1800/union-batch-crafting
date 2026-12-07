@@ -968,9 +968,10 @@ void new_contract_gates() {
             e.request.material_snapshot.materials[0].symbol;
         break;
       }
-      check(
-          !handoff.begin(e.request, e.plan, e.observation) && !handoff.active(),
-          "confirmed capture generation, all material gates and confirmed hand identity are required for every recipe");
+      const bool accepted = descriptor.station == cat::Station::saw && bad == 5;
+      check(handoff.begin(e.request, e.plan, e.observation) == accepted &&
+                handoff.active() == accepted,
+            "saw handoff accepts an equivalent held tool and requires current recipe evidence");
     }
   for (const auto& descriptor : cat::recipes)
     if (descriptor.route != cat::Route::base)
@@ -1011,11 +1012,11 @@ void new_contract_gates() {
           actual.hands.hands.left.state = -1;
           break;
         }
-        check(
-            handoff.enter_callback(ticket, actual, e.offer(0), proof()).decision ==
-                    Decision::block &&
-                handoff.cancelled(),
-            "station actor, tool/prop accounting, slot lifetime and anchor changes cannot reach a native step");
+        const bool accepted = descriptor.station == cat::Station::saw && bad >= 4 && bad <= 6;
+        check(handoff.enter_callback(ticket, actual, e.offer(0), proof()).decision ==
+                      (accepted ? Decision::execute : Decision::block) &&
+                  handoff.cancelled() != accepted,
+              "saw callback checks actor, tool contents and stock independently of representation");
         check(handoff.guards_input(actual),
               "changed own context remains guarded after native ticket dispatch");
       }

@@ -120,6 +120,7 @@ public:
     count_ = rows.count;
     binding_ = binding;
     completion_ = recipe.completion;
+    saw_ = recipe.station == station_recipe_catalog::Station::saw;
     production_ = recipe.production_context;
     last_frame_ = binding.start_frame;
     has_end_ = false;
@@ -141,7 +142,11 @@ public:
     return true;
   }
 
-  StationRecipeResultState observe(const StationRecipeResultObservation& value) noexcept {
+  StationRecipeResultState observe(const StationRecipeResultObservation& value,
+                                   bool* unreadable_balance = nullptr,
+                                   bool final_idle_read = false) noexcept {
+    if (unreadable_balance)
+      *unreadable_balance = false;
     if (state_ != StationRecipeResultState::waiting || value.generation < binding_.generation)
       return state_;
     if (value.generation != binding_.generation)
@@ -159,7 +164,8 @@ public:
     if (!value.identity_known || !value.station_known || !value.production_known)
       return state_;
 
-    const bool ended = has_end_ && value.frame > end_frame_ && !value.station && !value.production;
+    const bool ended = ((has_end_ && value.frame > end_frame_) || (saw_ && final_idle_read)) &&
+                       !value.station && !value.production;
     const bool ready =
         !has_end_ && completion_ == station_recipe_catalog::Completion::ready_same_station &&
         value.station == binding_.station && value.production == production_ &&
@@ -176,8 +182,11 @@ public:
       return fail(StationRecipeResultIssue::hands);
     if (anchor == Match::different)
       return fail(StationRecipeResultIssue::anchor);
-    if (!value.stock_known || hands != Match::same || anchor != Match::same)
+    if (!value.stock_known || hands != Match::same || anchor != Match::same) {
+      if (unreadable_balance)
+        *unreadable_balance = true;
       return state_;
+    }
     state_ = StationRecipeResultState::verified;
     return state_;
   }
@@ -213,6 +222,8 @@ private:
   static bool valid_binding_hands(const station_recipe_catalog::Descriptor& recipe,
                                   const StationRecipeHands& hands) noexcept {
     namespace detail = station_recipe_material_detail;
+    if (recipe.station == station_recipe_catalog::Station::saw)
+      return detail::saw_hands(hands);
     if (detail::check_hand(recipe.hand.left, hands.hands.left, hands.left_slot_known,
                            hands.left_tmp_level) != StationRecipeHandIssue::none ||
         detail::check_hand(recipe.hand.right, hands.hands.right, hands.right_slot_known,
@@ -266,19 +277,19 @@ private:
       return Match::unknown;
     return hand.state == 0 && !hand.object ? Match::same : Match::different;
   }
-  static Match ready_hand(const HandObjectSnapshot& value, const HandObjectSnapshot& expected,
-                          bool slot_known, std::int32_t tmp_level,
-                          std::int32_t expected_tmp) noexcept {
+  Match ready_hand(const HandObjectSnapshot& value, const HandObjectSnapshot& expected,
+                   bool slot_known, std::int32_t tmp_level,
+                   std::int32_t expected_tmp) const noexcept {
     if (expected.state == 0)
       return empty_hand(value);
     if (value.state == -1)
       return Match::unknown;
-    if (value.state != 1 || value.object != expected.object || value.symbol != expected.symbol ||
-        value.amount != expected.amount)
+    if (value.state != 1 || !value.object || (!saw_ && value.object != expected.object) ||
+        value.symbol != expected.symbol || value.amount != expected.amount)
       return Match::different;
     if (!slot_known)
       return Match::unknown;
-    return tmp_level == expected_tmp ? Match::same : Match::different;
+    return (saw_ || tmp_level == expected_tmp) ? Match::same : Match::different;
   }
   Match matching_hands(const StationRecipeHands& value, bool ended) const noexcept {
     const auto left =
@@ -294,6 +305,8 @@ private:
     return left == Match::same && right == Match::same ? Match::same : Match::unknown;
   }
   Match matching_anchor(const StationRecipeHands& value, bool ended) const noexcept {
+    if (saw_ && !ended)
+      return Match::same;
     if (!value.interact_item_known)
       return Match::unknown;
     // Normal SetInteractItem(nullptr): Store NPC+0x968 at 0x74AED5/0x74AEE1.
@@ -312,7 +325,7 @@ private:
   std::array<Expected, Capacity> expected_{};
   std::size_t count_ = 0;
   std::uint64_t last_frame_ = 0, end_frame_ = 0;
-  bool has_end_ = false;
+  bool has_end_ = false, saw_ = false;
 };
 
 } // namespace ubc

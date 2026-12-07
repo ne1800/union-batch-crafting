@@ -166,9 +166,8 @@ void tool_and_generated_lifetimes() {
   saw.item(16609).packed_occurrences = 2;
   saw.item(16609).duplicate_packed_target = true;
   saw.item(16609).has_active_marker = true;
-  check(
-      saw.evaluate(7).craftable && saw.row(16609).expected_end_storage == 7,
-      "mixed extra stored tools are not ingredient ambiguity; the actual hand object still needs an alias proof");
+  check(saw.evaluate(7).craftable && saw.row(16609).expected_end_storage == 7,
+        "mixed extra stored tools do not block a held saw");
   saw.set(16609, INT32_MAX, 0);
   auto r = saw.evaluate(0);
   check(
@@ -339,7 +338,8 @@ void hand_failures() {
         break;
       }
       const auto r = f.evaluate(1);
-      check(r.inventory_known && !r.hand_known && !r.maximum && !r.craftable,
+      const bool allowed = station == c::Station::saw && mode >= 6 && mode <= 8;
+      check(r.inventory_known && r.hand_known == allowed && r.craftable == allowed,
             "unknown, wrong or detached active hand cannot grant production from known stock");
     }
     for (const bool left : {false, true}) {
@@ -353,10 +353,11 @@ void hand_failures() {
         else
           f.observed.right_tmp_level = level;
         const bool valid =
-            hand.source == c::HandSource::generated ? level == 1 || level == 2 : level == 0;
+            station == c::Station::saw ||
+            (hand.source == c::HandSource::generated ? level == 1 || level == 2 : level == 0);
         const auto r = f.evaluate(1);
         check(r.hand_known == valid && r.craftable == valid,
-              "tmpLevel is actually read: generated accepts 1/2, reserved saw requires 0");
+              "temporary lifetime is checked only for stations that depend on it");
       }
       Fixture f(descriptor);
       if (left)
@@ -371,8 +372,8 @@ void hand_failures() {
     f.objects[0] = f.observed.hands.right.object;
     auto r = ubc::station_recipe_material(descriptor, inv, f.observed, 1, f.rows.data(),
                                           f.rows.size(), true);
-    check(!r.hand_known && r.hand_issue == ubc::StationRecipeHandIssue::inventory_alias,
-          "right hand cannot alias any item in the complete inventory list");
+    check(r.hand_known == (station == c::Station::saw),
+          "a saw balance needs no complete inventory object list");
     if (station == c::Station::forge) {
       inv = f.inventory();
       f.objects.back() = f.observed.hands.left.object;
@@ -548,15 +549,14 @@ void invalid_reader_and_buffers() {
   pointers.listed_objects.data = nullptr;
   check(ubc::station_recipe_material(descriptor, pointers, f.observed, 1, f.rows.data(),
                                      f.rows.size(), true)
-                .hand_issue == ubc::StationRecipeHandIssue::inventory_alias,
-        "missing complete pointer list cannot prove absence of a hand alias");
+            .hand_known,
+        "a saw order is independent of the inventory pointer list");
   pointers = inv;
   pointers.listed_objects.count -= 1;
-  check(
-      !ubc::station_recipe_material(descriptor, pointers, f.observed, 1, f.rows.data(),
-                                    f.rows.size(), true)
-           .hand_known,
-      "a truncated pointer list is insufficient even when all projected target amounts are known");
+  check(ubc::station_recipe_material(descriptor, pointers, f.observed, 1, f.rows.data(),
+                                     f.rows.size(), true)
+            .hand_known,
+        "a truncated object list leaves the saw target amounts intact");
   std::vector<ubc::StationRecipeMaterialRow> roomy(9);
   roomy[descriptor.targets.count].symbol = 123456;
   auto result = ubc::station_recipe_material(descriptor, inv, f.observed, 1, roomy.data(),
@@ -577,13 +577,13 @@ void invalid_reader_and_buffers() {
   f.objects.back() = f.observed.hands.right.object;
   check(ubc::station_recipe_material(descriptor, inv, f.observed, 1, f.rows.data(), f.rows.size(),
                                      true)
-                .hand_issue == ubc::StationRecipeHandIssue::inventory_alias,
-        "alias in final bounded list node cannot evade the hand check");
+            .hand_known,
+        "saw material uses held and stored amounts independently");
   f.objects.back() = f.objects.front();
-  check(!ubc::station_recipe_material(descriptor, inv, f.observed, 1, f.rows.data(), f.rows.size(),
-                                      true)
-             .hand_known,
-        "duplicated unrelated inventory identity invalidates the claimed full-list proof");
+  check(ubc::station_recipe_material(descriptor, inv, f.observed, 1, f.rows.data(), f.rows.size(),
+                                     true)
+            .hand_known,
+        "an unrelated inventory identity does not affect a saw order");
   inv.listed_nodes = ubc::max_packed_inventory_nodes + 1;
   check(!ubc::station_recipe_material(descriptor, inv, f.observed, 1, f.rows.data(), f.rows.size(),
                                       true)

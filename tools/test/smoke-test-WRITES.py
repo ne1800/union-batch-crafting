@@ -786,6 +786,16 @@ def main() -> None:
                 mock_obs = mock_union / "ubc_test_add_observer.dll"
                 shutil.copy2(build / "ubc_mock_shw32.dll", mock_shw)
                 shutil.copy2(build / "ubc_test_add_observer.dll", mock_obs)
+                print(
+                    run(
+                        [
+                            str(payload / "ubc_crafting_effect_guard_tests.exe"),
+                            "--saw-hook",
+                            windows_path(mock_shw),
+                        ]
+                    ),
+                    flush=True,
+                )
                 instances = []
                 for name, count in (("observer_middle", 3), ("observer_outer", 4)):
                     instance = mock_union / (name + ".dll")

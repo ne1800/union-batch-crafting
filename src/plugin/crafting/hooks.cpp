@@ -365,8 +365,15 @@ void __fastcall observe_choice(void* manager, void* choice) {
             handoff.callback_return(witness);
           event(allow ? "native_callback_returned" : "effect_rejected",
                 dispatched_ticket.offer.function);
-          if (final_effect && !effect_executed && !tobacco_clean_rejection)
-            result_guard.fail(ubc::CraftingResultIssue::contract);
+          if (final_effect && !effect_executed && !tobacco_clean_rejection) {
+            if (handoff.request().key.kind == cat::Station::saw && result_guard.permits_next() &&
+                !bc::diagnostics().writes_disabled) {
+              // No saw callback ran. Leave this visit in the original dialogue.
+              original_station = handoff.request().key.station;
+              handoff.cancel(ubc::CraftingHandoffIssue::unverified_result);
+            } else
+              result_guard.fail(ubc::CraftingResultIssue::contract);
+          }
         } else if (!allow)
           event("effect_rejected");
       }

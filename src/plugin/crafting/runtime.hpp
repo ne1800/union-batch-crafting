@@ -125,6 +125,8 @@ bool linked_step_info(const ubc::SelectionInfo& info, const ubc::CraftingStep* s
 std::uint32_t current_info_effect(const Context& c) noexcept;
 bool navigation_contract() noexcept;
 bool complete_collection(const Context& c, ubc::SelectionChoices* choice_out = nullptr) noexcept;
+bool saw_on_message_available() noexcept;
+void observe_saw_modules() noexcept;
 void log_module_tested(const char* name, std::uint32_t size) noexcept;
 void log_module_untested(const char* name, std::uint32_t size, const ubc::lhiver::Digest& digest,
                          const char* reason = nullptr) noexcept;

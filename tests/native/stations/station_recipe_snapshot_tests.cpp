@@ -314,9 +314,10 @@ int main() {
       }
       const auto value = capture(f);
       const auto& s = state(value, id);
-      check(
-          s.known && s.material.inventory_known && !s.material.hand_known && !s.material.maximum,
-          "bad slot lifetime/anchor/duplicates/reads/type/range/amount blocks hand contract only");
+      const bool valid_saw = recipe.station == c::Station::saw && mode < 2;
+      check(s.known && s.material.inventory_known && s.material.hand_known == valid_saw &&
+                bool(s.material.maximum) == valid_saw,
+            "saw reads hand contents while other stations also check slot lifetime and anchor");
     }
   }
   for (unsigned mode = 0; mode < 4; ++mode) {
@@ -347,9 +348,8 @@ int main() {
     f.stock({{99000, 1}, {16609, 1}}, entry(ammo.costs[0].symbol, 7));
     f.image.put(node(1) + 4, right_object);
     const auto alias = capture(f);
-    check(
-        state(alias, ammo.id).material.hand_issue == ubc::StationRecipeHandIssue::inventory_alias,
-        "complete inventory objects include nonleading hand alias even when other rows are irrelevant");
+    check(state(alias, ammo.id).material.hand_known,
+          "a listed alias does not invalidate the held saw");
   }
   {
     const auto& forge = *c::find(c::RecipeId::heat_raw_steel);
@@ -467,8 +467,8 @@ int main() {
     const auto last = nodes + (ubc::max_packed_inventory_nodes - 1) * 16;
     f.image.put(last + 4, right_object);
     value = capture(f);
-    check(state(value, ammo.id).material.hand_issue == ubc::StationRecipeHandIssue::inventory_alias,
-          "last object at full list bound cannot alias the reserved saw");
+    check(state(value, ammo.id).material.maximum == 7,
+          "a different listed object at the full list bound leaves the saw order available");
     f.image.put(last + 8, last + 16);
     value = capture(f);
     check(value.diagnostic.inventory_issue == ubc::PackedInventoryIssue::list_node_limit &&

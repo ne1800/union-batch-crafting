@@ -390,8 +390,9 @@ void binding_hands() {
         break;
       }
       ubc::StationRecipeResult<> result;
-      check(!f.begin(result) && result.issue() == I::contract,
-            "both source hands, lifetime and exact interact anchor are required at begin");
+      const bool saw_metadata =
+          station == c::Station::saw && (mode == 6 || (mode >= 10 && mode <= 12));
+      check(f.begin(result) == saw_metadata, "saw admission checks held tool kind and amount");
     }
   for (unsigned mode = 0; mode < 4; ++mode) {
     Fixture f(recipe(c::Station::forge));
@@ -484,8 +485,8 @@ void missing_ready_evidence() {
       value.production = 0;
       break;
     }
-    check(result.observe(value) == S::waiting && !result.permits_next(),
-          "unknown or intermediate ready evidence never unlocks a second effect");
+    check(result.observe(value) == (mode == 18 ? S::verified : S::waiting),
+          "a saw balance needs readable hands and stock");
     value = f.ready();
     ++value.frame;
     check(result.observe(value) == S::verified,
@@ -526,8 +527,8 @@ void missing_ready_evidence() {
       ++value.hands.interact_item;
       break;
     }
-    check(result.observe(value) == S::failed && result.issue() == (mode < 7 ? I::hands : I::anchor),
-          "positive changed tool, slot or anchor is not merely an unknown ready state");
+    check(result.observe(value) == (mode < 5 ? S::failed : S::verified),
+          "a saw balance detects wrong hand contents and accepts replacement objects");
   }
 }
 

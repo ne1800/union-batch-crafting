@@ -7,3 +7,4 @@ EXPORTS
   MockShw32RegisterCallsite
   MockShw32SetFailMode
   MockShw32GetStats
+  MockSawOnMessage=@MockSawOnMessage@16

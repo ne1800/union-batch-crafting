@@ -78,6 +78,13 @@ namespace station_recipe_material_detail {
 namespace cat = station_recipe_catalog;
 using HandIssue = StationRecipeHandIssue;
 
+inline bool saw_hands(const StationRecipeHands& hands) noexcept {
+  const auto& left = hands.hands.left;
+  const auto& right = hands.hands.right;
+  return left.state == 0 && !left.object && hands.right_slot_known && right.state == 1 &&
+         right.object && right.symbol == cat::saw_hand.right.symbol &&
+         right.amount == static_cast<std::int32_t>(cat::saw_hand.right.amount);
+}
 inline HandIssue check_hand(const cat::HandItem& expected, const HandObjectSnapshot& actual,
                             bool slot_known, std::int32_t tmp_level) noexcept {
   if (expected.source == cat::HandSource::empty)
@@ -111,6 +118,8 @@ inline HandIssue check_hands(const cat::Descriptor& descriptor, const RecipeInve
     return HandIssue::unverified_contract;
   if (!descriptor.hand.static_lifecycle_verified)
     return HandIssue::unsupported_contract;
+  if (descriptor.station == cat::Station::saw)
+    return saw_hands(observed) ? HandIssue::none : HandIssue::hand_object;
   auto issue = check_hand(descriptor.hand.left, observed.hands.left, observed.left_slot_known,
                           observed.left_tmp_level);
   if (issue != HandIssue::none)

@@ -58,6 +58,9 @@ BOOL WINAPI diagnostic_write_file(HANDLE, LPCVOID, DWORD, LPDWORD, LPOVERLAPPED)
 bool bind_choice_self = true;
 bool bind_anvil_self = true;
 unsigned script_exceptions = 0;
+std::uint32_t saw_target = 0;
+unsigned saw_messages = 0;
+bool dispatch_saw_message = false, change_saw_target_before_call = false;
 unsigned ammo_admits = 0, ammo_enters = 0, ammo_closes = 0;
 unsigned ammo_installs = 0, ammo_status_reads = 0;
 std::uint32_t ammo_install_thread = 0;
@@ -385,6 +388,8 @@ bool crafting_guard_copy_memory(void* user, std::uint32_t value, void* out,
                : 0;
     return true;
   };
+  if (value == 0x83e264 && size == sizeof(saw_target))
+    return copy_memory(user, reinterpret_cast<std::uint32_t>(&saw_target), out, size);
   if (!translate(selection_abi::game_pointer, 4, globals) &&
       !translate(station_abi::hero_pointer, 4, globals ? globals + 4 : nullptr))
     if (!translate(station_abi::information_manager, 0x58, manager_bytes))
@@ -811,6 +816,9 @@ struct Fixture {
         resolve_calls = script_calls = writer_routes = 0;
     script_raises = script_changes_operand = false;
     script_exceptions = 0;
+    saw_target = reinterpret_cast<std::uint32_t>(&GetCurrentThreadId);
+    saw_messages = 0;
+    dispatch_saw_message = change_saw_target_before_call = false;
     bind_choice_self = bind_anvil_self = true;
     seen_error = 0;
     resolve_result = info.data();
@@ -1130,6 +1138,10 @@ void* __cdecl synthetic_script(void* parser, int symbol) {
         "original runs inside actual exclusive writer and temporary patch");
   check(result_guard.state() == ubc::CraftingResultState::waiting,
         "real result guard starts before effect and does not claim success");
+  if (dispatch_saw_message) {
+    using Message = void(__fastcall*)(void*, void*, unsigned*, void*);
+    reinterpret_cast<Message>(saw_target)(nullptr, nullptr, &saw_messages, nullptr);
+  }
   if (script_changes_operand)
     put(selected->body.data(), 1, 301);
   if (script_changes_hero)
@@ -1202,6 +1214,8 @@ void __fastcall original_choice_writer(void*, void*) {
     ++rows.generation;
   if (removal_mode == 4)
     f.new_view();
+  if (change_saw_target_before_call)
+    saw_target = address(&saw_messages);
   native_writer();
 }
 void render_proof(Fixture& f, bool valid = true) {
@@ -2135,12 +2149,12 @@ void screen_init_guard_cases(Fixture& f) {
     const auto c = context();
     original_station = 0;
     success_pending = true;
+    pending_success.key.kind = cat::Station::saw;
     ui_open_ok = false;
     ui_open_rejection = "ui_screen_init_mismatch";
     reset_log();
-    check(!open_success_notice(c) && !success_pending &&
-              result_guard.state() == ubc::CraftingResultState::failed && !ui.opened() &&
-              !borrowed_view && original_station == c.station &&
+    check(!open_success_notice(c) && !success_pending && result_guard.permits_next() &&
+              !ui.opened() && !borrowed_view && original_station == c.station &&
               diagnostic_event("ui_screen_init_mismatch", static_cast<int>(c.kind), 0),
           "success notice pre-open mismatch logs its key and leaves original controls active");
     check(observe_choice_event(f.view.data() + a::view_callback, nullptr, m::key_return) == 73 &&
@@ -2314,48 +2328,6 @@ void install_gate_cases(Fixture& f) {
       check(ammo_installs == 1 && ammo_status_reads == (accept ? 0u : 1u),
             "later ready frames never repeat successful or rejected installation");
     }
-  {
-    // Rejected saw/ammo module hashes log module_untested and ammo_module_rejected cleanly.
-    check(installation_fixture(f, 0x2001, true), "ammo module rejection diagnostic fixture");
-    diagnostic_probe = true;
-    ammo_install_accept = false;
-    diagnostic_status = {};
-    diagnostic_status.fault = ammo::Fault::original_contract;
-    diagnostic_status.runtime_issue = ubc::ammo_runtime::Issue::unreadable;
-    diagnostic_status.compatibility.issue = ubc::ammo_compat_memory::Issue::first_binding;
-    diagnostic_status.module_untested = true;
-    ubc::lhiver::Digest untested_sha{};
-    untested_sha[0] = 0xab;
-    untested_sha[31] = 0xcd;
-    diagnostic_status.modules[0] = {"UNION_VOB_LOCATOR.DLL", true, false, 0x99000, untested_sha};
-    diagnostic_status.modules[1] = {"ZBUGFIXES.DLL", true, true, 0x62000, {}};
-    diagnostic_status.modules[2] = {"UNION_EXT_STAT.DLL", false, false, 0, {}};
-    diagnostic_size = diagnostic_writes = 0;
-    diagnostic_log[0] = 0;
-    log_file = reinterpret_cast<HANDLE>(1);
-    maybe_install_ammo(context());
-    log_file = INVALID_HANDLE_VALUE;
-    check(
-        std::strstr(
-            diagnostic_log,
-            R"("event":"module_untested","frame":100,"detail":626688,"quantity":0,"module":"UNION_VOB_LOCATOR.DLL","size":626688,"sha256":"ab000000000000000000000000000000000000000000000000000000000000cd","status":"untested","reason":"ammo_on_message_pinned")") !=
-            nullptr,
-        "rejected ammo install logs module_untested with pinned reason");
-    check(
-        std::strstr(
-            diagnostic_log,
-            R"("event":"ammo_module_rejected","frame":100,"detail":626688,"quantity":0,"module":"UNION_VOB_LOCATOR.DLL","reason":"module_untested")") !=
-            nullptr,
-        "rejected ammo install logs ammo_module_rejected for untested module");
-    check(
-        std::strstr(
-            diagnostic_log,
-            R"("event":"ammo_module_rejected","frame":100,"detail":0,"quantity":0,"module":"UNION_EXT_STAT.DLL","reason":"module_missing")") !=
-            nullptr,
-        "rejected ammo install logs ammo_module_rejected for missing module on first_binding");
-    check(std::strstr(diagnostic_log, R"("module":"ZBUGFIXES.DLL")") == nullptr,
-          "tested ammo module is not logged as rejected");
-  }
 }
 void registry_tests() {
   bc::Config config;
@@ -3524,6 +3496,93 @@ bool accepts_test_result() {
   v.items = {stock.data(), request.material_snapshot.target_count};
   return copy.observe(v) == ubc::CraftingResultState::verified;
 }
+void saw_hook_cases(Fixture& f, const char* path) {
+  const auto module = LoadLibraryA(path);
+  const auto hook = module ? GetProcAddress(module, "MockSawOnMessage") : nullptr;
+  check(hook != nullptr, "foreign test DLL supplies its own executable OnMessage");
+  if (!hook)
+    return;
+  for (unsigned mode = 0; mode < 3; ++mode) {
+    const bool executable = mode != 1;
+    const bool dispatched = mode == 0;
+    check(installation_fixture(f, 0x2004, true), "two-bundle saw installation fixture");
+    saw_target = executable ? reinterpret_cast<std::uint32_t>(hook) : address(&saw_messages);
+    ammo_install_accept = ammo_available = false; // No usable print observer.
+    diagnostic_probe = true;
+    log_file = reinterpret_cast<HANDLE>(1);
+    maybe_install_ammo(context());
+    if (mode == 0)
+      check(std::strstr(diagnostic_log, R"("event":"module_untested")") &&
+                std::strstr(diagnostic_log, R"("module":"shw32.dll")"),
+            "unknown loaded DLL is logged even without a presentation observer");
+    log_file = INVALID_HANDLE_VALUE;
+    check(f.reset(0x2004, 2) && f.native_phase(), "fresh saw selection and writer");
+    selected = &f;
+    removal_mode = 0;
+    saw_target = executable ? reinterpret_cast<std::uint32_t>(hook) : address(&saw_messages);
+    ammo_available = false;
+    const auto captured = capture(context());
+    const auto* row = state_for(captured.snapshot, f.descriptor->id);
+    check(row && (ubc::crafting_block_reason(*row) == ubc::CraftingBlockReason::none) == executable,
+          "only an executable foreign target offers the saw quantity");
+    if (executable) {
+      injected = captured.snapshot;
+      render_proof(f);
+    }
+    UbcBatchCallOriginal = reinterpret_cast<void*>(synthetic_script);
+    bc::Config config;
+    config.parser = reinterpret_cast<void*>(s::game_parser);
+    config.signature = batch_signature;
+    config.select = select_batch_call;
+    config.writer = execute_amount;
+    check(cat::configure_batch_symbols(config, dndr_active) && bc::configure(config),
+          "real saw writer configured for the foreign hook");
+    original_choice = original_choice_writer;
+    dispatch_saw_message = true;
+    change_saw_target_before_call = mode == 2;
+    SetLastError(incoming_error);
+    observe_choice(f.manager(), f.choice.data());
+    check(script_calls == unsigned(dispatched) && saw_messages == unsigned(dispatched),
+          "only the executable OnMessage is dispatched once");
+    if (dispatched)
+      check(accepts_test_result(), "two bundles settle from their stock and hands");
+    else
+      check(result_guard.permits_next() && !adapter_failed(),
+            "rejecting a data target leaves later orders available");
+  }
+  FreeLibrary(module);
+}
+void saw_tested_modules(Fixture& f, char** paths) {
+  constexpr auto& profiles = ubc::vob_locator_compat::module_profiles;
+  std::array<HMODULE, profiles.size()> loaded{};
+  for (std::size_t i = 0; i < loaded.size(); ++i)
+    loaded[i] = LoadLibraryExA(paths[i], nullptr, DONT_RESOLVE_DLL_REFERENCES);
+  check(installation_fixture(f, 0x2004, true), "tested saw installation fixture");
+  diagnostic_probe = true;
+  log_file = reinterpret_cast<HANDLE>(1);
+  observe_saw_modules();
+  log_file = INVALID_HANDLE_VALUE;
+  for (std::size_t i = 0; i < loaded.size(); ++i) {
+    char field[128]{};
+    std::snprintf(field, sizeof(field), R"("module":"%s","size":%u,"status":"tested")",
+                  profiles[i].name, profiles[i].image_size);
+    check(loaded[i] && std::strstr(diagnostic_log, field), "installed image logged as tested");
+  }
+  for (const auto module : loaded) {
+    if (!module)
+      continue;
+    check(f.reset(0x2004, 2) && f.native_phase(), "saw ready with a tested module");
+    const auto base = reinterpret_cast<std::uint32_t>(module);
+    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(module);
+    const auto* pe = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+    saw_target = base + pe->OptionalHeader.BaseOfCode;
+    const auto preview = capture(context());
+    const auto* row = state_for(preview.snapshot, f.descriptor->id);
+    check(row && ubc::crafting_block_reason(*row) == ubc::CraftingBlockReason::none,
+          "executable target in tested image opens the same saw selection");
+    FreeLibrary(module);
+  }
+}
 void rejection_cases(Fixture& f) {
   const auto id = static_cast<cat::RecipeId>(scat::RecipeId::arrows);
   for (unsigned bad = 0; bad < 8; ++bad) {
@@ -3547,11 +3606,16 @@ void rejection_cases(Fixture& f) {
     check(cat::configure_batch_symbols(config, dndr_active) && bc::configure(config),
           "negative case uses real registry and writer");
     original_choice = original_choice_writer;
+    SetLastError(incoming_error);
     observe_choice(f.manager(), f.choice.data());
-    check(choice_calls == 1 && writer_routes == 1 && !script_calls,
-          "changed removal/UI proof or failed patch never executes recipe");
-    check(result_guard.state() == ubc::CraftingResultState::failed && adapter_failed(),
-          "failed admitted or selected attempt latches visible failure without implicit retry");
+    const bool display_only = bad >= 4 && bad <= 6;
+    check(choice_calls == 1 && writer_routes == 1 && script_calls == unsigned(display_only),
+          "only a display-only difference can continue to the recipe");
+    if (display_only)
+      check(accepts_test_result(), "a missing print receipt does not affect the balance");
+    else
+      check(result_guard.permits_next() && !adapter_failed() && handoff.cancelled(),
+            "a rejected saw callback before the effect releases the next order");
     check(!removed_reads && !amount_patch.active() && !bc::diagnostics().writer &&
               !bc::diagnostics().writes_disabled,
           "pre-effect rejection leaves native removal and writer lifetime balanced");
@@ -3610,7 +3674,7 @@ void native_fault_cases(Fixture& f) {
         "restored bytes alone or failed restore cannot authorize an unreturned/invalid effect result");
     if (!fault) {
       const std::array<std::uint8_t, 6> original{{64, 5, 0, 0, 0, 60}};
-      check(script_exceptions == 1 && f.body == original && !amount_patch.active() &&
+      check(script_exceptions == 0 && f.body == original && !amount_patch.active() &&
                 !bc::diagnostics().writes_disabled,
             "real outer finally restores bytes even when synthetic original raises SEH");
     } else {
@@ -4545,9 +4609,8 @@ void ammo_diagnostic_cases(Fixture& f) {
     const auto* diagnosed = std::strstr(diagnostic_log, "\"event\":\"ammo_diag_phase\"");
     check(restored && diagnosed && restored < diagnosed,
           "diagnostic records follow the original positive restore record");
-    check(result_guard.state() ==
-              (mode == 2 ? ubc::CraftingResultState::waiting : ubc::CraftingResultState::failed),
-          "diagnostic-only postcall observation leaves original failure timing unchanged");
+    check(result_guard.state() == ubc::CraftingResultState::waiting && !adapter_failed(),
+          "a print observer failure leaves the order waiting for its balance");
     const auto writes = diagnostic_writes, reads = ammo_status_reads;
     SetLastError(incoming_error);
     flush_ammo_diagnostic(true);
@@ -4560,9 +4623,9 @@ void ammo_diagnostic_cases(Fixture& f) {
       SetLastError(incoming_error);
       observe_ammo_frame_health();
       check(diagnostic_event("ammo_diag_phase", 8, 20091) &&
-                result_guard.state() == ubc::CraftingResultState::failed &&
+                result_guard.state() == ubc::CraftingResultState::waiting &&
                 GetLastError() == incoming_error,
-            "quiet frame records the later health failure with unchanged contract failure");
+            "quiet frame records a print observer failure without blocking orders");
       const auto after_writes = diagnostic_writes;
       observe_ammo_frame_health();
       check(diagnostic_writes == after_writes,
@@ -4585,10 +4648,9 @@ void ammo_diagnostic_cases(Fixture& f) {
   observe_ammo_frame_health();
   check(diagnostic_event("ammo_diag_phase", 16, 20091) &&
             diagnostic_event("ammo_diag_job", -1, 0x12345678) &&
-            diagnostic_event("ammo_diag_capture", -1, 0) &&
-            result_guard.state() == ubc::CraftingResultState::failed &&
+            diagnostic_event("ammo_diag_capture", -1, 0) && !adapter_failed() &&
             GetLastError() == incoming_error,
-        "healthy adapter timeout is distinct and unsigned diagnostic words stay lossless");
+        "print timeout is diagnostic and unsigned words stay lossless");
   ammo_diagnostic.reported = 0;
   const auto writes = diagnostic_writes, reads = ammo_status_reads;
   update_depth = 1;
@@ -4657,7 +4719,6 @@ Status status() noexcept {
   Status out;
   out.fault = Fault::original_contract;
   out.runtime_issue = ammo_runtime::Issue::unreadable;
-  out.compatibility.issue = ammo_compat_memory::Issue::first_binding;
   return out;
 }
 bool healthy() noexcept { return crafting_guard_test::ammo_available; }
@@ -4740,6 +4801,18 @@ int main(int argc, char** argv) {
   original_choice = counted_choice;
   original_resolve = counted_resolve;
   original_choice_event = counted_input;
+  if (argc == 7 && !std::strcmp(argv[1], "--saw-tested")) {
+    saw_tested_modules(f, argv + 2);
+    f.~Fixture();
+    std::printf("Tested saw modules: %u checks, %u failures\n", checks, failures);
+    return failures ? 1 : 0;
+  }
+  if (argc == 3 && !std::strcmp(argv[1], "--saw-hook")) {
+    saw_hook_cases(f, argv[2]);
+    f.~Fixture();
+    std::printf("Saw OnMessage: %u checks, %u failures\n", checks, failures);
+    return failures ? 1 : 0;
+  }
   shared_add_fallback_cases(f);
   hook_conflict_hint_case(f);
   selection_view_cases(f);

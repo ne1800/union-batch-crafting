@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "runtime.hpp"
 #include "ubc/engine/vob_locator_compat.hpp"
+#include "ubc/stations/saw/ammo_compat_memory.hpp"
 #include "ubc/stations/player_recipe_contract.hpp"
 
 namespace ubc_native {
@@ -154,7 +155,7 @@ bool __cdecl read_ammo_scope(void*, ap::Scope& out) {
 }
 bool adapter_failed() noexcept {
   return result_guard.state() == ubc::CraftingResultState::failed ||
-         bc::diagnostics().writes_disabled || (ammo_job && !ammo::healthy()) ||
+         bc::diagnostics().writes_disabled ||
          (extra_job && extra_executor && extra_executor->diagnostics().disabled) ||
          (spirit_job && spirit_executor && spirit_executor->diagnostics().disabled);
 }
@@ -402,6 +403,19 @@ bool observe_locator_module() noexcept {
   const auto& locator = ubc::vob_locator_compat::module_profiles[0];
   return observe_foreign_module(foreign_locator_module, L"UNION_VOB_LOCATOR.DLL",
                                 "UNION_VOB_LOCATOR.DLL", locator.image_size, locator.file_sha256);
+}
+bool saw_on_message_available() noexcept {
+  return ubc::ammo_compat_memory::available(memory, CraftingModule::executable_image_target);
+}
+void observe_saw_modules() noexcept {
+  static CraftingModule stats, torch;
+  const std::array<CraftingModule*, 5> modules{
+      {&foreign_locator_module, &end_zbug_module, &stats, &end_union_module, &torch}};
+  for (std::size_t i = 0; i < modules.size(); ++i) {
+    const auto& profile = ubc::vob_locator_compat::module_profiles[i];
+    observe_foreign_module(*modules[i], profile.wide_name, profile.name, profile.image_size,
+                           profile.file_sha256);
+  }
 }
 void initialize_end_compatibility(bool idle_frame) noexcept {
   // Order admission and stability rechecks bypass the idle polling interval.
