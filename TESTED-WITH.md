@@ -6,6 +6,18 @@ Gothic II: Night of the Raven / Die Nacht des Raben, Windows x86, 2.6 fix, Union
 
 ## Campaign compatibility · Kampagnenverträglichkeit
 
+### Development build · Entwicklungsstand
+
+Player DLL SHA-256 `69323cf926811e876c49b7e634e2d75e6dc3188a72e76099f41117880a996840` cooked one, two and seven pieces of meat at the German L’Hiver Edition 1.3 campfire. Cancelling preserved the inventory, and the original dialogue cooked one piece. In Marcello L’Hiver DE 2.0.4, two batches at the saw used two pieces of wood and two pieces of raw steel to make 60 bolts. The saw returned to the inventory.
+
+Mit dieser Spieler-DLL ließen sich am Lagerfeuer der deutschen L’Hiver Edition 1.3 ein, zwei und sieben Stück Fleisch braten. Beim Abbruch blieb das Inventar gleich. Im Originaldialog gelang ein Einzelauftrag. In Marcello L’Hiver DE 2.0.4 ergaben zwei Durchgänge an der Säge 60 Bolzen für zwei Holz und zwei Rohstahl. Die Säge kam ins Inventar zurück.
+
+Player DLL SHA-256 `be7aaf9dbb1ace113bda25eaeb5a9e3a0fd33df00e993f99fbd96767843f3051` also passed the standalone frying pan in German L’Hiver Edition 1.3. One, two and the maximum of 4 raw pieces produced the same number of cooked pieces. Cancelling preserved the inventory, and the original single order remained available.
+
+Mit dieser Spieler-DLL gelangen an der freistehenden Pfanne der deutschen L’Hiver Edition 1.3 ein Stück, zwei Stück und die Höchstmenge von 4 Stück Fleisch. Für jedes rohe Stück entstand ein gebratenes. Beim Abbruch blieb das Inventar gleich. Der Einzelauftrag im Originaldialog blieb erreichbar.
+
+### Released versions · Veröffentlichte Versionen
+
 **0.0.86** ran from the Workshop VDF. In Marcello L’Hiver DE 2.0.4, two bundles at the saw produced 60 bolts for two pieces of wood and two pieces of raw steel. The saw logged Union, Vob Locator, zBugFixes, Ext Stat and zTorchControl as `tested`. The grindstone reused its preview in 2,107 of 2,107 idle frames over 10.976 seconds. Switching from the rough sword to the rough two-hander preserved all 418 inventory totals. Two short bows were upgraded using packed ingredients. The swamp tobacco and healing extract orders consumed the expected ingredients, two blades cooled and the anvil produced two swords. In German Night of the Raven 2.6, the anvil made two swords, the forge heated two pieces of raw steel, the frying pan cooked two pieces of meat and the alchemy table made two healing essences.
 
 **0.0.86** lief aus der Workshop-VDF. In Marcello L’Hiver DE 2.0.4 ergaben zwei Bündel an der Säge 60 Bolzen für zwei Holz und zwei Rohstahl. Für Union, Vob Locator, zBugFixes, Ext Stat und zTorchControl meldete die Säge `tested`. Der Schleifstein verwendete die Vorschau über 10,976 Sekunden in 2.107 von 2.107 Ruheframes erneut. Beim Wechsel vom groben Schwert zum groben Zweihänder blieben alle 418 Inventarsummen gleich. Zwei Kurzbögen ließen sich mit gepackten Zutaten verbessern. Sumpftabak und Heilextrakt verbrauchten die erwarteten Zutaten, zwei Klingen wurden gekühlt und am Amboss entstanden zwei Schwerter. In der deutschen Nacht des Raben 2.6 schmiedete der Amboss zwei Schwerter, die Esse erhitzte zwei Rohstähle, die Pfanne briet zwei Stück Fleisch und am Alchemietisch entstanden zwei Heilessenzen.
