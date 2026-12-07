@@ -16,7 +16,7 @@ namespace ubc::crafting_catalog {
 using RecipeId = std::uint32_t;
 using recipe_catalog::ItemAmount;
 using recipe_catalog::View;
-enum class Station { stove, alchemy, leather, saw, forge, anvil, bow, cool, grind };
+enum class Station { stove, alchemy, leather, saw, forge, anvil, bow, cool, grind, cauldron };
 enum class Route {
   base,
   station,
@@ -295,19 +295,22 @@ inline constexpr auto edition_recipes = [] {
     entries[i] = formula_descriptor(edition::recipes[i]);
   for (std::size_t i = 0; i < edition::work_recipes.size(); ++i) {
     const auto& r = edition::work_recipes[i];
-    const auto station = r.station == edition::Workstation::saw    ? Station::saw
-                         : r.station == edition::Workstation::fire ? Station::stove
-                                                                   : Station::leather;
+    const auto station = r.station == edition::Workstation::saw        ? Station::saw
+                         : r.station == edition::Workstation::cauldron ? Station::cauldron
+                         : r.station == edition::Workstation::fire     ? Station::stove
+                                                                       : Station::leather;
     auto& d = entries[edition::recipes.size() + i];
     d = {r.id,
          r.targets[0].name,
          station,
          Route::edition_work,
          {r.targets.data(), r.target_count},
-         recipe_catalog::view(r.costs),
+         {r.costs.data(), r.cost_count},
          recipe_catalog::view(r.outputs),
          "Durchgaenge",
-         station == Station::saw ? Completion::end_production : Completion::ready_same_station};
+         (station == Station::saw || station == Station::cauldron)
+             ? Completion::end_production
+             : Completion::ready_same_station};
     d.work = &r;
   }
   return entries;
@@ -381,7 +384,8 @@ struct HandAmounts {
 inline HandAmounts hand_amounts(const Descriptor& d, std::int32_t symbol) noexcept {
   HandAmounts result;
   if (d.work) {
-    result.tool = d.station == Station::saw && symbol == edition::saw_tool.symbol;
+    result.tool = (d.station == Station::saw || d.station == Station::cauldron) &&
+                  symbol == d.work->tool_symbol();
     result.generated = d.station == Station::leather && symbol == edition::leather_tool.symbol;
     result.stored_absent = result.generated != 0;
     return result;
@@ -637,7 +641,7 @@ inline bool valid_key(const CraftingKey& key) noexcept {
          (key.kind == Station::stove || key.kind == Station::alchemy ||
           key.kind == Station::leather || key.kind == Station::saw || key.kind == Station::forge ||
           key.kind == Station::anvil || key.kind == Station::bow || key.kind == Station::cool ||
-          key.kind == Station::grind);
+          key.kind == Station::grind || key.kind == Station::cauldron);
 }
 inline const CraftingMaterialValue* material(const CraftingState& state,
                                              std::int32_t symbol) noexcept {
@@ -677,7 +681,7 @@ inline bool bound_hands(const crafting_catalog::Descriptor& d,
     }
     if (!left_empty)
       return false;
-    const auto tool = d.work->targets[2].symbol;
+    const auto tool = d.work->tool_symbol();
     return (d.station != crafting_catalog::Station::leather || hands.right_tmp_level == 1 ||
             hands.right_tmp_level == 2) &&
            right.state == 1 && right.object && right.symbol == tool && right.amount == 1 &&

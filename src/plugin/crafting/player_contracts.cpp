@@ -12,9 +12,11 @@ namespace ubc_native {
 #ifdef UBC_PLAYER_RELEASE
 ubc::player_engine::Result player_image;
 static_assert(static_cast<unsigned>(cat::Station::saw) == 3 &&
-              static_cast<unsigned>(cat::Station::grind) == 8);
+              static_cast<unsigned>(cat::Station::grind) == 8 &&
+              (1u << static_cast<unsigned>(cat::Station::cauldron)) ==
+                  ubc::player_engine::cauldron);
 std::array<bool, cat::recipe_count> player_recipes{};
-std::array<bool, 9> checked_stations{}, available_stations{};
+std::array<bool, ubc::player_engine::station_count> checked_stations{}, available_stations{};
 
 namespace sr = ubc::script_relocation;
 namespace marcello = ubc::script_profiles::marcello_204;

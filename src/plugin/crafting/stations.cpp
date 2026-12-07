@@ -277,9 +277,10 @@ ubc::CraftingPage page(const Context& c, ubc::BowMenuTrace* trace) noexcept {
   if (!c.valid)
     return {};
   if (edition_active && c.kind != cat::Station::alchemy) {
-    const auto& owner = c.kind == cat::Station::saw     ? ubc::edition::saw_owner
-                        : c.kind == cat::Station::stove ? ubc::edition::fire_owner
-                                                        : ubc::edition::leather_owner;
+    const auto& owner = c.kind == cat::Station::cauldron ? ubc::edition::cauldron_owner
+                        : c.kind == cat::Station::saw    ? ubc::edition::saw_owner
+                        : c.kind == cat::Station::stove  ? ubc::edition::fire_owner
+                                                         : ubc::edition::leather_owner;
     return c.dialog.mode == 1 ? ubc::CraftingPage{ubc::CraftingPageKind::edition_work,
                                                   static_cast<unsigned>(owner.instance)}
                               : ubc::CraftingPage{};
@@ -663,10 +664,10 @@ static Capture capture_catalogue(const Context& c, const GrindPreviewLease* shar
       recipe.contract = false;
     }
   };
-  if (c.valid && (c.kind == cat::Station::alchemy || c.kind == cat::Station::leather ||
-                  c.kind == cat::Station::forge || c.kind == cat::Station::anvil ||
-                  c.kind == cat::Station::bow || c.kind == cat::Station::cool ||
-                  c.kind == cat::Station::grind)) {
+  if (c.valid && (c.kind == cat::Station::cauldron || c.kind == cat::Station::alchemy ||
+                  c.kind == cat::Station::leather || c.kind == cat::Station::forge ||
+                  c.kind == cat::Station::anvil || c.kind == cat::Station::bow ||
+                  c.kind == cat::Station::cool || c.kind == cat::Station::grind)) {
     const auto& cool = captured.snapshot.recipes[cat::cool_begin];
     const auto path = end_path(c.station, cpre::runtime_ready && c.kind == cat::Station::cool &&
                                               cool.material_known && cool.maximum == 2);

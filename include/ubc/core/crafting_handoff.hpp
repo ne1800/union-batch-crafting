@@ -183,6 +183,9 @@ inline CraftingPlan make_crafting_plan(CraftingPage source, crafting_catalog::Re
         static_cast<int>(source.value) != owner.instance || !quantity ||
         quantity > INT32_MAX / recipe->outputs[0].units)
       return out;
+    for (const auto& cost : recipe->costs)
+      if (quantity > INT32_MAX / cost.units)
+        return out;
     out.steps[out.count++] = {CraftingStepKind::effect,
                               recipe_catalog::Invocation::info,
                               owner.instance,

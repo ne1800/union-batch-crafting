@@ -582,6 +582,9 @@ class EditionRelocationTest(unittest.TestCase):
                 compile_tool("relocation_probe.cpp", work / "probe"),
             )
 
+            total = 21
+            callbacks = 12
+
             def check(label, active):
                 result = campaign.relocate(campaign.dat, label, player=True)
                 self.assertTrue(result["player_ok"], result)
@@ -592,13 +595,13 @@ class EditionRelocationTest(unittest.TestCase):
                         result["callbacks"],
                         result["total"],
                     ),
-                    (active, active, 4 if active == 13 else 3, 13),
+                    (active, active, callbacks - (total - active), total),
                     result,
                 )
                 if active:
                     self.assertTrue(result["legacy_contracts"], result)
 
-            check("reference", 13)
+            check("reference", total)
             dat = campaign.dat
             start, end = dat.extent(dat["PC_MANA_START"])
             caption = next(
@@ -607,7 +610,7 @@ class EditionRelocationTest(unittest.TestCase):
                 if i.opcode in SYMBOL_OPERANDS and dat.symbols[i.operand].anonymous
             )
             caption.content = [b"Different label"]
-            check("dialog-description", 13)
+            check("dialog-description", total)
 
             herb, other = dat["ITPL_MANA_HERB_01"], dat["ITPL_MANA_HERB_02"]
             herb.name, other.name = other.name, herb.name
@@ -621,11 +624,21 @@ class EditionRelocationTest(unittest.TestCase):
             code = bytearray(dat.code)
             for offset in operands:
                 code[offset : offset + 4] = other.index.to_bytes(4, "little")
+            # Mana extract uses the other herb. Its guard and debit move in the same permutation.
+            start, end = dat.extent(dat["PC_ITPO_MANA_02_INFO"])
+            extract = [
+                i.offset + 1
+                for i in dat.instructions(start, end)
+                if i.opcode == OP_PUSH_INT and i.operand == other.index
+            ]
+            self.assertEqual(len(extract), 2)
+            for offset in extract:
+                code[offset : offset + 4] = herb.index.to_bytes(4, "little")
             dat.code = bytes(code)
-            check("relocated-guard-and-debit", 13)
+            check("relocated-guard-and-debit", total)
             code[operands[0] : operands[0] + 4] = herb.index.to_bytes(4, "little")
             dat.code = bytes(code)
-            check("different-guard-ingredient", 12)
+            check("different-guard-ingredient", total - 1)
 
 
 if __name__ == "__main__":

@@ -192,9 +192,12 @@ inline constexpr SourceRow<Label> messages[] = {
 };
 
 inline constexpr SourceRow<std::uint32_t> items[] = {
+    {7762, U"Meatbug meat"},
     {7766, U"Ice wolf skin"},
     {7767, U"Dog skin"},
+    {8022, U"Meatbug ragout"},
     {8439, U"Log"},
+    {8440, U"Ladle"},
     {15673, U"Rum"},
     {15678, U"Lou's Hammer"},
     {15680, U"Double Hammer"},

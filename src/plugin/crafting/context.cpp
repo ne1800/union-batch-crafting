@@ -64,6 +64,10 @@ Context context() noexcept {
   if (formula_campaign()) {
     if (production.value == 4 && matches_station_profile(c.station, cat::Station::alchemy))
       c.kind = cat::Station::alchemy;
+    else if (edition_active &&
+             production.value == static_cast<int>(ubc::edition::Workstation::cauldron) &&
+             matches_station_profile(c.station, cat::Station::cauldron))
+      c.kind = cat::Station::cauldron;
     else if (edition_active && production.value == 17 &&
              matches_station_profile(c.station, cat::Station::saw))
       c.kind = cat::Station::saw;
@@ -519,6 +523,9 @@ bool dndr_item_modules(xdep::Modules& out) noexcept {
   return out.executable_target != nullptr;
 }
 bool matches_station_profile(std::uint32_t mob, cat::Station kind) noexcept {
+  if (edition_active && kind == cat::Station::cauldron)
+    return name_is(mob, 0x1e0, "COOKING") && name_is(mob, 0x1b8, "CAULDRON") &&
+           name_is(mob, 0x1a4, "ITMI_SCOOP") && name_is(mob, 0x1cc, "") && integer(mob, 0x200) == 0;
   if (edition_active && kind == cat::Station::stove) {
     // Accept frying animations with no entry item and either of the Edition's fire conditions.
     return name_is(mob, 0x1e0, "FRYINGMEAT") && name_is(mob, 0x1a4, "") &&

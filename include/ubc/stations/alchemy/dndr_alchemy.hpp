@@ -2,6 +2,7 @@
 #pragma once
 #include "ubc/catalogs/dndr_alchemy_profile.hpp"
 #include "ubc/engine/script_window.hpp"
+#include "ubc/engine/packed_inventory.hpp"
 #include "ubc/engine/runtime_script.hpp"
 #include <algorithm>
 
@@ -15,9 +16,11 @@ inline constexpr auto body_capacity = [] {
 using AlchemyBody = ScriptWindow<body_capacity>;
 
 inline std::uint32_t maximum(const Recipe& recipe, const std::int32_t* stock,
-                             bool branch_known = false, int branch = 0) noexcept {
+                             bool branch_known = false, int branch = 0,
+                             unsigned listed_nodes = 0) noexcept {
   const auto outputs = recipe.selected_outputs(branch_known, branch);
-  if (!outputs.count)
+  // A new product stack or a returned hand flask must fit the result snapshot.
+  if (!outputs.count || listed_nodes >= max_packed_inventory_nodes)
     return 0;
   std::uint64_t limit = INT32_MAX;
   for (std::size_t i = 0; i < recipe.targets.count; ++i) {

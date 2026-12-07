@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "ubc/engine/player_engine.hpp"
+#include "ubc/catalogs/crafting_catalog.hpp"
 #include <algorithm>
 #include <fstream>
 #include <iostream>
@@ -50,6 +51,13 @@ int main(int argc, char** argv) {
   constexpr char zeros[] = "374708fff7719dd5979ec875d56cd2286f6d3cf7ec317a3b25632aab28ec37bb";
   const pe::Site checks[]{{400, 16, pe::saw, zeros}, {480, 16, pe::all, zeros}};
   auto inspect = [&] { return pe::inspect(image.data(), image.size(), checks, 2); };
+  const unsigned cauldron = static_cast<unsigned>(ubc::crafting_catalog::Station::cauldron);
+  const pe::Site ending{512, 16, pe::ending, zeros};
+  image[512] ^= 1;
+  const auto ended = pe::inspect(image.data(), image.size(), &ending, 1);
+  if (cauldron >= ended.failure.size() || ended.failure[cauldron] != 512 ||
+      !(pe::all & (1u << cauldron)) || ended.failure[3])
+    return 8;
   image[450] ^= 1;
   if (!all_active(inspect()))
     return 4;

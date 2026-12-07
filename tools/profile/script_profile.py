@@ -77,6 +77,7 @@ STATIONS = (
     "bow",
     "cool",
     "grind",
+    "cauldron",
 )
 ROUTES = (
     "base",

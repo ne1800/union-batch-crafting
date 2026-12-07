@@ -16,6 +16,8 @@ using std::to_string;
 
 const char* station_name(cat::Station station) {
   switch (station) {
+  case cat::Station::cauldron:
+    return "cauldron";
   case cat::Station::stove:
     return "stove";
   case cat::Station::alchemy:
