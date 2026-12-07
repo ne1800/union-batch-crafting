@@ -2,9 +2,17 @@
 #pragma once
 #include "ubc/catalogs/crafting_catalog.hpp"
 namespace ubc::crafting_catalog {
-template <class Config> bool configure_batch_symbols(Config& config, bool dndr_active) noexcept {
+template <class Config>
+bool configure_batch_symbols(Config& config, bool dndr_active,
+                             bool edition_active = false) noexcept {
   if (config.symbol_count)
     return false;
+  if (edition_active) {
+    static_assert(edition::recipes.size() <= std::tuple_size<decltype(config.symbols)>::value);
+    for (const auto& recipe : edition::recipes)
+      config.symbols[config.symbol_count++] = static_cast<int>(recipe.effect->information->symbol);
+    return true;
+  }
   if (dndr_active) {
     static_assert(ubc::dndr::recipes.size() + tobacco::dndr_recipes.size() + 1 <=
                   std::tuple_size<decltype(config.symbols)>::value);

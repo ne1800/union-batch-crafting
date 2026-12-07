@@ -2,6 +2,7 @@
 #include "runtime.hpp"
 #ifdef UBC_PLAYER_RELEASE
 #include "ubc/catalogs/generated/dndr_26_fingerprints.hpp"
+#include "ubc/catalogs/generated/edition_de_fingerprints.hpp"
 #include "ubc/catalogs/generated/marcello_204_fingerprints.hpp"
 #include "ubc/engine/player_script_groups.hpp"
 #include "ubc/stations/player_recipe_contract.hpp"
@@ -21,19 +22,22 @@ namespace dndr = ubc::script_profiles::dndr_26;
 static ubc::player_scripts::Groups groups;
 unsigned script_active = 0, script_total = 0;
 
-bool install_script_groups(bool exact_dndr) noexcept {
+bool install_script_groups(bool exact) noexcept {
   static sr::Storage<marcello::names.size(), marcello::functions.size(), marcello::data.size(),
                      marcello::groups.size()>
       storage;
   static ubc::player_scripts::AddressStorage<
       marcello::names.size() + marcello::anonymous_texts.size(), marcello::functions.size()>
       addresses;
-  const auto& profile = exact_dndr ? dndr::profile : marcello::profile;
+  const auto& profile = edition_active ? ubc::script_profiles::edition_de::profile
+                        : dndr_active  ? dndr::profile
+                                       : marcello::profile;
   groups.profile = &profile;
   groups.workspace = storage.workspace();
   const auto started = GetTickCount();
-  groups.result = sr::relocate(memory, s::game_parser, profile, groups.workspace, exact_dndr);
-  const bool ready = groups.bind_for_install(memory, addresses, exact_dndr);
+  groups.result = sr::relocate(memory, s::game_parser, profile, groups.workspace, exact);
+  const bool ready = groups.bind_for_install(memory, addresses,
+                                             exact || (edition_active && groups.result.identity));
   if (!groups.result.valid) {
     event("script_relocation_failed", static_cast<int>(groups.result.issue));
     return false;
@@ -50,7 +54,9 @@ bool install_script_groups(bool exact_dndr) noexcept {
       event("recipe_relocation_rejected", static_cast<int>(state.recipe),
             static_cast<int>(state.reason));
   }
-  if (ready && exact_dndr)
+  if (ready && edition_active)
+    event("edition_campaign_verified");
+  if (ready && dndr_active)
     event("dndr_campaign_verified");
   return ready;
 }
@@ -68,6 +74,9 @@ bool player_recipe_matches(const cat::Descriptor& recipe) noexcept {
   return ubc::verify_marcello_recipe(memory, recipe);
 }
 bool exact_player_scripts_match() noexcept {
+  // Edition passes its per-recipe group verifier before hook installation.
+  if (edition_active)
+    return true;
   if (dndr_active) {
     const auto contract = ubc::verify_dndr_contracts(memory);
     if (!contract.matches)
@@ -90,9 +99,9 @@ bool player_scripts_match(cat::Station station) noexcept {
     if (frame_depth != 1 || update_depth || info_depth || choice_depth || station_depth ||
         collection_depth || handoff.active() || amount_patch.active())
       return false;
-    for (std::size_t i = 0; i < (dndr_active ? cat::dndr_recipes.size() : cat::recipes.size());
-         ++i) {
-      const auto& recipe = dndr_active ? cat::dndr_recipes[i] : cat::recipes[i];
+    const auto recipes = campaign_recipes();
+    for (std::size_t i = 0; i < recipes.count; ++i) {
+      const auto& recipe = recipes[i];
       if (recipe.station != station)
         continue;
       player_recipes[i] = player_recipe_matches(recipe);

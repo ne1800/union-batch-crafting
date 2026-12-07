@@ -61,10 +61,11 @@ Context context() noexcept {
   const auto production = rt::symbol_int(memory, s::game_parser, production_symbol());
   if (!production.valid)
     return c;
-  if (dndr_active) {
+  if (formula_campaign()) {
     if (production.value == 4 && matches_station_profile(c.station, cat::Station::alchemy))
       c.kind = cat::Station::alchemy;
-    else if (production.value == 1 && matches_station_profile(c.station, cat::Station::anvil))
+    else if (dndr_active && production.value == 1 &&
+             matches_station_profile(c.station, cat::Station::anvil))
       c.kind = cat::Station::anvil;
     else
       return c;
@@ -178,6 +179,12 @@ bool foreign_dialog(const Context& c) noexcept {
          (c.dialog.npc != c.hero || c.dialog.player != c.hero);
 }
 const basecat::Owner* owner_for(std::int32_t instance) noexcept {
+  if (edition_active) {
+    for (const auto& owner : ubc::edition::owners)
+      if (owner.instance == instance)
+        return &owner;
+    return nullptr;
+  }
   if (dndr_active) {
     if (instance == ubc::dndr_tobacco::owner.instance)
       return &ubc::dndr_tobacco::owner;
@@ -538,6 +545,8 @@ bool matches_station_profile(std::uint32_t mob, cat::Station kind) noexcept {
   return false;
 }
 bool common_bindings_verified() noexcept {
+  if (edition_active)
+    return rt::verify_local_contract(memory, s::game_parser, ubc::edition::profile).matches;
   if (dndr_active)
     return ubc::verify_dndr_contracts(memory).matches;
   const ubc::lhiver::Profile profile{layout_profile.parser_address,

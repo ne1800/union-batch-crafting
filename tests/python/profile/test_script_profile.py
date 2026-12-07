@@ -16,7 +16,11 @@ from catalog_literals import BindingLiteral, FunctionLiteral  # noqa: E402
 from datfile import CLASS, FLOAT, FUNC, INSTANCE, INT, STRING, DatFile  # noqa: E402
 
 GENERATED = ROOT / "include/ubc/catalogs/generated"
-HEADERS = ("marcello_204_fingerprints.hpp", "dndr_26_fingerprints.hpp")
+HEADERS = (
+    "marcello_204_fingerprints.hpp",
+    "dndr_26_fingerprints.hpp",
+    "edition_de_fingerprints.hpp",
+)
 HOOK_LIMIT = 500 * 1024
 
 
@@ -497,7 +501,10 @@ class CommittedProfileTest(unittest.TestCase):
         for name, header in self.headers.items():
             with self.subTest(header=name):
                 self.assertLess(header["size"], HOOK_LIMIT)
-                self.assertGreater(len(header["functions"]), 100)
+                if name == "edition_de_fingerprints.hpp":
+                    self.assertGreaterEqual(len(header["functions"]), 14)
+                else:
+                    self.assertGreater(len(header["functions"]), 100)
 
 
 if __name__ == "__main__":

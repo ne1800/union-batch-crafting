@@ -79,7 +79,8 @@ static void install(bool execute) noexcept {
     return;
 #ifdef UBC_PLAYER_RELEASE
   const auto scripts = ubc::player_campaign::active_dat();
-  const auto selected = ubc::player_campaign::marcello_selected();
+  const auto ini_campaign = ubc::player_campaign::selected_campaign();
+  const bool selected = ini_campaign != ubc::player_campaign::Campaign::unknown;
   const auto campaign = ubc::player_campaign::mode(scripts, selected, tolerant_scripts);
   if (campaign == ubc::player_campaign::Mode::idle) {
     event("plugin_idle", 0, 0,
@@ -124,6 +125,9 @@ static void install(bool execute) noexcept {
   }
 #ifdef UBC_PLAYER_RELEASE
   dndr_active = scripts == ubc::player_campaign::Campaign::dndr;
+  edition_active = scripts == ubc::player_campaign::Campaign::edition_de ||
+                   (campaign == ubc::player_campaign::Mode::tolerant &&
+                    ini_campaign == ubc::player_campaign::Campaign::edition_de);
   const auto notice = [] {
     script_notice = ubc::player_campaign::FrameNotice(ubc::player_campaign::Mode::notice);
     if (install_notice()) {
@@ -132,11 +136,16 @@ static void install(bool execute) noexcept {
     } else
       event("hooks_rejected");
   };
-  ubc::player_campaign::install_hooks(campaign, dndr_active, exact_player_scripts_match,
-                                      install_script_groups, notice, [campaign] {
-                                        script_notice = ubc::player_campaign::FrameNotice(campaign);
-                                        install_crafting_hooks();
-                                      });
+  ubc::player_campaign::install_hooks(
+      campaign, formula_campaign(), exact_player_scripts_match,
+      [](bool exact) {
+        return install_script_groups(exact && !(edition_active && tolerant_scripts));
+      },
+      notice,
+      [campaign] {
+        script_notice = ubc::player_campaign::FrameNotice(campaign);
+        install_crafting_hooks();
+      });
 #else
   install_crafting_hooks();
 #endif
@@ -216,7 +225,7 @@ static void install_crafting_hooks() noexcept {
   config.select = select_batch_call;
   config.writer = execute_amount;
   config.reject_unexpected = reject_unexpected_cool_info;
-  if (!cat::configure_batch_symbols(config, dndr_active)) {
+  if (!cat::configure_batch_symbols(config, dndr_active, edition_active)) {
     teardown_shared_add_hook("install_rollback");
     event("hooks_rejected");
     return;
@@ -233,7 +242,7 @@ static void install_crafting_hooks() noexcept {
     event("hooks_rejected");
     return;
   }
-  if (!dndr_active && !ammo::configure({nullptr, read_ammo_context, read_ammo_scope}))
+  if (!formula_campaign() && !ammo::configure({nullptr, read_ammo_context, read_ammo_scope}))
     event("ammo_hooks_rejected", static_cast<int>(ammo::Fault::configuration));
   if (hooks.install(reinterpret_cast<std::uintptr_t>(&UbcFrameBridge))) {
     InterlockedExchange(&installed, 1);

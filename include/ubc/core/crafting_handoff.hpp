@@ -25,7 +25,8 @@ enum class CraftingPageKind {
   grind,
   tobacco_choices,
   dndr_alchemy,
-  dndr_anvil
+  dndr_anvil,
+  edition_alchemy
 };
 struct CraftingPage {
   CraftingPageKind kind = CraftingPageKind::unknown;
@@ -97,6 +98,8 @@ inline bool valid_crafting_page(CraftingPage page) noexcept {
   if (page.kind == CraftingPageKind::anvil)
     return anvil_recipe_navigation::supported_page(
         static_cast<anvil_recipe_navigation::Page>(page.value));
+  if (page.kind == CraftingPageKind::edition_alchemy)
+    return !page.value || edition::category(page.value);
   if (page.kind == CraftingPageKind::dndr_anvil)
     return dndr::supported_category(page.value, true);
   if (page.kind == CraftingPageKind::dndr_alchemy)
@@ -177,7 +180,13 @@ inline CraftingPlan make_crafting_plan(CraftingPage source, crafting_catalog::Re
         !quantity || quantity > INT32_MAX)
       return out;
     const bool at_anvil = r && r->at_anvil();
-    const auto kind = at_anvil ? CraftingPageKind::dndr_anvil : CraftingPageKind::dndr_alchemy;
+    const bool edition_recipe = r && r->failure_end == &edition::owners.front();
+    const auto category = [&](unsigned flag) {
+      return edition_recipe ? edition::category(flag) : dndr::category(flag, at_anvil);
+    };
+    const auto kind = edition_recipe ? CraftingPageKind::edition_alchemy
+                      : at_anvil     ? CraftingPageKind::dndr_anvil
+                                     : CraftingPageKind::dndr_alchemy;
     if (source.kind != kind)
       return out;
     const CraftingPage root{kind, 0};
@@ -190,9 +199,9 @@ inline CraftingPlan make_crafting_plan(CraftingPage source, crafting_catalog::Re
       current = next;
     };
     if (!(current == desired)) {
-      if (const auto* c = dndr::category(current.value, at_anvil))
+      if (const auto* c = category(current.value))
         step(CraftingStepKind::stop, *c->stop, root);
-      if (const auto* c = dndr::category(desired.value, at_anvil))
+      if (const auto* c = category(desired.value))
         step(CraftingStepKind::start, *c->start, desired);
     }
     if (dndr_choice) {
@@ -670,8 +679,8 @@ inline bool page_mode(CraftingPage page, recipe_catalog::Invocation mode,
   if (page.kind == CraftingPageKind::tobacco_choices)
     return mode == recipe_catalog::Invocation::choice && valid_crafting_page(page) &&
            owner == static_cast<int>(page.value);
-  if (page.kind == CraftingPageKind::stove_info || page.kind == CraftingPageKind::dndr_alchemy ||
-      page.kind == CraftingPageKind::dndr_anvil)
+  if (page.kind == CraftingPageKind::stove_info || page.kind == CraftingPageKind::edition_alchemy ||
+      page.kind == CraftingPageKind::dndr_alchemy || page.kind == CraftingPageKind::dndr_anvil)
     return mode == recipe_catalog::Invocation::info;
   if (page.kind == CraftingPageKind::bow || page.kind == CraftingPageKind::cool)
     return mode == recipe_catalog::Invocation::info;

@@ -22,14 +22,14 @@ Every code byte a verifier reads must lie in a function of the group, of
 the station share or of that block exemption; otherwise the build fails.
 PUSH_INT operands count as symbol indices only in slots whose values are
 symbol indices throughout the script (stack consumer analysis). Every
-anonymous text operand of every function record enters its fingerprint with
-the length and SHA-256 of the text (no ignore_text); the relocation reads
+anonymous text operand enters its fingerprint with the length and SHA-256,
+except for display-only descriptions in Edition C_INFO constructors. Relocation reads
 those texts through the live operand, since the loaded parser names
 anonymous symbols differently than the DAT. Constant INT and FLOAT scalars
 are compared by value (FLOAT as its raw 32-bit pattern).
 
 Catalog literals belong to one campaign: sources whose file name starts with
-dndr_ describe Night of the Raven, all others Marcello. A literal of the
+dndr_ describe Night of the Raven, edition_ the Edition, and others Marcello. A literal of the
 other campaign can match an index or name by chance; it is ignored and
 counted in the summary (foreign_matches). A literal of the campaign that
 does not match the reference script, or that reaches no station with
@@ -126,7 +126,7 @@ SOURCE_ROUTES = (
     (re.compile(r"(^|/)alchemy_(extra|recipe)"), "alchemy_extra"),
     (re.compile(r"(^|/)station_recipe"), "station"),
     (re.compile(r"(^|/)(recipe_|lhiver_recipe)"), "base"),
-    (re.compile(r"(^|/)dndr_"), "dndr"),
+    (re.compile(r"(^|/)(?:dndr|edition)_"), "dndr"),
     (re.compile(r"(^|/)(anvil|ore|spirit|bow|cool|grind|tobacco)_"), None),
 )
 
@@ -254,7 +254,10 @@ def merged(ranges) -> list[tuple[int, int]]:
 
 
 def campaign_source(campaign: str, source: str) -> bool:
-    return source.rsplit("/", 1)[-1].startswith("dndr_") == (campaign == "dndr")
+    name = source.rsplit("/", 1)[-1]
+    if name.startswith("edition_"):
+        return campaign == "edition-de"
+    return campaign != "edition-de" and name.startswith("dndr_") == (campaign == "dndr")
 
 
 def block_key(recipe: dict) -> tuple[int, int] | None:
@@ -333,7 +336,40 @@ class Builder:
         self.campaign, self.dat, self.recipes = campaign, dat, recipes
         self.function_literals, self.binding_literals = literals
         self.slots = id_slots(dat)
+        if campaign == "edition-de":
+            # Other scripts also query sentinel values. In these recipe calls the
+            # second argument identifies an item in both the guard and the debit.
+            self.slots.update(
+                ("external", name, 1)
+                for name in ("NPC_HASITEMS", "NPC_REMOVEINVITEMS", "CREATEINVITEMS")
+            )
         self.cache: dict[int, Function] = {}
+
+    def only_dialog_descriptions(self, facts: Function) -> bool:
+        """Only anonymous strings assigned directly to the C_INFO display label."""
+        s = facts.symbol
+        if (
+            not facts.anonymous
+            or s.type != INSTANCE
+            or self.dat.class_of(s.index) != "C_INFO"
+        ):
+            return False
+        code = self.dat.instructions(s.address, s.address + facts.length)
+        for k, op in enumerate(code):
+            if (
+                op.opcode not in SYMBOL_OPERANDS
+                or not self.dat.symbols[op.operand].anonymous
+            ):
+                continue
+            if (
+                op.opcode != 65
+                or k + 2 >= len(code)
+                or code[k + 1].opcode != 65
+                or self.dat.symbols[code[k + 1].operand].name != "C_INFO.DESCRIPTION"
+                or code[k + 2].opcode != 70
+            ):
+                return False
+        return True
 
     # --- script facts ---------------------------------------------------
     def function(self, index: int) -> Function:
@@ -842,6 +878,11 @@ class Builder:
                 symbol.offset if symbol.type == FUNC else 0,
                 dat.parent_name(symbol),
             )
+            ignore_text = (
+                self.campaign == "edition-de"
+                and index not in text_functions
+                and self.only_dialog_descriptions(facts)
+            )
             result = fp.fingerprint(
                 dat.code,
                 symbol.address,
@@ -850,7 +891,7 @@ class Builder:
                 SymbolNames(dat),
                 EntryNames(dat),
                 facts.symbolic,
-                False,
+                ignore_text,
             )
             functions.append(
                 {
@@ -866,7 +907,7 @@ class Builder:
                     "return_type": header.return_type,
                     "parent": name_id[symbol.parent] if symbol.parent >= 0 else None,
                     "symbolic": facts.symbolic,
-                    "ignore_text": False,
+                    "ignore_text": ignore_text,
                 }
             )
         function_id = {record["index"]: k for k, record in enumerate(functions)}

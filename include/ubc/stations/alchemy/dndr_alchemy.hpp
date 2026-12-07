@@ -51,7 +51,13 @@ inline bool prepare_batch(AlchemyBody& body, const Recipe& r, std::uint32_t quan
     return true;
   constexpr std::uint8_t push_int = 64, call_external = 62, call_script = 61, branch_zero = 76,
                          ret = 60;
-  const auto start = f.byte_offset;
+  const auto start = script_addresses::start(f.byte_offset);
+  const auto cancel = script_addresses::start(r.failure_end->information->byte_offset);
+  const auto reserve = script_addresses::live(r.reserve);
+  const auto create = script_addresses::live(170);
+  if (start > UINT32_MAX - body.length || cancel == script_addresses::missing ||
+      reserve == script_addresses::missing || create == script_addresses::missing)
+    return false;
   const auto first_debit = r.guard_jump + 5;
   const auto debits_size = (r.costs.count - 1) * 20;
   const auto source_output = r.branched() ? r.product_begin - 16 : r.product_begin;
@@ -81,7 +87,7 @@ inline bool prepare_batch(AlchemyBody& body, const Recipe& r, std::uint32_t quan
   };
   auto checked_units = [&](std::size_t symbol_at, std::size_t units_at) -> unsigned {
     for (const auto& cost : r.ingredients)
-      if (cost.units && static_cast<unsigned>(cost.symbol) == original_word(symbol_at) &&
+      if (cost.units && script_addresses::live(cost.symbol) == original_word(symbol_at) &&
           original_word(units_at) == cost.units)
         return cost.units;
     return 0;
@@ -99,7 +105,7 @@ inline bool prepare_batch(AlchemyBody& body, const Recipe& r, std::uint32_t quan
   const auto fail_address = start + static_cast<std::uint32_t>(failure);
   word(r.guard_jump + 1, fail_address);
   copy(first_debit, first_debit, 20);
-  word(first_debit + 6, flask);
+  word(first_debit + 6, reserve);
   word(first_debit + 11, quantity - 1);
   instruction(first_debit + 20, branch_zero, fail_address);
 
@@ -114,10 +120,10 @@ inline bool prepare_batch(AlchemyBody& body, const Recipe& r, std::uint32_t quan
     copy(output_at, source_output, 10); // Keep the actor and product of the original call.
     instruction(output_at + 10, push_int, quantity);
     instruction(output_at + 15, call_external,
-                170); // CreateInvItems also handles the singular recipe.
+                create); // CreateInvItems also handles the singular recipe.
   }
   copy(end_at, body.length - 6, 6);
-  instruction(failure, call_script, owners.front().information->byte_offset);
+  instruction(failure, call_script, cancel);
   body.prepared[failure + 5] = ret;
   body.prefix = used;
   return true;

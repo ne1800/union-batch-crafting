@@ -2,8 +2,9 @@
 // Local, read-only check of a generated script profile against a parser
 // image (tools/profile/parser_image.py). Runs relocate() and prints the
 // active recipes, the rejected ones with reason and the scan time as JSON.
-// Usage: relocation_probe <marcello|dndr> <image> [repeat]
+// Usage: relocation_probe <marcello|dndr|edition-de> <image> [repeat]
 #include "ubc/catalogs/generated/dndr_26_fingerprints.hpp"
+#include "ubc/catalogs/generated/edition_de_fingerprints.hpp"
 #include "ubc/catalogs/generated/marcello_204_fingerprints.hpp"
 #include "ubc/catalogs/player_callbacks.hpp"
 #include "ubc/engine/player_script_groups.hpp"
@@ -67,16 +68,19 @@ struct Callbacks {
 
 // Exercise the player adapters directly on the serialized game parser.
 template <std::size_t Symbols, std::size_t Functions>
-bool check_player(const ubc::ReadOnlyMemory& memory, ubc::player_scripts::Groups groups,
-                  bool dndr) {
+bool check_player(const ubc::ReadOnlyMemory& memory, ubc::player_scripts::Groups groups, bool dndr,
+                  bool edition = false) {
   namespace addr = ubc::script_addresses;
   namespace cat = ubc::crafting_catalog;
   auto storage = std::make_unique<ubc::player_scripts::AddressStorage<Symbols, Functions>>();
   if (!storage->bind(memory, *groups.profile, groups.result, groups.workspace))
     return false;
-  if (!dndr)
+  if (!dndr && !(edition && groups.result.identity))
     addr::active = &storage->map;
-  const bool legacy = !dndr || ubc::verify_dndr_contracts(memory).matches;
+  const bool legacy = edition ? ubc::runtime_script::verify_local_contract(
+                                    memory, ubc::lhiver::game_parser, ubc::edition::profile)
+                                    .matches
+                              : (!dndr || ubc::verify_dndr_contracts(memory).matches);
   std::printf("\"legacy_contracts\":%s,", legacy ? "true" : "false");
   bool valid = true;
   unsigned checked = 0;
@@ -84,21 +88,24 @@ bool check_player(const ubc::ReadOnlyMemory& memory, ubc::player_scripts::Groups
     for (const auto& recipe : recipes) {
       if (!groups.active(recipe.id))
         continue;
-      if (!groups.verify(memory, recipe.id) || (!dndr && recipe.route != cat::Route::tobacco &&
-                                                !ubc::verify_marcello_recipe(memory, recipe))) {
+      if (!groups.verify(memory, recipe.id) ||
+          (!dndr && !edition && recipe.route != cat::Route::tobacco &&
+           !ubc::verify_marcello_recipe(memory, recipe))) {
         std::fprintf(stderr, "player verifier rejected recipe %x\n", recipe.id);
         valid = false;
       } else
         ++checked;
     }
   };
-  if (dndr)
+  if (edition)
+    verify(cat::edition_recipes);
+  else if (dndr)
     verify(cat::dndr_recipes);
   else
     verify(cat::recipes);
 
   Callbacks reference;
-  valid = cat::configure_batch_symbols(reference, dndr) && valid;
+  valid = cat::configure_batch_symbols(reference, dndr, edition) && valid;
   auto bound = reference;
   valid = groups.bind_callbacks(bound) && valid;
   std::size_t pos = 0;
@@ -146,7 +153,8 @@ bool check_player(const ubc::ReadOnlyMemory& memory, ubc::player_scripts::Groups
 }
 
 template <std::size_t Names, std::size_t Functions, std::size_t Data, std::size_t Recipes>
-int run(const sr::ReferenceProfile& profile, int repeat, bool player, bool dndr) {
+int run(const sr::ReferenceProfile& profile, int repeat, bool player, bool dndr,
+        bool edition = false) {
   using Storage = sr::Storage<Names, Functions, Data, Recipes>;
   auto storage = std::make_unique<Storage>();
   const ubc::ReadOnlyMemory memory{nullptr, &read};
@@ -168,8 +176,9 @@ int run(const sr::ReferenceProfile& profile, int repeat, bool player, bool dndr)
   }
   std::printf("{");
   const bool player_ok =
-      !player || (result.valid && check_player<Names + Functions, Functions>(
-                                      memory, {&profile, storage->workspace(), result}, dndr));
+      !player ||
+      (result.valid && check_player<Names + Functions, Functions>(
+                           memory, {&profile, storage->workspace(), result}, dndr, edition));
   std::printf("\"player_ok\":%s,", player_ok ? "true" : "false");
   std::printf("\"valid\":%s,\"issue\":\"%s\",\"identity\":%s,\"active\":%u,\"total\":%u,"
               "\"names_found\":%u,\"names_missing\":%u,\"names_duplicate\":%u,"
@@ -199,7 +208,7 @@ int run(const sr::ReferenceProfile& profile, int repeat, bool player, bool dndr)
 
 int main(int argc, char** argv) {
   if (argc < 3 || !load(argv[2])) {
-    std::fprintf(stderr, "usage: relocation_probe <marcello|dndr> <image> [repeat]\n");
+    std::fprintf(stderr, "usage: relocation_probe <marcello|dndr|edition-de> <image> [repeat]\n");
     return 2;
   }
   const int repeat = argc > 3 ? std::max(1, std::atoi(argv[3])) : 1;
@@ -209,6 +218,11 @@ int main(int argc, char** argv) {
     namespace p = ubc::script_profiles::marcello_204;
     return run<p::names.size(), p::functions.size(), p::data.size(), p::groups.size()>(
         p::profile, repeat, player, false);
+  }
+  if (campaign == "edition-de") {
+    namespace p = ubc::script_profiles::edition_de;
+    return run<p::names.size(), p::functions.size(), p::data.size(), p::groups.size()>(
+        p::profile, repeat, player, false, true);
   }
   if (campaign == "dndr") {
     namespace p = ubc::script_profiles::dndr_26;

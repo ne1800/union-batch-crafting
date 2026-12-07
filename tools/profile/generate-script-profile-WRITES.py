@@ -42,6 +42,15 @@ CAMPAIGNS = {
         "runtime_names": True,
         "parser": 0x00AB40C0,
     },
+    "edition-de": {
+        "title": "Gothic II L'Hiver Edition 1.3 (German)",
+        "namespace": "edition_de",
+        "header": "edition_de_fingerprints.hpp",
+        "size": 8461192,
+        "sha256": "bd0a72ed6838ed752ee4cdbf7fa5e25ac78cddf44061a1b22c0dc6a6d1b0833c",
+        "runtime_names": False,
+        "parser": 0x00AB40C0,
+    },
     "dndr": {
         "title": "Gothic II Night of the Raven 2.6 (German)",
         "namespace": "dndr_26",

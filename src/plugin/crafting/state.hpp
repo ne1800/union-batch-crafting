@@ -124,18 +124,32 @@ inline constexpr ubc::lhiver::Profile layout_profile{ubc::lhiver::game_parser,
                                                      nullptr,
                                                      0};
 #ifdef UBC_ENABLE_DNDR
-inline bool dndr_active = false;
+inline bool dndr_active = false, edition_active = false;
 #else
-inline constexpr bool dndr_active = false;
+inline constexpr bool dndr_active = false, edition_active = false;
 #endif
+inline bool formula_campaign() noexcept { return dndr_active || edition_active; }
+inline auto campaign_recipes() noexcept {
+  return edition_active ? basecat::view(cat::edition_recipes)
+         : dndr_active  ? basecat::view(cat::dndr_recipes)
+                        : basecat::view(cat::recipes);
+}
+inline const ubc::dndr::Recipe* formula_callback(unsigned symbol) noexcept {
+  return edition_active ? ubc::dndr::callback(ubc::edition::recipes, symbol)
+                        : ubc::dndr::callback(symbol);
+}
 inline const tobacco::Profile& active_tobacco() noexcept {
   return dndr_active ? tobacco::dndr_profile : tobacco::marcello_profile;
 }
 inline unsigned hero_symbol() noexcept {
-  return dndr_active ? ubc::dndr::hero : ubc::lhiver::hero_symbol;
+  return edition_active ? ubc::edition::hero
+         : dndr_active  ? ubc::dndr::hero
+                        : ubc::lhiver::hero_symbol;
 }
 inline unsigned production_symbol() noexcept {
-  return dndr_active ? ubc::dndr::production : ubc::lhiver::production_symbol;
+  return edition_active ? ubc::edition::production
+         : dndr_active  ? ubc::dndr::production
+                        : ubc::lhiver::production_symbol;
 }
 extern HMODULE module;
 extern HANDLE log_file;

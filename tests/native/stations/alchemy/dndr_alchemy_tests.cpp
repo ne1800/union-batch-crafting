@@ -64,9 +64,10 @@ static bool batch_window(const d::Recipe& r) {
   const auto out = debit + 25 + (r.costs.count - 1) * 20;
   const auto failure = out + (r.branched() ? 61 : 20) + 6;
   if (body.prefix != failure + 6 || body.prefix > body.length ||
-      word(r.guard_jump + 1) != f.byte_offset + failure || word(debit + 6) != d::flask ||
-      word(debit + 11) != 2 || word(debit + 21) != f.byte_offset + failure ||
-      body.prepared[failure] != 61 || word(failure + 1) != d::owners[0].information->byte_offset ||
+      word(r.guard_jump + 1) != f.byte_offset + failure ||
+      word(debit + 6) != static_cast<unsigned>(r.reserve) || word(debit + 11) != 2 ||
+      word(debit + 21) != f.byte_offset + failure || body.prepared[failure] != 61 ||
+      word(failure + 1) != r.failure_end->information->byte_offset ||
       body.prepared[failure + 5] != 60)
     return false;
   for (std::size_t i = 0; i + 1 < r.costs.count; ++i)
@@ -153,6 +154,36 @@ static bool profiles() {
   return true;
 }
 int main() {
+  const auto* edition = crafting_catalog::find(0x20004);
+  if (!edition || !edition->dndr_recipe || edition->costs.count != 2 ||
+      crafting_catalog::units(edition->costs, 8571) != 2 ||
+      crafting_catalog::units(edition->costs, 8434) != 1 ||
+      crafting_catalog::units(edition->outputs, 8636) != 1)
+    return 20;
+  const auto& mana = *edition->dndr_recipe;
+  if (mana.talent != 1445 || mana.element != 3 || mana.category_flag != 12448 ||
+      mana.effect->information->symbol != 12457)
+    return 21;
+  std::array<std::int32_t, 3> supplies{12, 0, 7};
+  if (d::maximum(mana, supplies.data()) != 1)
+    return 22;
+  supplies[1] = 4;
+  if (d::maximum(mana, supplies.data()) != 5)
+    return 23;
+  const CraftingPage edition_root{CraftingPageKind::edition_alchemy, 0};
+  for (const auto n : {1u, 2u, 5u}) {
+    const auto plan = make_crafting_plan(edition_root, mana.id, n);
+    if (!plan.valid() || plan.count != 2 || plan.steps[0].function_symbol != 12451 ||
+        plan.effect()->function_symbol != 12457 || !batch_window(mana))
+      return 25;
+  }
+  if (make_crafting_plan({CraftingPageKind::dndr_alchemy, 0}, mana.id, 1).valid() ||
+      make_crafting_plan(edition_root, 0x10004, 1).valid() ||
+      valid_crafting_page({CraftingPageKind::edition_alchemy, 12467}))
+    return 26;
+  supplies[0] = 3;
+  if (d::maximum(mana, supplies.data()) != 1)
+    return 24;
   if (!profiles())
     return 20;
   const auto& r = *d::callback(10066);

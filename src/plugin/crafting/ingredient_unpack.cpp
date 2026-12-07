@@ -199,7 +199,9 @@ void reset_ingredient_inventory() noexcept { visit.inventory_loaded(); }
 
 stock::Result prepare_ingredient_inventory(const Context& c,
                                            const ubc::CraftingSnapshot& snapshot) {
-  if (!execution_enabled || c.kind == cat::Station::grind || !(snapshot.key == key(c)))
+  // Edition leaves packed and mixed stacks to the native dialogue.
+  if (edition_active || !execution_enabled || c.kind == cat::Station::grind ||
+      !(snapshot.key == key(c)))
     return stock::Result::untouched;
   const auto current = [&] {
     return !disabled && grind_frame_capture_quiet() && !PreviewRecording::active &&

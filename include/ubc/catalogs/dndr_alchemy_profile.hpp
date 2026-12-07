@@ -47,6 +47,7 @@ struct Formula {
   unsigned guard_jump, product_begin;
   OutputForm form;
   int reserve = flask;
+  const recipe_catalog::Owner* failure_end = &owners.front();
   constexpr bool at_anvil() const noexcept { return reserve == anvil::hot; }
 };
 inline constexpr std::array<Formula, 20> alchemy_formulas{{
@@ -444,8 +445,9 @@ struct RecipeStorage {
   std::array<ItemAmount, 2> products{};
   std::size_t target_count = 0, cost_count = 0, product_count = 0;
 };
-inline constexpr auto storage = [] {
-  std::array<RecipeStorage, formulas.size()> rows{};
+template <std::size_t N, class Items>
+constexpr auto make_storage(const std::array<Formula, N>& formulas, const Items& items) {
+  std::array<RecipeStorage, N> rows{};
   for (std::size_t i = 0; i < rows.size(); ++i) {
     const auto& f = formulas[i];
     auto& row = rows[i];
@@ -454,19 +456,20 @@ inline constexpr auto storage = [] {
         row.costs[row.cost_count++] = ingredient;
     row.costs[row.cost_count++] = {f.reserve, 1};
     for (std::size_t j = 0; j < row.cost_count; ++j)
-      row.targets[row.target_count++] = items[item_index(row.costs[j].symbol)].target;
+      row.targets[row.target_count++] = items[item_index(items, row.costs[j].symbol)].target;
     for (auto id : f.products)
       if (id) {
         row.products[row.product_count++] = {id, 1};
-        row.targets[row.target_count++] = items[item_index(id)].target;
+        row.targets[row.target_count++] = items[item_index(items, id)].target;
       }
     if (f.at_anvil()) {
-      row.targets[row.target_count++] = items[item_index(anvil::cold)].target;
-      row.targets[row.target_count++] = items[item_index(anvil::hammer)].target;
+      row.targets[row.target_count++] = items[item_index(items, anvil::cold)].target;
+      row.targets[row.target_count++] = items[item_index(items, anvil::hammer)].target;
     }
   }
   return rows;
-}();
+}
+inline constexpr auto storage = make_storage(formulas, items);
 struct Recipe : Formula {
   View<PackedInventoryTarget> targets;
   View<ItemAmount> costs, outputs;
@@ -477,8 +480,10 @@ struct Recipe : Formula {
     return known ? View<ItemAmount>{outputs.data + (value == 1), 1} : View<ItemAmount>{};
   }
 };
-inline constexpr auto recipes = [] {
-  std::array<Recipe, formulas.size()> result{};
+template <std::size_t N>
+constexpr auto make_recipes(const std::array<Formula, N>& formulas,
+                            const std::array<RecipeStorage, N>& storage) {
+  std::array<Recipe, N> result{};
   for (std::size_t i = 0; i < result.size(); ++i) {
     const auto& row = storage[i];
     result[i] = {formulas[i],
@@ -487,11 +492,16 @@ inline constexpr auto recipes = [] {
                  {row.products.data(), row.product_count}};
   }
   return result;
-}();
-inline constexpr const Recipe* callback(unsigned symbol) noexcept {
+}
+inline constexpr auto recipes = make_recipes(formulas, storage);
+template <class Recipes>
+constexpr const Recipe* callback(const Recipes& recipes, unsigned symbol) noexcept {
   for (const auto& recipe : recipes)
     if (recipe.effect->information->symbol == symbol)
       return &recipe;
   return nullptr;
+}
+inline constexpr const Recipe* callback(unsigned symbol) noexcept {
+  return callback(recipes, symbol);
 }
 } // namespace ubc::dndr

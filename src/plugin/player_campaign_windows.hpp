@@ -5,16 +5,16 @@
 #include <shellapi.h>
 
 namespace ubc::player_campaign {
-inline bool marcello_selected() noexcept {
+inline Campaign selected_campaign() noexcept {
   int argc = 0;
   auto** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
   if (!argv)
-    return false;
-  bool selected = false;
+    return Campaign::unknown;
+  auto selected = Campaign::unknown;
   for (int i = 1; i < argc; ++i) {
     const std::wstring_view arg(argv[i]);
     if (equal_name(arg.substr(0, 6), L"-game:")) {
-      selected = marcello_ini(arg.substr(6));
+      selected = selected_campaign(arg.substr(6));
       break;
     }
   }

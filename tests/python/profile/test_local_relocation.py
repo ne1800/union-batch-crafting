@@ -567,5 +567,66 @@ class LocalRelocationTest(unittest.TestCase):
                 )
 
 
+@unittest.skipUnless(
+    os.environ.get("UBC_LOCAL_EDITION_DAT"), "set UBC_LOCAL_EDITION_DAT"
+)
+class EditionRelocationTest(unittest.TestCase):
+    def test_quantity_contract_and_original_dialog(self):
+        with tempfile.TemporaryDirectory(prefix="ubc-edition-check-") as directory:
+            work = Path(directory)
+            campaign = Campaign(
+                "edition-de",
+                os.environ["UBC_LOCAL_EDITION_DAT"],
+                work,
+                compile_tool("record_catalog_reads.cpp", work / "recorder"),
+                compile_tool("relocation_probe.cpp", work / "probe"),
+            )
+
+            def check(label, active):
+                result = campaign.relocate(campaign.dat, label, player=True)
+                self.assertTrue(result["player_ok"], result)
+                self.assertEqual(
+                    (
+                        result["active"],
+                        result["checked"],
+                        result["callbacks"],
+                        result["total"],
+                    ),
+                    (active, active, active, 1),
+                    result,
+                )
+                if active:
+                    self.assertTrue(result["legacy_contracts"], result)
+
+            check("reference", 1)
+            dat = campaign.dat
+            start, end = dat.extent(dat["PC_MANA_START"])
+            caption = next(
+                dat.symbols[i.operand]
+                for i in dat.instructions(start, end)
+                if i.opcode in SYMBOL_OPERANDS and dat.symbols[i.operand].anonymous
+            )
+            caption.content = [b"Different label"]
+            check("dialog-description", 1)
+
+            herb, other = dat["ITPL_MANA_HERB_01"], dat["ITPL_MANA_HERB_02"]
+            herb.name, other.name = other.name, herb.name
+            start, end = dat.extent(dat["PC_ITPO_MANA_01_INFO"])
+            operands = [
+                i.offset + 1
+                for i in dat.instructions(start, end)
+                if i.opcode == OP_PUSH_INT and i.operand == herb.index
+            ]
+            self.assertEqual(len(operands), 2)
+            code = bytearray(dat.code)
+            for offset in operands:
+                code[offset : offset + 4] = other.index.to_bytes(4, "little")
+            dat.code = bytes(code)
+            check("relocated-guard-and-debit", 1)
+            code[operands[0] : operands[0] + 4] = herb.index.to_bytes(4, "little")
+            dat.code = bytes(code)
+            check("different-guard-ingredient", 0)
+
+
 if __name__ == "__main__":
     unittest.main()

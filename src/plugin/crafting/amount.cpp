@@ -55,12 +55,12 @@ const basecat::Callback* amount_callback(std::int32_t symbol) noexcept {
 }
 
 bool __cdecl batch_signature(const bc::Call& call) noexcept {
-  if (dndr_active) {
-    const auto* recipe = ubc::dndr::callback(static_cast<unsigned>(call.symbol));
+  if (formula_campaign()) {
+    const auto* recipe = formula_callback(static_cast<unsigned>(call.symbol));
     const auto& profile = active_tobacco();
     const auto* function =
-        call.symbol == profile.info() ? profile.owner.information
-        : profile.choice(call.symbol)
+        dndr_active && call.symbol == profile.info() ? profile.owner.information
+        : dndr_active && profile.choice(call.symbol)
             ? tobacco::dndr_recipes[call.symbol - profile.back - 1].callback.function
         : recipe ? recipe->effect->information
                  : nullptr;
@@ -136,7 +136,7 @@ bool __cdecl reject_unexpected_cool_info(const bc::Call& call) noexcept {
 bc::Decision __cdecl select_batch_call(const bc::Call& call) noexcept {
   if (!own_thread())
     return bc::Decision::ordinary;
-  if (!dndr_active && !tobacco_owner.ticket && call.caller == bc::choice_call_return &&
+  if (!formula_campaign() && !tobacco_owner.ticket && call.caller == bc::choice_call_return &&
       choice_depth == 1 && call.symbol >= 20403 && call.symbol <= 20405)
     trace_tobacco_entry(context(), tobacco::recipes[call.symbol - 20403], call.symbol, nullptr,
                         "call.original", 1, 1);
@@ -188,17 +188,19 @@ bool late_gate(ubc::GrindCheck* diagnostic, tobacco::Checks* trace) noexcept {
     return false;
   const auto c = context();
   const auto current = observation(c, false);
-  if (dndr_active) {
+  if (formula_campaign()) {
     const bool script =
         rt::verify_local_contract(memory, s::game_parser,
-                                  c.kind == cat::Station::anvil ? ubc::dndr::anvil::profile
-                                                                : ubc::dndr::profile)
+                                  edition_active                  ? ubc::edition::profile
+                                  : c.kind == cat::Station::anvil ? ubc::dndr::anvil::profile
+                                                                  : ubc::dndr::profile)
             .matches;
 #ifdef UBC_PLAYER_RELEASE
     if (!verify_player_group(handoff.request().id))
       return false;
 #endif
-    const auto actor = rt::read_symbol_address(memory, s::game_parser, ubc::dndr::self);
+    const auto actor = rt::read_symbol_address(
+        memory, s::game_parser, edition_active ? ubc::edition::self : ubc::dndr::self);
     std::uint32_t bound = 0;
     if (!actor.valid || !field(actor.address, 0x1c, bound) || bound != c.hero ||
         (ticket->offer.mode == basecat::Invocation::info && !current_info_effect(c)) ||
@@ -756,7 +758,7 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
     return nullptr;
   }
   const auto* dndr_recipe =
-      dndr_active ? ubc::dndr::callback(static_cast<unsigned>(scope.call.symbol)) : nullptr;
+      formula_campaign() ? formula_callback(static_cast<unsigned>(scope.call.symbol)) : nullptr;
   const auto* function =
       dndr_recipe && dndr_recipe->id == request.id ? dndr_recipe->effect->information
       : recipe && recipe->cool
