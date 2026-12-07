@@ -31,11 +31,18 @@ bool recipe_uses(const Context& c, const ubc::CraftingSnapshot& snapshot,
       continue;
     const auto* recipe = cat::find(row.id);
     if (!recipe || !stock::applies(row, *recipe, snapshot.key) ||
-        !cat::units(recipe->costs, target.symbol) || !player_group_active(row.id) ||
-        !ubc::crafting_detail::bound_hands(*recipe, hands))
+        !stock::unpack_target(*recipe, target.symbol, edition_active) ||
+        !player_group_active(row.id) || !ubc::crafting_detail::bound_hands(*recipe, hands))
       continue;
-    if (dndr_active ? !ubc::verify_dndr_contracts(memory).matches
-                    : !ubc::verify_marcello_recipe(memory, *recipe))
+    if (edition_active) {
+      if (!ubc::verify_edition_recipe(memory, *recipe, tolerant_scripts))
+        continue;
+#ifdef UBC_PLAYER_RELEASE
+      if (!verify_player_group(row.id))
+        continue;
+#endif
+    } else if (dndr_active ? !ubc::verify_dndr_contracts(memory).matches
+                           : !ubc::verify_marcello_recipe(memory, *recipe))
       continue;
     if (recipe->bow &&
         !native::verify_constructor_values(live_memory, *recipe->bow).values_verified)
@@ -56,13 +63,19 @@ std::uint32_t bind_ingredient(const Context& c, Recipe recipe,
       event("ingredient_unpack_route_rejected", stage, target.symbol);
     return 0u;
   };
-  const auto* item = stock::constructor(dndr_active, target.symbol);
-  if (!item || category != item->category || (flags & ~category) != ubc::mixed_hotsteel::item_multi)
+  const auto campaign = edition_active ? stock::Campaign::edition
+                        : dndr_active  ? stock::Campaign::dndr
+                                       : stock::Campaign::lhiver;
+  const auto* item = stock::constructor(campaign, target.symbol);
+  if (!item || (!category && flags) ||
+      (category && (category != item->category || (flags & ~category) != item->flags)))
     return reject(11);
-  const auto& layout = dndr_active ? ubc::dndr::layout_profile : ubc::lhiver::profile;
+  const auto& layout = edition_active ? ubc::edition::layout_profile
+                       : dndr_active  ? ubc::dndr::layout_profile
+                                      : ubc::lhiver::profile;
+  const auto item_class = edition_active ? 1580u : dndr_active ? 1521u : 1584u;
   const auto name = [&] {
-    return stock::verified_constructor(live_memory, layout, *item, dndr_active ? 1521 : 1584,
-                                       target.name);
+    return stock::verified_constructor(live_memory, layout, *item, item_class, target.name);
   };
   const auto address = name();
   if (!address)
@@ -96,6 +109,7 @@ std::uint32_t bind_ingredient(const Context& c, Recipe recipe,
     actor.epoch = frame;
   xdep::VerificationPolicy policy{};
   policy.dndr_script = dndr_active;
+  policy.edition_script = edition_active;
   policy.require_mob_binding = c.valid;
   if (!ubc::bow_item_code::observe_modules(live_memory, modules, actor, policy).observed)
     return reject(5);
@@ -160,7 +174,8 @@ template <std::size_t N, class Current, class Recipe>
 stock::Result prepare_items(const Context& c,
                             const std::array<ubc::PackedInventoryTarget, N>& items,
                             std::size_t count, Current current, Recipe recipe,
-                            stock::Scope scope = stock::Scope::recipe_ingredients) {
+                            stock::Scope scope = stock::Scope::recipe_ingredients,
+                            bool fallback_on_original = false) {
   const auto result = visit.prepare(
       live_memory, c.hero, items, count,
       [&](const auto& target, auto category, auto flags, const auto& hands) {
@@ -187,8 +202,10 @@ stock::Result prepare_items(const Context& c,
       },
       scope);
   // Other learned recipes on a new station may still be craftable. Keep their
-  // ordinary stock gates on a preflight rejection. The anvil retains its native fallback.
-  return result == stock::Result::original && c.valid && c.kind != cat::Station::anvil
+  // ordinary stock gates on a preflight rejection. The anvil and empty Edition
+  // stations retain their native fallback.
+  return result == stock::Result::original && c.valid && c.kind != cat::Station::anvil &&
+                 !fallback_on_original
              ? stock::Result::untouched
              : result;
 }
@@ -199,9 +216,7 @@ void reset_ingredient_inventory() noexcept { visit.inventory_loaded(); }
 
 stock::Result prepare_ingredient_inventory(const Context& c,
                                            const ubc::CraftingSnapshot& snapshot) {
-  // Edition leaves packed and mixed stacks to the native dialogue.
-  if (edition_active || !execution_enabled || c.kind == cat::Station::grind ||
-      !(snapshot.key == key(c)))
+  if (!execution_enabled || c.kind == cat::Station::grind || !(snapshot.key == key(c)))
     return stock::Result::untouched;
   const auto current = [&] {
     return !disabled && grind_frame_capture_quiet() && !PreviewRecording::active &&
@@ -209,11 +224,16 @@ stock::Result prepare_ingredient_inventory(const Context& c,
   };
   if (!current())
     return stock::Result::original;
-  const auto targets = stock::ingredients(snapshot);
-  return prepare_items(c, targets.items, targets.count, current,
-                       [&](const auto& target, const auto& hands) {
-                         return recipe_uses(c, snapshot, target, hands);
-                       });
+  const auto targets = stock::ingredients(snapshot, edition_active);
+  const auto scope =
+      edition_active ? stock::Scope::packed_and_mixed : stock::Scope::recipe_ingredients;
+  const bool fallback = edition_active && !ubc::edition_has_offer(snapshot);
+  return prepare_items(
+      c, targets.items, targets.count, current,
+      [&](const auto& target, const auto& hands) {
+        return recipe_uses(c, snapshot, target, hands);
+      },
+      scope, fallback);
 }
 
 #ifdef UBC_ENABLE_DNDR

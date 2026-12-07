@@ -8,6 +8,9 @@ inline constexpr long dat_size = 8461192;
 inline constexpr auto dat_digest =
     digest_literal("bd0a72ed6838ed752ee4cdbf7fa5e25ac78cddf44061a1b22c0dc6a6d1b0833c");
 inline constexpr unsigned hero = 1679, self = 1675, production = 2069, flask = 8434;
+inline constexpr lhiver::SymbolBinding item_class_binding{"C_ITEM", 1580, 4, 0, 44, -1};
+inline constexpr lhiver::SymbolBinding item_binding{"ITEM", 1678,  7, 1,     0,
+                                                    1580,   false, 0, false, 0};
 inline constexpr std::array<lhiver::Function, 55> functions{{
     {"POTIONALCHEMY_S1", 12425, 659695, 60,
      digest_literal("cba62793f51765387efc40eaa1f6f2ff5f897a82aa9739045c25219ba3c2c4eb"), 0, 5, 1, 0,
@@ -203,6 +206,8 @@ inline constexpr lhiver::Profile profile{
 // group verifies its own functions and data again before a batch is committed.
 static_assert(bindings[0].symbol == hero && bindings[1].symbol == self &&
               bindings[2].symbol == production);
+inline constexpr lhiver::Profile layout_profile{
+    profile.parser_address, profile.symbol_count, profile.code_length, {}, nullptr, 0, nullptr, 0};
 inline constexpr lhiver::Profile station_bindings{profile.parser_address,
                                                   profile.symbol_count,
                                                   profile.code_length,

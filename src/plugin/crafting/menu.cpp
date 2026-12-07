@@ -1214,19 +1214,18 @@ static void run_crafting_frame() {
           }
           const auto captured =
               staging && !disabled ? alchemy_preparation.finish(c) : capture_opening(c, bow_trace);
-          if (edition_active && !ubc::edition_has_offer(captured.snapshot)) {
-            original_station = c.station;
-            event("edition_original_dialog");
-            return;
-          }
-          if (!edition_active && !disabled && c.kind != cat::Station::grind &&
-              !checked_ingredients.station) {
+          if (!disabled && c.kind != cat::Station::grind && !checked_ingredients.station) {
             checked_ingredients = c;
             if (finish_inventory_preparation(c,
                                              prepare_ingredient_inventory(c, captured.snapshot))) {
               // The recipe menu must take a fresh snapshot after a native inventory call.
               return;
             }
+          }
+          if (edition_active && !ubc::edition_has_offer(captured.snapshot)) {
+            original_station = c.station;
+            event("edition_original_dialog");
+            return;
           }
           if (bow_trace) {
             bow_trace->equal("session.generation", 1,

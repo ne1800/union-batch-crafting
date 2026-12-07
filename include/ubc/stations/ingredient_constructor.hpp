@@ -4,14 +4,27 @@
 #include "ubc/stations/ingredient_constructors.hpp"
 
 namespace ubc::ingredient_unpack {
-inline const Constructor* constructor(bool dndr, int symbol) noexcept {
+enum class Campaign { lhiver, dndr, edition };
+
+inline const Constructor* constructor(Campaign campaign, int symbol) noexcept {
   const auto find = [symbol](const auto& rows) -> const Constructor* {
     for (const auto& row : rows)
       if (row.symbol == symbol)
         return &row;
     return nullptr;
   };
-  return dndr ? find(dndr_constructors) : find(lhiver_constructors);
+  switch (campaign) {
+  case Campaign::lhiver:
+    return find(lhiver_constructors);
+  case Campaign::dndr:
+    return find(dndr_constructors);
+  case Campaign::edition:
+    return find(edition_constructors);
+  }
+  return nullptr;
+}
+inline const Constructor* constructor(bool dndr, int symbol) noexcept {
+  return constructor(dndr ? Campaign::dndr : Campaign::lhiver, symbol);
 }
 
 // Hash the complete straight-line item initializer and everything its operands

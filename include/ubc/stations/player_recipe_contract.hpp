@@ -22,6 +22,22 @@ verify_dndr_contracts(const ReadOnlyMemory& memory) noexcept {
                          : alchemy;
 }
 
+inline bool verify_edition_recipe(const ReadOnlyMemory& memory,
+                                  const crafting_catalog::Descriptor& recipe,
+                                  bool tolerant = false) noexcept {
+  if (recipe.work) {
+    if (!recipe.work->scripts)
+      return false;
+    const auto& profile = tolerant ? edition::station_bindings : *recipe.work->scripts;
+    return runtime_script::verify_local_contract(memory, lhiver::game_parser, profile).matches;
+  }
+  if (recipe.dndr_recipe && recipe.station == crafting_catalog::Station::alchemy)
+    return runtime_script::verify_local_contract(memory, lhiver::game_parser,
+                                                 edition::runtime_profile(tolerant))
+        .matches;
+  return false;
+}
+
 inline bool verify_marcello_recipe(const ubc::ReadOnlyMemory& memory,
                                    const crafting_catalog::Descriptor& recipe) {
   const auto parser = ubc::lhiver::game_parser;

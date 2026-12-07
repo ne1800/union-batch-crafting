@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "ubc/catalogs/dndr_alchemy_contract.hpp"
+#include "ubc/catalogs/edition_alchemy_profile.hpp"
 #include "ubc/stations/alchemy/alchemy_flask_runtime.hpp"
 #include "ubc/engine/zbug_end_compat.hpp"
 #include <algorithm>
@@ -32,6 +33,7 @@ struct Modules {
 };
 struct VerificationPolicy {
   bool dndr_script = false;
+  bool edition_script = false;
   bool require_mob_binding = true;
 };
 struct Targets {
@@ -577,7 +579,7 @@ inline KnownCode verify_known_code(const ReadOnlyMemory& m, const Modules& b,
     }
     const auto handler = script::detail::u32(bytes.data() + 3);
     if (handler != 0x82a880) {
-      if (policy.dndr_script) {
+      if (policy.dndr_script || policy.edition_script) {
         out.issue = Issue::patch;
         out.address = 0x791963;
         return out;
@@ -630,27 +632,38 @@ struct ItemBinding {
   std::uint32_t parser = 0, symbol = 0, value = 0, table = 0, code = 0;
   std::uint32_t code_size = 0, symbol_count = 0;
 };
-inline bool same_item_target(const ItemBinding& a, const ItemBinding& b,
-                             bool dndr_script = false) noexcept {
-  const auto min_symbols = dndr_script ? dndr::layout_profile.symbol_count
-                                       : (script_addresses::active ? script_addresses::active->count
-                                                                   : lhiver::symbol_count);
+inline bool same_item_target(const ItemBinding& a, const ItemBinding& b, bool dndr_script = false,
+                             bool edition_script = false) noexcept {
+  const auto min_symbols =
+      dndr_script ? dndr::layout_profile.symbol_count
+      : edition_script
+          ? (script_addresses::active ? script_addresses::active->count
+                                      : edition::layout_profile.symbol_count)
+          : (script_addresses::active ? script_addresses::active->count : lhiver::symbol_count);
   return a.known && b.known && a.parser == lhiver::game_parser && a.symbol && a.symbol % 4u == 0 &&
          a.table && a.code && a.code_size && a.symbol_count >= min_symbols &&
          a.parser == b.parser && a.symbol == b.symbol && a.table == b.table && a.code == b.code &&
          a.code_size == b.code_size && a.symbol_count == b.symbol_count;
 }
-inline bool same(const ItemBinding& a, const ItemBinding& b, bool dndr_script = false) noexcept {
-  return same_item_target(a, b, dndr_script) && a.value == b.value;
+inline bool same(const ItemBinding& a, const ItemBinding& b, bool dndr_script = false,
+                 bool edition_script = false) noexcept {
+  return same_item_target(a, b, dndr_script, edition_script) && a.value == b.value;
 }
 inline ItemBinding read_item_binding(const ReadOnlyMemory& m, std::uint32_t parser,
-                                     bool dndr_script = false) noexcept {
+                                     bool dndr_script = false,
+                                     bool edition_script = false) noexcept {
   ItemBinding out;
   if (parser != lhiver::game_parser)
     return out;
-  const auto& profile = dndr_script ? dndr::layout_profile : runtime::flask_profile;
-  const auto& class_binding = dndr_script ? dndr_item_class_binding : runtime::flask_bindings[5];
-  const auto& instance_binding = dndr_script ? dndr_item_binding : item_binding;
+  const auto& profile = dndr_script      ? dndr::layout_profile
+                        : edition_script ? edition::layout_profile
+                                         : runtime::flask_profile;
+  const auto& class_binding = dndr_script      ? dndr_item_class_binding
+                              : edition_script ? edition::item_class_binding
+                                               : runtime::flask_bindings[5];
+  const auto& instance_binding = dndr_script      ? dndr_item_binding
+                                 : edition_script ? edition::item_binding
+                                                  : item_binding;
   for (unsigned pass = 0; pass < 2; ++pass) {
     script::detail::Layout layout{};
     script::detail::Symbol s{};
@@ -665,7 +678,7 @@ inline ItemBinding read_item_binding(const ReadOnlyMemory& m, std::uint32_t pars
       return {};
     ItemBinding current_value{true,         parser,      s.address,          s.offset,
                               layout.table, layout.code, layout.code_length, layout.count};
-    if (pass && !same(out, current_value, dndr_script))
+    if (pass && !same(out, current_value, dndr_script, edition_script))
       return {};
     out = current_value;
   }
@@ -1332,8 +1345,9 @@ inline PendingFacts read_pending_facts(const ReadOnlyMemory& m, const Modules& b
       out.engine_version_verified = true;
       out.wrapper_dispatch_verified = true;
     }
-    const auto item = read_item_binding(m, lhiver::game_parser, policy.dndr_script);
-    if (!item.known || (pass && !same(out.item, item, policy.dndr_script))) {
+    const auto item =
+        read_item_binding(m, lhiver::game_parser, policy.dndr_script, policy.edition_script);
+    if (!item.known || (pass && !same(out.item, item, policy.dndr_script, policy.edition_script))) {
       out.issue = Issue::item_binding;
       return out;
     }

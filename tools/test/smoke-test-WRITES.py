@@ -600,17 +600,19 @@ def main() -> None:
                     args.local_facts[0].absolute().parent.parent
                     / "_work/Data/Scripts/_compiled/GOTHIC.DAT"
                 ).resolve(strict=True)
-                print(
-                    run(
-                        [
-                            str(payload / "ubc_ingredient_unpack_host_tests.exe"),
-                            "--local-files",
-                            *cool_files,
-                            windows_path(dndr_dat),
-                        ]
-                    ),
-                    flush=True,
+                edition_mod = (
+                    args.local_facts[1].resolve().parents[2]
+                    / "2807488408/Data/ModVDF/Lhiver_de.mod"
                 )
+                unpack_cmd = [
+                    str(payload / "ubc_ingredient_unpack_host_tests.exe"),
+                    "--local-files",
+                    *cool_files,
+                    windows_path(dndr_dat),
+                ]
+                if edition_mod.is_file():
+                    unpack_cmd.append(windows_path(edition_mod))
+                print(run(unpack_cmd), flush=True)
                 for mode in (
                     "positive",
                     "admission",

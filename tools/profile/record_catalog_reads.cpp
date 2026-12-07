@@ -240,9 +240,18 @@ int main(int argc, char** argv) {
         externals.function_count = 0;
         externals.bindings = ubc::bow_item_code::bindings.data();
         externals.binding_count = ubc::bow_item_code::bindings.size();
-        matches = matches && ubc::runtime_script::verify_local_contract(
-                                 memory, externals.parser_address, externals)
-                                 .matches;
+        const std::array item_bindings{ubc::edition::item_class_binding,
+                                       ubc::edition::item_binding};
+        auto items_profile = externals;
+        items_profile.bindings = item_bindings.data();
+        items_profile.binding_count = item_bindings.size();
+        matches =
+            matches &&
+            ubc::runtime_script::verify_local_contract(memory, externals.parser_address, externals)
+                .matches &&
+            ubc::runtime_script::verify_local_contract(memory, items_profile.parser_address,
+                                                       items_profile)
+                .matches;
       }
       if (const auto* formula = recipe.dndr_recipe) {
         own.owner(*formula->effect);
