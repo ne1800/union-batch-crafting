@@ -5,8 +5,9 @@
 // code range and heap range (zSTRING objects, texts, arrays) they read
 // together with the catalog items. The image holds
 // game data; this program only reads it and writes JSON to stdout.
-// Usage: record_catalog_reads <marcello|dndr> <image>
+// Usage: record_catalog_reads <marcello|dndr|edition-de> <image>
 #include "ubc/stations/player_recipe_contract.hpp"
+#include "ubc/stations/bow/bow_item_code.hpp"
 #include "ubc/stations/anvil/dndr_anvil.hpp"
 #include <cstdio>
 #include <cstring>
@@ -180,7 +181,7 @@ bool load(const char* path) {
 
 int main(int argc, char** argv) {
   if (argc != 3 || !load(argv[2])) {
-    std::fprintf(stderr, "usage: record_catalog_reads <marcello|dndr> <image>\n");
+    std::fprintf(stderr, "usage: record_catalog_reads <marcello|dndr|edition-de> <image>\n");
     return 2;
   }
   const std::string campaign = argv[1];
@@ -207,19 +208,32 @@ int main(int argc, char** argv) {
       const bool matches = ubc::verify_marcello_recipe(memory, recipe);
       finish(matches, own, {});
     }
-  } else if (campaign == "dndr") {
-    for (const auto& recipe : cat::dndr_recipes) {
+  } else if (campaign == "dndr" || campaign == "edition-de") {
+    const auto formulas = campaign == "edition-de" ? ubc::recipe_catalog::view(cat::edition_recipes)
+                                                   : ubc::recipe_catalog::view(cat::dndr_recipes);
+    for (const auto& recipe : formulas) {
       reset();
       begin(recipe, first);
       Own own;
       std::string extra;
       bool matches = false;
       if (recipe.route == cat::Route::dndr) {
-        const auto& profile =
-            recipe.station == cat::Station::anvil ? ubc::dndr::anvil::profile : ubc::dndr::profile;
+        const auto& profile = campaign == "edition-de"                ? ubc::edition::profile
+                              : recipe.station == cat::Station::anvil ? ubc::dndr::anvil::profile
+                                                                      : ubc::dndr::profile;
         matches =
             ubc::runtime_script::verify_local_contract(memory, ubc::lhiver::game_parser, profile)
                 .matches;
+        if (campaign == "edition-de") {
+          auto externals = profile;
+          externals.functions = nullptr;
+          externals.function_count = 0;
+          externals.bindings = ubc::bow_item_code::bindings.data();
+          externals.binding_count = ubc::bow_item_code::bindings.size();
+          matches = matches && ubc::runtime_script::verify_local_contract(
+                                   memory, profile.parser_address, externals)
+                                   .matches;
+        }
       } else {
         Check check;
         matches = ubc::tobacco::verify_script(memory, check, true);

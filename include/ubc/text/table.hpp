@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "ubc/catalogs/dndr_alchemy_items.hpp"
+#include "ubc/catalogs/edition_alchemy_profile.hpp"
 #include "ubc/text/codepage.hpp"
 #include <iterator>
 #include <type_traits>
@@ -249,7 +249,10 @@ struct Table {
     return labels[static_cast<std::size_t>(key)];
   }
   constexpr const char* item(std::int32_t symbol) const noexcept {
-    // Equivalent item names in the two verified script catalogues.
+    for (const auto& item : edition::items)
+      if (item.target.symbol == symbol)
+        return items.find(static_cast<std::uint32_t>(item.localized_symbol),
+                          (*this)[Label::unknown_item]);
     const auto index = dndr::item_index(symbol);
     if (index < dndr::items.size())
       symbol = dndr::items[index].localized_symbol;
@@ -267,6 +270,7 @@ struct Table {
       return item(7067);
     case 0x10003:
       return item(7069);
+    case 0x20004:
     case 0x10004:
       return item(7059);
     case 0x10005:

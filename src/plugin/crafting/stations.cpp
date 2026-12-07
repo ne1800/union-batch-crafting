@@ -193,7 +193,7 @@ void initialize_extra(const Context& c) noexcept {
   extra_initialized = true;
   observe_locator_module();
   const bool modules = initialize_item_modules();
-  if (dndr_active)
+  if (formula_campaign())
     return;
   extra_catalogue_reader.emplace(GetCurrentThreadId());
   tobacco_list.emplace(GetCurrentThreadId());
@@ -278,6 +278,22 @@ ubc::CraftingPage page(const Context& c, ubc::BowMenuTrace* trace) noexcept {
     return {};
   if (c.kind == cat::Station::stove)
     return c.dialog.mode == 1 ? ubc::crafting_stove_page() : ubc::CraftingPage{};
+  if (edition_active) {
+    if (c.kind != cat::Station::alchemy || c.dialog.mode != 1)
+      return {};
+    unsigned selected = 0;
+    for (const auto flag : ubc::edition::lab_flags) {
+      const auto value = rt::symbol_int(memory, s::game_parser, flag);
+      if (!value.valid || (value.value != 0 && value.value != 1))
+        return {};
+      if (value.value) {
+        if (selected || !ubc::edition::category(flag))
+          return {};
+        selected = flag;
+      }
+    }
+    return {ubc::CraftingPageKind::edition_alchemy, selected};
+  }
   if (dndr_active && (c.kind == cat::Station::alchemy || c.kind == cat::Station::anvil)) {
     const bool at_anvil = c.kind == cat::Station::anvil;
     if (c.dialog.mode != 1 && (at_anvil || c.dialog.mode != 2))
@@ -500,7 +516,7 @@ static Capture capture_catalogue(const Context& c, const GrindPreviewLease* shar
   const bool callback = native_update && update_depth == 1 && info_depth + choice_depth <= 1;
   const bool boundary = (outer || callback) && !station_depth && !collection_depth;
   Capture captured;
-  if (dndr_active) {
+  if (formula_campaign()) {
     capture_dndr(captured, c, boundary);
   } else if (c.kind == cat::Station::stove || c.kind == cat::Station::alchemy) {
     const auto kind =

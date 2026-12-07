@@ -76,10 +76,11 @@ inline constexpr std::array<Item, 67> items{{
     {{"ITMI_SUMPFTABAK", 6960}, 16664},
     {{"ITPL_MUSHROOM_01", 7019}, 16726},
 }};
-inline constexpr std::size_t item_index(int symbol) noexcept {
+template <class Items> constexpr std::size_t item_index(const Items& items, int symbol) noexcept {
   for (std::size_t i = 0; i < items.size(); ++i)
     if (items[i].target.symbol == symbol)
       return i;
   return items.size();
 }
+inline constexpr std::size_t item_index(int symbol) noexcept { return item_index(items, symbol); }
 } // namespace ubc::dndr

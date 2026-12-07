@@ -5,27 +5,31 @@
 
 namespace ubc_native {
 namespace d = ubc::dndr;
-static constexpr auto inventory_targets = [] {
-  std::array<ubc::PackedInventoryTarget, d::items.size()> targets{};
+template <std::size_t N> constexpr auto inventory_targets(const std::array<d::Item, N>& items) {
+  std::array<ubc::PackedInventoryTarget, N> targets{};
   for (std::size_t i = 0; i < targets.size(); ++i)
-    targets[i] = d::items[i].target;
+    targets[i] = items[i].target;
   return targets;
-}();
+}
 static rt::SymbolInt knowledge(const d::Recipe& r) noexcept {
   if (!r.talent)
     return {true, 1, rt::Issue::none}; // The ordinary joint has no knowledge condition.
   return rt::symbol_int_element(memory, s::game_parser, r.talent, r.element, d::layout_profile);
 }
 
-void capture_dndr(Capture& captured, const Context& c, bool boundary) noexcept {
+template <std::size_t R, std::size_t I>
+static bool capture_formulas(Capture& captured, const Context& c, bool boundary,
+                             const std::array<d::Recipe, R>& recipes,
+                             const std::array<d::Item, I>& items,
+                             const std::array<ubc::PackedInventoryTarget, I>& targets) noexcept {
   if (!c.valid || !boundary)
-    return;
+    return false;
   const bool at_anvil = c.kind == cat::Station::anvil;
   captured.snapshot.key = key(c);
-  static_assert(d::recipes.size() <= cat::recipe_count);
-  std::array<rt::SymbolInt, d::recipes.size()> learned{};
-  for (std::size_t i = 0; i < d::recipes.size(); ++i) {
-    const auto& r = d::recipes[i];
+  static_assert(R <= cat::recipe_count);
+  std::array<rt::SymbolInt, R> learned{};
+  for (std::size_t i = 0; i < R; ++i) {
+    const auto& r = recipes[i];
     if (r.at_anvil() != at_anvil)
       continue;
     auto& row = captured.snapshot.recipes[i];
@@ -37,7 +41,11 @@ void capture_dndr(Capture& captured, const Context& c, bool boundary) noexcept {
     row.knowledge_read_valid = learned[i].valid;
     row.known = learned[i].valid && learned[i].value == 1;
   }
-  const auto branch = rt::symbol_int(memory, s::game_parser, d::bloodfly, d::layout_profile);
+  const auto branch_value = [&] {
+    return dndr_active ? rt::symbol_int(memory, s::game_parser, d::bloodfly, d::layout_profile)
+                       : rt::SymbolInt{};
+  };
+  const auto branch = branch_value();
   static ubc::PackedInventoryWorkspace inventory;
   static ubc::station_recipe_snapshot_detail::HandWorkspace hands;
   const auto block_slots = [&] {
@@ -48,25 +56,25 @@ void capture_dndr(Capture& captured, const Context& c, bool boundary) noexcept {
   if (ubc::station_recipe_snapshot_detail::begin_hands(memory, c.hero, hands) !=
       ubc::StationHandReadIssue::none) {
     block_slots();
-    return;
+    return false;
   }
   if (!ubc::crafting_detail::bound_hands(
-          cat::dndr_recipes[at_anvil ? d::alchemy_formulas.size() : 0], hands.before))
-    return;
-  const auto inv = ubc::read_packed_inventory<inventory_targets.size()>(
-      memory, c.hero, inventory_targets.data(), inventory_targets.size(), true, inventory);
+          campaign_recipes()[at_anvil ? d::alchemy_formulas.size() : 0], hands.before))
+    return false;
+  const auto inv =
+      ubc::read_packed_inventory<I>(memory, c.hero, targets.data(), I, true, inventory);
   if (inv.issue != ubc::PackedInventoryIssue::none || !inv.storage_totals_known ||
       !inv.snapshot_unchanged || !inv.stable_boundary_verified)
-    return;
-  std::array<bool, d::items.size()> unsafe_debit{};
+    return false;
+  std::array<bool, I> unsafe_debit{};
   for (std::size_t i = 0; i < inv.listed_nodes; ++i) {
     const auto object = rt::detail::u32(inventory.records[i].node.data() + 4);
     if (object == hands.before.interact_item ||
         (at_anvil && object == hands.before.hands.right.object))
-      return;
+      return false;
     const auto symbol = inventory.records[i].symbol();
-    const auto index = d::item_index(symbol);
-    if (index == d::items.size())
+    const auto index = d::item_index(items, symbol);
+    if (index == I)
       continue;
     std::uint32_t type = 0, flags = 0;
     unsafe_debit[index] = !field(object, 0, type) || type != ubc::hand_detail::item_vtable ||
@@ -78,15 +86,15 @@ void capture_dndr(Capture& captured, const Context& c, bool boundary) noexcept {
   }
   if (!ubc::station_recipe_snapshot_detail::verify_hands(memory, hands)) {
     block_slots();
-    return;
+    return false;
   }
   if (!same_context(c, context()))
-    return;
-  const auto final_branch = rt::symbol_int(memory, s::game_parser, d::bloodfly, d::layout_profile);
+    return false;
+  const auto final_branch = branch_value();
   captured.snapshot.hands = hands.before;
-  for (std::size_t i = 0; i < d::recipes.size(); ++i) {
+  for (std::size_t i = 0; i < R; ++i) {
     auto& row = captured.snapshot.recipes[i];
-    const auto& r = d::recipes[i];
+    const auto& r = recipes[i];
     if (r.at_anvil() != at_anvil)
       continue;
     const auto fresh = knowledge(r);
@@ -108,10 +116,10 @@ void capture_dndr(Capture& captured, const Context& c, bool boundary) noexcept {
     std::array<std::int32_t, cat::target_capacity> stock{};
     bool eligible = true;
     for (std::size_t j = 0; j < row.target_count; ++j) {
-      const auto at = d::item_index(row.materials[j].symbol);
+      const auto at = d::item_index(items, row.materials[j].symbol);
       stock[j] = inv.total[at];
-      if (inv.has_active_marker[at] || inv.duplicate_packed_target[at] ||
-          inv.mixed_representation[at] ||
+      if ((edition_active && inv.packed[at]) || inv.has_active_marker[at] ||
+          inv.duplicate_packed_target[at] || inv.mixed_representation[at] ||
           (inv.listed_occurrences[at] > 1 && !(at_anvil && row.materials[j].unit_output)) ||
           inv.packed_occurrences[at] > 1 || (row.materials[j].unit_cost && unsafe_debit[at]))
         eligible = false;
@@ -131,7 +139,7 @@ void capture_dndr(Capture& captured, const Context& c, bool boundary) noexcept {
     if (at_anvil) {
       unsigned unpacked = 0;
       for (const auto& cost : r.costs)
-        if (cost.symbol != r.reserve && inv.packed[d::item_index(cost.symbol)])
+        if (cost.symbol != r.reserve && inv.packed[d::item_index(items, cost.symbol)])
           ++unpacked;
       const auto used = inv.listed_nodes + unpacked;
       row.maximum = (std::min)(row.maximum,
@@ -139,10 +147,20 @@ void capture_dndr(Capture& captured, const Context& c, bool boundary) noexcept {
                                    ? 0u
                                    : static_cast<unsigned>(ubc::max_packed_inventory_nodes - used));
     }
-    if (inv.packed[d::item_index(r.reserve)])
+    if (inv.packed[d::item_index(items, r.reserve)])
       row.maximum = (std::min)(row.maximum, 1u);
   }
-  if (!at_anvil) {
+  return true;
+}
+void capture_dndr(Capture& captured, const Context& c, bool boundary) noexcept {
+  if (edition_active) {
+    static constexpr auto targets = inventory_targets(ubc::edition::items);
+    capture_formulas(captured, c, boundary, ubc::edition::recipes, ubc::edition::items, targets);
+    return;
+  }
+  static constexpr auto targets = inventory_targets(d::items);
+  if (capture_formulas(captured, c, boundary, d::recipes, d::items, targets) &&
+      c.kind != cat::Station::anvil) {
     ubc::GrindCheck script_check;
     const bool block = tobacco::verify_script(memory, script_check, true);
     for (std::size_t i = 0; i < tobacco::dndr_recipes.size(); ++i) {
@@ -170,7 +188,7 @@ void* run_dndr_amount(bc::WriterScope& scope, const ubc::AmountMemory& writable,
                       ubc::AmountOutcome& outcome) {
   const auto n = handoff.request().quantity;
   const auto& f = *recipe.effect->information;
-  const auto address = context.layout.code + f.byte_offset;
+  const auto address = ubc::script_addresses::address(context.layout.code, f.byte_offset);
   const bool needs_reserve = recipe.at_anvil() && recipe.costs.count == 1 && n > 1;
   NativeAmountContext reserve_context{context.layout, &d::anvil::spare, false};
   auto reserve_memory = writable;

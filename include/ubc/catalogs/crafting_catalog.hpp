@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "ubc/catalogs/dndr_alchemy_profile.hpp"
+#include "ubc/catalogs/edition_alchemy_profile.hpp"
 #include "ubc/core/recipe_snapshot.hpp"
 #include "ubc/stations/station_recipe_snapshot.hpp"
 #include "ubc/stations/alchemy/alchemy_extra_snapshot.hpp"
@@ -273,21 +273,29 @@ inline constexpr auto recipes = [] {
   }
   return result;
 }();
+inline constexpr Descriptor formula_descriptor(const dndr::Recipe& r) {
+  Descriptor entry{r.id,
+                   r.name,
+                   r.at_anvil() ? Station::anvil : Station::alchemy,
+                   Route::dndr,
+                   r.targets,
+                   r.costs,
+                   r.selected_outputs(false, 0),
+                   "Durchgaenge",
+                   Completion::end_production};
+  entry.dndr_recipe = &r;
+  return entry;
+}
+inline constexpr auto edition_recipes = [] {
+  std::array<Descriptor, edition::recipes.size()> entries{};
+  for (std::size_t i = 0; i < entries.size(); ++i)
+    entries[i] = formula_descriptor(edition::recipes[i]);
+  return entries;
+}();
 inline constexpr auto dndr_recipes = [] {
   std::array<Descriptor, dndr::recipes.size() + tobacco::dndr_recipes.size()> entries{};
-  for (std::size_t i = 0; i < dndr::recipes.size(); ++i) {
-    const auto& r = dndr::recipes[i];
-    entries[i] = {r.id,
-                  r.name,
-                  r.at_anvil() ? Station::anvil : Station::alchemy,
-                  Route::dndr,
-                  r.targets,
-                  r.costs,
-                  r.selected_outputs(false, 0),
-                  "Durchgaenge",
-                  Completion::end_production};
-    entries[i].dndr_recipe = &r;
-  }
+  for (std::size_t i = 0; i < dndr::recipes.size(); ++i)
+    entries[i] = formula_descriptor(dndr::recipes[i]);
   for (std::size_t i = 0; i < tobacco::dndr_recipes.size(); ++i) {
     const auto& r = tobacco::dndr_recipes[i];
     auto& entry = entries[dndr::recipes.size() + i];
@@ -305,6 +313,9 @@ inline constexpr auto dndr_recipes = [] {
   return entries;
 }();
 inline constexpr const Descriptor* find(RecipeId id) noexcept {
+  for (const auto& value : edition_recipes)
+    if (value.id == id)
+      return &value;
   for (const auto& value : dndr_recipes)
     if (value.id == id)
       return &value;
@@ -656,9 +667,9 @@ inline bool bound_hands(const crafting_catalog::Descriptor& d,
       d.route == crafting_catalog::Route::spirit) {
     const auto& left = hands.hands.left;
     const auto& right = hands.hands.right;
-    const auto flask = d.route == crafting_catalog::Route::dndr ? static_cast<int>(dndr::flask)
-                       : d.tobacco                              ? d.tobacco->targets[1].symbol
-                                                                : 16604;
+    const auto flask = d.dndr_recipe ? d.dndr_recipe->reserve
+                       : d.tobacco   ? d.tobacco->targets[1].symbol
+                                     : 16604;
     return (d.route == crafting_catalog::Route::dndr || d.tobacco || d.alchemy_extra || d.spirit) &&
            hands.left_slot_known && hands.right_slot_known && hands.interact_item_known &&
            left.state == 0 && !left.object && right.state == 1 && right.object &&

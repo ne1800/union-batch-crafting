@@ -5,6 +5,7 @@
 // has a record with the same reference index, start, length and raw digest.
 #include "ubc/catalogs/crafting_catalog.hpp"
 #include "ubc/catalogs/generated/dndr_26_fingerprints.hpp"
+#include "ubc/catalogs/generated/edition_de_fingerprints.hpp"
 #include "ubc/catalogs/generated/marcello_204_fingerprints.hpp"
 #include "ubc/catalogs/lhiver_recipe_profile.hpp"
 #include "ubc/core/recipe_navigation.hpp"
@@ -128,6 +129,11 @@ int main() {
   require(record_of(d::profile, ubc::dndr::anvil::spare) &&
               record_of(d::profile, ubc::dndr::anvil::sibling),
           "DNdR anvil code reserve has records");
+  namespace e = ubc::script_profiles::edition_de;
+  check_profile("edition", e::profile, cat::edition_recipes, e::dat_size, ubc::edition::dat_size);
+  require(e::dat_sha256 == ubc::edition::dat_digest, "Edition profile names the German script");
+  check_functions("Edition alchemy functions have records", e::profile, ubc::edition::functions);
+  check_lookup(e::profile);
   check_lookup(m::profile);
   check_lookup(d::profile);
   std::printf("script profiles: %u checks, %u failures\n", checks, failures);

@@ -267,9 +267,9 @@ struct GrindPreparation {
 } grind_preparation;
 
 bool staged_alchemy(const Context& c) noexcept {
-  return !dndr_active && c.valid && c.kind == cat::Station::alchemy && extra_catalogue_reader &&
-         spirit_catalogue_reader && !native_update && grind_frame_capture_quiet() &&
-         !adapter_failed();
+  return !formula_campaign() && c.valid && c.kind == cat::Station::alchemy &&
+         extra_catalogue_reader && spirit_catalogue_reader && !native_update &&
+         grind_frame_capture_quiet() && !adapter_failed();
 }
 
 const char* preview_gate(const Context& c) noexcept {
@@ -957,7 +957,7 @@ static void run_crafting_frame() {
       forge_frame();
 #endif
     initialize_extra(c);
-    if (!dndr_active) {
+    if (!formula_campaign()) {
       initialize_bow(c);
       initialize_cool(c);
       initialize_grind(c);
@@ -1206,7 +1206,7 @@ static void run_crafting_frame() {
           }
           // At our first station, the actual new preview generation
           // now exists. The original dialog is still visible.
-          if (!disabled && !dndr_active)
+          if (!disabled && !formula_campaign())
             initialize_cool(c);
           const auto opening_serial = grind_preview_input_serial;
           if (staging && !disabled && alchemy_preparation.advance(c, AlchemyStage::opening)) {
@@ -1214,7 +1214,17 @@ static void run_crafting_frame() {
           }
           const auto captured =
               staging && !disabled ? alchemy_preparation.finish(c) : capture_opening(c, bow_trace);
-          if (!disabled && c.kind != cat::Station::grind && !checked_ingredients.station) {
+          if (edition_active && std::none_of(captured.snapshot.recipes.begin(),
+                                             captured.snapshot.recipes.end(), [](const auto& row) {
+                                               return row.evaluated && row.known && row.contract &&
+                                                      row.material_verified;
+                                             })) {
+            original_station = c.station;
+            event("edition_original_dialog");
+            return;
+          }
+          if (!edition_active && !disabled && c.kind != cat::Station::grind &&
+              !checked_ingredients.station) {
             checked_ingredients = c;
             if (finish_inventory_preparation(c,
                                              prepare_ingredient_inventory(c, captured.snapshot))) {
