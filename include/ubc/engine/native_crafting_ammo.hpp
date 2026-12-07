@@ -2,7 +2,6 @@
 #pragma once
 #include "ubc/stations/saw/ammo_presentation.hpp"
 #include "ubc/stations/saw/ammo_runtime.hpp"
-#include "ubc/stations/saw/ammo_compat_memory.hpp"
 
 #if defined(_WIN32) && defined(_M_IX86)
 namespace ubc::native_crafting_ammo {
@@ -40,21 +39,11 @@ struct CaptureDiagnostic {
   ammo_runtime::Issue first_issue = ammo_runtime::Issue::none;
   std::uint32_t vm_pc = 0, expected_pc = 0, caller = 0, expected_caller = 0;
 };
-struct ModuleDiagnostic {
-  const char* name = nullptr;
-  bool loaded = false;
-  bool tested = false;
-  std::uint32_t image_size = 0;
-  lhiver::Digest sha256{};
-};
 struct Status {
   bool configured = false, install_attempted = false, installed = false;
   bool healthy = false, owner_thread = false, effect_entered = false;
-  bool module_untested = false;
   Fault fault = Fault::none;
   ammo_runtime::Issue runtime_issue = ammo_runtime::Issue::none;
-  ammo_compat_memory::Diagnostic compatibility{};
-  std::array<ModuleDiagnostic, vob_locator_compat::module_count> modules{};
   presentation::Status tracker{};
   CaptureDiagnostic capture{};
 };
@@ -73,8 +62,8 @@ bool configure(const Readers&) noexcept;
 // The integrator has verified the fixed engine/DLL target contract
 // beforehand. One attempt: full original guards, trampolines, bridge
 // configuration, then the three writes and full installed guards. No log
-// or file I/O. On error own ammunition stays locked. Already reachable
-// bridges are always configured and execute only their original path.
+// or file I/O. If the optional filter fails, Gothic displays its original
+// messages. The saw order and its receipt use the recipe balance.
 bool install(std::uint32_t owner_thread) noexcept;
 
 // native_contract/lifetime_observers of the admission are derived

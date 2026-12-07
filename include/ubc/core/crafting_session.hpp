@@ -156,7 +156,7 @@ public:
         checked.key == snapshot_.key && checked.id == selected_id_ &&
         checked.quantity == quantity() && checked.quantity &&
         same_crafting_state(checked.material_snapshot, *state) &&
-        same_crafting_hands(checked.hands, snapshot_.hands) &&
+        same_crafting_hands(checked.key.kind, checked.hands, snapshot_.hands) &&
         crafting_quantity_block_reason(*state, quantity()) == CraftingBlockReason::none;
     if (valid) {
       quantity_checked_ = true;
@@ -228,7 +228,7 @@ public:
       return false;
     }
     const bool changed = knowledge_changed ||
-                         !same_crafting_hands(snapshot_.hands, current.hands) ||
+                         !same_crafting_hands(snapshot_.key.kind, snapshot_.hands, current.hands) ||
                          (replacement && !same_crafting_state(*selected(), *replacement));
     snapshot_ = current;
     if (!have_selection_)

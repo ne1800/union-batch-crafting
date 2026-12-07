@@ -293,7 +293,8 @@ bool late_gate(ubc::GrindCheck* diagnostic, tobacco::Checks* trace) noexcept {
          matches("gate.resources", true,
                  ubc::crafting_handoff_detail::same_resources(
                      current.materials, handoff.request().material_snapshot)) &&
-         matches("gate.hands", true, ubc::same_crafting_hands(current.hands, handed_hands)) &&
+         matches("gate.hands", true,
+                 ubc::same_crafting_hands(current.key.kind, current.hands, handed_hands)) &&
          matches("gate.stable", true, same_context(c, context())) &&
          (ticket->offer.mode == basecat::Invocation::info
               ? matches("gate.info_complete", true, current.complete)
@@ -450,7 +451,8 @@ void* __cdecl execute_original_amount(void* raw) {
                                      request.key.station};
   if (recipe && recipe->bow)
     binding.inventory_balance = bow_order_balance;
-  if (!recipe || !result_guard.begin(request, binding)) {
+  if (!recipe || (recipe->station == cat::Station::saw && !saw_on_message_available()) ||
+      !result_guard.begin(request, binding)) {
     handoff.cancel(ubc::CraftingHandoffIssue::resources);
     SetLastError(incoming_error);
     return nullptr;
@@ -465,9 +467,7 @@ void* __cdecl execute_original_amount(void* raw) {
     if (!read_ammo_context(nullptr, active_ammo_context) ||
         !ammo::enter_effect(active_ammo_context, active_ammo_scope)) {
       active_ammo_scope = {};
-      result_guard.fail(ubc::CraftingResultIssue::contract);
-      SetLastError(incoming_error);
-      return nullptr;
+      ammo_job = false;
     }
   }
   void* value = nullptr;
@@ -475,8 +475,14 @@ void* __cdecl execute_original_amount(void* raw) {
   DWORD original_error = incoming_error;
   SetLastError(incoming_error);
   __try {
-    value = scope.call_original();
-    original_error = GetLastError();
+    __try {
+      value = scope.call_original();
+      original_error = GetLastError();
+    } __except (recipe->station == cat::Station::saw ? EXCEPTION_EXECUTE_HANDLER
+                                                     : EXCEPTION_CONTINUE_SEARCH) {
+      original_error = GetLastError();
+      result_guard.original_interrupted();
+    }
     if (grind_job)
       grind_original_returned = true;
   } __finally {
@@ -486,10 +492,8 @@ void* __cdecl execute_original_amount(void* raw) {
       ap::Context current;
       if (!read_ammo_context(nullptr, current)) {
         note_ammo_diagnostic(AmmoDiagnosticPhase::close_context);
-        result_guard.fail(ubc::CraftingResultIssue::contract);
       } else if (!ammo::close_effect(current, active_ammo_scope)) {
         note_ammo_diagnostic(AmmoDiagnosticPhase::close_effect);
-        result_guard.fail(ubc::CraftingResultIssue::contract);
       }
       active_ammo_scope = {};
     }
@@ -848,16 +852,11 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
         false, false,
         request_ui_generation == request.key.generation && request_ui_key == request.key, true,
         request.material_snapshot.actor_known && request.material_snapshot.actor_matches};
-    if (!read_ammo_context(nullptr, current) ||
-        !ammo::admit({current, request.key.generation, request.key.generation,
-                      entry->function->symbol, static_cast<std::uint32_t>(entry->owner_instance),
-                      request.quantity},
-                     proof)) {
-      handoff.cancel(ubc::CraftingHandoffIssue::resources);
-      amount_diagnostic.rejected = 4;
-      SetLastError(incoming_error);
-      return nullptr;
-    }
+    ammo_job = ammo::permits_next() && read_ammo_context(nullptr, current) &&
+               ammo::admit({current, request.key.generation, request.key.generation,
+                            entry->function->symbol,
+                            static_cast<std::uint32_t>(entry->owner_instance), request.quantity},
+                           proof);
     ammo_diagnostic = {request.key.generation, entry->function->symbol, 0, 0};
   }
   LARGE_INTEGER before_time{}, after_time{}, frequency{};
@@ -915,9 +914,6 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
     handoff.cancel(ubc::CraftingHandoffIssue::resources);
     if (!amount_diagnostic.rejected && !amount_diagnostic.predebit.event)
       amount_diagnostic.rejected = 10 + static_cast<int>(outcome.issue);
-    if (ammo_job)
-      result_guard.fail(scope.restore_verified ? ubc::CraftingResultIssue::contract
-                                               : ubc::CraftingResultIssue::restore);
   }
   if (effect_executed && !extra_job && !spirit_job && !predebit)
     result_guard.restored(scope.restore_verified);

@@ -224,3 +224,6 @@ extern "C" __declspec(dllexport) void __cdecl MockShw32GetStats(unsigned* create
 }
 
 BOOL WINAPI DllMain(HINSTANCE, DWORD, LPVOID) { return TRUE; }
+
+// Test dispatch for the saw's virtual event-manager call.
+extern "C" void __fastcall MockSawOnMessage(void*, void*, unsigned* calls, void*) { ++*calls; }

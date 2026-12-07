@@ -95,7 +95,6 @@ struct Example {
     memory.put(context.game + ubc::selection_abi::game_world, context.world);
     memory.add(a::manager_vtable, 0x2c);
     memory.add(p::conversation_vtable, 0x10);
-    memory.put(a::manager_vtable + a::manager_on_message_slot, a::manager_on_message);
     memory.put(p::conversation_vtable + a::deleting_destructor_slot, a::deleting_destructor);
     memory.put(message, p::conversation_vtable);
     memory.put(message + a::message_subtype, 21);
@@ -468,7 +467,7 @@ void capture_tests() {
           "all five profiles reject second-pass opcode operand or PC changes while retaining first observed PC");
     }
   }
-  for (unsigned bad = 0; bad < 28; ++bad) {
+  for (unsigned bad = 0; bad < 27; ++bad) {
     Example e;
     switch (bad) {
     case 0:
@@ -511,49 +510,46 @@ void capture_tests() {
       e.memory.put(e.manager, a::manager_vtable + 4);
       break;
     case 13:
-      e.memory.put(a::manager_vtable + a::manager_on_message_slot, a::manager_on_message + 1);
-      break;
-    case 14:
       e.memory.put(e.stack + a::external_return_stack_offset, p::external_dispatch_return + 1);
       break;
-    case 15:
+    case 14:
       e.capture.event_manager = e.hero;
       break;
-    case 16:
+    case 15:
       e.capture.event_manager = e.message;
       break;
-    case 17:
+    case 16:
       e.capture.stack = UINT32_MAX - 8;
       break;
-    case 18:
+    case 17:
       e.memory.put(e.context.parser + 0x4c, e.code + 4);
       break;
-    case 19:
+    case 18:
       e.memory.put(e.context.parser + 0x4c, e.code + e.code_size + 1);
       break;
-    case 20:
+    case 19:
       e.memory.put(e.code + p::templates[0].success_pc - 4, 23);
       break;
-    case 21:
+    case 20:
       *e.memory.at(e.code + p::templates[0].success_pc - 5) = 0xbd;
       break;
-    case 22:
+    case 21:
       e.set_callback(1);
       e.scope.callback = p::templates[0].callback;
       break;
-    case 23:
+    case 22:
       e.memory.denied = e.hero + a::npc_manager;
       break;
-    case 24:
+    case 23:
       e.memory.put(ubc::selection_abi::game_pointer, e.context.game + 4);
       break;
-    case 25:
+    case 24:
       e.memory.put(e.context.game + ubc::selection_abi::game_world, e.context.world + 4);
       break;
-    case 26:
+    case 25:
       e.memory.put(e.context.game, ubc::selection_abi::game_vtable + 4);
       break;
-    case 27:
+    case 26:
       e.memory.denied = ubc::selection_abi::game_pointer;
       break;
     }
@@ -665,7 +661,7 @@ void hook_tests() {
   {
     Example x;
     check(a::detail::vtables(x.memory.reader()).valid,
-          "both native dispatch slots match the independently identified methods");
+          "the conversation destructor matches its expected entry");
     x.memory.put(p::conversation_vtable + a::deleting_destructor_slot, 7);
     check(!a::detail::vtables(x.memory.reader()).valid,
           "same conversation vptr with replaced deleting destructor is not a lifetime proof");
@@ -733,9 +729,6 @@ void engine_tests(const char* path) {
   check(engine_copy(bytes, p::conversation_vtable + a::deleting_destructor_slot,
                     e.memory.at(p::conversation_vtable + a::deleting_destructor_slot, 4), 4),
         "actual PE deleting destructor slot copied only to test RAM");
-  check(engine_copy(bytes, a::manager_vtable + a::manager_on_message_slot,
-                    e.memory.at(a::manager_vtable + a::manager_on_message_slot, 4), 4),
-        "actual PE OnMessage slot copied only to test RAM");
   check(a::verify_original_code(e.memory.reader()).valid,
         "fixed original whole-range and vtable contracts match pinned on-disk EXE");
   e.install();

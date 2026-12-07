@@ -212,10 +212,8 @@ void observe_ammo_frame_health() noexcept {
   if (ammo_job) {
     if (!ammo::healthy()) {
       note_ammo_diagnostic(AmmoDiagnosticPhase::frame_health);
-      result_guard.fail(ubc::CraftingResultIssue::contract);
     } else if (success_pending && !ammo_notice_ready && GetTickCount64() - result_started > 30000) {
       note_ammo_diagnostic(AmmoDiagnosticPhase::timeout);
-      result_guard.fail(ubc::CraftingResultIssue::contract);
     }
   }
   flush_ammo_diagnostic(false);

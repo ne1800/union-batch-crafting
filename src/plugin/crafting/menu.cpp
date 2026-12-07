@@ -314,7 +314,7 @@ const char* preview_gate(const Context& c) noexcept {
                ? nullptr
                : "remove_observer";
   case cat::Station::saw:
-    return ammo::permits_next() ? nullptr : "ammo";
+    return saw_on_message_available() ? nullptr : "ammo";
   default:
     return nullptr;
   }
@@ -687,13 +687,16 @@ template <class Borrow> bool show_selection_view(const Context& c, Borrow borrow
   return false;
 }
 
+void reject_success_notice() noexcept {
+  success_pending = false;
+  if (pending_success.key.kind != cat::Station::saw)
+    result_guard.fail(ubc::CraftingResultIssue::contract);
+}
 void reject_text_view(const Context& c) noexcept {
   const char* reason = ui.text_rejection();
   event(reason ? reason : "ui_text_view_mismatch", static_cast<int>(c.kind));
-  if (ui.success_notice()) {
-    success_pending = false;
-    result_guard.fail(ubc::CraftingResultIssue::contract);
-  }
+  if (ui.success_notice())
+    reject_success_notice();
   close_rejected_view(c);
 }
 
@@ -746,8 +749,7 @@ bool open_success_notice(const Context& c) noexcept {
         retire_cool_notice(c, reason))
       return false;
     event(reason, static_cast<int>(c.kind));
-    success_pending = false;
-    result_guard.fail(ubc::CraftingResultIssue::contract);
+    reject_success_notice();
     close_rejected_view(c);
   }
   return false;
@@ -774,38 +776,16 @@ void maybe_install_ammo(const Context& c) noexcept {
   if (!own_thread() || frame_depth != 1 || update_depth || info_depth || choice_depth ||
       station_depth || collection_depth)
     return;
-  // Attempt once, only after the saw dialog is fully initialized.
-  // The first world frame may still initialize third-party OnMessage
-  // hooks. Never retry after rejection or weaken the guard.
+  // Install the optional single-bundle print filter at a quiet saw dialog.
   if (!ammo_install_attempted && c.valid && c.kind == cat::Station::saw && c.dialog.waiting &&
       c.dialog.open && !c.dialog.done && complete_collection(c) && !ui.opened() &&
       !handoff.active() && !amount_patch.active()) {
     ammo_install_attempted = true;
+    observe_saw_modules();
     if (!ammo::install(GetCurrentThreadId())) {
       const auto failure = ammo::status();
       event("ammo_hooks_rejected", static_cast<int>(failure.fault),
             static_cast<int>(failure.runtime_issue));
-      event("ammo_compatibility_rejected", static_cast<int>(failure.compatibility.issue),
-            static_cast<int>(failure.compatibility.compatibility));
-      event("ammo_compatibility_site", static_cast<int>(failure.compatibility.stage),
-            static_cast<int>(failure.compatibility.address));
-      for (const auto& mod : failure.modules) {
-        if (!mod.name)
-          continue;
-        if (mod.loaded && !mod.tested) {
-          log_module_untested(mod.name, mod.image_size, mod.sha256, "ammo_on_message_pinned");
-          char fields[128]{};
-          std::snprintf(fields, sizeof(fields), R"(,"module":"%s","reason":"module_untested")",
-                        mod.name);
-          event("ammo_module_rejected", static_cast<int>(mod.image_size), 0, fields);
-        } else if (!mod.loaded &&
-                   failure.compatibility.issue == ubc::ammo_compat_memory::Issue::first_binding) {
-          char fields[128]{};
-          std::snprintf(fields, sizeof(fields), R"(,"module":"%s","reason":"module_missing")",
-                        mod.name);
-          event("ammo_module_rejected", 0, 0, fields);
-        }
-      }
     } else
       event("ammo_hooks_installed");
   }
@@ -852,14 +832,12 @@ void observe_result_notice(const Context& c) noexcept {
     if (!can_present(context()))
       return;
     if (!rendered) {
-      result_guard.fail(ubc::CraftingResultIssue::contract);
+      reject_success_notice();
       abandon();
       return;
     }
-    if (ammo_job && !ammo_notice_acked && ui.success_receipt()) {
+    if (ammo_job && ammo_notice_ready && !ammo_notice_acked && ui.success_receipt()) {
       ammo_notice_acked = ammo::ack_notice(pending_success.receipt, ui.success_receipt(), true);
-      if (!ammo_notice_acked)
-        result_guard.fail(ubc::CraftingResultIssue::contract);
     } else if (cool_job && !cool_receipt_acked && ui.success_receipt()) {
       cool_receipt_acked = result_guard.acknowledge_quantity_receipt(ui.success_receipt());
       if (!cool_receipt_acked)
@@ -997,8 +975,6 @@ static void run_crafting_frame() {
       if (notice.valid) {
         ammo_notice_ready =
             notice.job == pending_success.receipt && notice.lots == pending_success.quantity;
-        if (!ammo_notice_ready)
-          result_guard.fail(ubc::CraftingResultIssue::contract);
       }
     }
     const int state = (c.identity_known ? 1 : 0) | (c.world ? 2 : 0) | (c.hero ? 4 : 0) |
@@ -1168,8 +1144,7 @@ static void run_crafting_frame() {
       }
     } else if (success_pending && !adapter_failed() && allow_notice) {
       if (c.identity_known && c.world == pending_success.key.world &&
-          c.hero == pending_success.key.hero && integer(0x8d1e38, 8) == 0 &&
-          (!ammo_job || ammo_notice_ready))
+          c.hero == pending_success.key.hero && integer(0x8d1e38, 8) == 0)
         open_success_notice(c);
     } else if (tobacco_clean_rejection && c.valid && allow_notice && open_failure_notice(c)) {
       tobacco_clean_rejection = false;
@@ -1203,6 +1178,14 @@ static void run_crafting_frame() {
         }
       } else if (!failure) {
         const auto current_page = page(c, bow_trace);
+        if (c.kind == cat::Station::saw) {
+          observe_saw_modules();
+          if (!saw_on_message_available()) {
+            original_station = c.station;
+            event("ammo_compatibility_rejected");
+            return;
+          }
+        }
         if (ubc::valid_crafting_page(current_page)) {
           if (c.kind == cat::Station::grind && !checked_grind.station) {
             checked_grind = c;

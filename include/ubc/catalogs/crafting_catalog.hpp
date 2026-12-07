@@ -683,6 +683,8 @@ inline bool bound_hands(const crafting_catalog::Descriptor& d,
   }
   if (d.route != crafting_catalog::Route::station || !d.station_descriptor)
     return false;
+  if (d.station == crafting_catalog::Station::saw)
+    return station_recipe_material_detail::saw_hands(hands);
   const auto& want = d.station_descriptor->hand;
   const auto anchor = want.anchor == station_recipe_catalog::HandSide::left
                           ? hands.hands.left.object
@@ -705,6 +707,13 @@ inline bool same_crafting_hands(const StationRecipeHands& a, const StationRecipe
          a.left_slot_known == b.left_slot_known && a.right_slot_known == b.right_slot_known &&
          a.left_tmp_level == b.left_tmp_level && a.right_tmp_level == b.right_tmp_level &&
          a.interact_item_known == b.interact_item_known && a.interact_item == b.interact_item;
+}
+inline bool same_crafting_hands(crafting_catalog::Station station, const StationRecipeHands& a,
+                                const StationRecipeHands& b) noexcept {
+  if (station == crafting_catalog::Station::saw)
+    return station_recipe_material_detail::saw_hands(a) &&
+           station_recipe_material_detail::saw_hands(b);
+  return same_crafting_hands(a, b);
 }
 inline bool same_crafting_state(const CraftingState& a, const CraftingState& b) noexcept {
   if (a.id != b.id || a.generation != b.generation || a.evaluated != b.evaluated ||

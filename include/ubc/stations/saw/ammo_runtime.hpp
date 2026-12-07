@@ -19,8 +19,7 @@ inline constexpr std::uint32_t hero_pointer = 0xab2684;
 inline constexpr std::uint32_t message_size = 0x98, message_subtype = 0x24, message_text = 0x44,
                                message_font = 0x58, message_target = 0x6c, message_seconds = 0x88,
                                message_x = 0x90, message_y = 0x94;
-inline constexpr std::uint32_t manager_owner = 0x3c, npc_manager = 0xfc, manager_vtable = 0x83e23c,
-                               manager_on_message_slot = 0x28, manager_on_message = 0x786380;
+inline constexpr std::uint32_t manager_owner = 0x3c, npc_manager = 0xfc, manager_vtable = 0x83e23c;
 inline constexpr std::uint32_t deleting_destructor_slot = 0x0c, deleting_destructor = 0x769cd0;
 inline constexpr std::uint32_t external_return_stack_offset = 0x5c;
 inline constexpr std::size_t hook_count = 3, max_code_range = 1024;
@@ -285,17 +284,14 @@ inline bool same_symbol(const script::detail::Symbol& a, const script::detail::S
          a.flags == b.flags && a.parent == b.parent;
 }
 inline Verification vtables(const ReadOnlyMemory& memory) noexcept {
-  std::uint32_t first = 0, second = 0, owner_first = 0, owner_second = 0;
+  std::uint32_t first = 0, second = 0;
   if (!read_u32(memory, presentation::conversation_vtable, deleting_destructor_slot, first) ||
-      !read_u32(memory, manager_vtable, manager_on_message_slot, owner_first) ||
-      !read_u32(memory, presentation::conversation_vtable, deleting_destructor_slot, second) ||
-      !read_u32(memory, manager_vtable, manager_on_message_slot, owner_second))
+      !read_u32(memory, presentation::conversation_vtable, deleting_destructor_slot, second))
     return {false, Issue::unreadable};
-  if (first != second || owner_first != owner_second)
+  if (first != second)
     return {false, Issue::changed};
-  return first == deleting_destructor && owner_first == manager_on_message
-             ? Verification{true, Issue::none}
-             : Verification{false, Issue::vtable};
+  return first == deleting_destructor ? Verification{true, Issue::none}
+                                      : Verification{false, Issue::vtable};
 }
 inline constexpr std::array<const char*, 6> external_names{
     {"AI_PRINTSCREEN", "AI_PRINTSCREEN.PAR0", "AI_PRINTSCREEN.PAR1", "AI_PRINTSCREEN.PAR2",
@@ -340,8 +336,7 @@ inline bool same_external(const ExternalState& first, const ExternalState& secon
   return true;
 }
 struct CaptureFields {
-  std::uint32_t target = 0, manager_class = 0, owner = 0, reverse = 0, on_message = 0, pc = 0,
-                caller = 0;
+  std::uint32_t target = 0, manager_class = 0, owner = 0, reverse = 0, pc = 0, caller = 0;
   script::detail::Layout layout{};
   std::array<std::uint8_t, 5> instruction{};
 };
@@ -361,13 +356,12 @@ inline Issue capture_fields_once(const ReadOnlyMemory& memory, const CaptureSite
       !read_u32(memory, site.event_manager, 0, value.manager_class) ||
       !read_u32(memory, site.event_manager, manager_owner, value.owner) ||
       !read_u32(memory, context.hero, npc_manager, value.reverse) ||
-      !read_u32(memory, manager_vtable, manager_on_message_slot, value.on_message) ||
       !read_u32(memory, site.stack, external_return_stack_offset, value.caller))
     return Issue::unreadable;
   if (value.target != context.hero || value.owner != context.hero ||
       value.reverse != site.event_manager)
     return Issue::owner;
-  if (value.manager_class != manager_vtable || value.on_message != manager_on_message)
+  if (value.manager_class != manager_vtable)
     return Issue::vtable;
   if (value.caller != presentation::external_dispatch_return)
     return Issue::external_registration;
@@ -391,9 +385,8 @@ inline Issue capture_fields_once(const ReadOnlyMemory& memory, const CaptureSite
 }
 inline bool same_fields(const CaptureFields& a, const CaptureFields& b) noexcept {
   return a.target == b.target && a.manager_class == b.manager_class && a.owner == b.owner &&
-         a.reverse == b.reverse && a.on_message == b.on_message && a.pc == b.pc &&
-         a.caller == b.caller && script::detail::same_layout(a.layout, b.layout) &&
-         a.instruction == b.instruction;
+         a.reverse == b.reverse && a.pc == b.pc && a.caller == b.caller &&
+         script::detail::same_layout(a.layout, b.layout) && a.instruction == b.instruction;
 }
 } // namespace detail
 

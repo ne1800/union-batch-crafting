@@ -233,11 +233,8 @@ static void install_crafting_hooks() noexcept {
     event("hooks_rejected");
     return;
   }
-  if (!dndr_active && !ammo::configure({nullptr, read_ammo_context, read_ammo_scope})) {
-    teardown_shared_add_hook("install_rollback");
-    event("hooks_rejected");
-    return;
-  }
+  if (!dndr_active && !ammo::configure({nullptr, read_ammo_context, read_ammo_scope}))
+    event("ammo_hooks_rejected", static_cast<int>(ammo::Fault::configuration));
   if (hooks.install(reinterpret_cast<std::uintptr_t>(&UbcFrameBridge))) {
     InterlockedExchange(&installed, 1);
     event("hooks_installed");

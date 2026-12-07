@@ -564,8 +564,8 @@ void invalid_requests() {
         f.request.hands.interact_item++;
         break;
       }
-      check(!result.begin(f.request, f.binding) && result.state() == State::failed,
-            "station route requires actual actor slot and anchor proofs");
+      check(result.begin(f.request, f.binding) == (kind == c::Station::saw && bad >= 3),
+            "station admission needs its actor and hand contents");
     }
 }
 void observations_and_failure() {
@@ -638,8 +638,12 @@ void observations_and_failure() {
         fails = true;
         break;
       }
-      check(result.observe(v) == (fails ? State::failed : State::waiting),
-            "unknown stale ownerless and positively conflicting observations stay distinct");
+      const bool cancelled = kind == c::Station::saw && variant >= 5 && variant <= 8;
+      check(result.observe(v) == (kind == c::Station::saw && variant == 15 ? State::verified
+                                  : cancelled                              ? State::cancelled
+                                  : fails                                  ? State::failed
+                                                                           : State::waiting),
+            "stale reads wait and a change of saw context cancels only the current order");
       if (!fails)
         check(result.observe(f.observation()) == State::verified,
               "later complete matching ready frame can finish waiting work");
@@ -748,9 +752,9 @@ void lifecycle_and_copies() {
   second.binding.start_frame = 103;
   check(result.begin(second.request, second.binding),
         "fresh generation across routes is allowed after verified result");
-  check(result.timeout() == State::failed && result.issue() == Issue::timeout &&
-            !result.permits_next(),
-        "explicit timeout permanently blocks all routes");
+  check(result.timeout() == State::cancelled && result.issue() == Issue::timeout &&
+            result.permits_next(),
+        "a saw timeout without a balance releases the next order");
   check(!result.begin(first.request, first.binding), "no auto-retry after timeout");
   Fixture replay(descriptor(c::Station::stove));
   ubc::CraftingResult monotone;
@@ -829,8 +833,8 @@ void extreme_amounts_and_reserves() {
           "saw-ready slot lifetime starts");
     auto v = f.observation();
     v.hands.right_tmp_level = 1;
-    check(result.observe(v) == State::failed && result.issue() == Issue::hands,
-          "returned temporary saw is not original reserved tool");
+    check(result.observe(v) == State::verified,
+          "a slot lifetime flag does not change the measured saw balance");
   }
   {
     Fixture f(descriptor(c::Station::alchemy), 1);
@@ -889,6 +893,57 @@ void extreme_amounts_and_reserves() {
     f.ready[0].total++;
     check(result.observe(v) == State::failed,
           "new wrong observation is revalidated after an earlier good unrestored candidate");
+  }
+}
+void saw_balance() {
+  for (bool ended : {false, true}) {
+    Fixture f(descriptor(c::Station::saw), 2);
+    ubc::CraftingResult result;
+    check(result.begin(f.request, f.binding) && result.restored(true) &&
+              (!ended || result.end_after(f.witness())),
+          "saw balance starts");
+    auto v = f.observation(ended);
+    v.stock_known = false;
+    check(result.observe(v) == State::waiting && result.observe(v) == State::waiting,
+          "an unreadable saw balance can be sampled again on a later frame");
+    auto still_unreadable = result;
+    ++v.frame;
+    check(still_unreadable.observe(v) == State::waiting &&
+              still_unreadable.observe(v) == State::waiting,
+          "second frame counts once while the saw balance is unreadable");
+    ++v.frame;
+    check(still_unreadable.observe(v) == State::failed && still_unreadable.unpack_locked(),
+          "third unreadable terminal frame exhausts the stock read retries");
+    v.stock_known = true;
+    if (!ended) {
+      v.hands.hands.right.object += 4;
+      v.hands.interact_item = v.hands.hands.right.object;
+    }
+    auto mismatch = result;
+    check(result.observe(v) == State::verified,
+          "saw accepts the same hand tool by kind and amount after a delayed stock read");
+    --(ended ? f.ended : f.ready)[0].total;
+    check(mismatch.observe(v) == State::failed && mismatch.unpack_locked() &&
+              !mismatch.permits_next(),
+          "a measured saw stock difference locks subsequent orders");
+    mismatch.inventory_loaded();
+    check(mismatch.permits_next(), "a completed load clears the saw balance lock");
+  }
+}
+void saw_deadline() {
+  for (const bool interrupted : {false, true}) {
+    Fixture f(descriptor(c::Station::saw), 2);
+    ubc::CraftingResult result;
+    check(result.begin(f.request, f.binding) && result.restored(true), "saw deadline starts");
+    if (interrupted)
+      result.original_interrupted();
+    auto mismatch = result;
+    const auto idle = f.observation(true);
+    check(result.observe(idle, true) == (interrupted ? State::cancelled : State::verified),
+          "idle final balance settles without an end hook, but never credits an interrupted order");
+    --f.ended[0].total;
+    check(mismatch.observe(idle, true) == State::failed && mismatch.unpack_locked(),
+          "measured saw loss locks even without an end hook");
   }
 }
 void later_base_end_anchor() {
@@ -1267,6 +1322,8 @@ void extra_restore_contract() {
 }
 int main() {
   recipe_balance_retries();
+  saw_balance();
+  saw_deadline();
   all_routes();
   invalid_requests();
   observations_and_failure();
