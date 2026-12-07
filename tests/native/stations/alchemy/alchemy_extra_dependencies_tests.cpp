@@ -169,6 +169,14 @@ void pe_header(Memory& m, std::uint32_t base, std::uint32_t size, std::uint32_t 
   m.put(base + 180, base);
   m.put(base + 208, size);
 }
+bool accept_loaded(std::uint32_t target) noexcept {
+  return (target >= 0x401000 && target < 0xb52000) ||
+         (target >= 0x50001000 && target < 0x50070000) ||
+         (target >= 0x60001000 && target < 0x60440000) ||
+         (target >= 0x65001000 && target < 0x650e0000) ||
+         (target >= 0x68001000 && target < 0x680c0000) ||
+         (target >= 0x6e001000 && target < 0x6e020000);
+}
 struct Fixture {
   Memory memory;
   d::Modules modules;
@@ -177,7 +185,8 @@ struct Fixture {
     modules = {{0x50000000, 0x67000, ubc::zbug_end_compat::zbug_file_sha256, true},
                {0x60000000, 0x438000, ubc::zbug_end_compat::union_file_sha256, true},
                {0x65000000, 0xdd000, d::parser_extender_sha256, true},
-               {0x68000000, 0xbe000, d::crt_sha256, true}};
+               {0x68000000, 0xbe000, d::crt_sha256, true},
+               accept_loaded};
     if (exe)
       exe->map(memory, 0x400000, 0x752000);
     else
@@ -228,20 +237,7 @@ struct Fixture {
     memory.put(ubc::lhiver::game_parser + 0x54, ubc::lhiver::code_length + 128);
     symbol(1584, class_symbol, class_name, "C_ITEM", 4, 0, 44, 0, 0);
     symbol(1682, item_symbol, item_name, "ITEM", 7, 1, 0, class_symbol, 0x2200000);
-    const auto z = modules.parser_extender.base, u = modules.union_core.base;
-    memory.put(z + 0xc0b1c, ubc::lhiver::game_parser);
-    memory.put(z + 0xc44c0, record);
-    memory.put(z + 0xa91fc, u + 0x31aa0);
-    memory.put(z + 0xa9230, u + 0x2d670);
-    memory.block(u + 0x812e8, 4);
-    memory.put(u + 0x812e8, modules.runtime_crt.base + 0x10233);
-    memory.put(z + 0xa92e4, u + 0x3e96c8);
-    memory.block(u + 0x3e96c8, 12);
-    memory.put(u + 0x3e96c8 + 8, 4);
-    memory.put(record, u + 0x81df8);
-    memory.put(record + 12, 0);
-    memory.put(record + 20, 0x711bd0);
-    memory.put(0x82e30c, u + 0x35450);
+    memory.put(0x82e30c, modules.union_core.base + 0x35450);
   }
   void symbol(std::uint32_t index, std::uint32_t address, std::uint32_t name, const char* text,
               std::uint32_t type, std::uint32_t flags, std::uint32_t elements, std::uint32_t parent,
@@ -456,26 +452,15 @@ void portable() {
         pending.item_known);
   CHECK(!pending.allocator_boundary_verified && !pending.engine_version_verified &&
         !pending.wrapper_dispatch_verified);
-  CHECK(!d::read_pending_facts(f.memory.view(), f.modules)
-             .read_stable); // Unverified export and code windows remain blocked.
-  CHECK(!d::execution_authorized);
-  f.memory.put(record + 20, 0x777777);
-  pending = fields();
-  CHECK(pending.read_stable && !pending.original_dispatch_fields_match);
-  f.memory.put(record + 20, 0x711bd0);
-  f.memory.put(0x82e30c, f.modules.union_core.base + 0x1a40);
+  f.memory.put(0x82e30c, 0x01900000);
   CHECK(!fields().read_stable);
   f.memory.put(0x82e30c, f.modules.union_core.base + 0x35450);
-  f.memory.deny = f.modules.union_core.base + 0x812e8;
-  CHECK(!fields().read_stable);
-  f.memory.deny = 0;
   f.memory.watch = 0x82e30c;
   f.memory.change_on = 2;
-  f.memory.change_address = record + 20;
-  f.memory.change_value = 1;
+  f.memory.change_address = 0x82e30c;
+  f.memory.change_value = f.modules.union_core.base + 0x35460;
   CHECK(fields().issue == d::Issue::changed);
   f.memory.watch = 0;
-  f.memory.put(record + 20, 0x711bd0);
   f.memory.watch = item_symbol;
   f.memory.watch_reads = 0;
   f.memory.change_on = 3;
@@ -518,15 +503,6 @@ void local(const PE& exe, const PE& zpe) {
   // Functional mode: unknown foreign module versions/sizes + arbitrary loaded targets + entry hook.
   {
     Fixture fn(&exe, &zpe);
-    const auto accept_loaded = [](std::uint32_t target) noexcept {
-      return (target >= 0x401000 && target < 0xb52000) ||
-             (target >= 0x50001000 && target < 0x50070000) ||
-             (target >= 0x60001000 && target < 0x60440000) ||
-             (target >= 0x65001000 && target < 0x650e0000) ||
-             (target >= 0x68001000 && target < 0x680c0000) ||
-             (target >= 0x6e001000 && target < 0x6e020000);
-    };
-    fn.modules.executable_target = accept_loaded;
     fn.modules.zbug.file_sha256[0] ^= 0xff;
     fn.modules.zbug.image_size = 0x70000;
     pe_header(fn.memory, fn.modules.zbug.base, fn.modules.zbug.image_size, 0x11112222);
@@ -596,16 +572,8 @@ void local(const PE& exe, const PE& zpe) {
   auto code = d::verify_known_code(f.memory.view(), f.modules, d::expected_targets);
   CHECK(code.known_ranges_match && code.zbug_unpack_call && code.zpe_init_call &&
         code.zpe_error_call && !code.ikarus_handler);
-  for (auto address : {0x70d0e7u, 0x76fe80u, 0x7926fdu, 0x711bd0u, 0x7495f0u, 0x791970u}) {
+  for (auto address : {0x70d0e6u, 0x76fe7fu, 0x7926fcu, 0x711bd0u, 0x7495f0u, 0x791970u}) {
     auto* p = f.memory.at(address, 1);
-    const auto old = *p;
-    *p ^= 1;
-    CHECK(
-        !d::verify_known_code(f.memory.view(), f.modules, d::expected_targets).known_ranges_match);
-    *p = old;
-  }
-  for (const auto& c : d::zpe_ranges) {
-    auto* p = f.memory.at(f.modules.parser_extender.base + c.rva, 1);
     const auto old = *p;
     *p ^= 1;
     CHECK(
@@ -614,7 +582,7 @@ void local(const PE& exe, const PE& zpe) {
   }
   for (const auto& s : d::additional_slots) {
     const auto old = number(f.memory.at(s.address, 4));
-    f.memory.put(s.address, old + 1);
+    f.memory.put(s.address, 0x01900000);
     CHECK(
         !d::verify_known_code(f.memory.view(), f.modules, d::expected_targets).known_ranges_match);
     f.memory.put(s.address, old);
@@ -627,7 +595,9 @@ void local(const PE& exe, const PE& zpe) {
   CHECK(!d::verify_known_code(f.memory.view(), f.modules, d::expected_targets).known_ranges_match);
   f.memory.deny = 0;
   f.memory.watch = 0x70d080;
-  f.memory.change_on = 3;
+  f.memory.watch_reads = 0;
+  // Each outer pass takes two pairs of native code reads.
+  f.memory.change_on = 5;
   f.memory.change_address = 0x70d0e7;
   f.memory.change_value = 0x70f8f0u - 0x70d0ebu;
   CHECK(d::verify_known_code(f.memory.view(), f.modules, d::expected_targets).issue ==
@@ -953,31 +923,7 @@ void whole_local(const PE& exe) {
   CHECK(reader.capture(old.memory.view(), 7, {hero, item(1), 2}).stable_complete);
 }
 void optional_module_policy_cases() {
-  d::VerificationPolicy dndr_policy{true, true, true, true};
-  // Absent optional modules require completely empty Module structs; any partial
-  // or unverified module must still reject even when allow_missing_* is set.
-  {
-    Fixture f;
-    auto m = f.modules;
-    m.zbug = {};
-    m.parser_extender = {};
-    CHECK(!d::detail::modules(f.memory.view(), m).valid);
-    CHECK(d::detail::modules(f.memory.view(), m, false, dndr_policy).valid);
-    // Partial/unverified zBugFixes or zParserExtender must NEVER pass as absent.
-    m.zbug.base = 0x50000000;
-    CHECK(!d::detail::modules(f.memory.view(), m, false, dndr_policy).valid);
-    m.zbug = {};
-    m.parser_extender.image_size = d::parser_extender_size;
-    CHECK(!d::detail::modules(f.memory.view(), m, false, dndr_policy).valid);
-    m.parser_extender = {};
-    // Missing shw32.dll or msvcr100.dll is never allowed even with dndr_policy.
-    auto no_union = m;
-    no_union.union_core = {};
-    CHECK(!d::detail::modules(f.memory.view(), no_union, false, dndr_policy).valid);
-    auto no_crt = m;
-    no_crt.runtime_crt = {};
-    CHECK(!d::detail::modules(f.memory.view(), no_crt, false, dndr_policy).valid);
-  }
+  d::VerificationPolicy dndr_policy{true, true};
   // DNdR item binding uses C_ITEM=1521, ITEM=1619 (flags=0), symbol_count>=74651.
   {
     Fixture f;
@@ -999,7 +945,7 @@ void optional_module_policy_cases() {
         d::read_pending_facts(f.memory.view(), m, d::ReadDepth::fields_only, dndr_policy);
     CHECK(pf.read_stable && pf.allocator_target_matches_export && pf.wrapper_parser_matches &&
           pf.original_dispatch_fields_match && pf.item_known);
-    // Without dndr_policy, missing ZPE still rejects.
+    // The Marcello profile uses a different ITEM binding.
     CHECK(!d::read_pending_facts(f.memory.view(), m, d::ReadDepth::fields_only).read_stable);
   }
   // read_objects with require_mob_binding = false enforces hero+0x964 == 0.
@@ -1013,17 +959,9 @@ void optional_module_policy_cases() {
   }
 }
 void functional_module_cases() {
-  const auto accept_loaded = [](std::uint32_t target) noexcept {
-    return (target >= 0x401000 && target < 0xb52000) ||
-           (target >= 0x50001000 && target < 0x50070000) ||
-           (target >= 0x60001000 && target < 0x60440000) ||
-           (target >= 0x65001000 && target < 0x650e0000) ||
-           (target >= 0x68001000 && target < 0x680c0000) ||
-           (target >= 0x6e001000 && target < 0x6e020000);
-  };
+
   {
     Fixture f;
-    f.modules.executable_target = accept_loaded;
     // Unknown digest, size, timestamp, and preferred base pass functional module check.
     f.modules.zbug.file_sha256[0] ^= 0xff;
     f.modules.zbug.image_size = 0x70000;

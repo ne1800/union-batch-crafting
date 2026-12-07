@@ -95,8 +95,6 @@ std::uint32_t bind_ingredient(const Context& c, Recipe recipe,
   if (!c.valid && dndr_active)
     actor.epoch = frame;
   xdep::VerificationPolicy policy{};
-  policy.allow_missing_zbug = true;
-  policy.allow_missing_parser_extender = true;
   policy.dndr_script = dndr_active;
   policy.require_mob_binding = c.valid;
   if (!ubc::bow_item_code::observe_modules(live_memory, modules, actor, policy).observed)
@@ -114,11 +112,11 @@ std::uint32_t bind_ingredient(const Context& c, Recipe recipe,
     if (!observe_locator_module())
       return {};
     return {foreign_locator_module.base(), foreign_locator_module.image_size(),
-            foreign_locator_module.digest(), true, CraftingModule::executable_page};
+            foreign_locator_module.digest(), true};
   };
   const auto locator_before = read_locator();
   insert::Binding binding{locator_before, modules.union_core, modules.executable_target};
-  const auto insert_before = insert::verify(live_memory, &binding);
+  const auto insert_before = insert::verify(live_memory, binding);
   if (!insert_before.valid ||
       !bitem::detail::output_route(live_memory, c.game, modules.executable_target))
     return reject(7);
@@ -128,7 +126,7 @@ std::uint32_t bind_ingredient(const Context& c, Recipe recipe,
     if (!observe_renderer_module())
       return {};
     return {foreign_renderer_module.base(), foreign_renderer_module.image_size(),
-            foreign_renderer_module.digest(), true, CraftingModule::executable_page};
+            foreign_renderer_module.digest(), true};
   };
   const auto renderer_before = read_renderer();
   const auto renderer_proof =
@@ -139,7 +137,7 @@ std::uint32_t bind_ingredient(const Context& c, Recipe recipe,
   xdep::Modules modules_after{};
   const auto locator_after = read_locator();
   const auto renderer_after = read_renderer();
-  const auto insert_after = insert::verify(live_memory, &binding);
+  const auto insert_after = insert::verify(live_memory, binding);
   const auto renderer_proof_after =
       render::verify_forwarding(live_memory, renderer_after, modules.executable_target);
   const auto same_modules = [&] {

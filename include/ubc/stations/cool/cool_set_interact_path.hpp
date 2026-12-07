@@ -20,7 +20,6 @@ struct Verification {
   Issue issue = Issue::none;
   std::uint32_t address = 0;
   Route route = Route::none;
-  zbug_end_compat::Issue compatibility_issue = zbug_end_compat::Issue::none;
   // Hash of the actually read body, including the specific CALL.
   lhiver::Digest fingerprint{};
 };
@@ -37,32 +36,13 @@ inline Verification verify(const ReadOnlyMemory& memory,
   const auto* call = first.data() + call_offset;
   const bool original = std::memcmp(call, original_call.data(), original_call.size()) == 0;
   const auto target = call_address + 5u + z::detail::u32(call + 1);
-  const bool functional = binding.executable_target != nullptr;
-  const bool forwarded =
-      functional ? binding.executable_target(target) : z::detail::cooling_forward(binding, target);
-  if (functional && (!binding.executable_target(body.address) || !forwarded))
+  if (binding.executable_target) {
+    const bool forwarded = binding.executable_target(target);
+    if (!binding.executable_target(body.address) || !forwarded)
+      return {false, Issue::call, call_address};
+  }
+  if (!original && (!binding.executable_target || call[0] != 0xe8))
     return {false, Issue::call, call_address};
-  if (!original) {
-    if (call[0] != 0xe8)
-      return {false, Issue::call, call_address};
-    if ((functional || binding.cooling_predebit)
-            ? !forwarded
-            : (!z::detail::binding_valid(binding) || target != binding.zbug.base + z::wrapper_rva))
-      return {false, Issue::call, call_address};
-  }
-  const auto compatibility = [&]() noexcept {
-    const auto checked = z::verify(memory, binding);
-    return checked.valid && checked.call_target == target &&
-                   checked.original_target == z::original_put_in_inv
-               ? Verification{true}
-               : Verification{false, Issue::compatibility, call_address, Route::none,
-                              checked.issue};
-  };
-  if (!original && !forwarded) {
-    const auto v = compatibility();
-    if (!v.valid)
-      return v;
-  }
   auto normalized = first;
   // Only this previously positively bound CALL is replaced in the
   // local copy. Every other byte remains in the prior full body hash.
@@ -70,20 +50,11 @@ inline Verification verify(const ReadOnlyMemory& memory,
     std::memcpy(normalized.data() + call_offset, original_call.data(), original_call.size());
   if (z::detail::digest(normalized.data(), normalized.size()) != body.sha256)
     return {false, Issue::code, body.address};
-  if (!original && !forwarded) {
-    const auto v = compatibility();
-    if (!v.valid)
-      return v;
-  }
   if (!memory.copy(body.address, second.data(), second.size()))
     return {false, Issue::unreadable, body.address};
   if (first != second)
     return {false, Issue::changed, body.address};
-  return {true,
-          Issue::none,
-          0,
-          original ? Route::original : Route::zbug_put_in_inv,
-          z::Issue::none,
+  return {true, Issue::none, 0, original ? Route::original : Route::zbug_put_in_inv,
           z::detail::digest(first.data(), first.size())};
 }
 } // namespace ubc::cool_set_interact_path

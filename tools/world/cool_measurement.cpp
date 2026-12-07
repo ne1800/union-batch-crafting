@@ -114,22 +114,7 @@ extern "C" void cool_catalog(Emit emit) {
           cool_native_path::destroy_prefix.size(), "cool_native_path::destroy_prefix");
   c.bytes("engine", call::address - call::prefix_size, call::original_context.data(),
           call::original_context.size(), "destroy_remove_callsite::original_context");
-  for (const auto& r : z::zbug_code)
-    c.code("zbug", r, "zbug_end_compat::zbug_code");
-  for (const auto& r : z::union_code)
-    c.code("union", r, "zbug_end_compat::union_code");
-  const auto& put = bow_item_code::ranges[7];
-  c.site("engine", put.address, put.length, put.digest,
-         "zbug_end_compat::verify (original_put_in_inv)");
-  c.bytes("zbug", 0x50e84, "ITLSTORCHBURNING", 16, "zbug_end_compat::read_dispatch");
-  for (const auto& r : dep::zpe_ranges)
-    c.code("zpe", r, "alchemy_extra_dependencies::zpe_ranges");
-  for (const auto& r : {dep::thunk, dep::resolver, dep::version})
-    c.code("union", r, "alchemy_extra_dependencies::read_pending_facts");
   c.code("union", cool_nofx::detail::free_thunk, "cool_nofx::free_route");
-  const std::uint16_t malloc_reloc[]{22, 44, 50};
-  c.code("crt", {0x10233, 128, dep::crt_malloc_window_hash, malloc_reloc, 3},
-         "alchemy_extra_dependencies::read_pending_facts");
   for (const auto& r : p::free_code)
     c.code("crt", r, "cool_predebit_profile::free_code");
   for (const auto& r : cool_message_malloc::profile::malloc_code)
@@ -178,19 +163,25 @@ extern "C" void cool_dynamic(Read read, Group group, Result result, unsigned eng
                           {core, z::union_image_size, z::union_file_sha256, core != 0},
                           {zpe, dep::parser_extender_size, dep::parser_extender_sha256, zpe != 0},
                           {crt, 0xbe000, dep::crt_sha256, crt != 0}};
+  // The coordinator already verified the file identities. Keep its independent
+  // PE observation for these builds, including the original overlap checks.
   group("modules.PE");
-  result(dep::detail::modules(m, mods).valid);
+  const std::array modules{mods.zbug, mods.union_core, mods.parser_extender, mods.runtime_crt};
+  const std::array stamps{0x68bd012au, 0x62b8c69eu, 0x62b4dbf2u, 0x4ba1dbbeu};
+  bool headers = true;
+  for (std::size_t i = 0; headers && i < modules.size(); ++i) {
+    const auto& module = modules[i];
+    headers = z::detail::mapped_plugin(module);
+    for (std::size_t j = 0; headers && j < i; ++j)
+      headers = !z::detail::overlaps(module.base, module.image_size, modules[j].base,
+                                     modules[j].image_size);
+  }
+  for (std::size_t i = 0; headers && i < modules.size(); ++i)
+    headers =
+        dep::detail::pe(m, modules[i], stamps[i], i == 3 ? 0x78aa0000u : z::preferred_base).valid;
+  result(headers);
   group("Gothic2.PE");
   result(exe.mapping_verified && dep::detail::pe(m, exe, 0x3f966d87, 0x400000).valid);
-  group("zbug_end_compat::verify");
-  result(z::verify(m, {mods.zbug, mods.union_core}).valid);
-  group("cool_set_interact_path::verify");
-  result(cool_set_interact_path::verify(m, {mods.zbug, mods.union_core}).valid);
-  group("alchemy_extra_dependencies::verify_known_code");
-  result(dep::verify_known_code(m, mods, dep::expected_targets).known_ranges_match);
-  group("alchemy_extra_dependencies::read_pending_facts");
-  const auto facts = dep::read_pending_facts(m, mods);
-  result(facts.read_stable && facts.allocator_boundary_verified && facts.wrapper_dispatch_verified);
   group("cool_predebit_reader::crt");
   cool_predebit::reader::Input q;
   q.modules = mods;

@@ -207,7 +207,6 @@ foreach(
     stations/bow/bow_item_path
     stations/bow/bow_item_code
     stations/bow/bow_item_native
-    stations/bow/bow_item_renderer
     stations/bow/bow_item_runtime
     stations/grind/grind_recipe_plan
     stations/grind/grind_recipe_material
@@ -491,7 +490,6 @@ if(UBC_SANITIZE AND NOT WIN32)
         ubc_bow_item_path_tests
         ubc_bow_item_code_tests
         ubc_bow_item_native_tests
-        ubc_bow_item_renderer_tests
         ubc_bow_item_runtime_tests
         ubc_grind_recipe_plan_tests
         ubc_grind_recipe_material_tests

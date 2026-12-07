@@ -3,6 +3,7 @@
 // the existing bow check, then only our specific grind values.
 #define UBC_BOW_ITEM_RUNTIME_FIXTURE_MAIN bow_runtime_fixture_main
 #include "../bow/bow_item_runtime_tests.cpp"
+#include "ubc/engine/vob_locator_compat.hpp"
 #include "ubc/stations/grind/grind_item_runtime.hpp"
 
 namespace grind_runtime_test {
@@ -191,52 +192,24 @@ void nested_reader(Image& image) noexcept {
         "verschachtelter Runtimeaufruf nimmt keinen zweiten Speicherstand auf");
 }
 namespace vi = ubc::vob_inventory_insert_compat;
-// The existing parser dispatch fixture already occupies 0x63000000.
-constexpr std::uint32_t locator_base = 0x6c000000, insert_record = 0x64000000;
+constexpr std::uint32_t locator_base = 0x6c000000;
+constexpr auto locator_profile = ubc::vob_locator_compat::module_profiles[0];
 vi::Binding install_locator(GrindFixture& f, const PE& locator) {
   locator.load(f.image, locator_base);
-  f.image.put(vi::slot_address, locator_base + vi::wrapper_rva);
-  f.image.put(locator_base + vi::record_rva, insert_record);
-  f.image.put(locator_base + vi::resolver_import_rva, f.modules.union_core.base + vi::resolver.rva);
-  f.image.block(insert_record, 28);
-  f.image.put(insert_record + 0xc, 0);
-  f.image.put(insert_record + 0x14, vi::original_target);
-  f.image.put(insert_record + 0x18, locator_base + vi::wrapper_rva);
-  return {{locator_base, vi::locator_profile.image_size, vi::locator_profile.file_sha256, true},
-          f.modules.union_core};
+  f.image.put(vi::slot_address, locator_base + 0x50f50);
+  return {{locator_base, locator_profile.image_size, locator_profile.file_sha256, true},
+          f.modules.union_core,
+          f.modules.executable_target};
 }
 struct LateInsertChange {
   Image& image;
   unsigned reads = 0;
-  bool record_change = false;
   static bool copy(void* raw, std::uint32_t address, void* out, std::size_t count) noexcept {
     auto& s = *static_cast<LateInsertChange*>(raw);
     // Four slot copies belong to the early full code check. Only the
     // late check gets a DIFFERENT route, also valid in isolation.
     if (address == vi::slot_address && ++s.reads == 5) {
-      if (s.record_change)
-        s.image.put(locator_base + vi::record_rva, insert_record + 64);
-      else
-        s.image.put(vi::slot_address, vi::original_target);
-    }
-    return Image::read(&s.image, address, out, count);
-  }
-};
-struct LateUnpackChange {
-  Image& image;
-  std::uint32_t zbug;
-  unsigned reads = 0;
-  bool route_change = false;
-  static bool copy(void* raw, std::uint32_t address, void* out, std::size_t count) noexcept {
-    auto& s = *static_cast<LateUnpackChange*>(raw);
-    // Eight 9AA0 copies in the early code check. The first late code pass
-    // consistently sees the other identity, which is valid in isolation.
-    if (address == s.zbug + 0x9aa0 && ++s.reads == 9) {
-      if (s.route_change)
-        s.image.put(s.zbug + ubc::grind_zbug_unpack::thunk_rva + 11,
-                    ubc::grind_zbug_unpack::original_target);
-      else
-        s.image.put(hero + 0x724, 0x40010);
+      s.image.put(vi::slot_address, vi::original_target);
     }
     return Image::read(&s.image, address, out, count);
   }
@@ -255,44 +228,22 @@ void files(const char* exe_file, const char* archive_file, const char* zbug_file
     for (const auto preview : {false, true})
       for (const auto pointer : {false, true}) {
         GrindFixture f(exe, dat, zbug, core, crt, zpe, renderer);
-        f.image.put(f.modules.zbug.base + unpack::thunk_rva + 11,
-                    f.modules.zbug.base + unpack::wrapper_rva);
+
         f.image.put(hero + 0x724, pointer ? 0x40000 : 0);
         const auto e = f.capture(g::recipes[0], quantity, preview);
         debug(e);
-        check(
-            e.item_path_verified && e.unpack.valid && e.unpack.route == unpack::Route::empty_zbug &&
-                e.unpack.nul_read == pointer &&
-                run::matches(e, key(), g::recipes[0].function.symbol, quantity,
-                             preview ? run::path::Scope::preview : run::path::Scope::writer),
-            "Grind bindet echte23B-Alternative und ganzen leeren HERO-Packstring fuer Preview/Writer/Split/Ganzstapel");
-        check(!n::verify_zbug_hasitems(f.image.memory(), f.modules).verified &&
-                  !n::verify_routed_code(f.image.memory(), f.modules).verified &&
-                  !n::verify_routed_code(f.image.memory(), f.modules, {}).verified,
-              "alle bisherigen Bow-Einstiege behalten den strikten Originalthunk");
+        check(e.item_path_verified && e.unpack.valid &&
+                  e.unpack.route == unpack::Route::functional && e.unpack.nul_read == pointer &&
+                  run::matches(e, key(), g::recipes[0].function.symbol, quantity,
+                               preview ? run::path::Scope::preview : run::path::Scope::writer),
+              "grind preview and writer bind the full empty HERO pack string");
         auto missing = e;
         missing.unpack = {};
         check(!run::matches(missing, key(), g::recipes[0].function.symbol, quantity, e.scope),
               "fehlender Leerpfad-Teilbeleg kann nicht als kompletter Grindbefund auftreten");
       }
-  for (const auto route_change : {false, true}) {
-    GrindFixture f(exe, dat, zbug, core, crt, zpe, renderer);
-    f.image.put(f.modules.zbug.base + unpack::thunk_rva + 11,
-                f.modules.zbug.base + unpack::wrapper_rva);
-    f.image.put(hero + 0x724, 0x40000);
-    text(f.image, 0x40010, "");
-    const auto c = f.catalogue();
-    LateUnpackChange changing{f.image, f.modules.zbug.base, 0, route_change};
-    const auto e = reader.capture_writer({&changing, LateUnpackChange::copy}, c,
-                                         g::recipes[0].function.symbol, 2, f.input());
-    check(
-        changing.reads >= 16 && !e.item_path_verified && e.issue == run::Issue::changed,
-        "verschiedene einzeln gueltige fruehe/spaete Leerpointer oder MOV-Routen werden abgewiesen");
-  }
   {
     GrindFixture f(exe, dat, zbug, core, crt, zpe, renderer);
-    f.image.put(f.modules.zbug.base + unpack::thunk_rva + 11,
-                f.modules.zbug.base + unpack::wrapper_rva);
     const std::string foreign = "ITMI_GOLD:1";
     text(f.image, 0x40000, foreign);
     f.image.put(hero + 0x724, 0x40000);
@@ -302,63 +253,43 @@ void files(const char* exe_file, const char* archive_file, const char* zbug_file
           "auch nur fremder gepackter Bestand sperrt die alternative Unpackroute");
   }
   if (locator_file) {
-    const PE locator(locator_file, vi::locator_profile.file_sha256);
+    const PE locator(locator_file, locator_profile.file_sha256);
     for (const auto quantity : {1u, 5u})
-      for (const auto preview : {false, true})
-        for (const auto patched_unpack : {false, true}) {
-          GrindFixture f(exe, dat, zbug, core, crt, zpe, renderer);
-          auto in = f.input();
-          in.inventory_insert = install_locator(f, locator);
-          if (patched_unpack)
-            f.image.put(f.modules.zbug.base + unpack::thunk_rva + 11,
-                        f.modules.zbug.base + unpack::wrapper_rva);
-          const auto c = f.catalogue();
-          const auto guild =
-              ubc::read_grind_guild_for_preview(f.image.memory(), ubc::lhiver::game_parser, key());
-          const auto e = preview
-                             ? reader.capture_preview(f.image.memory(), c, guild,
-                                                      g::recipes[0].function.symbol, quantity, in)
-                             : reader.capture_writer(f.image.memory(), c,
-                                                     g::recipes[0].function.symbol, quantity, in);
-          debug(e);
-          check(
-              e.item_path_verified && e.inventory_insert.valid &&
-                  e.inventory_insert.route == vi::Route::vob_direct &&
+      for (const auto preview : {false, true}) {
+        GrindFixture f(exe, dat, zbug, core, crt, zpe, renderer);
+        auto in = f.input();
+        in.inventory_insert = install_locator(f, locator);
+
+        const auto c = f.catalogue();
+        const auto guild =
+            ubc::read_grind_guild_for_preview(f.image.memory(), ubc::lhiver::game_parser, key());
+        const auto e = preview ? reader.capture_preview(f.image.memory(), c, guild,
+                                                        g::recipes[0].function.symbol, quantity, in)
+                               : reader.capture_writer(f.image.memory(), c,
+                                                       g::recipes[0].function.symbol, quantity, in);
+        debug(e);
+        check(e.item_path_verified && e.inventory_insert.valid &&
+                  e.inventory_insert.route == vi::Route::functional &&
                   run::matches(e, key(), g::recipes[0].function.symbol, quantity,
                                preview ? run::path::Scope::preview : run::path::Scope::writer),
-              "vollstaendiger Grindreader bindet Locator und beide23B-Routen fuer Preview/Writer sowie Split/Ganzstapel");
-        }
-    for (unsigned fault = 0; fault < 4; ++fault) {
+              "grind reader binds the forwarded Insert target in preview and writer");
+      }
+    {
       GrindFixture f(exe, dat, zbug, core, crt, zpe, renderer);
       auto in = f.input();
       in.inventory_insert = install_locator(f, locator);
+      in.inventory_insert.locator.base = in.renderer.base;
       const auto c = f.catalogue();
-      switch (fault) {
-      case 0:
-        in.inventory_insert.locator.mapping_verified = false;
-        break;
-      case 1:
-        in.inventory_insert.union_core.base += 0x10000;
-        break;
-      case 2:
-        in.inventory_insert.locator.base = in.renderer.base;
-        break;
-      case 3:
-        f.image.put(insert_record + 0xc, insert_record + 64);
-        break;
-      }
       check(!reader.capture_writer(f.image.memory(), c, g::recipes[0].function.symbol, 2, in)
                  .item_path_verified,
-            "fehlende Lease, fremde Unionbindung, Alias oder unbekannte Insertkette sperren Grind");
+            "overlapping locator and renderer leases reject the path");
     }
-    for (const auto record_change : {false, true}) {
+    {
       GrindFixture f(exe, dat, zbug, core, crt, zpe, renderer);
       auto in = f.input();
       in.inventory_insert = install_locator(f, locator);
       const auto c = f.catalogue();
-      f.image.block(insert_record + 64, 28);
-      std::memcpy(f.image.at(insert_record + 64, 28), f.image.at(insert_record, 28), 28);
-      LateInsertChange changing{f.image, 0, record_change};
+      LateInsertChange changing{f.image};
       const auto e = reader.capture_writer({&changing, LateInsertChange::copy}, c,
                                            g::recipes[0].function.symbol, 2, in);
       check(
@@ -544,16 +475,16 @@ void files(const char* exe_file, const char* archive_file, const char* zbug_file
     GrindFixture f(exe, dat, zbug, core, crt, zpe, renderer, g::recipes[0], 5, true, true);
     switch (mode) {
     case 0:
-      *f.image.at(renderer_base + 0x7ec10, 1) ^= 1;
+      f.image.put(0x780991, 0x1900000u - 0x780995u);
       break;
     case 1:
-      f.image.put(renderer_device, renderer_base + 0xcc7e0);
+      f.image.put(renderer_base, 0);
       break;
     case 2:
       f.image.put(hero + 0x710, ubc::bow_item_path::sorter + 1);
       break;
     case 3:
-      f.image.put(symbol(170) + 0x18, 0x6e7b61);
+      f.image.put(symbol(170) + 0x18, 0x01900000);
       break;
     case 4:
       f.image.put(input_object + 0x158, 0x40004002);
@@ -568,16 +499,16 @@ void files(const char* exe_file, const char* archive_file, const char* zbug_file
       f.image.put(runtime_game + 8, world + 4);
       break;
     case 8:
-      f.image.put(0x83c804 + 0x78, 0x711421);
+      f.image.put(0x83c804 + 0x78, 0x01900000);
       break;
     case 9:
-      f.image.put(0x82e30c, f.modules.union_core.base + 0x35451);
+      f.image.put(0x82e30c, 0x01900000);
       break;
     case 10:
       f.image.put(runtime_game + 0x28, 1);
       break;
     case 11:
-      f.image.put(0x83e174 + 0x34, 0x7800c1);
+      f.image.put(0x83e174 + 0x34, 0x01900000);
       break;
     case 12:
       f.image.put(0x19000, 0x82f108);
@@ -667,7 +598,7 @@ void files(const char* exe_file, const char* archive_file, const char* zbug_file
   }
   {
     GrindFixture f(exe, dat, zbug, core, crt, zpe, renderer, g::recipes[0], 5, true, true);
-    f.image.change_address = renderer_base + 0xea6a0;
+    f.image.change_address = n::engine_ranges[15].address;
     f.image.change_target = output_object + 0x32c;
     f.image.change_on_read = 1;
     check(!f.capture().item_path_verified,

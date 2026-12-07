@@ -231,14 +231,12 @@ def main(argv=None) -> int:
                         args.timeout_seconds,
                     )
                 )
-                engine, _, zbug, union, *_ = cool_files
+                engine, union = cool_files[0], cool_files[3]
                 steps.append(
                     run_step(
                         "grind-entry-local-contracts",
                         [
                             str(build_dir / "ubc_zbug_end_compat_tests"),
-                            zbug,
-                            union,
                             engine,
                         ],
                         run_dir,

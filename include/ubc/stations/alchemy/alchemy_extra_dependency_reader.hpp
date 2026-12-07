@@ -39,8 +39,7 @@ struct RestoreCapture {
   bool valid = false;
 };
 inline rt::NativeCodePolicy code_policy(const dep::Modules& modules) noexcept {
-  return {rt::NativeCodeMode::known_zbug_remove_site, modules.zbug, modules.union_core,
-          modules.executable_target};
+  return {modules.executable_target};
 }
 // This checks actual memory, not a caller-supplied release bit.
 // The loader/file assignment of the modules remains its concrete

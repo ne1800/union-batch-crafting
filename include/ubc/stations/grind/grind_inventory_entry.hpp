@@ -12,36 +12,18 @@ inline constexpr dep::CodeRange unpack{
 inline constexpr std::uint32_t put_call = 0x710e74;
 
 inline bool verify(const ReadOnlyMemory& memory, const z::Binding& binding) noexcept {
-  if (binding.executable_target) {
-    bool patched = false;
-    std::uint32_t target = 0;
-    const auto read_body = [&]() noexcept {
-      return dep::detail::functional_patched_call(memory, unpack, put_call - unpack.address,
-                                                  z::original_put_in_inv, binding.executable_target,
-                                                  patched, target)
-          .valid;
-    };
-    if (!read_body())
-      return false;
-    const auto first_patched = patched;
-    const auto first_target = target;
-    return read_body() && patched == first_patched && target == first_target;
-  }
-  const auto forward = binding.zbug.base + z::wrapper_rva;
-  const auto read_body = [&](bool& patched) {
-    return dep::detail::patched_call(memory, unpack, put_call - unpack.address,
-                                     z::original_put_in_inv, forward, patched)
+  bool patched = false;
+  std::uint32_t target = 0;
+  const auto read_body = [&]() noexcept {
+    return dep::detail::functional_patched_call(memory, unpack, put_call - unpack.address,
+                                                z::original_put_in_inv, binding.executable_target,
+                                                patched, target)
         .valid;
   };
-  bool patched = false;
-  if (!read_body(patched))
+  if (!read_body())
     return false;
-  if (!patched)
-    return true;
-  // The same PutInInv wrapper serves station exit and unpacking a saved inventory.
-  // Recheck the complete unpack routine after verifying the wrapper and its dispatch.
-  const auto route = z::verify(memory, binding);
-  return route.valid && route.call_target == forward &&
-         route.original_target == z::original_put_in_inv && read_body(patched) && patched;
+  const auto first_patched = patched;
+  const auto first_target = target;
+  return read_body() && patched == first_patched && target == first_target;
 }
 } // namespace ubc::grind_inventory_entry

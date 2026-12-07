@@ -183,7 +183,6 @@ def main() -> None:
             "bow_item_path",
             "bow_item_code",
             "bow_item_native",
-            "bow_item_renderer",
             "bow_item_runtime",
             "grind_recipe_plan",
             "grind_recipe_material",
