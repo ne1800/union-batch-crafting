@@ -6,6 +6,10 @@ Gothic II: Night of the Raven / Die Nacht des Raben, Windows x86, 2.6 fix, Union
 
 ## Campaign compatibility · Kampagnenverträglichkeit
 
+**0.0.86** ran from the Workshop VDF. In Marcello L’Hiver DE 2.0.4, two bundles at the saw produced 60 bolts for two pieces of wood and two pieces of raw steel. The saw logged Union, Vob Locator, zBugFixes, Ext Stat and zTorchControl as `tested`. The grindstone reused its preview in 2,107 of 2,107 idle frames over 10.976 seconds. Switching from the rough sword to the rough two-hander preserved all 418 inventory totals. Two short bows were upgraded using packed ingredients. The swamp tobacco and healing extract orders consumed the expected ingredients, two blades cooled and the anvil produced two swords. In German Night of the Raven 2.6, the anvil made two swords, the forge heated two pieces of raw steel, the frying pan cooked two pieces of meat and the alchemy table made two healing essences.
+
+**0.0.86** lief aus der Workshop-VDF. In Marcello L’Hiver DE 2.0.4 ergaben zwei Bündel an der Säge 60 Bolzen für zwei Holz und zwei Rohstahl. Für Union, Vob Locator, zBugFixes, Ext Stat und zTorchControl meldete die Säge `tested`. Der Schleifstein verwendete die Vorschau über 10,976 Sekunden in 2.107 von 2.107 Ruheframes erneut. Beim Wechsel vom groben Schwert zum groben Zweihänder blieben alle 418 Inventarsummen gleich. Zwei Kurzbögen ließen sich mit gepackten Zutaten verbessern. Sumpftabak und Heilextrakt verbrauchten die erwarteten Zutaten, zwei Klingen wurden gekühlt und am Amboss entstanden zwei Schwerter. In der deutschen Nacht des Raben 2.6 schmiedete der Amboss zwei Schwerter, die Esse erhitzte zwei Rohstähle, die Pfanne briet zwei Stück Fleisch und am Alchemietisch entstanden zwei Heilessenzen.
+
 **0.0.85** ran from the locally packaged Workshop VDF in Marcello L’Hiver DE 2.0.4 with zGamepad and zBugFixes, and in German Night of the Raven 2.6. In L’Hiver, the grindstone reused the idle preview in all 2,098 measured frames over 10.945 seconds. The first switch from the rough sword to the rough two-hander worked, and all 418 inventory totals stayed the same. The daytime orders below matched their ingredient and product balances. In Night of the Raven, the anvil used packed hot steel, and the forge, frying pan and stove added their output alongside the existing packed stock. Both hands were free after every order. Both games exited normally without saving.
 
 **0.0.85** lief aus der lokal gepackten Workshop-VDF in Marcello L’Hiver DE 2.0.4 mit zGamepad und zBugFixes sowie in der deutschen Fassung von *Die Nacht des Raben* 2.6. In L’Hiver verwendete der Schleifstein die ruhende Vorschau über 10,945 Sekunden in allen 2.098 gemessenen Frames wieder. Der erste Wechsel vom groben Schwert zum groben Zweihänder gelang, alle 418 Inventarsummen blieben gleich. Bei den Tagesaufträgen stimmten Verbrauch und Ausgabe. In der Nacht des Raben verwendete der Amboss gepackten glühenden Rohstahl. Esse, Pfanne und Herd legten die Ausgabe zum bereits gepackten Bestand. Nach jedem Auftrag waren beide Hände frei. Beide Spieltests endeten regulär ohne Speichern.
@@ -122,6 +126,7 @@ Der längste Frame der neun gemessenen Menübesuche dauerte einschließlich Vorb
 
 | File / Datei | SHA-256 |
 | --- | --- |
+| Player DLL / Spieler-DLL (0.0.86) | `8b8d806c843efe214e9a2fbccad118f42415c42901bc69b853701fc3217f2319` |
 | Player DLL / Spieler-DLL (0.0.85) | `b714621fc277f99b33d2eec5cab95bdb3c1fc88e17a9a38d916884115bf0076c` |
 | Player DLL / Spieler-DLL (0.0.84) | `c58959da4cb33663f9e6a30d5bbb811b9fe62d2c9ed2fb92008c919a464a3d28` |
 | Player DLL / Spieler-DLL (0.0.83) | `d728ca88d7412fc9810d6f794626145812b38e64872454e6606d1789816b5ca9` |
