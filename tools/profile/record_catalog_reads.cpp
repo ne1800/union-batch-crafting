@@ -224,19 +224,25 @@ int main(int argc, char** argv) {
         matches =
             ubc::runtime_script::verify_local_contract(memory, ubc::lhiver::game_parser, profile)
                 .matches;
-        if (campaign == "edition-de") {
-          auto externals = profile;
-          externals.functions = nullptr;
-          externals.function_count = 0;
-          externals.bindings = ubc::bow_item_code::bindings.data();
-          externals.binding_count = ubc::bow_item_code::bindings.size();
-          matches = matches && ubc::runtime_script::verify_local_contract(
-                                   memory, profile.parser_address, externals)
-                                   .matches;
-        }
+
+      } else if (recipe.work) {
+        matches = ubc::runtime_script::verify_local_contract(memory, ubc::lhiver::game_parser,
+                                                             *recipe.work->scripts)
+                      .matches;
+        own.owner(*recipe.work->owner);
       } else {
         Check check;
         matches = ubc::tobacco::verify_script(memory, check, true);
+      }
+      if (campaign == "edition-de") {
+        auto externals = ubc::edition::profile;
+        externals.functions = nullptr;
+        externals.function_count = 0;
+        externals.bindings = ubc::bow_item_code::bindings.data();
+        externals.binding_count = ubc::bow_item_code::bindings.size();
+        matches = matches && ubc::runtime_script::verify_local_contract(
+                                 memory, externals.parser_address, externals)
+                                 .matches;
       }
       if (const auto* formula = recipe.dndr_recipe) {
         own.owner(*formula->effect);

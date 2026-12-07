@@ -698,7 +698,12 @@ void test_translations() {
       }
     }
   }
-  check(en.recipes.count == c::recipes.size(),
+  for (const auto& recipe : c::edition_recipes)
+    if (recipe.work)
+      check(std::string_view(en.recipe(recipe.id)) != en[L::select_recipe] &&
+                std::string_view(de.recipe(recipe.id)) != de[L::select_recipe],
+            "both languages name every Edition workshop recipe");
+  check(en.recipes.count == c::recipes.size() + 3,
         "complete recipe inventory matches the current catalogue");
   for (const auto& recipe : c::recipes) {
     check(catalogue_spelling(de.recipe(recipe.id)) == recipe.name &&

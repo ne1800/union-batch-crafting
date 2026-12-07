@@ -128,6 +128,11 @@ inline bool dndr_active = false, edition_active = false;
 #else
 inline constexpr bool dndr_active = false, edition_active = false;
 #endif
+#ifdef UBC_PLAYER_RELEASE
+inline bool tolerant_scripts = true;
+#else
+inline constexpr bool tolerant_scripts = false;
+#endif
 inline bool formula_campaign() noexcept { return dndr_active || edition_active; }
 inline auto campaign_recipes() noexcept {
   return edition_active ? basecat::view(cat::edition_recipes)
@@ -141,6 +146,7 @@ inline const ubc::dndr::Recipe* formula_callback(unsigned symbol) noexcept {
 inline const tobacco::Profile& active_tobacco() noexcept {
   return dndr_active ? tobacco::dndr_profile : tobacco::marcello_profile;
 }
+// The parser readers translate these reference indices through the installed map.
 inline unsigned hero_symbol() noexcept {
   return edition_active ? ubc::edition::hero
          : dndr_active  ? ubc::dndr::hero

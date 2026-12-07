@@ -64,6 +64,15 @@ Context context() noexcept {
   if (formula_campaign()) {
     if (production.value == 4 && matches_station_profile(c.station, cat::Station::alchemy))
       c.kind = cat::Station::alchemy;
+    else if (edition_active && production.value == 17 &&
+             matches_station_profile(c.station, cat::Station::saw))
+      c.kind = cat::Station::saw;
+    else if (edition_active && production.value == 14 &&
+             matches_station_profile(c.station, cat::Station::stove))
+      c.kind = cat::Station::stove;
+    else if (edition_active && production.value == 12 &&
+             matches_station_profile(c.station, cat::Station::leather))
+      c.kind = cat::Station::leather;
     else if (dndr_active && production.value == 1 &&
              matches_station_profile(c.station, cat::Station::anvil))
       c.kind = cat::Station::anvil;
@@ -180,6 +189,8 @@ bool foreign_dialog(const Context& c) noexcept {
 }
 const basecat::Owner* owner_for(std::int32_t instance) noexcept {
   if (edition_active) {
+    if (const auto* owner = ubc::edition::work_owner(instance))
+      return owner;
     for (const auto& owner : ubc::edition::owners)
       if (owner.instance == instance)
         return &owner;
@@ -508,6 +519,12 @@ bool dndr_item_modules(xdep::Modules& out) noexcept {
   return out.executable_target != nullptr;
 }
 bool matches_station_profile(std::uint32_t mob, cat::Station kind) noexcept {
+  if (edition_active && kind == cat::Station::stove) {
+    // A stove that takes raw meat on entry also spends meat during its animation.
+    // Its stored balance cannot be derived from the recipe's debit alone.
+    return name_is(mob, 0x1e0, "FRYINGMEAT") && name_is(mob, 0x1a4, "") &&
+           (name_is(mob, 0x1cc, "B_USESTOVE") || name_is(mob, 0x1cc, "B_USECAMPFIRE"));
+  }
   if (kind == cat::Station::stove)
     return name_is(mob, 0x1e0, "FRYINGMEAT") && name_is(mob, 0x1b8, "STOVE") &&
            name_is(mob, 0x1a4, "") && name_is(mob, 0x1cc, "B_USESTOVE");
@@ -546,7 +563,9 @@ bool matches_station_profile(std::uint32_t mob, cat::Station kind) noexcept {
 }
 bool common_bindings_verified() noexcept {
   if (edition_active)
-    return rt::verify_local_contract(memory, s::game_parser, ubc::edition::profile).matches;
+    return rt::verify_local_contract(memory, s::game_parser,
+                                     ubc::edition::runtime_profile(tolerant_scripts))
+        .matches;
   if (dndr_active)
     return ubc::verify_dndr_contracts(memory).matches;
   const ubc::lhiver::Profile profile{layout_profile.parser_address,

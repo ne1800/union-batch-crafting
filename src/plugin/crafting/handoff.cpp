@@ -554,8 +554,11 @@ void observe_result(const Context& c) noexcept {
   std::array<ubc::RecipeResultItem, cat::target_capacity> items{};
   if (recipe && result_guard.needs_stock(value, at_timeout) && c.identity_known &&
       c.world == request.key.world && c.hero == request.key.hero) {
+    const bool fire = recipe->work && recipe->station == cat::Station::stove;
+    const auto* targets = fire ? ubc::edition::fire_targets.data() : recipe->targets.data;
+    const auto count = fire ? ubc::edition::fire_targets.size() : recipe->targets.count;
     const auto inventory = ubc::read_packed_inventory<cat::target_capacity>(
-        memory, c.hero, recipe->targets.data, recipe->targets.count, true, result_workspace);
+        memory, c.hero, targets, count, true, result_workspace);
     value.stock_known = inventory.storage_totals_known && inventory.snapshot_unchanged &&
                         inventory.stable_boundary_verified &&
                         inventory.issue == ubc::PackedInventoryIssue::none;
@@ -567,6 +570,11 @@ void observe_result(const Context& c) noexcept {
                         ubc::station_recipe_snapshot_detail::verify_hands(memory, result_hands);
     if (value.hands_known)
       value.hands = result_hands.before;
+    if (fire && value.stock_known && value.hands_known)
+      value.stock_known = ubc::edition::fire_props_separate(
+          inventory, result_workspace, request.hands.hands.left.symbol,
+          request.hands.hands.right.symbol, value.hands.hands.left.object,
+          value.hands.hands.right.object);
     if ((recipe->bow || recipe->tobacco) && value.stock_known && value.hands_known)
       value.inventory_balance = ubc::inventory_balance::capture(inventory, recipe->targets.data,
                                                                 recipe->targets.count, value.hands);

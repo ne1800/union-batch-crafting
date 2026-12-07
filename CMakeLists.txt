@@ -128,6 +128,7 @@ foreach(
     engine/player_station_readers
     catalogs/script_profiles
     stations/alchemy/dndr_alchemy
+    stations/edition_work
     stations/anvil/dndr_anvil
     stations/forge/dndr_forge
     stations/pan/dndr_pan

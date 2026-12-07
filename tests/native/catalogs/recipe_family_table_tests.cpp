@@ -65,16 +65,19 @@ struct Binding {
 };
 
 Binding binding(const cat::Descriptor& d) {
-  const std::array<const void*, 11> links{d.base,          d.station_descriptor,
+  const std::array<const void*, 12> links{d.base,          d.station_descriptor,
                                           d.alchemy_extra, d.anvil,
                                           d.ore,           d.spirit,
                                           d.bow,           d.cool,
                                           d.grind,         d.tobacco,
-                                          d.dndr_recipe};
-  if (std::count(links.begin(), links.end(), nullptr) != 10)
+                                          d.dndr_recipe,   d.work};
+  if (std::count(links.begin(), links.end(), nullptr) != 11)
     throw std::runtime_error("Genau ein gebundenes Quellprofil erwartet");
   using namespace ubc;
   switch (d.route) {
+  case cat::Route::edition_work:
+    return {"edition_work",
+            source_row(d.work, edition::work_recipes, "edition_station_profile.hpp")};
   case cat::Route::dndr:
     return {"dndr_alchemy", source_row(d.dndr_recipe, dndr::recipes, "dndr_alchemy_profile.hpp")};
   case cat::Route::base:

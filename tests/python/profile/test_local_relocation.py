@@ -592,13 +592,13 @@ class EditionRelocationTest(unittest.TestCase):
                         result["callbacks"],
                         result["total"],
                     ),
-                    (active, active, active, 1),
+                    (active, active, 4 if active == 13 else 3, 13),
                     result,
                 )
                 if active:
                     self.assertTrue(result["legacy_contracts"], result)
 
-            check("reference", 1)
+            check("reference", 13)
             dat = campaign.dat
             start, end = dat.extent(dat["PC_MANA_START"])
             caption = next(
@@ -607,7 +607,7 @@ class EditionRelocationTest(unittest.TestCase):
                 if i.opcode in SYMBOL_OPERANDS and dat.symbols[i.operand].anonymous
             )
             caption.content = [b"Different label"]
-            check("dialog-description", 1)
+            check("dialog-description", 13)
 
             herb, other = dat["ITPL_MANA_HERB_01"], dat["ITPL_MANA_HERB_02"]
             herb.name, other.name = other.name, herb.name
@@ -622,10 +622,10 @@ class EditionRelocationTest(unittest.TestCase):
             for offset in operands:
                 code[offset : offset + 4] = other.index.to_bytes(4, "little")
             dat.code = bytes(code)
-            check("relocated-guard-and-debit", 1)
+            check("relocated-guard-and-debit", 13)
             code[operands[0] : operands[0] + 4] = herb.index.to_bytes(4, "little")
             dat.code = bytes(code)
-            check("different-guard-ingredient", 0)
+            check("different-guard-ingredient", 12)
 
 
 if __name__ == "__main__":

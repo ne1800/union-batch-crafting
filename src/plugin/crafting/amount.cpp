@@ -58,10 +58,12 @@ bool __cdecl batch_signature(const bc::Call& call) noexcept {
   if (formula_campaign()) {
     const auto* recipe = formula_callback(static_cast<unsigned>(call.symbol));
     const auto& profile = active_tobacco();
+    const auto* work = edition_active ? ubc::edition::work_callback(call.symbol) : nullptr;
     const auto* function =
         dndr_active && call.symbol == profile.info() ? profile.owner.information
         : dndr_active && profile.choice(call.symbol)
             ? tobacco::dndr_recipes[call.symbol - profile.back - 1].callback.function
+        : work   ? work
         : recipe ? recipe->effect->information
                  : nullptr;
     if (!function || reinterpret_cast<std::uintptr_t>(call.parser) != s::game_parser)
@@ -191,7 +193,7 @@ bool late_gate(ubc::GrindCheck* diagnostic, tobacco::Checks* trace) noexcept {
   if (formula_campaign()) {
     const bool script =
         rt::verify_local_contract(memory, s::game_parser,
-                                  edition_active                  ? ubc::edition::profile
+                                  edition_active ? ubc::edition::runtime_profile(tolerant_scripts)
                                   : c.kind == cat::Station::anvil ? ubc::dndr::anvil::profile
                                                                   : ubc::dndr::profile)
             .matches;
@@ -202,12 +204,16 @@ bool late_gate(ubc::GrindCheck* diagnostic, tobacco::Checks* trace) noexcept {
     const auto actor = rt::read_symbol_address(
         memory, s::game_parser, edition_active ? ubc::edition::self : ubc::dndr::self);
     std::uint32_t bound = 0;
+    const auto executable = edition_active && c.kind != cat::Station::alchemy
+                                ? extra_modules().executable_target
+                                : nullptr;
     if (!actor.valid || !field(actor.address, 0x1c, bound) || bound != c.hero ||
         (ticket->offer.mode == basecat::Invocation::info && !current_info_effect(c)) ||
-        !ubc::bow_item_code::verify_externals(memory, s::game_parser).verified || !script)
+        !ubc::bow_item_code::verify_externals(memory, s::game_parser, executable).verified ||
+        !script)
       return false;
   }
-  if (c.kind == cat::Station::saw) {
+  if (!edition_active && c.kind == cat::Station::saw) {
     const auto* recipe = cat::find(handoff.request().id);
     if (!c.valid || !recipe || recipe->route != cat::Route::station ||
         recipe->station != cat::Station::saw || !recipe->station_descriptor ||
@@ -453,7 +459,8 @@ void* __cdecl execute_original_amount(void* raw) {
                                      request.key.station};
   if (recipe && recipe->bow)
     binding.inventory_balance = bow_order_balance;
-  if (!recipe || (recipe->station == cat::Station::saw && !saw_on_message_available()) ||
+  if (!recipe ||
+      (!edition_active && recipe->station == cat::Station::saw && !saw_on_message_available()) ||
       !result_guard.begin(request, binding)) {
     handoff.cancel(ubc::CraftingHandoffIssue::resources);
     SetLastError(incoming_error);
@@ -761,6 +768,7 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
       formula_campaign() ? formula_callback(static_cast<unsigned>(scope.call.symbol)) : nullptr;
   const auto* function =
       dndr_recipe && dndr_recipe->id == request.id ? dndr_recipe->effect->information
+      : recipe && recipe->work                     ? recipe->work->owner->information
       : recipe && recipe->cool
           ? (cool_plan.valid ? (cool_plan.callback == 20775   ? ccat::single.information
                                 : cool_plan.callback == 20778 ? ccat::triple.information
@@ -822,7 +830,7 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
     SetLastError(incoming_error);
     return nullptr;
   }
-  ammo_job = recipe->station == cat::Station::saw && request.quantity > 1;
+  ammo_job = !edition_active && recipe->station == cat::Station::saw && request.quantity > 1;
   ammo_notice_ready = ammo_notice_acked = false;
   extra_job = recipe->route == cat::Route::alchemy_extra;
   spirit_job = recipe->route == cat::Route::spirit;
@@ -903,8 +911,9 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
   else
     result = ubc::run_amount_call(
         amount_patch, writable,
-        ubc::script_addresses::address(ctx.layout.code, ctx.function->byte_offset), entry->amount,
-        request.quantity, execute_original_amount, &scope, scope.restore_verified, outcome);
+        ubc::script_addresses::address(ctx.layout.code, ctx.function->byte_offset),
+        recipe->work ? recipe->work->amount() : entry->amount, request.quantity,
+        execute_original_amount, &scope, scope.restore_verified, outcome);
   const auto saved = GetLastError();
   if (!predebit) {
     amount_diagnostic.entered = effect_executed;

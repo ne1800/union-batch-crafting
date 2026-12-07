@@ -77,10 +77,11 @@ bool check_player(const ubc::ReadOnlyMemory& memory, ubc::player_scripts::Groups
     return false;
   if (!dndr && !(edition && groups.result.identity))
     addr::active = &storage->map;
-  const bool legacy = edition ? ubc::runtime_script::verify_local_contract(
-                                    memory, ubc::lhiver::game_parser, ubc::edition::profile)
-                                    .matches
-                              : (!dndr || ubc::verify_dndr_contracts(memory).matches);
+  const bool legacy =
+      edition ? ubc::runtime_script::verify_local_contract(memory, ubc::lhiver::game_parser,
+                                                           ubc::edition::runtime_profile(true))
+                    .matches
+              : (!dndr || ubc::verify_dndr_contracts(memory).matches);
   std::printf("\"legacy_contracts\":%s,", legacy ? "true" : "false");
   bool valid = true;
   unsigned checked = 0;

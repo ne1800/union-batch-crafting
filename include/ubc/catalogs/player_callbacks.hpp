@@ -8,9 +8,11 @@ bool configure_batch_symbols(Config& config, bool dndr_active,
   if (config.symbol_count)
     return false;
   if (edition_active) {
-    static_assert(edition::recipes.size() <= std::tuple_size<decltype(config.symbols)>::value);
+    static_assert(edition::recipes.size() + 3 <= std::tuple_size<decltype(config.symbols)>::value);
     for (const auto& recipe : edition::recipes)
       config.symbols[config.symbol_count++] = static_cast<int>(recipe.effect->information->symbol);
+    for (const auto* owner : {&edition::saw_owner, &edition::fire_owner, &edition::leather_owner})
+      config.symbols[config.symbol_count++] = static_cast<int>(owner->information->symbol);
     return true;
   }
   if (dndr_active) {

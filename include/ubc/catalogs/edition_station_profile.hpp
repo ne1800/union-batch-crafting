@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "ubc/catalogs/edition_alchemy_profile.hpp"
+
+namespace ubc::edition {
+enum class Workstation : unsigned { saw = 17, fire = 14, leather = 12 };
+
+inline constexpr std::array<lhiver::Function, 4> saw_functions{{
+    {"WOODSAW_S1", 11993, 604189, 60,
+     digest_literal("bf7c3d0bdf4eb78f6669887b04cd6dea3ce259c1272c744e24a069c880b998a6"), 0, 5, 1, 0,
+     -1},
+    {"PC_WOODSAW_ADDON", 11997, 604345, 67,
+     digest_literal("5e1c4d1172543a7e151b1b3e69c5fd6ef848b617abc1d6ecb1b87bb01a0bc4a4"), 0, 7, 1, 0,
+     1645},
+    {"PC_WOODSAW_ADDON_CONDITION", 11998, 604412, 23,
+     digest_literal("4f3db3138edd036a99bb264c0d35bce84bd370cbb1ab39fc14f852cd65e0fe43"), 0, 5, 3, 2,
+     -1},
+    {"PC_WOODSAW_ADDON_INFO", 11999, 604435, 190,
+     digest_literal("783273ec62c11d817e5d5431d9edb1859b2478b3f969255f53b623f7bd213020"), 0, 5, 1, 0,
+     -1},
+}};
+inline constexpr recipe_catalog::Owner saw_owner{
+    11997, 2, 14485, false, false, true, &saw_functions[1], &saw_functions[2], &saw_functions[3],
+    {}};
+inline constexpr std::array<lhiver::Function, 6> fire_functions{{
+    {"FRYINGMEAT_S1", 12945, 716810, 60,
+     digest_literal("6ea7d2b82a8aa8b5807acd5a2429709225fbc3d96dc40abd446a062dd969607d"), 0, 5, 1, 0,
+     -1},
+    {"B_USESTOVE", 12963, 718318, 223,
+     digest_literal("c5502516d00601b58a1392d09c2fda015d466037e5780f8a3f42ddc86890bd27"), 0, 5, 3, 2,
+     -1},
+    {"B_USECAMPFIRE", 12964, 718541, 139,
+     digest_literal("9425b89dbdc3a6127b2f7cb4886bd527b24cc2a2baba381ed9e14bc053636738"), 0, 5, 3, 2,
+     -1},
+    {"PC_FRYINGMEAT_ADDON", 12949, 716966, 67,
+     digest_literal("afac04ded451a4f5f6db228df15862e95cd826cb91a073548ea66c55cff77fa2"), 0, 7, 1, 0,
+     1645},
+    {"PC_FRYINGMEAT_ADDON_CONDITION", 12950, 717033, 45,
+     digest_literal("b9fbd80d0d831696e444c1c265247742ab839eaa2c756cb3f8620de6a29e75d6"), 0, 5, 3, 2,
+     -1},
+    {"PC_FRYINGMEAT_ADDON_INFO", 12951, 717078, 154,
+     digest_literal("b3d162fc19f568ccf559b7142048375b7894350275acfa79e97187192eb48552"), 0, 5, 1, 0,
+     -1},
+}};
+inline constexpr recipe_catalog::Owner fire_owner{
+    12949, 2, 14485, false, false, true, &fire_functions[3], &fire_functions[4], &fire_functions[5],
+    {}};
+inline constexpr std::array<lhiver::Function, 5> leather_functions{{
+    {"LEATHERWORK_S1", 12965, 718680, 60,
+     digest_literal("54ca2501ddca9a8e2616f894ae8cc30073a3896d856b12491c619443406ccb22"), 0, 5, 1, 0,
+     -1},
+    {"B_USELWBENCH", 12972, 720586, 106,
+     digest_literal("eeca9fa11dc8c5c4bbf09461e1140419089fd00fe61769a6ab9d715f0a88acbe"), 0, 5, 3, 2,
+     -1},
+    {"PC_LEATHERWORK_ADDON", 12969, 718836, 67,
+     digest_literal("c49ec7d0b5d2e53d473bcee32f41759e7d24b5082587ec14918fac3aa5a527c2"), 0, 7, 1, 0,
+     1645},
+    {"PC_LEATHERWORK_ADDON_CONDITION", 12970, 718903, 35,
+     digest_literal("aea5e780e2a2372725c5470437b0f0c0c8793faa6fd58e08e20c9ecb89ef68bd"), 0, 5, 3, 2,
+     -1},
+    {"PC_LEATHERWORK_ADDON_INFO", 12971, 718938, 1648,
+     digest_literal("b8ebb252e9b7a277e3664c6603ebde1d3e33ffb40d0fc4dba903d21993e1e89d"), 0, 5, 1, 0,
+     -1},
+}};
+inline constexpr recipe_catalog::Owner leather_owner{12969,
+                                                     2,
+                                                     14485,
+                                                     false,
+                                                     false,
+                                                     true,
+                                                     &leather_functions[2],
+                                                     &leather_functions[3],
+                                                     &leather_functions[4],
+                                                     {}};
+template <std::size_t N>
+constexpr auto workshop_profile(const std::array<lhiver::Function, N>& functions) {
+  auto p = station_bindings;
+  p.functions = functions.data();
+  p.function_count = N;
+  return p;
+}
+inline constexpr auto saw_profile = workshop_profile(saw_functions);
+inline constexpr auto fire_profile = workshop_profile(fire_functions);
+inline constexpr auto leather_profile = workshop_profile(leather_functions);
+struct WorkRecipe {
+  unsigned id;
+  Workstation station;
+  const recipe_catalog::Owner* owner;
+  const lhiver::Profile* scripts;
+  std::array<PackedInventoryTarget, 3> targets;
+  unsigned target_count;
+  std::array<recipe_catalog::ItemAmount, 1> costs, outputs;
+  std::array<AmountOperand, 3> operands;
+  constexpr AmountBody amount() const noexcept {
+    const auto& f = *owner->information;
+    return {f.byte_length, f.body_sha256, operands.data(), operands.size()};
+  }
+};
+constexpr WorkRecipe work_recipe(unsigned id, Workstation station,
+                                 const recipe_catalog::Owner& owner, const lhiver::Profile& scripts,
+                                 PackedInventoryTarget input, PackedInventoryTarget output,
+                                 unsigned yield, unsigned guard, unsigned debit, unsigned credit,
+                                 PackedInventoryTarget tool = {}) {
+  return {id,
+          station,
+          &owner,
+          &scripts,
+          {{input, output, tool}},
+          tool.name ? 3u : 2u,
+          {{{input.symbol, 1}}},
+          {{{output.symbol, yield}}},
+          {{{guard, 1, 1}, {debit, 1, 1}, {credit, static_cast<int>(yield), yield}}}};
+}
+inline constexpr PackedInventoryTarget saw_tool{"ITMI_SAW", 8442}, raw_meat{"ITFOMUTTONRAW", 8010},
+    roast_meat{"ITFOMUTTON", 8013}, leather{"ITMI_LEATHER", 8437},
+    leather_tool{"ITMI_LWORK_01", 8469};
+inline constexpr PackedInventoryTarget pan_full{"ITMI_PANFULL", 9103}, branch{"ITMI_BRANCH", 9099},
+    pan_meat{"FAKE_MUTTON", 9098};
+inline constexpr std::array<PackedInventoryTarget, 5> fire_targets{
+    {raw_meat, roast_meat, pan_full, branch, pan_meat}};
+// A generated animation item must never become part of the hero's stored stock.
+template <std::size_t N>
+bool fire_props_separate(const PackedInventorySnapshotT<N>& inventory,
+                         const PackedInventoryWorkspace& workspace, int left_symbol,
+                         int right_symbol, std::uint32_t left, std::uint32_t right) noexcept {
+  for (std::size_t i = 2; i < fire_targets.size() && i < N; ++i)
+    if ((fire_targets[i].symbol == left_symbol || fire_targets[i].symbol == right_symbol) &&
+        (inventory.listed_occurrences[i] || inventory.packed_occurrences[i]))
+      return false;
+  for (std::size_t i = 0; i < inventory.listed_nodes; ++i) {
+    const auto item = station_detail::little_u32(workspace.records[i].node.data() + 4);
+    if (item == left || item == right)
+      return false;
+  }
+  return true;
+}
+inline constexpr unsigned leather_talent = 1409;
+inline constexpr std::array<WorkRecipe, 12> work_recipes{{
+    work_recipe(0x21001, Workstation::saw, saw_owner, saw_profile, {"ITMI_WOODBAR_BIG", 8439},
+                {"ITMI_WOODBAR", 8438}, 2, 1, 37, 57, saw_tool),
+    work_recipe(0x21002, Workstation::fire, fire_owner, fire_profile, raw_meat, roast_meat, 1, 1,
+                57, 37),
+    work_recipe(0x21100, Workstation::leather, leather_owner, leather_profile,
+                {"ITAT_SHEEPFUR", 7764}, leather, 1, 1, 37, 57, leather_tool),
+    work_recipe(0x21101, Workstation::leather, leather_owner, leather_profile,
+                {"ITAT_WOLFFUR", 7765}, leather, 1, 160, 196, 216, leather_tool),
+    work_recipe(0x21102, Workstation::leather, leather_owner, leather_profile,
+                {"ITAT_DOGFUR", 7767}, leather, 1, 319, 355, 375, leather_tool),
+    work_recipe(0x21103, Workstation::leather, leather_owner, leather_profile,
+                {"ITAT_ICEWOLFFUR", 7766}, leather, 1, 478, 514, 534, leather_tool),
+    work_recipe(0x21104, Workstation::leather, leather_owner, leather_profile,
+                {"ITAT_ADDON_KEILERFUR", 7781}, leather, 2, 637, 673, 693, leather_tool),
+    work_recipe(0x21105, Workstation::leather, leather_owner, leather_profile,
+                {"ITAT_WARGFUR", 7780}, leather, 2, 796, 832, 852, leather_tool),
+    work_recipe(0x21106, Workstation::leather, leather_owner, leather_profile,
+                {"ITAT_SHARKSKIN", 7785}, leather, 3, 955, 991, 1011, leather_tool),
+    work_recipe(0x21107, Workstation::leather, leather_owner, leather_profile,
+                {"ITAT_SHADOWFUR", 7784}, leather, 4, 1114, 1150, 1170, leather_tool),
+    work_recipe(0x21108, Workstation::leather, leather_owner, leather_profile,
+                {"ITAT_TROLLFUR", 7786}, leather, 5, 1273, 1309, 1329, leather_tool),
+    work_recipe(0x21109, Workstation::leather, leather_owner, leather_profile,
+                {"ITAT_TROLLBLACKFUR", 7787}, leather, 10, 1432, 1468, 1488, leather_tool),
+}};
+// The single leather INFO visits the first species in stock. A batch never
+// crosses into the next branch, even when several furs are present.
+inline constexpr auto fur_targets = [] {
+  std::array<PackedInventoryTarget, work_recipes.size()> targets{};
+  std::size_t n = 0;
+  for (const auto& recipe : work_recipes)
+    if (recipe.station == Workstation::leather)
+      targets[n++] = recipe.targets[0];
+  targets[n++] = leather;
+  targets[n] = leather_tool;
+  return targets;
+}();
+template <class Counts> constexpr std::size_t first_fur(const Counts& counts) noexcept {
+  std::size_t i = 0;
+  while (i < fur_targets.size() - 2 && counts[i] == 0)
+    ++i;
+  return i;
+}
+inline constexpr const recipe_catalog::Owner* work_owner(int symbol) noexcept {
+  for (const auto* owner : {&saw_owner, &fire_owner, &leather_owner})
+    if (owner->instance == symbol)
+      return owner;
+  return nullptr;
+}
+inline constexpr const lhiver::Function* work_callback(unsigned symbol) noexcept {
+  for (const auto* owner : {&saw_owner, &fire_owner, &leather_owner})
+    if (owner->information->symbol == symbol)
+      return owner->information;
+  return nullptr;
+}
+} // namespace ubc::edition
