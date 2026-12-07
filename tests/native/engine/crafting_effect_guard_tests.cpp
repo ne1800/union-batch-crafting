@@ -2441,7 +2441,7 @@ void tobacco_guard_cases(Fixture& f) {
         [&](const auto&, bool& entered) {
           void* value = nullptr;
           entered = true;
-          check(!tobacco_vm_call(throwing, value), "native SEH returns to the settlement boundary");
+          check(!guarded_vm_call(throwing, value), "native SEH returns to the settlement boundary");
           return false;
         },
         checks);

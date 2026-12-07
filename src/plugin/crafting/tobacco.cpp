@@ -168,7 +168,7 @@ void trace_tobacco_entry(const Context& c, const tobacco::Descriptor& d, int sym
   checks.equal(field, expected, actual);
   tobacco_rows(symbol);
 }
-bool tobacco_vm_call(const bc::WriterScope& scope, void*& result) noexcept {
+bool guarded_vm_call(const bc::WriterScope& scope, void*& result) noexcept {
   __try {
     result = scope.call_original();
     return true;
@@ -318,7 +318,7 @@ void* execute_tobacco_amount(bc::WriterScope& scope, const tobacco::Descriptor& 
         !tx.payment_program(code, checks) || !ready_to_call())
       return false;
     void* ignored = nullptr;
-    const bool returned = tobacco_vm_call(scope, ignored);
+    const bool returned = guarded_vm_call(scope, ignored);
     if (!returned)
       vm_exception = true;
     checks.flag("refund.returned", returned);
@@ -365,7 +365,7 @@ void* execute_tobacco_amount(bc::WriterScope& scope, const tobacco::Descriptor& 
       return false;
     payment_entered = entered = true;
     void* payment = nullptr;
-    const bool returned = tobacco_vm_call(scope, payment);
+    const bool returned = guarded_vm_call(scope, payment);
     if (!returned)
       vm_exception = true;
     checks.flag("payment.returned", returned);
@@ -395,7 +395,7 @@ void* execute_tobacco_amount(bc::WriterScope& scope, const tobacco::Descriptor& 
     may_refund = false;
     result_guard = prepared;
     effect_executed = true;
-    const bool completed = tobacco_vm_call(scope, result);
+    const bool completed = guarded_vm_call(scope, result);
     if (!completed)
       vm_exception = true;
     saved = GetLastError();
@@ -409,7 +409,7 @@ void* execute_tobacco_amount(bc::WriterScope& scope, const tobacco::Descriptor& 
         tobacco_owner.spent = true;
         settlement = tobacco::Settlement::uncertain;
         void* staged = nullptr;
-        output_returned = tobacco_vm_call(scope, staged);
+        output_returned = guarded_vm_call(scope, staged);
         vm_exception = !output_returned;
         checks.flag("output.returned", output_returned);
         settlement =

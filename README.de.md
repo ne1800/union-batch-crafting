@@ -37,6 +37,7 @@ Installiere **Union 1.0m** und beende das Spiel. Lade das Spieler-ZIP von der **
 
 - **Die Nacht des Raben ohne Kampagnenmod.** Mit den deutschen 2.6-Skripten aus Gothic II: Gold Classic gibt es die Mengenwahl an Alchemietisch (20 Trank- und Sonderrezepte sowie drei Tabaksorten), Amboss (fünf normale und acht Erzwaffen), Esse, Pfanne und Herd. Mit zGamepad 1.0.0.1 bedienst du die Mengenwahl an der Esse mit Steuerkreuz und A. Außerhalb von Marcello bleibt das Plugin bei anderen Skriptfassungen untätig.
 - **Marcello L’Hiver DE 2.0.4.** Neun Stationen bieten 98 Rezeptprofile. Ist Marcello ausgewählt, prüft `TolerantScripts=1` eine geänderte Skriptfassung Rezept für Rezept. Passende Rezepte erhalten die Mengenwahl. Die übrigen bleiben im Originaldialog. [Geprüfte Stationen und Mengen](docs/STATIONEN.md#coverage)
+- **Deutsche L’Hiver Edition 1.3.** Am Alchemietisch kannst du vier Tabaksorten in Mengen herstellen, darunter Doppelapfeltabak. Jedes Stück verbraucht einen eigenen Zusatz. [Tabakrezepte](docs/STATIONEN.md#tobacco)
 
 <a id="union-plugins"></a>
 

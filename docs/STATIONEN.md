@@ -119,7 +119,9 @@ Zusätzlich bietet das Lagerfeuer für gewöhnliches Fleisch den Originaldialog 
 
 ## Veredelten Tabak herstellen
 
-Am Alchemietisch kannst du Honigtabak, Sumpftabak oder Pilztabak wählen. Jeder Durchgang verbraucht einen Apfeltabak und eine Laborflasche. Ein Honig, ein Sumpfkraut oder ein Pilz genügt als Zusatz für die ganze Menge. Beim Verlassen der Modauswahl vor „Herstellen“ bleibt der Bestand erhalten. Mehrere Stücke werden nur angeboten, wenn die zusätzlichen Apfeltabake und Flaschen aus den Lagerstapeln sicher entnommen werden können. Die drei Profile bestanden den Vergleich in der Spielwelt mit 0.0.52. Im Original kostet ZURÜCK nach dem Öffnen der Sortenwahl einen Apfeltabak.
+**Marcello L’Hiver.** Am Alchemietisch kannst du Honigtabak, Sumpftabak oder Pilztabak wählen. Jeder Durchgang verbraucht einen Apfeltabak und eine Laborflasche. Ein Honig, ein Sumpfkraut oder ein Pilz genügt als Zusatz für die ganze Menge. Beim Verlassen der Modauswahl vor „Herstellen“ bleibt der Bestand erhalten. Mehrere Stücke werden nur angeboten, wenn die zusätzlichen Apfeltabake und Flaschen aus den Lagerstapeln sicher entnommen werden können. Die drei Profile bestanden den Vergleich in der Spielwelt mit 0.0.52. Im Original kostet ZURÜCK nach dem Öffnen der Sortenwahl einen Apfeltabak.
+
+**Deutsche L’Hiver Edition 1.3.** Honig-, Sumpf-, Pilz- und Doppelapfeltabak kosten pro Stück einen Apfeltabak, eine Laborwasserflasche und einen Zusatz. Drei Portionen Honigtabak verbrauchen drei Einheiten Honig. Die Mengenwahl zählt die Flasche in der Hand des Helden mit. Öffnet der Tisch bei gepackten Flaschen den Originaldialog, verlasse den Tisch, öffne das Inventar und kehre zurück.
 
 <a id="cooling"></a>
 

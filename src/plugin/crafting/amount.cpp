@@ -64,7 +64,7 @@ bool __cdecl batch_signature(const bc::Call& call) noexcept {
         : dndr_active && profile.choice(call.symbol)
             ? tobacco::dndr_recipes[call.symbol - profile.back - 1].callback.function
         : work   ? work
-        : recipe ? recipe->effect->information
+        : recipe ? &recipe->callback()
                  : nullptr;
     if (!function || reinterpret_cast<std::uintptr_t>(call.parser) != s::game_parser)
       return false;
@@ -767,7 +767,7 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
   const auto* dndr_recipe =
       formula_campaign() ? formula_callback(static_cast<unsigned>(scope.call.symbol)) : nullptr;
   const auto* function =
-      dndr_recipe && dndr_recipe->id == request.id ? dndr_recipe->effect->information
+      dndr_recipe && dndr_recipe->id == request.id ? &dndr_recipe->callback()
       : recipe && recipe->work                     ? recipe->work->owner->information
       : recipe && recipe->cool
           ? (cool_plan.valid ? (cool_plan.callback == 20775   ? ccat::single.information

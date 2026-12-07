@@ -15,6 +15,13 @@ inline constexpr auto body_capacity = [] {
 }();
 using AlchemyBody = ScriptWindow<body_capacity>;
 
+template <class Read>
+runtime_script::SymbolInt recipe_knowledge(const Recipe& recipe, Read read) noexcept {
+  if (!recipe.talent)
+    return {true, 1, runtime_script::Issue::none};
+  return read(recipe.talent, recipe.element);
+}
+
 inline std::uint32_t maximum(const Recipe& recipe, const std::int32_t* stock,
                              bool branch_known = false, int branch = 0,
                              unsigned listed_nodes = 0) noexcept {
@@ -45,7 +52,8 @@ inline std::uint32_t maximum(const Recipe& recipe, const std::int32_t* stock,
 // Both failure paths call the verified original END info, which returns the hand flask once.
 inline bool prepare_batch(AlchemyBody& body, const Recipe& r, std::uint32_t quantity) noexcept {
   const auto& f = *r.effect->information;
-  if (r.at_anvil() || !quantity || body.length != f.byte_length || body.length > body_capacity)
+  if (r.choice || r.at_anvil() || !quantity || body.length != f.byte_length ||
+      body.length > body_capacity)
     return false;
   for (const auto& cost : r.costs)
     if (quantity > INT32_MAX / cost.units)

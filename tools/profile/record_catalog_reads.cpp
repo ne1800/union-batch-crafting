@@ -246,6 +246,8 @@ int main(int argc, char** argv) {
       }
       if (const auto* formula = recipe.dndr_recipe) {
         own.owner(*formula->effect);
+        if (formula->choice)
+          own.add("choice", formula->choice);
         if (formula->at_anvil()) {
           own.add("spare", &ubc::dndr::anvil::spare);
           own.add("sibling", &ubc::dndr::anvil::sibling);

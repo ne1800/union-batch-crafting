@@ -8,6 +8,10 @@ Gothic II: Night of the Raven / Die Nacht des Raben, Windows x86, 2.6 fix, Union
 
 ### Development build · Entwicklungsstand
 
+Player DLL `c68a0138dbb93128d1f74e31516644e82d62cde0e52bfc969fdf7693420f04e8` passed four German L’Hiver Edition 1.3 alchemy recipes in game. Honey, swampweed, mushroom and double apple tobacco each passed an original single, a batch of two, Max at three and cancellation. Every finished portion consumed one apple tobacco, one laboratory flask and one flavouring. Cancellation preserved the full inventory. In Marcello L’Hiver DE 2.0.4, two honey tobacco consumed two apple tobacco and two flasks. The stock of 15 honey was preserved.
+
+Mit dieser Spieler-DLL gelangen Honig-, Sumpf-, Pilz- und Doppelapfeltabak in der deutschen L’Hiver Edition 1.3 jeweils einzeln im Originaldialog, mit Menge zwei und mit Max bei drei. Pro Stück verschwanden ein Apfeltabak, eine Laborwasserflasche und ein Zusatz aus dem Inventar. Beim Abbruch blieben sämtliche Bestände erhalten. In Marcello L’Hiver DE 2.0.4 verbrauchten zwei Honigtabake zwei Apfeltabak und zwei Flaschen. Alle 15 Einheiten Honig blieben im Inventar.
+
 Player DLL SHA-256 `842ebd334b76f5bb9b49c9fa7fba1724d20c6b1bde622ce9fec2ee022c2e6f3c` passed the learned and unlearned cauldron in German L’Hiver Edition 1.3. Selecting Max made three portions of meatbug ragout. Cancelling at two returned the ladle and preserved the full inventory. In German Night of the Raven 2.6, two healing essences used four healing plants, two meadow knotweeds and two water flasks.
 
 Mit der Spieler-DLL `842ebd334b76f5bb9b49c9fa7fba1724d20c6b1bde622ce9fec2ee022c2e6f3c` blieb der Kessel der deutschen L’Hiver Edition 1.3 vor dem Lesen von Snafs Rezept im Originaldialog. Danach ergab „Max“ drei Fleischwanzenragouts. Der Abbruch bei Menge zwei gab die Schöpfkelle zurück und erhielt das gesamte Inventar. In der deutschen Nacht des Raben 2.6 kosteten zwei Heilessenzen vier Heilpflanzen, zwei Feldknöteriche und zwei Laborwasserflaschen.
