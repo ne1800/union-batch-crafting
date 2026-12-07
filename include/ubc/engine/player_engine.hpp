@@ -6,9 +6,11 @@
 #include <array>
 
 namespace ubc::player_engine {
+inline constexpr unsigned station_count = 10;
+static_assert(all == (1u << station_count) - 1);
 struct Result {
   // First failing file offset per station. Offset 1 identifies an invalid image.
-  std::array<unsigned, 9> failure{};
+  std::array<unsigned, station_count> failure{};
   bool any() const noexcept {
     for (auto offset : failure)
       if (!offset)

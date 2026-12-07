@@ -2,6 +2,7 @@
 #include "ubc/core/crafting_result.hpp"
 #include "ubc/core/crafting_handoff.hpp"
 #include "ubc/core/crafting_session.hpp"
+#include "ubc/stations/edition_work.hpp"
 #include <cstdio>
 
 namespace {
@@ -50,8 +51,8 @@ void session_and_result(const cat::Descriptor& d, FireAnimation animation = Fire
   auto& hands = snapshot.hands;
   hands.left_slot_known = hands.right_slot_known = hands.interact_item_known = true;
   hands.hands.left.state = hands.hands.right.state = 0;
-  if (d.work->target_count == 3) {
-    hands.hands.right = {1, d.work->targets[2].symbol, 1, 0x190};
+  if (d.work->tool_symbol() >= 0) {
+    hands.hands.right = {1, d.work->tool_symbol(), 1, 0x190};
     hands.interact_item = hands.hands.right.object;
   }
   if (d.station == cat::Station::leather)
@@ -113,7 +114,7 @@ void session_and_result(const cat::Descriptor& d, FireAnimation animation = Fire
   state.maximum = 3;
   for (std::size_t i = 0; i < state.target_count; ++i) {
     auto& material = state.materials[i];
-    material.stored = i == 0 ? 3 : 0;
+    material.stored = 3 * static_cast<int>(material.unit_cost);
     const auto hand = cat::hand_amounts(d, material.symbol);
     material.tool_reserve = hand.tool;
     material.generated_prop = hand.generated;
@@ -168,20 +169,20 @@ void session_and_result(const cat::Descriptor& d, FireAnimation animation = Fire
     v.identity_known = v.stable_boundary_verified = v.station_known = v.production_known = true;
     v.hands_known = v.stock_known = true;
     v.hands = hands;
-    std::array<RecipeResultItem, 3> stock{};
+    std::array<RecipeResultItem, cat::target_capacity> stock{};
     for (std::size_t i = 0; i < state.target_count; ++i)
-      stock[i] = {d.targets[i].symbol, i == 0   ? 3 - quantity
-                                       : i == 1 ? quantity * d.outputs[0].units
-                                                : 0};
+      stock[i] = {d.targets[i].symbol, (3 - quantity) * state.materials[i].unit_cost +
+                                           quantity * state.materials[i].unit_output};
     v.items = {stock.data(), state.target_count};
-    if (d.station == cat::Station::saw || (d.station == cat::Station::stove && quantity == 3)) {
+    if (d.completion == cat::Completion::end_production ||
+        (d.station == cat::Station::stove && quantity == 3)) {
       check(result.end_after({true, true, 1, 1, 12, 3, 4, 5}), "normal station end observed");
       v.hands.hands = {};
       v.hands.hands.left.state = v.hands.hands.right.state = 0;
       v.hands.left_tmp_level = v.hands.right_tmp_level = 0;
       v.hands.interact_item = 0;
-      if (d.station == cat::Station::saw)
-        stock[2].total = 1;
+      if (d.work->tool_symbol() >= 0)
+        stock[d.targets.count - 1].total = 1;
     } else {
       v.station = 5;
       v.production = static_cast<int>(d.work->station);
@@ -194,9 +195,49 @@ void session_and_result(const cat::Descriptor& d, FireAnimation animation = Fire
           "quantity, output, tool and completion agree");
   }
 }
+void ragout_limits(const cat::Descriptor& d) {
+  const auto& targets = d.work->targets;
+  PackedInventorySnapshotT<5> stock;
+  stock.total = {19, 9, 4, 1, 0};
+  stock.packed.fill(0);
+  auto state = make_crafting_state(d.id);
+  auto project = [&] { return edition::project_work_stock(state, d, targets, stock); };
+  check(project() && state.maximum == 3, "three complete portions fit");
+  for (const auto i : {0u, 1u, 2u}) {
+    const auto full = stock.total[i];
+    stock.total[i] = static_cast<std::int32_t>(state.materials[i].unit_cost) - 1;
+    check(project() && !state.maximum, "every missing ingredient limits the order");
+    stock.total[i] = full;
+    stock.mixed_representation[i] = true;
+    check(!project(), "a mixed debit leaves the original available");
+    stock.mixed_representation[i] = false;
+  }
+  stock.total[3] = INT32_MAX - 1;
+  check(project() && state.maximum == 1, "available space limits ragout output");
+  stock.total[3] = 0;
+  stock.packed = {19, 9, 4, 0, 0};
+  stock.listed_nodes = max_packed_inventory_nodes - 4;
+  check(!project(), "all unpacked debits, the output and the returned scoop need room");
+  --stock.listed_nodes;
+  check(project() && state.maximum == 3, "room for all five nodes admits the order");
+  stock.total[4] = INT32_MAX;
+  check(!project(), "scoop return cannot overflow");
+  const auto page =
+      CraftingPage{CraftingPageKind::edition_work, static_cast<unsigned>(d.work->owner->instance)};
+  check(!make_crafting_plan(page, d.id, INT32_MAX / 5u + 1).valid(),
+        "ingredient multiplier cannot overflow");
+}
 } // namespace
 
 int main() {
+  const auto* ragout = cat::find(0x21003);
+  check(ragout && ragout->work && cat::units(ragout->costs, 8589) == 5 &&
+            cat::units(ragout->costs, 7762) == 3 && cat::units(ragout->costs, 8037) == 1 &&
+            ragout->costs.count == 3 && cat::units(ragout->outputs, 8022) == 1 &&
+            ragout->targets.count == 5,
+        "ragout uses its three ingredients and returns the scoop");
+  if (ragout)
+    ragout_limits(*ragout);
   check(edition_workshop_recipes(), "all Edition recipes agree with the catalog");
   std::array<int, edition::fur_targets.size()> furs{};
   furs[3] = 2;

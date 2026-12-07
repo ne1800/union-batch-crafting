@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "runtime.hpp"
+#include "ubc/stations/edition_work.hpp"
 #include "ubc/stations/alchemy/dndr_alchemy.hpp"
 #include "ubc/stations/anvil/dndr_anvil.hpp"
 
@@ -134,7 +135,8 @@ static bool capture_formulas(Capture& captured, const Context& c, bool boundary,
     row.capture_block = ubc::CraftingBlockReason::none;
     row.hand_known = row.material_known = row.material_verified = row.contract = true;
     row.actor_known = row.actor_matches = row.context_known = row.context_matches = true;
-    row.maximum = d::maximum(r, stock.data(), row.branch_known, row.branch_value);
+    row.maximum = d::maximum(r, stock.data(), row.branch_known, row.branch_value,
+                             edition_active ? inv.listed_nodes : 0);
     // The extra debit can use only a verified, listed reserve stack.
     if (at_anvil) {
       unsigned unpacked = 0;
@@ -162,8 +164,12 @@ static void capture_work(Capture& captured, const Context& c, bool boundary,
   captured.snapshot.key = key(c);
   const bool leather = c.kind == cat::Station::leather;
   const auto talent = [&] {
-    return leather ? rt::symbol_int(memory, s::game_parser, e::leather_talent)
-                   : rt::SymbolInt{true, 1, rt::Issue::none};
+    // Both Edition INFO conditions compare their learned flag to TRUE (1).
+    if (leather)
+      return rt::symbol_int(memory, s::game_parser, e::leather_talent);
+    if (c.kind == cat::Station::cauldron)
+      return rt::symbol_int(memory, s::game_parser, e::ragout_knowledge);
+    return rt::SymbolInt{true, 1, rt::Issue::none};
   };
   const auto before = talent();
   static ubc::PackedInventoryWorkspace workspace;
@@ -200,15 +206,13 @@ static void capture_work(Capture& captured, const Context& c, bool boundary,
                                 hands.before.hands.right.symbol, hands.before.hands.left.object,
                                 hands.before.hands.right.object))
       return;
-    const auto product = leather ? count - 2 : 1;
-    const auto indices = std::array<std::size_t, 3>{{first, product, count - 1}};
     // The animation's item and the stored stack must be distinct objects.
     for (std::size_t j = 0; j < stock.listed_nodes; ++j) {
       const auto& record = workspace.records[j];
       const auto object = rt::detail::u32(record.node.data() + 4);
       if (object == hands.before.interact_item || object == hands.before.hands.left.object)
         return;
-      if (record.symbol() != targets[first].symbol)
+      if (!cat::units(d.costs, record.symbol()))
         continue;
       std::uint32_t type = 0, flags = 0;
       if (!field(object, 0, type) || type != ubc::hand_detail::item_vtable ||
@@ -218,37 +222,20 @@ static void capture_work(Capture& captured, const Context& c, bool boundary,
         if (rt::detail::u32(hands.records[slot].fields.data() + 0x30) == object)
           return;
     }
-    for (std::size_t j = 0; j < d.targets.count; ++j) {
-      const auto at = indices[j];
-      if (stock.has_active_marker[at] || stock.duplicate_packed_target[at] ||
-          stock.mixed_representation[at] || stock.listed_occurrences[at] > 1)
-        return;
-      auto& material = row.materials[j];
-      material.stored = stock.total[at];
-      const auto hand = cat::hand_amounts(d, material.symbol);
-      material.tool_reserve = hand.tool;
-      material.generated_prop = hand.generated;
-      if ((hand.stored_absent && (stock.listed_occurrences[at] || stock.packed_occurrences[at])) ||
-          (hand.tool && material.stored == INT32_MAX))
-        return;
-    }
-    // A non-mergeable output can allocate a new node even when that species is listed.
-    const unsigned new_nodes =
-        (stock.packed[first] > 0) + 1u +
-        (d.station == cat::Station::saw && !stock.listed_occurrences[count - 1]);
-    if (new_nodes > ubc::max_packed_inventory_nodes - stock.listed_nodes)
+    if (!e::project_work_stock(row, d, targets, stock))
       return;
     row.contract = row.material_verified = row.material_known = row.hand_known = true;
     row.actor_known = row.actor_matches = row.context_known = row.context_matches = true;
-    row.maximum =
-        (std::min)(static_cast<unsigned>(stock.total[first]),
-                   static_cast<unsigned>(INT32_MAX - stock.total[product]) / d.outputs[0].units);
     return;
   }
 }
 void capture_dndr(Capture& captured, const Context& c, bool boundary) noexcept {
   if (edition_active) {
     namespace e = ubc::edition;
+    if (c.kind == cat::Station::cauldron) {
+      capture_work(captured, c, boundary, e::ragout.targets, e::ragout.target_count);
+      return;
+    }
     if (c.kind == cat::Station::leather) {
       capture_work(captured, c, boundary, e::fur_targets, e::fur_targets.size());
       return;

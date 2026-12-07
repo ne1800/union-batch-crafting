@@ -254,7 +254,9 @@ struct Table {
         return items.find(static_cast<std::uint32_t>(item.localized_symbol),
                           (*this)[Label::unknown_item]);
     // Shared labels retain their catalog keys across campaigns.
-    constexpr std::array<std::array<int, 2>, 15> work_items{{
+    constexpr std::array<std::array<int, 2>, 17> work_items{{
+        {{8589, 16726}},
+        {{8037, 16395}},
         {{8438, 16595}},
         {{8442, 16609}},
         {{8010, 16377}},
@@ -284,6 +286,8 @@ struct Table {
     if ((id >= 0x15001 && id <= 0x15005) || (id >= 0x16001 && id <= 0x16008) ||
         (id >= 0x1b001 && id <= 0x1b003))
       return recipes.find(id - 0x10000, (*this)[Label::select_recipe]);
+    if (id == 0x21003)
+      return item(8022);
     if (id == 0x21002)
       return recipes.find(0, (*this)[Label::select_recipe]);
     if (id >= 0x21100 && id <= 0x21109) {
@@ -291,6 +295,9 @@ struct Table {
           {0x1001, 0x1002, 0x21102, 0x21103, 0x1004, 0x1005, 0x1006, 0x1007, 0x1008, 0x1009}};
       return recipes.find(furs[id - 0x21100], (*this)[Label::select_recipe]);
     }
+    for (const auto& formula : edition::formulas)
+      if (formula.id == id)
+        return item(formula.products[0]);
     switch (id) {
     case 0x10001:
       return item(7065);
@@ -298,7 +305,6 @@ struct Table {
       return item(7067);
     case 0x10003:
       return item(7069);
-    case 0x20004:
     case 0x10004:
       return item(7059);
     case 0x10005:

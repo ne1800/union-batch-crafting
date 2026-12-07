@@ -3,7 +3,7 @@
 #include "ubc/catalogs/edition_alchemy_profile.hpp"
 
 namespace ubc::edition {
-enum class Workstation : unsigned { saw = 17, fire = 14, leather = 12 };
+enum class Workstation : unsigned { saw = 17, fire = 14, leather = 12, cauldron = 19 };
 
 inline constexpr std::array<lhiver::Function, 4> saw_functions{{
     {"WOODSAW_S1", 11993, 604189, 60,
@@ -72,6 +72,35 @@ inline constexpr recipe_catalog::Owner leather_owner{12969,
                                                      &leather_functions[3],
                                                      &leather_functions[4],
                                                      {}};
+inline constexpr std::array<lhiver::Function, 5> cauldron_functions{{
+    {"COOKING_S1", 12664, 678187, 60,
+     digest_literal("895e8bf426fe066e56c6fa9f63d4f9a2e3c185beac510abbfaec5d25fd505fa9"), 0, 5, 1, 0,
+     -1},
+    {"B_ENDPRODUCTIONDIALOG", 11925, 588842, 49,
+     digest_literal("7a2fa49b82d19d1002db250d268a9a184e19d02b388e6a97cb215050c4e55a58"), 0, 5, 1, 0,
+     -1},
+    {"PC_COOKING_01", 12668, 678343, 56,
+     digest_literal("0db93a89e7dfdb908f5ff41073ea549c55fd808d94b762f9af20c506f1e8e01d"), 0, 7, 1, 0,
+     1645},
+    {"PC_COOKING_01_CONDITION", 12669, 678399, 35,
+     digest_literal("b731a7ae42fcecb8e5e1343b426e9cebedc2794b077550806190a4bb618c5673"), 0, 5, 3, 2,
+     -1},
+    {"PC_COOKING_01_INFO", 12670, 678434, 232,
+     digest_literal("5dd0fcfeb71234195484a44837b966423658c39cfd8c59736f0d41091affd0e4"), 0, 5, 1, 0,
+     -1},
+}};
+inline constexpr recipe_catalog::Owner cauldron_owner{12668,
+                                                      -1,
+                                                      14485,
+                                                      false,
+                                                      false,
+                                                      true,
+                                                      &cauldron_functions[2],
+                                                      &cauldron_functions[3],
+                                                      &cauldron_functions[4],
+                                                      {}};
+inline constexpr std::array<const recipe_catalog::Owner*, 4> work_owners{
+    {&saw_owner, &fire_owner, &leather_owner, &cauldron_owner}};
 template <std::size_t N>
 constexpr auto workshop_profile(const std::array<lhiver::Function, N>& functions) {
   auto p = station_bindings;
@@ -82,18 +111,24 @@ constexpr auto workshop_profile(const std::array<lhiver::Function, N>& functions
 inline constexpr auto saw_profile = workshop_profile(saw_functions);
 inline constexpr auto fire_profile = workshop_profile(fire_functions);
 inline constexpr auto leather_profile = workshop_profile(leather_functions);
+inline constexpr auto cauldron_profile = workshop_profile(cauldron_functions);
 struct WorkRecipe {
   unsigned id;
   Workstation station;
   const recipe_catalog::Owner* owner;
   const lhiver::Profile* scripts;
-  std::array<PackedInventoryTarget, 3> targets;
+  std::array<PackedInventoryTarget, 5> targets;
   unsigned target_count;
-  std::array<recipe_catalog::ItemAmount, 1> costs, outputs;
-  std::array<AmountOperand, 3> operands;
+  std::array<recipe_catalog::ItemAmount, 3> costs;
+  std::array<recipe_catalog::ItemAmount, 1> outputs;
+  std::array<AmountOperand, 7> operands;
+  unsigned cost_count = 1, operand_count = 3;
+  constexpr int tool_symbol() const noexcept {
+    return target_count == cost_count + 2 ? targets[target_count - 1].symbol : -1;
+  }
   constexpr AmountBody amount() const noexcept {
     const auto& f = *owner->information;
-    return {f.byte_length, f.body_sha256, operands.data(), operands.size()};
+    return {f.byte_length, f.body_sha256, operands.data(), operand_count};
   }
 };
 constexpr WorkRecipe work_recipe(unsigned id, Workstation station,
@@ -135,7 +170,25 @@ bool fire_props_separate(const PackedInventorySnapshotT<N>& inventory,
   return true;
 }
 inline constexpr unsigned leather_talent = 1409;
-inline constexpr std::array<WorkRecipe, 12> work_recipes{{
+inline constexpr unsigned ragout_knowledge = 3622;
+inline constexpr PackedInventoryTarget scoop{"ITMI_SCOOP", 8440};
+inline constexpr WorkRecipe ragout{
+    0x21003,
+    Workstation::cauldron,
+    &cauldron_owner,
+    &cauldron_profile,
+    {{{"ITPL_MUSHROOM_01", 8589},
+      {"ITAT_MEATBUGFLESH", 7762},
+      {"ITFO_WATER", 8037},
+      {"ITFO_MEATBUGRAGOUT", 8022},
+      scoop}},
+    5,
+    {{{8589, 5}, {7762, 3}, {8037, 1}}},
+    {{{8022, 1}}},
+    {{{1, 1, 1}, {22, 3, 3}, {43, 5, 5}, {91, 5, 5}, {111, 3, 3}, {131, 1, 1}, {197, 1, 1}}},
+    3,
+    7};
+inline constexpr std::array<WorkRecipe, 13> work_recipes{{
     work_recipe(0x21001, Workstation::saw, saw_owner, saw_profile, {"ITMI_WOODBAR_BIG", 8439},
                 {"ITMI_WOODBAR", 8438}, 2, 1, 37, 57, saw_tool),
     work_recipe(0x21002, Workstation::fire, fire_owner, fire_profile, raw_meat, roast_meat, 1, 1,
@@ -160,11 +213,18 @@ inline constexpr std::array<WorkRecipe, 12> work_recipes{{
                 {"ITAT_TROLLFUR", 7786}, leather, 5, 1273, 1309, 1329, leather_tool),
     work_recipe(0x21109, Workstation::leather, leather_owner, leather_profile,
                 {"ITAT_TROLLBLACKFUR", 7787}, leather, 10, 1432, 1468, 1488, leather_tool),
+    ragout,
 }};
 // The single leather INFO visits the first species in stock. A batch never
 // crosses into the next branch, even when several furs are present.
 inline constexpr auto fur_targets = [] {
-  std::array<PackedInventoryTarget, work_recipes.size()> targets{};
+  constexpr auto count = [] {
+    std::size_t furs = 0;
+    for (const auto& recipe : work_recipes)
+      furs += recipe.station == Workstation::leather;
+    return furs;
+  }();
+  std::array<PackedInventoryTarget, count + 2> targets{};
   std::size_t n = 0;
   for (const auto& recipe : work_recipes)
     if (recipe.station == Workstation::leather)
@@ -180,13 +240,13 @@ template <class Counts> constexpr std::size_t first_fur(const Counts& counts) no
   return i;
 }
 inline constexpr const recipe_catalog::Owner* work_owner(int symbol) noexcept {
-  for (const auto* owner : {&saw_owner, &fire_owner, &leather_owner})
+  for (const auto* owner : work_owners)
     if (owner->instance == symbol)
       return owner;
   return nullptr;
 }
 inline constexpr const lhiver::Function* work_callback(unsigned symbol) noexcept {
-  for (const auto* owner : {&saw_owner, &fire_owner, &leather_owner})
+  for (const auto* owner : work_owners)
     if (owner->information->symbol == symbol)
       return owner->information;
   return nullptr;

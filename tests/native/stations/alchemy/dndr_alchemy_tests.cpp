@@ -153,7 +153,48 @@ static bool profiles() {
       return false;
   return true;
 }
+static bool edition_lab_recipes() {
+  struct LabCase {
+    unsigned id, category, talent, element, callback;
+    int herb, additional, product;
+    unsigned units;
+  };
+  const LabCase cases[]{
+      {0x20001, 12467, 1445, 0, 12476, 8577, 0, 8642, 2},
+      {0x20002, 12467, 1445, 1, 12479, 8579, 0, 8645, 2},
+      {0x20003, 12467, 1445, 2, 12482, 8581, 0, 8648, 2},
+      {0x20005, 12448, 1445, 4, 12460, 8573, 0, 8638, 2},
+      {0x20006, 12448, 1445, 5, 12463, 8575, 0, 8640, 2},
+      {0x2400b, 12544, 0, 0, 12553, 8569, 0, 8470, 1},
+      {0x2400c, 12544, 3411, 0, 12556, 8569, 8599, 7459, 2},
+  };
+  for (const auto& test : cases) {
+    const auto* entry = crafting_catalog::find(test.id);
+    if (!entry || !entry->dndr_recipe)
+      return false;
+    const auto& r = *entry->dndr_recipe;
+    if (r.category_flag != test.category || r.talent != test.talent || r.element != test.element ||
+        r.effect->information->symbol != test.callback || r.products[0] != test.product ||
+        crafting_catalog::units(r.costs, test.herb) != test.units ||
+        crafting_catalog::units(r.costs, edition::flask) != 1 ||
+        (test.additional && crafting_catalog::units(r.costs, test.additional) != 1) ||
+        r.costs.count != (test.additional ? 3u : 2u) || !batch_window(r))
+      return false;
+    for (const auto& category : edition::categories)
+      for (unsigned quantity : {1u, 2u, 5u}) {
+        const auto plan =
+            make_crafting_plan({CraftingPageKind::edition_alchemy, category.flag}, r.id, quantity);
+        if (!plan.valid() || plan.effect()->function_symbol != static_cast<int>(test.callback) ||
+            plan.count != (category.flag == r.category_flag ? 1u : 3u))
+          return false;
+      }
+  }
+  return true;
+}
+
 int main() {
+  if (!edition_lab_recipes())
+    return 32;
   const auto* edition = crafting_catalog::find(0x20004);
   if (!edition || !edition->dndr_recipe || edition->costs.count != 2 ||
       crafting_catalog::units(edition->costs, 8571) != 2 ||
@@ -168,6 +209,9 @@ int main() {
   if (d::maximum(mana, supplies.data()) != 1)
     return 22;
   supplies[1] = 4;
+  if (d::maximum(mana, supplies.data(), false, 0, max_packed_inventory_nodes) ||
+      d::maximum(mana, supplies.data(), false, 0, max_packed_inventory_nodes - 1) != 5)
+    return 33;
   if (d::maximum(mana, supplies.data()) != 5)
     return 23;
   const CraftingPage edition_root{CraftingPageKind::edition_alchemy, 0};
@@ -179,7 +223,7 @@ int main() {
   }
   if (make_crafting_plan({CraftingPageKind::dndr_alchemy, 0}, mana.id, 1).valid() ||
       make_crafting_plan(edition_root, 0x10004, 1).valid() ||
-      valid_crafting_page({CraftingPageKind::edition_alchemy, 12467}))
+      valid_crafting_page({CraftingPageKind::edition_alchemy, 12522}))
     return 26;
   supplies[0] = 3;
   if (d::maximum(mana, supplies.data()) != 1)
