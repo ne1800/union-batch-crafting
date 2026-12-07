@@ -103,7 +103,7 @@ inline ModuleEvidence observe_modules(const ReadOnlyMemory& memory,const dep::Mo
   if(!out.objects.stable||!out.objects.flask_class_is_vob_item){out.issue=Issue::objects;return out;}
   const auto again=dep::read_pending_facts(memory,modules,dep::ReadDepth::reviewed_entry_points,policy);
   if(!again.read_stable||!again.allocator_boundary_verified||!again.wrapper_dispatch_verified||
-    !again.engine_version_verified||!dep::same(again.item,out.dispatch.item,policy.dndr_script)||
+    !again.engine_version_verified||!dep::same(again.item,out.dispatch.item,policy.dndr_script,policy.edition_script)||
     again.allocator_entry!=out.dispatch.allocator_entry){out.issue=Issue::changed;return out;}
   const auto code_after=dep::verify_known_code(memory,modules,dep::expected_targets,false,policy);
   const auto objects_after=dep::read_objects(memory,context,policy.require_mob_binding);

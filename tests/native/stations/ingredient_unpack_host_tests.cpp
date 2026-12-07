@@ -13,6 +13,7 @@
 #include <cwchar>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -23,6 +24,7 @@
 #include "ubc/stations/bow/bow_item_native.hpp"
 #include "ubc/stations/bow/bow_item_renderer.hpp"
 #include "ubc/stations/forge/forge_stock.hpp"
+#include "ubc/stations/ingredient_constructor.hpp"
 #include "ubc/stations/mixed_hotsteel.hpp"
 #include "../../../src/plugin/crafting/inventory_unpack_windows.hpp"
 #include "../../../src/plugin/crafting/forge_input_slot.hpp"
@@ -458,6 +460,8 @@ struct HostState {
   bool private_trampoline_logged = false;
   std::uint32_t end_hook_trampoline = 0;
   unsigned category_calls = 0, missing_lookups = 0;
+  bool insert_at_head = true;
+  bool use_real_edition_capture = false;
   BalanceFault balance_fault = BalanceFault::none;
   void (*on_copy)(std::uint32_t addr, std::size_t size) = nullptr;
   std::vector<UnpackCall> calls;
@@ -691,10 +695,11 @@ struct HostState {
       image->put(hero + 0x72c, static_cast<std::uint32_t>(next_pack.size()));
     }
 
-    // Find matching listed oCItem by symbol name and merge amount.
-    std::uint32_t node = 0;
-    if (!image->copy_out(hero + 0x718, &node, 4))
+    // Find matching listed oCItem by symbol name and merge amount; if not listed yet, insert new node.
+    std::uint32_t head = 0;
+    if (!image->copy_out(hero + 0x718, &head, 4))
       return 0;
+    std::uint32_t node = head, tail = 0;
     std::uint32_t merged_obj = 0;
     while (node) {
       std::uint32_t obj = 0, next_node = 0, sym_id = 0, amt = 0;
@@ -715,7 +720,43 @@ struct HostState {
       } else if (balance_fault == BalanceFault::corrupt_other && merged_obj) {
         image->put(obj + 0x32c, amt + 1u);
       }
+      tail = node;
       node = next_node;
+    }
+    if (!merged_obj && dat) {
+      const auto sym_id = dat->find_symbol(item_name);
+      if (sym_id == UINT32_MAX)
+        return 0;
+      const auto new_node = next_unpack_node;
+      const auto new_item = next_unpack_item;
+      next_unpack_node += 16u;
+      next_unpack_item += 0x400u;
+      std::uint32_t cat = 1u, flags = ubc::mixed_hotsteel::item_multi | 1u;
+      if (const auto* ctor = ubc::ingredient_unpack::constructor(
+              ubc::ingredient_unpack::Campaign::edition, static_cast<int>(sym_id))) {
+        cat = ctor->category;
+        flags = ctor->flags | cat;
+      }
+      const auto delta =
+          balance_fault == BalanceFault::short_merge ? packed_amount - 1u : packed_amount;
+      image->block(new_node, 12);
+      image->put(new_node + 4, new_item);
+      image->block(new_item, 0x340);
+      image->put(new_item, ubc::hand_detail::item_vtable);
+      image->put(new_item + 4, 1);
+      image->put(new_item + 0x154, cat);
+      image->put(new_item + 0x158, flags);
+      image->put(new_item + 0x32c, delta);
+      image->put(new_item + 0x330, sym_id);
+      if (insert_at_head || !tail) {
+        image->put(new_node + 8, head);
+        image->put(hero + 0x718, new_node);
+      } else {
+        image->put(new_node + 8, 0u);
+        image->put(tail + 8, new_node);
+      }
+      insert_at_head = !insert_at_head;
+      merged_obj = new_item;
     }
     return merged_obj;
   }
@@ -913,6 +954,7 @@ inline bool category(UnpackCategory call, void* inventory) {
 #include "../../../src/plugin/crafting/ingredient_unpack.cpp"
 #include "../../../src/plugin/crafting/grinding.cpp"
 #include "../../../src/plugin/crafting/tobacco.cpp"
+#include "../../../src/plugin/crafting/dndr_alchemy.cpp"
 #define InputSlot HostForgeInputSlot
 #include "../../../src/plugin/crafting/dndr_forge.cpp"
 #undef InputSlot
@@ -945,8 +987,14 @@ bool amount_replace(void*, std::uint32_t, const void*, const void*, std::size_t)
   return false;
 }
 void __fastcall observe_end(void*, void*, void*, int) {}
-Capture capture(const Context&, const GrindPreviewLease*, ubc::BowMenuTrace*,
+void* __cdecl execute_original_amount(void*) { return nullptr; }
+Capture capture(const Context& c, const GrindPreviewLease*, ubc::BowMenuTrace*,
                 const PreparedAlchemyRows*) noexcept {
+  if (unpack_host::host.use_real_edition_capture && edition_active) {
+    Capture out{};
+    capture_dndr(out, c, true);
+    return out;
+  }
   return {unpack_host::host.snapshot, unpack_host::host.hands, 0};
 }
 } // namespace ubc_native
@@ -955,8 +1003,10 @@ namespace unpack_host {
 struct Files {
   PE exe, zbug, core, crt, zpe, renderer;
   DatImage lhiver_dat, dndr_dat;
+  std::optional<DatImage> edition_dat;
   Files(const char* exe_p, const char* lhiver_mod_p, const char* zbug_p, const char* core_p,
-        const char* crt_p, const char* zpe_p, const char* renderer_p, const char* dndr_dat_p)
+        const char* crt_p, const char* zpe_p, const char* renderer_p, const char* dndr_dat_p,
+        const char* edition_mod_p = nullptr)
       : exe(exe_p, ubc::station_abi::executable_sha256),
         zbug(zbug_p, ubc::zbug_end_compat::zbug_file_sha256),
         core(core_p, ubc::zbug_end_compat::union_file_sha256), crt(crt_p, xdep::crt_sha256),
@@ -965,7 +1015,12 @@ struct Files {
                                       ubc::lhiver::symbol_count, ubc::lhiver::code_length)),
         dndr_dat(DatImage::from_file(dndr_dat_p, ubc::dndr::dat_digest,
                                      ubc::dndr::layout_profile.symbol_count,
-                                     ubc::dndr::layout_profile.code_length)) {}
+                                     ubc::dndr::layout_profile.code_length)) {
+    if (edition_mod_p)
+      edition_dat.emplace(DatImage::from_vdf(edition_mod_p, ubc::edition::dat_digest,
+                                             ubc::edition::layout_profile.symbol_count,
+                                             ubc::edition::layout_profile.code_length));
+  }
 };
 
 enum class ModState { absent, verified, unknown_hash, unknown_size };
@@ -1014,6 +1069,7 @@ struct WorldFixture {
   Image image;
   const DatImage* dat = nullptr;
   bool dndr = true;
+  bool edition = false;
 
   static std::uint32_t node_addr(std::size_t i) noexcept {
     return 0x01100000u + static_cast<std::uint32_t>(i) * 16u;
@@ -1023,8 +1079,9 @@ struct WorldFixture {
   }
 
   WorldFixture(const Files& files, bool is_dndr, const ModuleConfig& cfg, bool dialog_station,
-               ubc::crafting_catalog::Station station_kind)
-      : dat(is_dndr ? &files.dndr_dat : &files.lhiver_dat), dndr(is_dndr) {
+               ubc::crafting_catalog::Station station_kind, bool is_edition = false)
+      : dat(is_edition ? &*files.edition_dat : (is_dndr ? &files.dndr_dat : &files.lhiver_dat)),
+        dndr(is_dndr), edition(is_edition) {
     // 1. Map the complete Gothic2.exe image as one contiguous block.
     files.exe.load(image, 0x400000);
 
@@ -1198,13 +1255,25 @@ struct WorldFixture {
     put_zstring(extra_slot, 0x01032200, "ZS_SWORD");
 
     // Bind parser HERO & PRODUCTION_CONTEXT symbols + dialog manager when in dialog station.
-    const auto hero_sym = is_dndr ? ubc::dndr::hero : ubc::lhiver::hero_symbol;
-    const auto prod_sym = is_dndr ? ubc::dndr::production : ubc::lhiver::production_symbol;
+    const auto hero_sym = is_edition ? ubc::edition::hero
+                          : is_dndr  ? ubc::dndr::hero
+                                     : ubc::lhiver::hero_symbol;
+    const auto prod_sym = is_edition ? ubc::edition::production
+                          : is_dndr  ? ubc::dndr::production
+                                     : ubc::lhiver::production_symbol;
     image.put(DatImage::symbol_addr(hero_sym) + 0x1c, hero);
     if (dialog_station) {
-      const bool at_anvil = station_kind == ubc::crafting_catalog::Station::anvil;
-      const bool at_grind = station_kind == ubc::crafting_catalog::Station::grind;
-      image.put(DatImage::symbol_addr(prod_sym) + 0x18, at_grind ? 11u : (at_anvil ? 1u : 4u));
+      namespace cat = ubc::crafting_catalog;
+      const bool at_anvil = station_kind == cat::Station::anvil;
+      const bool at_grind = station_kind == cat::Station::grind;
+      const std::uint32_t prod_value = station_kind == cat::Station::cauldron  ? 19u
+                                       : station_kind == cat::Station::saw     ? 17u
+                                       : station_kind == cat::Station::stove   ? 14u
+                                       : station_kind == cat::Station::leather ? 12u
+                                       : at_grind                              ? 11u
+                                       : at_anvil                              ? 1u
+                                                                               : 4u;
+      image.put(DatImage::symbol_addr(prod_sym) + 0x18, prod_value);
       image.put(mob + 0x1f4, 1);
       image.put(mob + 0x1f8, 1);
       image.put(mob + 0x1fc, 1);
@@ -1222,6 +1291,26 @@ struct WorldFixture {
         image.put(DatImage::symbol_addr(ubc::grind_recipe::talent_symbol) + 0x18, 1u);
         image.put(DatImage::symbol_addr(10502u) + 0x18, 1u); // FIRSTVALUESHARP != 0
         image.put(DatImage::symbol_addr(ubc::grind_recipe::skill_symbol) + 0x18, 0u);
+      } else if (station_kind == cat::Station::saw) {
+        put_zstring(mob + 0x1e0, 0x01041000, "WOODSAW");
+        put_zstring(mob + 0x1b8, 0x01041100, "BAUMSAEGE");
+        put_zstring(mob + 0x1a4, 0x01041200, "ITMI_SAW");
+        put_zstring(mob + 0x1cc, 0x01041300, "");
+      } else if (station_kind == cat::Station::stove) {
+        put_zstring(mob + 0x1e0, 0x01041000, "FRYINGMEAT");
+        put_zstring(mob + 0x1b8, 0x01041100, "STOVE");
+        put_zstring(mob + 0x1a4, 0x01041200, "");
+        put_zstring(mob + 0x1cc, 0x01041300, "B_USESTOVE");
+      } else if (station_kind == cat::Station::leather) {
+        put_zstring(mob + 0x1e0, 0x01041000, "LEATHERWORK");
+        put_zstring(mob + 0x1b8, 0x01041100, "LEATHERWORK");
+        put_zstring(mob + 0x1a4, 0x01041200, "");
+        put_zstring(mob + 0x1cc, 0x01041300, "B_USELWBENCH");
+      } else if (station_kind == cat::Station::cauldron) {
+        put_zstring(mob + 0x1e0, 0x01041000, "COOKING");
+        put_zstring(mob + 0x1b8, 0x01041100, "CAULDRON");
+        put_zstring(mob + 0x1a4, 0x01041200, "ITMI_SCOOP");
+        put_zstring(mob + 0x1cc, 0x01041300, "");
       } else if (at_anvil) {
         put_zstring(mob + 0x1e0, 0x01041000, "SMITHWEAPON");
         put_zstring(mob + 0x1b8, 0x01041100, "BSANVIL");
@@ -1331,6 +1420,8 @@ struct WorldFixture {
     host.next_pack_addr = 0x01600000;
     host.next_unpack_node = 0x01180000;
     host.next_unpack_item = 0x01280000;
+    host.insert_at_head = true;
+    host.use_real_edition_capture = edition;
     host.category_calls = 0;
     host.balance_fault = BalanceFault::none;
     host.on_copy = nullptr;
@@ -1343,6 +1434,7 @@ struct WorldFixture {
     ubc_native::station_depth = ubc_native::collection_depth = ubc_native::resolved_read_depth = 0;
     ubc_native::cool_destroy_depth = 0;
     ubc_native::dndr_active = dndr;
+    ubc_native::edition_active = edition;
     ubc_native::execution_enabled = true;
     ubc_native::disabled = false;
     ubc_native::frame = 100;
@@ -2540,17 +2632,214 @@ void test_tobacco_module_checks_unknown(const Files& files) {
     CHECK(!checks.ok(), "tobacco_module_checks rejects non-executable target");
   }
 }
+
+void test_edition_packed_and_mixed(const Files& files) {
+  if (!files.edition_dat)
+    return;
+  namespace cat = ubc::crafting_catalog;
+  using Result = ubc::InventoryPreparation;
+  const ModuleConfig edition_cfg{ModState::verified, ModState::verified, ModState::verified, true,
+                                 true};
+  const auto find_row = [](const ubc::CraftingSnapshot& s,
+                           cat::RecipeId id) -> const ubc::CraftingState* {
+    for (const auto& row : s.recipes)
+      if (row.evaluated && row.id == id)
+        return &row;
+    return nullptr;
+  };
+  const auto set_talent_array = [](WorldFixture& wf, std::uint32_t sym, std::uint32_t element,
+                                   std::uint32_t value) {
+    constexpr std::uint32_t array_addr = 0x01450000u;
+    if (!wf.image.at(array_addr, 68))
+      wf.image.block(array_addr, 68);
+    wf.image.put(DatImage::symbol_addr(sym) + 0x18, array_addr);
+    wf.image.put(array_addr + element * 4u, value);
+  };
+
+  // 1. Edition Alchemy (purely packed after fresh load, AND mixed):
+  //    Mana essence (0x20004), Green Novice (0x2400c with ITPL_TEMP_HERB), Honey tobacco (0x2b001).
+  for (const bool mixed : {false, true}) {
+    WorldFixture wf(files, false, edition_cfg, true, cat::Station::alchemy, true);
+    set_talent_array(wf, 1445u, 3u, 1u);                   // Mana essence learned
+    wf.image.put(DatImage::symbol_addr(3411u) + 0x18, 1u); // Green Novice learned
+    wf.set_hand_item(0x01300000u, static_cast<std::int32_t>(ubc::edition::flask), true);
+    if (mixed) {
+      wf.set_inventory({{8571, 2, 32, ubc::mixed_hotsteel::item_multi | 32u},
+                        {8434, 1, 1, ubc::mixed_hotsteel::item_multi | 1u},
+                        {8599, 1, 32, ubc::mixed_hotsteel::item_multi | 0x1000u | 32u}},
+                       "ITPL_MANA_HERB_01:10,ITMI_FLASK:4,ITPL_SWAMPHERB:4,ITPL_TEMP_HERB:1,"
+                       "ITMI_APFELTABAK:6,ITFO_HONEY:5,ITPO_MANA_01:2,ITMI_HONIGTABAK:1,RING:1E");
+    } else {
+      wf.set_inventory({},
+                       "ITPL_MANA_HERB_01:12,ITMI_FLASK:5,ITPL_SWAMPHERB:4,ITPL_TEMP_HERB:2,"
+                       "ITMI_APFELTABAK:6,ITFO_HONEY:5,ITPO_MANA_01:2,ITMI_HONIGTABAK:1,RING:1E");
+    }
+    wf.activate();
+    const auto c = ubc_native::context();
+    CHECK(c.valid && c.kind == cat::Station::alchemy, "Edition alchemy context valid");
+    const auto before = ubc_native::capture(c);
+    CHECK(!ubc::edition_has_offer(before.snapshot),
+          "Edition alchemy has no verified offer before unpacking packed/mixed items");
+    const auto res = ubc_native::prepare_ingredient_inventory(c, before.snapshot);
+    CHECK(res == Result::prepared && !host.calls.empty() && wf.current_pack() == "RING:1E",
+          "Edition alchemy unpacks all packed and mixed ingredients and outputs");
+    const auto after = ubc_native::capture(c);
+    CHECK(ubc::edition_has_offer(after.snapshot),
+          "Edition alchemy exposes verified offer after unpacking");
+    const auto* mana = find_row(after.snapshot, 0x20004);
+    const auto* novice = find_row(after.snapshot, 0x2400c);
+    const auto* honey = find_row(after.snapshot, 0x2b001);
+    CHECK(mana && mana->material_verified && mana->maximum == 6,
+          "Edition Mana essence reaches full maximum 6 after unpacking");
+    CHECK(novice && novice->material_verified && novice->maximum == 2,
+          "Edition Green Novice with ITPL_TEMP_HERB reaches maximum 2 after unpacking");
+    CHECK(honey && honey->material_verified && honey->maximum == 5,
+          "Edition Honey tobacco reaches maximum 5 after unpacking");
+    ubc::CraftingSession menu;
+    CHECK(menu.open(after.snapshot, 0x20004) && menu.maximum() == 6,
+          "Edition alchemy quantity menu opens with maximum 6");
+  }
+
+  // 2. Edition Workshops (Saw, Stove, Leather, Cauldron): both purely packed and mixed.
+  struct WorkCase {
+    cat::Station station;
+    cat::RecipeId id;
+    std::int32_t input_sym;
+    std::uint32_t input_cat;
+    const char* packed_only;
+    std::vector<WorldFixture::ListedItem> mixed_listed;
+    const char* mixed_packed;
+    std::uint32_t expected_max;
+    std::int32_t hand_sym;
+    int right_tmp_level;
+    std::uint32_t knowledge_sym;
+  };
+  const std::vector<WorkCase> cases{
+      {cat::Station::saw,
+       0x21001,
+       8439,
+       1,
+       "ITMI_WOODBAR_BIG:4,ITMI_WOODBAR:2,RING:1E",
+       {{8439, 1, 1, ubc::mixed_hotsteel::item_multi | 1u}},
+       "ITMI_WOODBAR_BIG:3,ITMI_WOODBAR:2,RING:1E",
+       4,
+       8442,
+       0,
+       0},
+      {cat::Station::stove,
+       0x21002,
+       8010,
+       32,
+       "ITFOMUTTONRAW:5,ITFOMUTTON:2,RING:1E",
+       {{8010, 2, 32, ubc::mixed_hotsteel::item_multi | 32u}},
+       "ITFOMUTTONRAW:3,ITFOMUTTON:2,RING:1E",
+       5,
+       -1,
+       0,
+       0},
+      {cat::Station::leather,
+       0x21100,
+       7764,
+       1,
+       "ITAT_SHEEPFUR:6,ITMI_LEATHER:3,RING:1E",
+       {{7764, 2, 1, ubc::mixed_hotsteel::item_multi | 1u}},
+       "ITAT_SHEEPFUR:4,ITMI_LEATHER:3,RING:1E",
+       6,
+       8469,
+       1,
+       ubc::edition::leather_talent},
+      {cat::Station::cauldron,
+       0x21003,
+       8589,
+       32,
+       "ITPL_MUSHROOM_01:15,ITAT_MEATBUGFLESH:9,ITFO_WATER:3,ITFO_MEATBUGRAGOUT:1,RING:1E",
+       {{8589, 5, 32, ubc::mixed_hotsteel::item_multi | 32u},
+        {8037, 1, 32, ubc::mixed_hotsteel::item_multi | 32u}},
+       "ITPL_MUSHROOM_01:10,ITAT_MEATBUGFLESH:9,ITFO_WATER:2,ITFO_MEATBUGRAGOUT:1,RING:1E",
+       3,
+       8440,
+       0,
+       ubc::edition::ragout_knowledge},
+  };
+  for (const auto& wc : cases) {
+    for (const bool mixed : {false, true}) {
+      WorldFixture wf(files, false, edition_cfg, true, wc.station, true);
+      if (wc.knowledge_sym)
+        wf.image.put(DatImage::symbol_addr(wc.knowledge_sym) + 0x18, 1u);
+      if (wc.hand_sym >= 0) {
+        wf.set_hand_item(0x01300000u, wc.hand_sym, true);
+        if (wc.right_tmp_level)
+          wf.image.put(WorldFixture::right_slot + 0x18,
+                       static_cast<std::uint32_t>(wc.right_tmp_level));
+      }
+      if (mixed)
+        wf.set_inventory(wc.mixed_listed, wc.mixed_packed);
+      else
+        wf.set_inventory({}, wc.packed_only);
+      wf.activate();
+      const auto c = ubc_native::context();
+      CHECK(c.valid && c.kind == wc.station, "Edition workshop context valid");
+      const auto before = ubc_native::capture(c);
+      if (mixed)
+        CHECK(!ubc::edition_has_offer(before.snapshot),
+              "Edition workshop rejects mixed stock before unpack");
+      const auto res = ubc_native::prepare_ingredient_inventory(c, before.snapshot);
+      CHECK(res == Result::prepared && !host.calls.empty() && wf.current_pack() == "RING:1E",
+            "Edition workshop unpacks packed/mixed materials");
+      const auto after = ubc_native::capture(c);
+      const auto* row = find_row(after.snapshot, wc.id);
+      CHECK(ubc::edition_has_offer(after.snapshot) && row && row->material_verified &&
+                row->maximum == wc.expected_max,
+            "Edition workshop offers exact maximum after unpack");
+      ubc::CraftingSession menu;
+      CHECK(menu.open(after.snapshot, wc.id) && menu.maximum() == wc.expected_max,
+            "Edition workshop quantity menu opens with exact maximum");
+    }
+  }
+
+  // 3. Failed unpack fallback -> Result::original, zero engine calls, original dialog retained.
+  {
+    WorldFixture wf(files, false, edition_cfg, true, cat::Station::alchemy, true);
+    set_talent_array(wf, 1445u, 3u, 1u);
+    wf.set_hand_item(0x01300000u, static_cast<std::int32_t>(ubc::edition::flask), true);
+    wf.set_inventory({}, "ITPL_MANA_HERB_01:12,ITMI_FLASK:5");
+    wf.image.patch_call(0x70f860 + 0x2c, 0x01900000u); // non-executable target rejects preflight
+    wf.activate();
+    const auto c = ubc_native::context();
+    const auto before = ubc_native::capture(c);
+    const auto res = ubc_native::prepare_ingredient_inventory(c, before.snapshot);
+    CHECK(res == Result::original && host.calls.empty() && !ubc::edition_has_offer(before.snapshot),
+          "Edition alchemy failed unpack falls back cleanly to original dialog");
+  }
+  for (const bool mixed : {true, false}) {
+    WorldFixture wf(files, false, edition_cfg, true, cat::Station::saw, true);
+    wf.set_hand_item(0x01300000u, 8442, true);
+    if (mixed)
+      wf.set_inventory({{8439, 1, 1, ubc::mixed_hotsteel::item_multi | 1u}}, "ITMI_WOODBAR_BIG:3");
+    else
+      wf.set_inventory({}, "ITMI_WOODBAR_BIG:4");
+    wf.image.patch_call(0x70f860 + 0x2c, 0x01900000u);
+    wf.activate();
+    const auto c = ubc_native::context();
+    const auto before = ubc_native::capture(c);
+    const auto res = ubc_native::prepare_ingredient_inventory(c, before.snapshot);
+    CHECK(res == (mixed ? Result::original : Result::untouched) && host.calls.empty() &&
+              ubc::edition_has_offer(before.snapshot) == !mixed,
+          "Edition saw failed unpack falls back when mixed and preserves pure-packed offer");
+  }
+}
 } // namespace unpack_host
 
 int main(int argc, char** argv) {
-  if (argc != 10 || std::strcmp(argv[1], "--local-files") != 0) {
+  if ((argc != 10 && argc != 11) || std::strcmp(argv[1], "--local-files") != 0) {
     std::fprintf(stderr,
-                 "Usage: %s --local-files EXE LHIVER_MOD ZBUG SHW32 CRT ZPE RENDERER DNDR_DAT\n",
+                 "Usage: %s --local-files EXE LHIVER_MOD ZBUG SHW32 CRT ZPE RENDERER DNDR_DAT "
+                 "[EDITION_MOD]\n",
                  argv[0]);
     return 2;
   }
   const unpack_host::Files files(argv[2], argv[3], argv[4], argv[5], argv[6], argv[7], argv[8],
-                                 argv[9]);
+                                 argv[9], argc == 11 ? argv[10] : nullptr);
   unpack_host::test_dndr_anvil_dialog_target(files);
   unpack_host::test_befund_a_and_matrix(files);
   unpack_host::test_idle_module_poll(files);
@@ -2558,6 +2847,7 @@ int main(int argc, char** argv) {
   unpack_host::test_grind_unpack_unknown_and_lock(files);
   unpack_host::test_dndr_forge_profile_issue_unknown(files);
   unpack_host::test_tobacco_module_checks_unknown(files);
+  unpack_host::test_edition_packed_and_mixed(files);
   std::printf("IngredientUnpackHost: %u checks, %u failures\n", unpack_host::checks,
               unpack_host::failures);
   return unpack_host::failures ? 1 : 0;

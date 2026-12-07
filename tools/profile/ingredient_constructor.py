@@ -45,9 +45,22 @@ def constructor(dat, item):
                 return None
             source = instructions[pos - 2]
             if field.name in ("C_ITEM.MAINFLAG", "C_ITEM.FLAGS"):
-                if source.opcode != 65 or not dat.symbols[source.operand].const:
+                if source.opcode == 65 and dat.symbols[source.operand].const:
+                    (value,) = dat.symbols[source.operand].content
+                elif (
+                    field.name == "C_ITEM.FLAGS"
+                    and source.opcode == 5
+                    and pos >= 4
+                    and instructions[pos - 3].opcode == 65
+                    and instructions[pos - 4].opcode == 65
+                    and dat.symbols[instructions[pos - 3].operand].const
+                    and dat.symbols[instructions[pos - 4].operand].const
+                ):
+                    (left,) = dat.symbols[instructions[pos - 4].operand].content
+                    (right,) = dat.symbols[instructions[pos - 3].operand].content
+                    value = left | right
+                else:
                     return None
-                (value,) = dat.symbols[source.operand].content
                 if field.name == "C_ITEM.MAINFLAG":
                     category = value
                 else:
@@ -78,9 +91,9 @@ def constructor(dat, item):
             digest.update(text)
         else:
             return None
-    if category not in (1, 8, 32, 128) or flags != 0x200000 or not visual:
+    if category not in (1, 8, 32, 128) or (flags & ~0x1000) != 0x200000 or not visual:
         return None
-    return len(body), category, digest.hexdigest()
+    return len(body), category, flags, digest.hexdigest()
 
 
 def main():
@@ -92,9 +105,10 @@ def main():
     for item in sorted((dat[name] for name in set(args.names)), key=lambda s: s.index):
         proof = constructor(dat, item)
         if proof:
-            length, category, digest = proof
+            length, category, flags, digest = proof
+            extra = "" if flags == 0x200000 else f", 0x{flags:x}u"
             print(
-                f'{{{item.index}, {length}, {category}, lhiver::digest_literal("{digest}")}}, // {item.name}'
+                f'{{{item.index}, {length}, {category}, lhiver::digest_literal("{digest}"){extra}}}, // {item.name}'
             )
 
 

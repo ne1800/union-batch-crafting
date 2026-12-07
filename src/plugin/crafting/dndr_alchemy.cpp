@@ -198,10 +198,6 @@ static void capture_work(Capture& captured, const Context& c, bool boundary,
     if (d.station != c.kind || d.targets[0].symbol != targets[first].symbol ||
         !ubc::crafting_detail::bound_hands(d, hands.before))
       continue;
-    auto& row = captured.snapshot.recipes[i];
-    row = ubc::make_crafting_state(d.id);
-    row.generation = generation;
-    row.evaluated = row.knowledge_read_valid = row.known = true;
     if (c.kind == cat::Station::stove &&
         !e::fire_props_separate(stock, workspace, hands.before.hands.left.symbol,
                                 hands.before.hands.right.symbol, hands.before.hands.left.object,
@@ -223,6 +219,10 @@ static void capture_work(Capture& captured, const Context& c, bool boundary,
         if (rt::detail::u32(hands.records[slot].fields.data() + 0x30) == object)
           return;
     }
+    auto& row = captured.snapshot.recipes[i];
+    row = ubc::make_crafting_state(d.id);
+    row.generation = generation;
+    row.evaluated = row.knowledge_read_valid = row.known = true;
     if (!e::project_work_stock(row, d, targets, stock))
       return;
     row.contract = row.material_verified = row.material_known = row.hand_known = true;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../helpers/parser_image.hpp"
+#include "ubc/stations/alchemy/dndr_alchemy.hpp"
 #include "ubc/stations/ingredient_constructor.hpp"
 #include "ubc/stations/ingredient_unpack.hpp"
 #include "ubc/stations/ingredient_targets.hpp"
@@ -299,6 +300,36 @@ void ingredient_constructor_changes() {
                                             name);
   };
   CHECK(verify("MATERIAL") == live.symbol_address(symbol));
+  // ITEM_MISSION | ITEM_MULTI (op 5) constructor as used by Edition ITPL_TEMP_HERB.
+  {
+    test::Script mission_model;
+    mission_model.data("C_ITEM", 4, 0);
+    mission_model.data("CATEGORY", 2, 1, 1, {}, 32);
+    mission_model.data("MISSION", 2, 1, 1, {}, 0x1000u);
+    mission_model.data("MULTI", 2, 1, 1, {}, 0x200000u);
+    mission_model.data("C_ITEM.MAINFLAG", 2, 4, 1, "C_ITEM", 0, 0x154);
+    mission_model.data("C_ITEM.FLAGS", 2, 4, 1, "C_ITEM", 0, 0x158);
+    test::Assembler minit;
+    minit.push_var("CATEGORY").push_var("C_ITEM.MAINFLAG").op(9);
+    minit.push_var("MISSION").push_var("MULTI").op(5).push_var("C_ITEM.FLAGS").op(9).op(60);
+    mission_model.function("TEMP_HERB", minit, 7, 1, 0, "C_ITEM");
+    auto mlive = test::build(mission_model);
+    const auto mcode = mlive.code_address("TEMP_HERB");
+    const auto msize = mlive.length.at("TEMP_HERB");
+    const auto msym = mlive.index.at("TEMP_HERB");
+    auto mprofile = ubc::lhiver::profile;
+    mprofile.parser_address = mlive.image.header;
+    mprofile.symbol_count = mlive.count;
+    mprofile.code_length = mlive.code_length;
+    ubc::Sha256 mhash;
+    mhash.update(mlive.image.bytes.data() + mcode, msize);
+    mhash.update_words(std::array{2u, 1u, 1u, 32u, 2u, 4u, 1u, 0x154u});
+    mhash.update_words(std::array{2u, 1u, 1u, 0x1000u, 2u, 1u, 1u, 0x200000u, 2u, 4u, 1u, 0x158u});
+    const ingredient::Constructor herb{static_cast<int>(msym), msize, 32, mhash.finish(),
+                                       0x201000u};
+    CHECK(ingredient::verified_constructor(mlive.memory(), mprofile, herb, mlive.index.at("C_ITEM"),
+                                           "TEMP_HERB") == mlive.symbol_address(msym));
+  }
   CHECK(!verify("OTHER"));
   const auto empty = live.image.get(live.symbol_address(live.index.at("EMPTY")) + 0x18);
   const auto allocation = live.image.get(empty + 8);
@@ -369,6 +400,253 @@ void ingredient_visits() {
   };
   exercise(cat::recipes);
   exercise(cat::dndr_recipes);
+  exercise(cat::edition_recipes);
+  // Every Edition ingredient, output and non-generated tool has a constructor entry.
+  for (const auto& recipe : cat::edition_recipes) {
+    auto& row = snapshot.recipes.front();
+    row = ubc::make_crafting_state(recipe.id);
+    snapshot.key.kind = recipe.station;
+    snapshot.key.generation = row.generation = 1;
+    row.evaluated = row.knowledge_read_valid = row.known = true;
+    const auto all_targets = ingredients(snapshot, true);
+    CHECK(all_targets.count > 0);
+    for (std::size_t n = 0; n < all_targets.count; ++n) {
+      const auto sym = all_targets.items[n].symbol;
+      const auto* ctor = constructor(Campaign::edition, sym);
+      CHECK(ctor != nullptr && !cat::hand_amounts(recipe, sym).generated);
+    }
+    for (const auto& t : recipe.targets)
+      if (cat::hand_amounts(recipe, t.symbol).generated)
+        CHECK(!unpack_target(recipe, t.symbol, true));
+  }
+  // Purely packed and mixed Edition unpacking: empty list, head/middle/tail insertion,
+  // multi-item packed+mixed visit, preflight fallback, post-call fault locking, and
+  // unchanged Marcello/DNdR pure-pack handling.
+  {
+    const auto make_new_item = [&](Fixture& fx, std::uint32_t node_a, std::uint32_t obj_a,
+                                   std::int32_t sym, std::int32_t amt, std::uint32_t cat_v,
+                                   std::uint32_t flags_v, std::uint32_t next_a) {
+      fx.image.block(node_a, 12);
+      fx.image.put(node_a + 4, obj_a);
+      fx.image.put(node_a + 8, next_a);
+      fx.image.block(obj_a, 0x334);
+      fx.image.put(obj_a, ubc::hand_detail::item_vtable);
+      fx.image.put(obj_a + 0x154, cat_v);
+      fx.image.put(obj_a + 0x158, flags_v);
+      fx.image.put(obj_a + 0x32c, static_cast<std::uint32_t>(amt));
+      fx.image.put(obj_a + 0x330, static_cast<std::uint32_t>(sym));
+    };
+    const auto set_pack_str = [&](Fixture& fx, std::uint32_t buf, const std::string& text) {
+      if (text.empty()) {
+        fx.image.put(hero + 0x724, 0);
+        fx.image.put(hero + 0x728, 0);
+        fx.image.put(hero + 0x72c, 0);
+      } else {
+        fx.image.text(buf, text);
+        fx.image.put(hero + 0x724, buf);
+        fx.image.put(hero + 0x728, static_cast<std::uint32_t>(text.size()));
+        fx.image.put(hero + 0x72c, static_cast<std::uint32_t>(text.size() + 1));
+      }
+    };
+    // 1. Insert positions for a single purely packed item: empty, head, middle, tail.
+    enum class Pos { empty, head, middle, tail };
+    for (const auto pos : {Pos::empty, Pos::head, Pos::middle, Pos::tail}) {
+      Fixture fx;
+      auto v = std::make_unique<Visit>();
+      const std::array target{ubc::PackedInventoryTarget{"ITMI_WOODBAR_BIG", 8439}};
+      if (pos == Pos::empty)
+        fx.storage({}, "ITMI_WOODBAR_BIG:4,OTHER:2");
+      else
+        fx.storage({{100, 1}, {200, 3}}, "OTHER:2,ITMI_WOODBAR_BIG:4");
+      // Default scope (Marcello/DNdR) leaves purely packed untouched.
+      CHECK(v->prepare(
+                fx.image.memory(), hero, target, 1, [](auto&&...) { return 7u; },
+                [](auto) {
+                  CHECK(false);
+                  return 0u;
+                },
+                [] { return true; }) == Result::untouched);
+      v->leave();
+      unsigned calls = 0;
+      const auto res = v->prepare(
+          fx.image.memory(), hero, target, 1,
+          [](const auto& t, std::uint32_t c, std::uint32_t fl, const auto&) {
+            CHECK(t.symbol == 8439 && c == 0 && fl == 0);
+            return 7u;
+          },
+          [&](std::uint32_t name) {
+            CHECK(name == 7u);
+            ++calls;
+            constexpr std::uint32_t new_node = 0x520000u, new_obj = 0x620000u;
+            set_pack_str(fx, 0x820000u, "OTHER:2");
+            if (pos == Pos::empty) {
+              make_new_item(fx, new_node, new_obj, 8439, 4, 1, mix::item_multi | 1u, 0);
+              fx.image.put(hero + 0x718, new_node);
+            } else if (pos == Pos::head) {
+              make_new_item(fx, new_node, new_obj, 8439, 4, 1, mix::item_multi | 1u, node(0));
+              fx.image.put(hero + 0x718, new_node);
+            } else if (pos == Pos::middle) {
+              make_new_item(fx, new_node, new_obj, 8439, 4, 1, mix::item_multi | 1u, node(1));
+              fx.image.put(node(0) + 8, new_node);
+            } else {
+              make_new_item(fx, new_node, new_obj, 8439, 4, 1, mix::item_multi | 1u, 0);
+              fx.image.put(node(1) + 8, new_node);
+            }
+            return new_obj;
+          },
+          [] { return true; }, [](const auto&) {}, [](int, Issue) {}, Scope::packed_and_mixed);
+      CHECK(res == Result::prepared && calls == 1);
+      CHECK(v->prepare(
+                fx.image.memory(), hero, target, 1, [](auto&&...) { return 7u; },
+                [](auto) { return 0u; }, [] { return true; }, [](const auto&) {}, [](int, Issue) {},
+                Scope::packed_and_mixed) == Result::untouched);
+    }
+    // 2. Multi-item Edition visit: packed flask + mixed fire nettle + packed output potion,
+    //    then read_packed_inventory produces exact totals for quantity menu maximum = 6.
+    {
+      Fixture fx;
+      auto v = std::make_unique<Visit>();
+      const auto& mana = *cat::find(0x20004);
+      auto& row = snapshot.recipes.front();
+      row = ubc::make_crafting_state(mana.id);
+      snapshot.key.kind = mana.station;
+      snapshot.key.generation = row.generation = 1;
+      row.evaluated = row.knowledge_read_valid = row.known = true;
+      const auto targets = ingredients(snapshot, true);
+      CHECK(targets.count == 3);
+      // 2 listed + 10 packed fire nettles (mixed), 5 packed flasks (pure), 2 packed potions (pure).
+      fx.storage({{8571, 2}, {42, 4}}, "ITPL_MANA_HERB_01:10,ITMI_FLASK:5,ITPO_MANA_01:2,RING:1E");
+      fx.image.put(object(0) + 0x154, 32);
+      fx.image.put(object(0) + 0x158, mix::item_multi | 32u);
+      unsigned step = 0;
+      const auto res = v->prepare(
+          fx.image.memory(), hero, targets.items, targets.count,
+          [](const auto& t, std::uint32_t c, std::uint32_t fl, const auto&) {
+            const auto* ctor = constructor(Campaign::edition, t.symbol);
+            if (!ctor)
+              return 0u;
+            if (c && (c != ctor->category || (fl & ~c) != ctor->flags))
+              return 0u;
+            return static_cast<std::uint32_t>(t.symbol);
+          },
+          [&](std::uint32_t sym) {
+            ++step;
+            if (sym == 8571) {
+              // Mixed merge into existing object(0)
+              fx.image.put(object(0) + 0x32c, 12);
+              set_pack_str(fx, 0x830000u, "ITMI_FLASK:5,ITPO_MANA_01:2,RING:1E");
+              return object(0);
+            }
+            if (sym == 8434) {
+              // Pure packed flask inserted at head
+              make_new_item(fx, 0x521000u, 0x621000u, 8434, 5, 1, mix::item_multi | 1u, node(0));
+              fx.image.put(hero + 0x718, 0x521000u);
+              set_pack_str(fx, 0x831000u, "ITPO_MANA_01:2,RING:1E");
+              return 0x621000u;
+            }
+            if (sym == 8636) {
+              // Pure packed output potion inserted at tail (after node(1))
+              make_new_item(fx, 0x522000u, 0x622000u, 8636, 2, 128, mix::item_multi | 128u, 0);
+              fx.image.put(node(1) + 8, 0x522000u);
+              set_pack_str(fx, 0x832000u, "RING:1E");
+              return 0x622000u;
+            }
+            return 0u;
+          },
+          [] { return true; }, [](const auto&) {}, [](int, Issue) {}, Scope::packed_and_mixed);
+      CHECK(res == Result::prepared && step == 3);
+      ubc::PackedInventoryWorkspace ws{};
+      const auto after =
+          ubc::read_packed_inventory<3>(fx.image.memory(), hero, mana.targets.data, 3, true, ws);
+      CHECK(after.storage_totals_known && after.listed_nodes == 4 && after.listed[0] == 12 &&
+            after.packed[0] == 0 && after.listed[1] == 5 && after.packed[1] == 0 &&
+            after.listed[2] == 2 && after.packed[2] == 0);
+      // 12 fire nettles + 5 stored flasks (+ 1 hand flask = 6) => maximum 6.
+      CHECK(ubc::dndr::maximum(*mana.dndr_recipe, after.total.data(), false, 0,
+                               after.listed_nodes) == 6);
+    }
+    // 3. Preflight rejections on pure pack -> Result::original, 0 calls (original dialog fallback).
+    for (unsigned reject_case = 0; reject_case < 4; ++reject_case) {
+      Fixture fx;
+      auto v = std::make_unique<Visit>();
+      const std::array target{ubc::PackedInventoryTarget{"ITMI_FLASK", 8434}};
+      if (reject_case == 0)
+        fx.storage({{42, 1}}, "ITMI_FLASK:5E");
+      else if (reject_case == 1)
+        fx.storage({{42, 1}}, "ITMI_FLASK:2,ITMI_FLASK:3");
+      else
+        fx.storage({{42, 1}}, "ITMI_FLASK:5");
+      unsigned calls = 0;
+      const auto res = v->prepare(
+          fx.image.memory(), hero, target, 1, [&](auto&&...) { return reject_case == 2 ? 0u : 7u; },
+          [&](auto) {
+            ++calls;
+            return 0u;
+          },
+          [&] { return reject_case != 3; }, [](const auto&) {}, [](int, Issue) {},
+          Scope::packed_and_mixed);
+      CHECK(res == Result::original && calls == 0);
+    }
+    // 4. Post-call faults on pure pack -> Result::uncertain and visit stays locked until reload.
+    for (unsigned fault = 0; fault < 9; ++fault) {
+      Fixture fx;
+      auto v = std::make_unique<Visit>();
+      const std::array target{ubc::PackedInventoryTarget{"ITMI_FLASK", 8434}};
+      fx.storage({{42, 4}}, "ITMI_FLASK:5,OTHER:1");
+      fx.image.block(ubc::hand_detail::item_vtable, 4);
+      fx.image.put(ubc::hand_detail::item_vtable, ubc::hand_detail::item_class_method);
+      fx.image.block(ubc::hand_detail::item_class_method,
+                     ubc::hand_detail::item_class_bytes.size());
+      std::memcpy(fx.image.at(ubc::hand_detail::item_class_method,
+                              ubc::hand_detail::item_class_bytes.size()),
+                  ubc::hand_detail::item_class_bytes.data(),
+                  ubc::hand_detail::item_class_bytes.size());
+      fx.image.put(slot(1) + 0x30, 0x699000u);
+      fx.image.put(hero + 0x968, 0x699000u);
+      fx.image.block(0x699000u, 0x360);
+      fx.image.put(0x699000u, ubc::hand_detail::item_vtable);
+      fx.image.put(0x699000u + 0x154, 1);
+      fx.image.put(0x699000u + 0x158, mix::item_multi | 1u);
+      fx.image.put(0x699000u + 0x32c, 1);
+      fx.image.put(0x699000u + 0x330, 8434);
+      const auto res = v->prepare(
+          fx.image.memory(), hero, target, 1, [](auto&&...) { return 7u; },
+          [&](auto) -> std::uint32_t {
+            constexpr std::uint32_t n1 = 0x523000u, o1 = 0x623000u;
+            set_pack_str(fx, 0x833000u, fault == 7 ? "ITMI_FLASK:5,OTHER:1" : "OTHER:1");
+            if (fault == 0)
+              return 0u; // null return
+            if (fault == 1)
+              return 0x699000u; // alias to hand slot
+            const std::int32_t amt = fault == 2 ? 4 : 5;
+            const std::int32_t sym = fault == 3 ? 9999 : 8434;
+            const std::uint32_t fl =
+                fault == 4 ? (mix::item_multi | mix::item_active | 1u) : (mix::item_multi | 1u);
+            make_new_item(fx, n1, o1, sym, amt, 1, fl, node(0));
+            fx.image.put(hero + 0x718, n1);
+            if (fault == 5)
+              fx.image.put(object(0) + 0x32c, 9); // corrupted existing node
+            if (fault == 6) {
+              make_new_item(fx, 0x524000u, 0x624000u, 777, 1, 1, mix::item_multi | 1u, 0);
+              fx.image.put(node(0) + 8, 0x524000u); // extra trailing node
+            }
+            if (fault == 8)
+              fx.image.put(0x699000u + 0x32c, 2); // mutated hand item
+            return o1;
+          },
+          [] { return true; }, [](const auto&) {}, [](int, Issue) {}, Scope::packed_and_mixed);
+      CHECK(res == Result::uncertain);
+      v->leave();
+      CHECK(v->prepare(
+                fx.image.memory(), hero, target, 1, [](auto&&...) { return 7u; },
+                [](auto) {
+                  CHECK(false);
+                  return 0u;
+                },
+                [] { return true; }, [](const auto&) {}, [](int, Issue) {},
+                Scope::packed_and_mixed) == Result::uncertain);
+    }
+  }
   const std::array cold{ubc::PackedInventoryTarget{"ITMISWORDRAW", 16610}};
   const auto always_current = [] { return true; };
   const auto bind_cold = [](auto&&...) { return 7u; };
