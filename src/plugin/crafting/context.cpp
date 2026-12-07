@@ -520,8 +520,7 @@ bool dndr_item_modules(xdep::Modules& out) noexcept {
 }
 bool matches_station_profile(std::uint32_t mob, cat::Station kind) noexcept {
   if (edition_active && kind == cat::Station::stove) {
-    // A stove that takes raw meat on entry also spends meat during its animation.
-    // Its stored balance cannot be derived from the recipe's debit alone.
+    // Accept frying animations with no entry item and either of the Edition's fire conditions.
     return name_is(mob, 0x1e0, "FRYINGMEAT") && name_is(mob, 0x1a4, "") &&
            (name_is(mob, 0x1cc, "B_USESTOVE") || name_is(mob, 0x1cc, "B_USECAMPFIRE"));
   }
