@@ -8,6 +8,14 @@ Gothic II: Night of the Raven / Die Nacht des Raben, Windows x86, 2.6 fix, Union
 
 ### Development build · Entwicklungsstand
 
+Player DLL SHA-256 `842ebd334b76f5bb9b49c9fa7fba1724d20c6b1bde622ce9fec2ee022c2e6f3c` passed the learned and unlearned cauldron in German L’Hiver Edition 1.3. Selecting Max made three portions of meatbug ragout. Cancelling at two returned the ladle and preserved the full inventory. In German Night of the Raven 2.6, two healing essences used four healing plants, two meadow knotweeds and two water flasks.
+
+Mit der Spieler-DLL `842ebd334b76f5bb9b49c9fa7fba1724d20c6b1bde622ce9fec2ee022c2e6f3c` blieb der Kessel der deutschen L’Hiver Edition 1.3 vor dem Lesen von Snafs Rezept im Originaldialog. Danach ergab „Max“ drei Fleischwanzenragouts. Der Abbruch bei Menge zwei gab die Schöpfkelle zurück und erhielt das gesamte Inventar. In der deutschen Nacht des Raben 2.6 kosteten zwei Heilessenzen vier Heilpflanzen, zwei Feldknöteriche und zwei Laborwasserflaschen.
+
+Player DLL SHA-256 `f13759302bd7ccf603eee92003c6c578a4ed486720423bc89ebab91c3ce0d02a`. In German L’Hiver Edition 1.3, the harbour cauldron made one, two and the maximum of three portions of meatbug ragout. Each portion used five dark mushrooms, three pieces of meatbug meat and one water. The ladle returned after cooking. Cancelling preserved the full inventory. The alchemy table made two healing essences and two swampweed reefers.
+
+Am Hafenkessel der deutschen L’Hiver Edition 1.3 gelangen ein, zwei und die Höchstmenge von drei Fleischwanzenragouts. Jede Portion kostete fünf Dunkelpilze, drei Fleischwanzenstücke und ein Wasser. Nach dem Kochen kam die Schöpfkelle zurück. Beim Abbruch blieb das gesamte Inventar gleich. Am Alchemietisch gelangen zwei Heilessenzen und zwei Sumpfkrautstängel.
+
 Player DLL SHA-256 `69323cf926811e876c49b7e634e2d75e6dc3188a72e76099f41117880a996840` cooked one, two and seven pieces of meat at the German L’Hiver Edition 1.3 campfire. Cancelling preserved the inventory, and the original dialogue cooked one piece. In Marcello L’Hiver DE 2.0.4, two batches at the saw used two pieces of wood and two pieces of raw steel to make 60 bolts. The saw returned to the inventory.
 
 Mit dieser Spieler-DLL ließen sich am Lagerfeuer der deutschen L’Hiver Edition 1.3 ein, zwei und sieben Stück Fleisch braten. Beim Abbruch blieb das Inventar gleich. Im Originaldialog gelang ein Einzelauftrag. In Marcello L’Hiver DE 2.0.4 ergaben zwei Durchgänge an der Säge 60 Bolzen für zwei Holz und zwei Rohstahl. Die Säge kam ins Inventar zurück.
