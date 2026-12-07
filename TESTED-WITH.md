@@ -6,6 +6,21 @@ Gothic II: Night of the Raven / Die Nacht des Raben, Windows x86, 2.6 fix, Union
 
 ## Campaign compatibility · Kampagnenverträglichkeit
 
+**0.0.85** ran from the locally packaged Workshop VDF in Marcello L’Hiver DE 2.0.4 with zGamepad and zBugFixes, and in German Night of the Raven 2.6. In L’Hiver, the grindstone reused the idle preview in all 2,098 measured frames over 10.945 seconds. The first switch from the rough sword to the rough two-hander worked, and all 418 inventory totals stayed the same. The daytime orders below matched their ingredient and product balances. In Night of the Raven, the anvil used packed hot steel, and the forge, frying pan and stove added their output alongside the existing packed stock. Both hands were free after every order. Both games exited normally without saving.
+
+**0.0.85** lief aus der lokal gepackten Workshop-VDF in Marcello L’Hiver DE 2.0.4 mit zGamepad und zBugFixes sowie in der deutschen Fassung von *Die Nacht des Raben* 2.6. In L’Hiver verwendete der Schleifstein die ruhende Vorschau über 10,945 Sekunden in allen 2.098 gemessenen Frames wieder. Der erste Wechsel vom groben Schwert zum groben Zweihänder gelang, alle 418 Inventarsummen blieben gleich. Bei den Tagesaufträgen stimmten Verbrauch und Ausgabe. In der Nacht des Raben verwendete der Amboss gepackten glühenden Rohstahl. Esse, Pfanne und Herd legten die Ausgabe zum bereits gepackten Bestand. Nach jedem Auftrag waren beide Hände frei. Beide Spieltests endeten regulär ohne Speichern.
+
+| 0.0.85 order / Auftrag | Inventory before → after / Bestand vorher → nachher |
+| --- | --- |
+| L’Hiver · Upgrade two short bows / Zwei Kurzbögen verbessern | All three materials began packed / Alle drei Zutaten waren anfangs gepackt. Raw steel / Rohstahl 9 → 7, leather / Leder 4 → 2, short bows / Kurzbögen 11 → 9, upgraded / verbessert 0 → 2 |
+| L’Hiver · Swamp tobacco / Sumpftabak ×2 | Apple tobacco / Apfeltabak 6 → 4, flasks / Laborwasserflaschen 27 → 25, swampweed / Sumpfkraut 116 → 116, swamp tobacco / Sumpftabak 2 → 4 |
+| L’Hiver · Healing extract / Extrakt der Heilung ×2 | Healing herb / Heilkraut 303 → 301, knotweed / Feldknöterich 131 → 129, flasks / Laborwasserflaschen 25 → 23, extracts / Extrakte 17 → 19 |
+| L’Hiver · Enriched spirit potion / Angereicherter Geisttrank ×1 | Stings / Stacheln 135 → 133, mana extract / Manaextrakt 46 → 45, healing essence / Heilessenz 64 → 63, pepper / Pfeffer 1 → 0, flasks / Laborwasserflaschen 26 → 25, enriched potion / angereicherter Trank 0 → 1 |
+| L’Hiver · Heat steel, form and cool two blades / Stahl erhitzen, zwei Klingen formen und kühlen | Raw steel / Rohstahl 10 → 8, hot steel / glühender Rohstahl 1 → 3 → 1, hot blades / glühende Klingen 0 → 2 → 0, cooled blades / abgekühlte Klingen 6 → 8 |
+| Night of the Raven · Anvil / DNdR · Amboss ×2 | Hot steel / glühender Rohstahl 10 packed / gepackt → 8 listed / gelistet, swords / Schwerter 0 → 2 |
+| Night of the Raven · Forge / DNdR · Esse ×2 | Raw steel / Rohstahl 10 → 8, hot steel / glühender Rohstahl 10 → 12 (10 stayed packed / 10 blieben gepackt) |
+| Night of the Raven · Frying pan and stove, ×2 each / DNdR · Pfanne und Herd, je ×2 | Raw meat / rohes Fleisch 10 → 8, cooked meat / gebratenes Fleisch 1 → 3 (1 stayed packed / 1 blieb gepackt) |
+
 **0.0.84** ran from the Workshop archive with zGamepad in Marcello L’Hiver DE 2.0.4 (with zBugFixes) and German Night of the Raven 2.6. At the Khorinis harbour alchemy table during daytime with eleven nearby NPCs, all five openings stayed usable for over 60 seconds each (60.691–60.735 s) with 16 confirmed selection changes per opening, zero full refreshes and zero unintended fallbacks to the original dialogue. Cancelling a quantity of two with Esc in opening 3 preserved all 436 inventory totals, both hands and packed entries. Openings 1–4 each exited cleanly via the focused original dialogue row “ENDE” with unchanged full inventories. Opening 5 completed two healing extracts matching the preview.
 
 A follow-up daytime check on the same released 0.0.84 Workshop archive covered three busy non-alchemy stations in Khorinis between 10:00 and 14:00 (Harad’s forge with 15 nearby NPCs, the lower-quarter saw with 10 NPCs, and Carl’s grindstone with 8 NPCs). Across all three openings of roughly 60 seconds per station (60.611–60.715 s, 16 selection changes each), every station stayed usable with zero unintended fallbacks to the original dialogue. Cancelling a quantity of two with Esc preserved all 436 inventory totals at every station, every deliberate exit used the verified “ENDE” row, and every ×1 order matched the full free-hero balance. At the grindstone, nearby NPC activity still triggered 20–35 preview cache misses per minute (~28 ms per recomputation), without dropping out of the menu. Reloading slot 18 in the same process then completed another forge ×1 order cleanly.
@@ -107,6 +122,7 @@ Der längste Frame der neun gemessenen Menübesuche dauerte einschließlich Vorb
 
 | File / Datei | SHA-256 |
 | --- | --- |
+| Player DLL / Spieler-DLL (0.0.85) | `b714621fc277f99b33d2eec5cab95bdb3c1fc88e17a9a38d916884115bf0076c` |
 | Player DLL / Spieler-DLL (0.0.84) | `c58959da4cb33663f9e6a30d5bbb811b9fe62d2c9ed2fb92008c919a464a3d28` |
 | Player DLL / Spieler-DLL (0.0.83) | `d728ca88d7412fc9810d6f794626145812b38e64872454e6606d1789816b5ca9` |
 | Player DLL / Spieler-DLL (0.0.82) | `7fad780dc57667aca5f307eadbbf6e96f673d6162ddd2dbc25db22f8e2958710` |
