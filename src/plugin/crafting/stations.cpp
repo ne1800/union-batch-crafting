@@ -276,6 +276,14 @@ cnav::Page cool_page(const Context& c) noexcept {
 ubc::CraftingPage page(const Context& c, ubc::BowMenuTrace* trace) noexcept {
   if (!c.valid)
     return {};
+  if (edition_active && c.kind != cat::Station::alchemy) {
+    const auto& owner = c.kind == cat::Station::saw     ? ubc::edition::saw_owner
+                        : c.kind == cat::Station::stove ? ubc::edition::fire_owner
+                                                        : ubc::edition::leather_owner;
+    return c.dialog.mode == 1 ? ubc::CraftingPage{ubc::CraftingPageKind::edition_work,
+                                                  static_cast<unsigned>(owner.instance)}
+                              : ubc::CraftingPage{};
+  }
   if (c.kind == cat::Station::stove)
     return c.dialog.mode == 1 ? ubc::crafting_stove_page() : ubc::CraftingPage{};
   if (edition_active) {
@@ -686,7 +694,7 @@ static Capture capture_catalogue(const Context& c, const GrindPreviewLease* shar
   if ((!result_guard.permits_next() && !active_extra_admission(c) && !active_spirit_admission(c)) ||
       adapter_failed())
     block_runtime();
-  if (c.kind == cat::Station::saw && !saw_on_message_available())
+  if (!edition_active && c.kind == cat::Station::saw && !saw_on_message_available())
     block_runtime();
   return captured;
 }

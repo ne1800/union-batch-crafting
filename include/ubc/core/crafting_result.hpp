@@ -131,13 +131,16 @@ struct CraftingResultSuccess {
 namespace crafting_result_detail {
 inline bool separate_ended_route(crafting_catalog::Route route) noexcept {
   using crafting_catalog::Route;
-  return route == Route::dndr || route == Route::tobacco || route == Route::alchemy_extra ||
-         route == Route::anvil || route == Route::ore || route == Route::spirit ||
-         route == Route::bow || route == Route::cool || route == Route::grind;
+  return route == Route::edition_work || route == Route::dndr || route == Route::tobacco ||
+         route == Route::alchemy_extra || route == Route::anvil || route == Route::ore ||
+         route == Route::spirit || route == Route::bow || route == Route::cool ||
+         route == Route::grind;
 }
 inline std::int32_t production(const crafting_catalog::Descriptor& d) noexcept {
   using crafting_catalog::Route;
   switch (d.route) {
+  case Route::edition_work:
+    return d.work ? static_cast<int>(d.work->station) : 0;
   case Route::dndr:
     return d.station == crafting_catalog::Station::anvil ? 1 : 4;
   case Route::base:
@@ -165,6 +168,8 @@ inline std::int32_t production(const crafting_catalog::Descriptor& d) noexcept {
 }
 inline bool canonical_ended(const crafting_catalog::Descriptor& d) noexcept {
   using crafting_catalog::Route;
+  if (d.work)
+    return crafting_catalog::find(d.id) == &d;
   if (d.completion != crafting_catalog::Completion::end_production)
     return false;
   switch (d.route) {
@@ -198,7 +203,7 @@ inline bool canonical_ended(const crafting_catalog::Descriptor& d) noexcept {
 class EndedGuard {
 public:
   bool begin(const crafting_catalog::Descriptor& d, recipe_catalog::View<RecipeResultItem> expected,
-             const CraftingResultBinding& binding) noexcept {
+             const CraftingResultBinding& binding, const StationRecipeHands& hands) noexcept {
     if (state_ == CraftingResultState::waiting || state_ == CraftingResultState::failed)
       return false;
     if (!canonical_ended(d) || !production(d) || !binding.generation ||
@@ -218,6 +223,8 @@ public:
     count_ = expected.count;
     binding_ = binding;
     production_ = production(d);
+    initial_hands_ = hands;
+    ready_allowed_ = d.work && d.completion == crafting_catalog::Completion::ready_same_station;
     last_frame_ = binding.start_frame;
     has_end_ = false;
     end_frame_ = 0;
@@ -250,6 +257,20 @@ public:
       return fail(CraftingResultIssue::context);
     if (v.production_known && v.production && v.production != production_)
       return fail(CraftingResultIssue::context);
+    // Frying and leatherworking can rebuild the original INFO list in place.
+    // Wait for that fresh list and verify the hand and inventory balance together.
+    if (ready_allowed_ && !has_end_ && v.identity_known && v.station_known &&
+        v.station == binding_.station && v.production_known && v.production == production_ &&
+        v.selection_known && v.selection_owner_verified && v.selection_open &&
+        v.selection_waiting && !v.selection_done && v.collection_known &&
+        v.collection > binding_.collection && v.hands_known && v.stock_known) {
+      if (!same_crafting_hands(initial_hands_, v.hands))
+        return fail(CraftingResultIssue::hands);
+      if (!matching_stock(v.items))
+        return fail(CraftingResultIssue::stock);
+      state_ = CraftingResultState::verified;
+      return state_;
+    }
     if (!v.identity_known || !v.station_known || !v.production_known ||
         (!has_end_ && !final_balance) || v.frame <= end_frame_ || v.station || v.production)
       return state_;
@@ -281,6 +302,8 @@ public:
   CraftingResultIssue issue() const noexcept { return issue_; }
 
 private:
+  StationRecipeHands initial_hands_{};
+  bool ready_allowed_ = false;
   bool matching_stock(recipe_catalog::View<RecipeResultItem> items) const noexcept {
     if (!items.data || items.count != count_)
       return false;
@@ -467,7 +490,7 @@ private:
       started =
           station_.begin(*d->station_descriptor, material, {rows.data(), d->targets.count}, b);
     } else if (crafting_result_detail::separate_ended_route(d->route))
-      started = ended_.begin(*d, {expected.data(), d->targets.count}, binding);
+      started = ended_.begin(*d, {expected.data(), d->targets.count}, binding, request.hands);
     if (!started)
       return bad_contract();
     predebit_ = prepared ? *prepared : cool_predebit::admission::Prepared{};

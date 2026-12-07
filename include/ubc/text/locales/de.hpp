@@ -191,6 +191,9 @@ inline constexpr SourceRow<Label> messages[] = {
 };
 
 inline constexpr SourceRow<std::uint32_t> items[] = {
+    {7766, U"Eiswolffell"},
+    {7767, U"Hundefell"},
+    {8439, U"Holzstamm"},
     {15673, U"Rum"},
     {15678, U"Lou's Hammer"},
     {15680, U"Doppelter Hammer"},
@@ -466,6 +469,9 @@ inline constexpr SourceRow<std::uint32_t> recipes[] = {
     {0xb001, U"Honigtabak"},
     {0xb002, U"Sumpftabak"},
     {0xb003, U"Pilztabak"},
+    {0x21001, U"Holz sägen"},
+    {0x21102, U"Leder aus Hundefell"},
+    {0x21103, U"Leder aus Eiswolffell"},
 };
 
 inline constexpr Table table{encoded_rows<codepage, messages>, encoded_rows<codepage, items>,

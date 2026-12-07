@@ -17,7 +17,6 @@ bool cool_context_mode = false;
 #endif
 
 #ifdef UBC_PLAYER_RELEASE
-static bool tolerant_scripts = true;
 static bool install_notice() noexcept {
   static constexpr std::array<s::HookSite, 1> notice_sites{{a::frame_hook}};
   static w::Hooks<s::HookSite, 1> notice_hooks(notice_sites);
@@ -139,6 +138,8 @@ static void install(bool execute) noexcept {
   ubc::player_campaign::install_hooks(
       campaign, formula_campaign(), exact_player_scripts_match,
       [](bool exact) {
+        // Even a known Edition DAT can have Union changes in its live parser.
+        // Tolerant mode admits each verified recipe group independently.
         return install_script_groups(exact && !(edition_active && tolerant_scripts));
       },
       notice,

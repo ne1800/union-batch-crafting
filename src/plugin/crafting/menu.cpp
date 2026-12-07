@@ -314,7 +314,7 @@ const char* preview_gate(const Context& c) noexcept {
                ? nullptr
                : "remove_observer";
   case cat::Station::saw:
-    return saw_on_message_available() ? nullptr : "ammo";
+    return edition_active || saw_on_message_available() ? nullptr : "ammo";
   default:
     return nullptr;
   }
@@ -777,9 +777,9 @@ void maybe_install_ammo(const Context& c) noexcept {
       station_depth || collection_depth)
     return;
   // Install the optional single-bundle print filter at a quiet saw dialog.
-  if (!ammo_install_attempted && c.valid && c.kind == cat::Station::saw && c.dialog.waiting &&
-      c.dialog.open && !c.dialog.done && complete_collection(c) && !ui.opened() &&
-      !handoff.active() && !amount_patch.active()) {
+  if (!edition_active && !ammo_install_attempted && c.valid && c.kind == cat::Station::saw &&
+      c.dialog.waiting && c.dialog.open && !c.dialog.done && complete_collection(c) &&
+      !ui.opened() && !handoff.active() && !amount_patch.active()) {
     ammo_install_attempted = true;
     observe_saw_modules();
     if (!ammo::install(GetCurrentThreadId())) {
@@ -1178,7 +1178,7 @@ static void run_crafting_frame() {
         }
       } else if (!failure) {
         const auto current_page = page(c, bow_trace);
-        if (c.kind == cat::Station::saw) {
+        if (!edition_active && c.kind == cat::Station::saw) {
           observe_saw_modules();
           if (!saw_on_message_available()) {
             original_station = c.station;
@@ -1214,11 +1214,7 @@ static void run_crafting_frame() {
           }
           const auto captured =
               staging && !disabled ? alchemy_preparation.finish(c) : capture_opening(c, bow_trace);
-          if (edition_active && std::none_of(captured.snapshot.recipes.begin(),
-                                             captured.snapshot.recipes.end(), [](const auto& row) {
-                                               return row.evaluated && row.known && row.contract &&
-                                                      row.material_verified;
-                                             })) {
+          if (edition_active && !ubc::edition_has_offer(captured.snapshot)) {
             original_station = c.station;
             event("edition_original_dialog");
             return;

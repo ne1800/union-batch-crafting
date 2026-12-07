@@ -152,8 +152,116 @@ static bool capture_formulas(Capture& captured, const Context& c, bool boundary,
   }
   return true;
 }
+template <std::size_t N>
+static void capture_work(Capture& captured, const Context& c, bool boundary,
+                         const std::array<ubc::PackedInventoryTarget, N>& targets,
+                         std::size_t count) noexcept {
+  namespace e = ubc::edition;
+  if (!boundary || !c.valid)
+    return;
+  captured.snapshot.key = key(c);
+  const bool leather = c.kind == cat::Station::leather;
+  const auto talent = [&] {
+    return leather ? rt::symbol_int(memory, s::game_parser, e::leather_talent)
+                   : rt::SymbolInt{true, 1, rt::Issue::none};
+  };
+  const auto before = talent();
+  static ubc::PackedInventoryWorkspace workspace;
+  static ubc::station_recipe_snapshot_detail::HandWorkspace hands;
+  if (!before.valid || before.value != 1 ||
+      ubc::station_recipe_snapshot_detail::begin_hands(memory, c.hero, hands) !=
+          ubc::StationHandReadIssue::none)
+    return;
+  const auto stock =
+      ubc::read_packed_inventory<N>(memory, c.hero, targets.data(), count, true, workspace);
+  if (stock.issue != ubc::PackedInventoryIssue::none || !stock.storage_totals_known ||
+      !stock.stable_boundary_verified || !stock.snapshot_unchanged)
+    return;
+  const auto first = leather ? e::first_fur(stock.total) : 0;
+  if (leather && first >= count - 2)
+    return;
+  const auto after = talent();
+  if (!after.valid || after.value != before.value ||
+      !ubc::station_recipe_snapshot_detail::verify_hands(memory, hands) ||
+      !same_context(c, context()))
+    return;
+  captured.snapshot.hands = hands.before;
+  for (std::size_t i = e::recipes.size(); i < cat::edition_recipes.size(); ++i) {
+    const auto& d = cat::edition_recipes[i];
+    if (d.station != c.kind || d.targets[0].symbol != targets[first].symbol ||
+        !ubc::crafting_detail::bound_hands(d, hands.before))
+      continue;
+    auto& row = captured.snapshot.recipes[i];
+    row = ubc::make_crafting_state(d.id);
+    row.generation = generation;
+    row.evaluated = row.knowledge_read_valid = row.known = true;
+    if (c.kind == cat::Station::stove &&
+        !e::fire_props_separate(stock, workspace, hands.before.hands.left.symbol,
+                                hands.before.hands.right.symbol, hands.before.hands.left.object,
+                                hands.before.hands.right.object))
+      return;
+    const auto product = leather ? count - 2 : 1;
+    const auto indices = std::array<std::size_t, 3>{{first, product, count - 1}};
+    // The animation's item and the stored stack must be distinct objects.
+    for (std::size_t j = 0; j < stock.listed_nodes; ++j) {
+      const auto& record = workspace.records[j];
+      const auto object = rt::detail::u32(record.node.data() + 4);
+      if (object == hands.before.interact_item || object == hands.before.hands.left.object)
+        return;
+      if (record.symbol() != targets[first].symbol)
+        continue;
+      std::uint32_t type = 0, flags = 0;
+      if (!field(object, 0, type) || type != ubc::hand_detail::item_vtable ||
+          !field(object, 0x158, flags) || !(flags & 0x00200000u) || (flags & 0x40000000u))
+        return;
+      for (std::size_t slot = 0; slot < hands.count; ++slot)
+        if (rt::detail::u32(hands.records[slot].fields.data() + 0x30) == object)
+          return;
+    }
+    for (std::size_t j = 0; j < d.targets.count; ++j) {
+      const auto at = indices[j];
+      if (stock.has_active_marker[at] || stock.duplicate_packed_target[at] ||
+          stock.mixed_representation[at] || stock.listed_occurrences[at] > 1)
+        return;
+      auto& material = row.materials[j];
+      material.stored = stock.total[at];
+      const auto hand = cat::hand_amounts(d, material.symbol);
+      material.tool_reserve = hand.tool;
+      material.generated_prop = hand.generated;
+      if ((hand.stored_absent && (stock.listed_occurrences[at] || stock.packed_occurrences[at])) ||
+          (hand.tool && material.stored == INT32_MAX))
+        return;
+    }
+    // A non-mergeable output can allocate a new node even when that species is listed.
+    const unsigned new_nodes =
+        (stock.packed[first] > 0) + 1u +
+        (d.station == cat::Station::saw && !stock.listed_occurrences[count - 1]);
+    if (new_nodes > ubc::max_packed_inventory_nodes - stock.listed_nodes)
+      return;
+    row.contract = row.material_verified = row.material_known = row.hand_known = true;
+    row.actor_known = row.actor_matches = row.context_known = row.context_matches = true;
+    row.maximum =
+        (std::min)(static_cast<unsigned>(stock.total[first]),
+                   static_cast<unsigned>(INT32_MAX - stock.total[product]) / d.outputs[0].units);
+    return;
+  }
+}
 void capture_dndr(Capture& captured, const Context& c, bool boundary) noexcept {
   if (edition_active) {
+    namespace e = ubc::edition;
+    if (c.kind == cat::Station::leather) {
+      capture_work(captured, c, boundary, e::fur_targets, e::fur_targets.size());
+      return;
+    }
+    if (c.kind == cat::Station::stove) {
+      capture_work(captured, c, boundary, e::fire_targets, e::fire_targets.size());
+      return;
+    }
+    if (c.kind == cat::Station::saw) {
+      const auto& recipe = e::work_recipes[0];
+      capture_work(captured, c, boundary, recipe.targets, recipe.target_count);
+      return;
+    }
     static constexpr auto targets = inventory_targets(ubc::edition::items);
     capture_formulas(captured, c, boundary, ubc::edition::recipes, ubc::edition::items, targets);
     return;

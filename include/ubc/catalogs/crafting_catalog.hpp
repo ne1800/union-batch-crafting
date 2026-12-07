@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "ubc/catalogs/edition_alchemy_profile.hpp"
+#include "ubc/catalogs/edition_station_profile.hpp"
 #include "ubc/core/recipe_snapshot.hpp"
 #include "ubc/stations/station_recipe_snapshot.hpp"
 #include "ubc/stations/alchemy/alchemy_extra_snapshot.hpp"
@@ -28,12 +28,14 @@ enum class Route {
   cool,
   grind,
   tobacco,
-  dndr
+  dndr,
+  edition_work
 };
 inline constexpr bool requires_context(Route route) noexcept {
-  return route == Route::dndr || route == Route::tobacco || route == Route::alchemy_extra ||
-         route == Route::anvil || route == Route::ore || route == Route::spirit ||
-         route == Route::bow || route == Route::cool || route == Route::grind;
+  return route == Route::edition_work || route == Route::dndr || route == Route::tobacco ||
+         route == Route::alchemy_extra || route == Route::anvil || route == Route::ore ||
+         route == Route::spirit || route == Route::bow || route == Route::cool ||
+         route == Route::grind;
 }
 enum class Completion { ready_same_station, end_production };
 struct Descriptor {
@@ -57,6 +59,7 @@ struct Descriptor {
   const grind_recipe::Descriptor* grind = nullptr;
   const tobacco::Descriptor* tobacco = nullptr;
   const dndr::Recipe* dndr_recipe = nullptr;
+  const edition::WorkRecipe* work = nullptr;
 };
 inline constexpr std::size_t base_begin = 0, station_begin = recipe_catalog::recipes.size();
 inline constexpr std::size_t alchemy_extra_begin =
@@ -287,9 +290,26 @@ inline constexpr Descriptor formula_descriptor(const dndr::Recipe& r) {
   return entry;
 }
 inline constexpr auto edition_recipes = [] {
-  std::array<Descriptor, edition::recipes.size()> entries{};
-  for (std::size_t i = 0; i < entries.size(); ++i)
+  std::array<Descriptor, edition::recipes.size() + edition::work_recipes.size()> entries{};
+  for (std::size_t i = 0; i < edition::recipes.size(); ++i)
     entries[i] = formula_descriptor(edition::recipes[i]);
+  for (std::size_t i = 0; i < edition::work_recipes.size(); ++i) {
+    const auto& r = edition::work_recipes[i];
+    const auto station = r.station == edition::Workstation::saw    ? Station::saw
+                         : r.station == edition::Workstation::fire ? Station::stove
+                                                                   : Station::leather;
+    auto& d = entries[edition::recipes.size() + i];
+    d = {r.id,
+         r.targets[0].name,
+         station,
+         Route::edition_work,
+         {r.targets.data(), r.target_count},
+         recipe_catalog::view(r.costs),
+         recipe_catalog::view(r.outputs),
+         "Durchgaenge",
+         station == Station::saw ? Completion::end_production : Completion::ready_same_station};
+    d.work = &r;
+  }
   return entries;
 }();
 inline constexpr auto dndr_recipes = [] {
@@ -360,6 +380,12 @@ struct HandAmounts {
 };
 inline HandAmounts hand_amounts(const Descriptor& d, std::int32_t symbol) noexcept {
   HandAmounts result;
+  if (d.work) {
+    result.tool = d.station == Station::saw && symbol == edition::saw_tool.symbol;
+    result.generated = d.station == Station::leather && symbol == edition::leather_tool.symbol;
+    result.stored_absent = result.generated != 0;
+    return result;
+  }
   if (d.route == Route::dndr) {
     if (d.dndr_recipe) {
       result.consumed = symbol == d.dndr_recipe->reserve;
@@ -526,6 +552,13 @@ struct CraftingSnapshot {
   // or anchor metadata unset. The station route requires the full contract.
   StationRecipeHands hands{};
 };
+inline bool edition_has_offer(const CraftingSnapshot& snapshot) noexcept {
+  return snapshot.issue == CraftingProjectionIssue::none &&
+         std::any_of(snapshot.recipes.begin(), snapshot.recipes.end(), [](const auto& row) {
+           return row.evaluated && row.known && row.contract && row.material_verified &&
+                  row.maximum > 0;
+         });
+}
 // Own N0 records, no views onto short-lived inventory buffers. All values
 // belong to the same native record/generation; this wrapper does not
 // re-read. The native adapter must actually evidence the positive flags.
@@ -620,6 +653,36 @@ inline bool hand_value(std::int32_t actual, std::int32_t expected, bool known) n
 }
 inline bool bound_hands(const crafting_catalog::Descriptor& d,
                         const StationRecipeHands& hands) noexcept {
+  if (d.work) {
+    const auto& left = hands.hands.left;
+    const auto& right = hands.hands.right;
+    if (!hands.left_slot_known || !hands.right_slot_known || !hands.interact_item_known)
+      return false;
+    const bool left_empty = !left.state && !left.object;
+    if (d.station == crafting_catalog::Station::stove) {
+      // The standalone pan animates one temporary meat prop in the left hand.
+      if (left.state == 1 && left.object && left.symbol == edition::pan_meat.symbol)
+        return left.amount == 1 && hands.interact_item == left.object && !right.state &&
+               !right.object && (hands.left_tmp_level == 1 || hands.left_tmp_level == 2);
+      // The fire animation holds its own roast and spit outside the inventory.
+      const bool right_prop = right.state == 1 && right.object && right.amount == 1 &&
+                              right.object == hands.interact_item;
+      if (right_prop && right.symbol == edition::branch.symbol)
+        return left.state == 1 && left.object && left.object != right.object &&
+               left.symbol == edition::roast_meat.symbol && left.amount == 1 &&
+               (hands.left_tmp_level == 1 || hands.left_tmp_level == 2) &&
+               (hands.right_tmp_level == 1 || hands.right_tmp_level == 2);
+      return left_empty && ((!right.state && !right.object && !hands.interact_item) ||
+                            (right_prop && right.symbol == edition::pan_full.symbol));
+    }
+    if (!left_empty)
+      return false;
+    const auto tool = d.work->targets[2].symbol;
+    return (d.station != crafting_catalog::Station::leather || hands.right_tmp_level == 1 ||
+            hands.right_tmp_level == 2) &&
+           right.state == 1 && right.object && right.symbol == tool && right.amount == 1 &&
+           hands.interact_item == right.object;
+  }
   if (d.route == crafting_catalog::Route::grind) {
     const auto& l = hands.hands.left;
     const auto& r = hands.hands.right;
@@ -721,7 +784,7 @@ inline bool same_crafting_hands(const StationRecipeHands& a, const StationRecipe
 }
 inline bool same_crafting_hands(crafting_catalog::Station station, const StationRecipeHands& a,
                                 const StationRecipeHands& b) noexcept {
-  if (station == crafting_catalog::Station::saw)
+  if (station == crafting_catalog::Station::saw && a.hands.right.symbol != edition::saw_tool.symbol)
     return station_recipe_material_detail::saw_hands(a) &&
            station_recipe_material_detail::saw_hands(b);
   return same_crafting_hands(a, b);

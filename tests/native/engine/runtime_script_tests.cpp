@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "ubc/catalogs/edition_alchemy_profile.hpp"
 #include "ubc/engine/runtime_script.hpp"
 #include <array>
 #include <cstddef>
@@ -879,9 +880,44 @@ void test_array_values_and_local_contract() {
             "local gate rejects layout changes");
   }
 }
+void test_shifted_edition_station_bindings() {
+  namespace e = ubc::edition;
+  namespace addr = ubc::script_addresses;
+  Fixture f;
+  constexpr std::array<addr::Symbol, 4> names{{
+      {1533, 1, symbol_address(1)},
+      {e::self, 4, symbol_address(4)},
+      {e::hero, 7, symbol_address(7)},
+      {e::production, 9, symbol_address(9)},
+  }};
+  f.make_symbol(1, "C_NPC", 0, 4, 0, 0, 0, 0);
+  f.make_symbol(4, "SELF", 0, 7, 1, 0, 611, symbol_address(1));
+  f.make_symbol(7, "HERO", 0, 7, 1, 0, 611, symbol_address(1));
+  f.make_symbol(9, "PLAYER_MOBSI_PRODUCTION", 1, 2, 0, 14, 0, 0);
+  const addr::Map map{
+      parser,       table,        12,           code,    code_size, 16, code_size + 64,
+      names.data(), names.data(), names.size(), nullptr, nullptr,   0};
+  addr::active = &map;
+  auto profile = e::runtime_profile(true);
+  profile.parser_address = parser;
+  const auto memory = f.image.memory();
+  require(rs::verify_local_contract(memory, parser, profile).matches,
+          "shifted Edition: unrelated recipe functions do not gate station entry");
+  require(rs::read_symbol_address(memory, parser, e::hero, profile).address == symbol_address(7) &&
+              rs::read_symbol_address(memory, parser, e::self, profile).address ==
+                  symbol_address(4) &&
+              rs::symbol_int(memory, parser, e::production, profile).value == 14,
+          "shifted Edition: station and writer read the relocated actors and production");
+  f.image.put(symbol_address(4) + 0x38, symbol_address(2));
+  require(!rs::verify_local_contract(memory, parser, profile).matches,
+          "shifted Edition: changed actor class rejects the station");
+  require(&e::runtime_profile(false) == &e::profile, "strict Edition retains its full profile");
+  addr::active = nullptr;
+}
 } // namespace
 
 int main() {
+  test_shifted_edition_station_bindings();
   test_profile_facts();
   test_valid_and_unknown();
   test_parser_ranges();

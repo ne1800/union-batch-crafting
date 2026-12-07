@@ -76,6 +76,21 @@ inline constexpr lhiver::Profile profile{
     functions.size(),
     bindings.data(),
     bindings.size()};
+// Every station needs the same actors and production flag. The active recipe
+// group verifies its own functions and data again before a batch is committed.
+static_assert(bindings[0].symbol == hero && bindings[1].symbol == self &&
+              bindings[2].symbol == production);
+inline constexpr lhiver::Profile station_bindings{profile.parser_address,
+                                                  profile.symbol_count,
+                                                  profile.code_length,
+                                                  {},
+                                                  nullptr,
+                                                  0,
+                                                  bindings.data(),
+                                                  3};
+inline constexpr const lhiver::Profile& runtime_profile(bool tolerant) noexcept {
+  return tolerant ? station_bindings : profile;
+}
 inline constexpr std::array<recipe_catalog::Owner, 4> owners{{
     {12426, 999, 14485, false, false, true, &functions[2], &functions[3], &functions[4], {}},
     {12449, 6, 14485, false, false, true, &functions[5], &functions[6], &functions[7], {}},

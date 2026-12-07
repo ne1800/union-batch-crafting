@@ -253,6 +253,27 @@ struct Table {
       if (item.target.symbol == symbol)
         return items.find(static_cast<std::uint32_t>(item.localized_symbol),
                           (*this)[Label::unknown_item]);
+    // Shared labels retain their catalog keys across campaigns.
+    constexpr std::array<std::array<int, 2>, 15> work_items{{
+        {{8438, 16595}},
+        {{8442, 16609}},
+        {{8010, 16377}},
+        {{8013, 16379}},
+        {{8437, 16599}},
+        {{8469, 17342}},
+        {{7764, 16121}},
+        {{7765, 16122}},
+        {{7781, 16134}},
+        {{7780, 16133}},
+        {{7785, 16138}},
+        {{7784, 16137}},
+        {{7786, 16139}},
+        {{7787, 16140}},
+        {{9103, 16608}},
+    }};
+    for (const auto& alias : work_items)
+      if (symbol == alias[0])
+        return items.find(static_cast<std::uint32_t>(alias[1]), (*this)[Label::unknown_item]);
     const auto index = dndr::item_index(symbol);
     if (index < dndr::items.size())
       symbol = dndr::items[index].localized_symbol;
@@ -263,6 +284,13 @@ struct Table {
     if ((id >= 0x15001 && id <= 0x15005) || (id >= 0x16001 && id <= 0x16008) ||
         (id >= 0x1b001 && id <= 0x1b003))
       return recipes.find(id - 0x10000, (*this)[Label::select_recipe]);
+    if (id == 0x21002)
+      return recipes.find(0, (*this)[Label::select_recipe]);
+    if (id >= 0x21100 && id <= 0x21109) {
+      constexpr std::array<unsigned, 10> furs{
+          {0x1001, 0x1002, 0x21102, 0x21103, 0x1004, 0x1005, 0x1006, 0x1007, 0x1008, 0x1009}};
+      return recipes.find(furs[id - 0x21100], (*this)[Label::select_recipe]);
+    }
     switch (id) {
     case 0x10001:
       return item(7065);

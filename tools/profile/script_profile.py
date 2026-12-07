@@ -90,6 +90,7 @@ ROUTES = (
     "grind",
     "tobacco",
     "dndr",
+    "edition_work",
 )
 BLOCK_ROUTES = {"tobacco", "dndr"}
 # Roles in a block that only their own recipe checks.
@@ -119,6 +120,7 @@ HAND_ITEMS = {
         "cool": [16612],
         "grind": [16613],
     },
+    "edition-de": {"stove": [9098, 9099, 9103]},
     "dndr": {"alchemy": [6906], "anvil": [6913, 6912, 6767]},
 }
 # Catalog sources outside include/ubc/stations/<station>/ by route.
@@ -126,6 +128,7 @@ SOURCE_ROUTES = (
     (re.compile(r"(^|/)alchemy_(extra|recipe)"), "alchemy_extra"),
     (re.compile(r"(^|/)station_recipe"), "station"),
     (re.compile(r"(^|/)(recipe_|lhiver_recipe)"), "base"),
+    (re.compile(r"(^|/)edition_station_"), "edition_work"),
     (re.compile(r"(^|/)(?:dndr|edition)_"), "dndr"),
     (re.compile(r"(^|/)(anvil|ore|spirit|bow|cool|grind|tobacco)_"), None),
 )
