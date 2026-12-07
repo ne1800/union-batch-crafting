@@ -24,6 +24,10 @@ std::optional<std::uint64_t> receipt_suspended_at;
 constexpr std::uint64_t receipt_resume_frames = 300;
 ubc::CraftingPreviewCache preview_cache;
 ubc::CraftingPreviewCache confirmation_reads;
+// Report actual hot and cold frames together when the player leaves this recipe.
+struct {
+  std::uint64_t since = 0, reused = 0, recomputed = 0;
+} grind_preview_usage;
 
 constexpr char menu_open_fields[] = R"(,"surface":"zCViewWindow","input":"zCInputCallback")";
 
@@ -370,13 +374,13 @@ std::uint64_t report_grind_miss(const PreviewMiss& miss) noexcept {
 }
 
 void report_grind_recompute(ULONGLONG started, std::uint32_t quantity, bool sealed,
-                            const PreviewMiss& miss) noexcept {
+                            const PreviewMiss& miss, std::size_t probes) noexcept {
   const auto elapsed = grind_microseconds(started, grind_counter());
   const auto miss_frame = report_grind_miss(miss);
-  char fields[256]{};
+  char fields[320]{};
   const auto prefix =
-      std::snprintf(fields, sizeof(fields), R"(,"elapsed_us":%llu,"miss_frame":%llu)", elapsed,
-                    static_cast<ULONGLONG>(miss_frame));
+      std::snprintf(fields, sizeof(fields), R"(,"elapsed_us":%llu,"miss_frame":%llu,"probes":%zu)",
+                    elapsed, static_cast<ULONGLONG>(miss_frame), probes);
   if (sealed && grind_preview_reader) {
     const auto& timing = grind_preview_reader->read_set();
     const auto record = grind_microseconds(timing.start, timing.frozen);
@@ -414,7 +418,8 @@ Capture capture_opening(const Context& c, ubc::BowMenuTrace* trace) noexcept {
     preview_cache.abort_recording(
         {"capture", recording.dialog_change ? recording.dialog_change : "publication"});
   if (report)
-    report_grind_recompute(started, 1, opening.ready, {"key", "opening"});
+    report_grind_recompute(started, 1, opening.ready, {"key", "opening"},
+                           preview_cache.probe_count());
   return result;
 }
 
@@ -482,6 +487,7 @@ bool refresh_menu_preview(const Context& c, uidiag::Frame& diagnostic,
     {
       std::optional<GrindPreviewLease> shared_grind;
       if (session.phase() != Phase::original && c.kind == cat::Station::grind) {
+        ++grind_preview_usage.recomputed;
         shared_grind.emplace(c);
         report = report_grind_preview(*shared_grind);
         grind_sealed = shared_grind->ready;
@@ -507,13 +513,16 @@ bool refresh_menu_preview(const Context& c, uidiag::Frame& diagnostic,
     else if (dialog_change)
       preview_cache.invalidate({"capture", dialog_change});
     if (report && session.phase() != Phase::original)
-      report_grind_recompute(started, session.quantity(), grind_sealed, miss);
+      report_grind_recompute(started, session.quantity(), grind_sealed, miss,
+                             gate ? 0 : preview_cache.probe_count());
   };
   const auto& display = c.kind == cat::Station::grind || c.kind == cat::Station::alchemy
                             ? grind_display_memory
                             : live_memory;
   if (preview_cache.reuse_or_capture(session.phase(), before, display, gate, still_current,
                                      recapture, ui.opened())) {
+    if (c.kind == cat::Station::grind)
+      ++grind_preview_usage.reused;
     diagnostic.captured = GetTickCount64();
     observe_cached_quantity(c);
   }
@@ -1279,6 +1288,8 @@ static void run_crafting_frame() {
               else if (!preview_cache.bind_open_catalogue(preview_key(borrowed)))
                 preview_cache.invalidate();
             }
+            if (c.kind == cat::Station::grind)
+              grind_preview_usage = {frame};
             event("ui_open", static_cast<int>(c.kind), static_cast<int>(session.visible_count()),
                   menu_open_fields);
             ui_diagnostic_events(
@@ -1618,6 +1629,16 @@ int handle_menu_input(void* menu, int input) {
     __try {
       uidiag::Action diagnostic;
       handled = ui.handle(session, input, &diagnostic);
+      if (session.preview().key.kind == cat::Station::grind && diagnostic.accepted &&
+          diagnostic.before.recipe != diagnostic.after.recipe) {
+        char fields[128]{};
+        std::snprintf(
+            fields, sizeof(fields), R"(,"since_frame":%llu,"reused":%llu,"recomputed":%llu)",
+            grind_preview_usage.since, grind_preview_usage.reused, grind_preview_usage.recomputed);
+        event("grind_preview_usage", static_cast<int>(diagnostic.before.recipe),
+              static_cast<int>(diagnostic.after.recipe), fields);
+        grind_preview_usage = {frame};
+      }
       ui_diagnostic_events(ui_diagnostic.input(session.preview().key.generation, diagnostic));
       if (grind_ui_trace_active && diagnostic.observed)
         grind_ui_readiness.observe_input(session.preview().key.generation, frame, diagnostic);

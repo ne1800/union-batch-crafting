@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <vector>
 
 namespace ubc {
 struct CraftingPreviewKey {
@@ -128,7 +129,8 @@ public:
     source_ = source;
     recording_ = true;
     row_ = -1;
-    count_ = used_ = probe_count_ = 0;
+    count_ = used_ = 0;
+    probes_.clear();
     index_.fill(0);
     return {this, copy};
   }
@@ -182,6 +184,7 @@ public:
   }
 
   bool quantity_available() const noexcept { return ready_ && available_; }
+  std::size_t probe_count() const noexcept { return probes_.size(); }
   // The staged catalogue was captured across several frames. At publication
   // only our own hidden-to-open transition is expected; selection stays exact.
   bool verify_prepared(const CraftingPreviewKey& actual, const ReadOnlyMemory& live,
@@ -247,8 +250,7 @@ public:
                const char* name = "probe") noexcept {
     if (!recording_)
       return;
-    for (std::size_t i = 0; i < probe_count_; ++i) {
-      const auto& p = probes_[i];
+    for (const auto& p : probes_) {
       if (p.read == read && p.a == a && p.b == b) {
         if (p.result != result) {
           miss_ = {"probe", p.name, p.b ? p.b : p.a, 0, 0, p.result, result};
@@ -257,11 +259,13 @@ public:
         return;
       }
     }
-    if (probe_count_ == probes_.size()) {
+    try {
+      probes_.push_back({read, a, b, result, name});
+    } catch (...) {
+      // This capture cannot be reused without every dependency. The next one retries.
       miss_ = {"capacity", "probes"};
       recording_ = false;
-    } else
-      probes_[probe_count_++] = {read, a, b, result, name};
+    }
   }
 
   bool reuse(SelectionPhase phase, const CraftingPreviewKey& key, const ReadOnlyMemory& live,
@@ -328,14 +332,13 @@ private:
     bool result;
     const char* name;
   };
-  // Keep this optional display optimization bounded even with fragmented
-  // inventories. A full table simply leaves the original frame path in use.
+  // Bound the storage used for inventory spans and their observed bytes.
   static constexpr std::size_t page_size = 4096, max_spans = 32768;
   std::array<Span, max_spans> spans_{};
   std::array<std::uint16_t, max_spans * 2> index_{};
   std::array<std::uint8_t, 512 * 1024> bytes_{};
-  std::array<ProbeResult, 64> probes_{};
-  std::size_t count_ = 0, used_ = 0, probe_count_ = 0;
+  std::vector<ProbeResult> probes_;
+  std::size_t count_ = 0, used_ = 0;
   ReadOnlyMemory source_{};
   CraftingPreviewKey key_{};
   GrindUnits units_{};
@@ -420,8 +423,7 @@ private:
     return false;
   }
   bool probes_current() noexcept {
-    for (std::size_t i = 0; i < probe_count_; ++i) {
-      const auto& p = probes_[i];
+    for (const auto& p : probes_) {
       const bool now = p.read(p.a, p.b);
       if (now != p.result) {
         miss_ = {"probe", p.name, p.b ? p.b : p.a, 0, 0, p.result, now};

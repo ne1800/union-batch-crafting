@@ -227,6 +227,47 @@ void capacity() {
         "exhausting optional display storage preserves every full read and disables reuse");
 }
 
+void many_module_probes() {
+  Preview p;
+  std::array<bool, 1025> executable;
+  executable.fill(true);
+  const auto base = reinterpret_cast<std::uintptr_t>(executable.data());
+  const auto read = [](std::uintptr_t pages, std::uintptr_t target) noexcept {
+    return reinterpret_cast<const bool*>(pages)[target];
+  };
+  unsigned captures = 0;
+  ubc::CraftingPreviewCache::Miss last_miss;
+  const auto refresh = [&] {
+    return p.cache->reuse_or_capture(
+        Phase::selecting, p.key, p.inputs.memory(), nullptr, [] { return true; },
+        [&](const auto& miss) {
+          last_miss = miss;
+          ++captures;
+          auto source = p.cache->begin(p.inputs.memory());
+          std::uint32_t stock{};
+          check(source.copy(64, &stock, sizeof(stock)), "read stock for the grindstone preview");
+          for (unsigned pass = 0; pass < 2; ++pass)
+            for (std::size_t i = 0; i < executable.size(); ++i)
+              p.cache->observe(read, base, i, read(base, i), "module.executable_page");
+          p.cache->finish(p.key, true);
+        });
+  };
+  check(!refresh() && captures == 1, "the first frame captures the preview");
+  check(p.cache->probe_count() == executable.size(), "repeated probes count once per target");
+  check(refresh() && refresh() && captures == 1,
+        "unchanged module probes beyond the original capacity reuse the grindstone preview");
+  executable.back() = false;
+  check(!refresh() && captures == 2 && !std::strcmp(last_miss.reason, "probe") &&
+            !std::strcmp(last_miss.field, "module.executable_page") &&
+            last_miss.address == executable.size() - 1 && last_miss.before && !last_miss.after,
+        "changing the last target triggers a fresh capture with its probe mismatch");
+  check(refresh() && captures == 2, "the recaptured negative probe result can be reused");
+  p.capture();
+  check(p.cache->probe_count() == 1, "a new preview counts only its own probes");
+  executable.back() = true;
+  check(refresh(), "an old target no longer used by this preview cannot invalidate it");
+}
+
 void changed_keys() {
   Preview p;
   p.capture();
@@ -397,6 +438,7 @@ int main() {
   dependencies();
   consecutive_misses();
   capacity();
+  many_module_probes();
   changed_keys();
   grind_open_and_selection();
   alchemy_selection_and_seal();
