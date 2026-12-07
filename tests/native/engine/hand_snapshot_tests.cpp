@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-#include "ubc/stations/station_recipe_snapshot.hpp"
+#include "ubc/catalogs/crafting_catalog.hpp"
+#include "ubc/catalogs/generated/edition_de_fingerprints.hpp"
 
 #include <algorithm>
 #include <array>
@@ -120,6 +121,56 @@ void ordinary_cases(MemoryImage& image) {
   image.put(item(0) + 0x32c, INT32_MAX);
   check(ubc::read_hands(image.memory(), hero).left.amount == INT32_MAX,
         "INT_MAX amount is representable");
+}
+
+void shifted_edition_hands(MemoryImage& image) {
+  namespace addr = ubc::script_addresses;
+  namespace ed = ubc::edition;
+  namespace profile = ubc::script_profiles::edition_de;
+  namespace reader = ubc::station_recipe_snapshot_detail;
+  using ubc::crafting_detail::bound_hands;
+
+  // Shift every named reference, including animation items that have no inventory cost.
+  std::vector<addr::Symbol> symbols;
+  for (const auto& name : profile::names)
+    symbols.push_back({name.reference_index, name.reference_index + 37, 0});
+  std::sort(symbols.begin(), symbols.end(),
+            [](auto a, auto b) { return a.reference < b.reference; });
+  const addr::Map map{
+      0,       0,       90000, 0, 0, 90000, 0, symbols.data(), symbols.data(), symbols.size(),
+      nullptr, nullptr, 0};
+  addr::active = &map;
+  populate(image);
+  reader::HandWorkspace work;
+  const auto capture = [&](int left, int right) {
+    for (unsigned i = 0; i < 2; ++i) {
+      const auto ref = i ? right : left;
+      image.put(slot(i) + 0x30, ref ? item(i) : 0);
+      image.put(slot(i) + 0x18, ref ? 1 : 0);
+      image.put(item(i) + 0x32c, 1);
+      image.put(item(i) + 0x330, ref + 37);
+    }
+    image.put(hero + 0x968, right ? item(1) : item(0));
+    check(reader::begin_hands(image.memory(), hero, work) == ubc::StationHandReadIssue::none &&
+              reader::verify_hands(image.memory(), work),
+          "shifted slots captured twice");
+    return work.before;
+  };
+  const auto& saw = *ubc::crafting_catalog::find(0x21001);
+  const auto& stove = *ubc::crafting_catalog::find(0x21002);
+  const auto sawing = capture(0, ed::saw_tool.symbol);
+  check(bound_hands(saw, sawing) &&
+            ubc::same_crafting_hands(saw.station, sawing, capture(0, ed::saw_tool.symbol)),
+        "shifted Edition saw survives handoff");
+  auto changed = sawing;
+  ++changed.hands.right.object;
+  check(!ubc::same_crafting_hands(saw.station, sawing, changed), "saw object is still bound");
+  check(bound_hands(stove, capture(0, ed::pan_full.symbol)), "shifted stove pan");
+  check(bound_hands(stove, capture(ed::pan_meat.symbol, 0)), "shifted standalone pan");
+  check(bound_hands(stove, capture(ed::roast_meat.symbol, ed::branch.symbol)), "shifted campfire");
+  check(!bound_hands(saw, capture(0, ed::saw_tool.symbol - 37)),
+        "original index cannot impersonate the shifted saw");
+  addr::active = nullptr;
 }
 
 void shield_slots(MemoryImage& image) {
@@ -285,6 +336,7 @@ int main() {
   check(hands.left.symbol == 1000 && hands.right.symbol == 1001 && hands.right.object == item(1),
         "hand instances are canonical and native object pointers retain their identity");
   addr::active = nullptr;
+  shifted_edition_hands(image);
   shield_slots(image);
   broken_slots(image);
   broken_items_and_guards(image);
