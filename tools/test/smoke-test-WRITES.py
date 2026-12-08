@@ -20,6 +20,29 @@ fields_by_phase = run_path(str(ROOT / "tools/world/cool_check_fields.py"))[
     "fields_by_phase"
 ]
 PREFIX = "gothic-batch-test."
+FAILURE_LOGS = frozenset({"hosts.log", "wine.log", "exitcodes.json"})
+
+
+def _remove_readonly(func, path: str, _exc: BaseException) -> None:
+    if not os.path.islink(path):
+        os.chmod(path, 0o700)
+    func(path)
+
+
+def remove_tree(path: Path) -> None:
+    if path.is_symlink() or not path.is_dir():
+        path.unlink(missing_ok=True)
+    else:
+        shutil.rmtree(path, onexc=_remove_readonly)
+
+
+def cleanup_failure_work(work: Path) -> None:
+    """On failure without --keep, delete the Wine prefix and payload and keep only logs."""
+    validate_temporary(work)
+    for child in list(work.iterdir()):
+        if child.name in FAILURE_LOGS and not child.is_symlink():
+            continue
+        remove_tree(child)
 
 
 def validate_temporary(path: Path) -> None:
@@ -318,6 +341,8 @@ def main() -> None:
         }
     )
     success = False
+    exitcodes: list[dict[str, object]] = []
+    failure_error: str | None = None
     try:
         payload = work / "Probe Ä mit Leerzeichen"
         payload.mkdir()
@@ -330,18 +355,41 @@ def main() -> None:
         with (work / "wine.log").open("w") as log:
 
             def run(arguments: list[str], timeout: int = 120) -> str:
-                result = subprocess.run(
-                    [wine, *arguments],
-                    env=environment,
-                    cwd=work,
-                    stdout=subprocess.PIPE,
-                    stderr=log,
-                    text=True,
-                    timeout=timeout,
+                program = Path(arguments[0]).name
+                try:
+                    result = subprocess.run(
+                        [wine, *arguments],
+                        env=environment,
+                        cwd=work,
+                        stdout=subprocess.PIPE,
+                        stderr=log,
+                        text=True,
+                        timeout=timeout,
+                    )
+                except subprocess.TimeoutExpired as exc:
+                    output = (
+                        exc.stdout
+                        if isinstance(exc.stdout, str)
+                        else (exc.stdout.decode(errors="replace") if exc.stdout else "")
+                    )
+                    exitcodes.append(
+                        {"program": program, "exit_code": 124, "timed_out": True}
+                    )
+                    with (work / "hosts.log").open("a") as host_log:
+                        host_log.write(f"{program} exit=124 (timeout)\n{output}\n")
+                    raise RuntimeError(
+                        f"{program} Zeitüberschreitung ({timeout}s); Details: {work / 'hosts.log'}"
+                    ) from exc
+                exitcodes.append(
+                    {
+                        "program": program,
+                        "exit_code": result.returncode,
+                        "timed_out": False,
+                    }
                 )
                 with (work / "hosts.log").open("a") as host_log:
                     host_log.write(
-                        Path(arguments[0]).name
+                        program
                         + " exit="
                         + str(result.returncode)
                         + "\n"
@@ -350,7 +398,7 @@ def main() -> None:
                     )
                 if result.returncode:
                     raise RuntimeError(
-                        f"{Path(arguments[0]).name} fehlgeschlagen ({result.returncode}); Details: {work / 'hosts.log'}"
+                        f"{program} fehlgeschlagen ({result.returncode}); Details: {work / 'hosts.log'}"
                     )
                 return result.stdout.strip()
 
@@ -829,6 +877,9 @@ def main() -> None:
                 + hashlib.sha256(checked_dll.read_bytes()).hexdigest()
             )
         success = True
+    except BaseException as exc:
+        failure_error = f"{type(exc).__name__}: {exc}"
+        raise
     finally:
         validate_temporary(work)
         # WINEPREFIX is fixed to the new test prefix created above. It is not a user argument.
@@ -859,10 +910,31 @@ def main() -> None:
             )
         if success and not args.keep:
             validate_temporary(work)
-            shutil.rmtree(work)
+            remove_tree(work)
             print("Eigener Testprefix und temporäre Testdateien entfernt.")
         else:
-            print(f"Testnachweise: {work}")
+            (work / "exitcodes.json").write_text(
+                json.dumps(
+                    {
+                        "status": "PASS" if success else "FAIL",
+                        "error": failure_error,
+                        "wineserver": {
+                            "kill_exit": stopped.returncode,
+                            "wait_exit": waited.returncode,
+                        },
+                        "runs": exitcodes,
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            if args.keep:
+                print(f"Testnachweise: {work}")
+            else:
+                cleanup_failure_work(work)
+                print(f"Testprefix entfernt; Fehlerlogs: {work}")
 
 
 if __name__ == "__main__":

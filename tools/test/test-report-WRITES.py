@@ -25,6 +25,35 @@ from cool_local_facts import local_files
 ROOT = Path(__file__).resolve().parents[2]
 
 
+class Terminated(BaseException):
+    def __init__(self, signum: int) -> None:
+        super().__init__(f"Terminated by signal {signum}")
+        self.signum = signum
+
+
+def _remove_readonly(func, path: str, _exc: BaseException) -> None:
+    if not os.path.islink(path):
+        os.chmod(path, 0o700)
+    func(path)
+
+
+def remove_build_dir(build_dir: Path, run_dir: Path) -> None:
+    """Remove only the native build directory created inside run_dir."""
+    tmp_root = Path("/tmp").resolve()
+    resolved_run = run_dir.resolve()
+    if (
+        run_dir.is_symlink()
+        or resolved_run.parent != tmp_root
+        or not resolved_run.name.startswith("gothic-batch-test.report-")
+        or resolved_run.stat().st_uid != os.getuid()
+    ):
+        raise RuntimeError("Ungueltiges temporaeres Testverzeichnis")
+    if build_dir != resolved_run / "native" or build_dir.is_symlink():
+        raise RuntimeError("Ungueltiges temporaeres Buildverzeichnis")
+    if build_dir.is_dir():
+        shutil.rmtree(build_dir, onexc=_remove_readonly)
+
+
 def positive_seconds(value: str) -> float:
     result = float(value)
     if not 0 < result <= 3600:
@@ -74,6 +103,7 @@ def run_step(name: str, command: list[str], run_dir: Path, timeout: float) -> di
                 stream.write("\nTimeout; eigene Testprozessgruppe beendet.\n")
             except BaseException:
                 stop_owned_process(proc)
+                stream.write("\nAbgebrochen; eigene Testprozessgruppe beendet.\n")
                 raise
         except OSError as error:
             stream.write(str(error) + "\n")
@@ -164,126 +194,139 @@ def main(argv=None) -> int:
     build_dir = run_dir / "native"
     steps = []
     interrupted = False
+    interrupt_code = 130
+
+    def handle_termination(signum: int, _frame) -> None:
+        raise Terminated(signum)
+
+    previous_handlers = {
+        sig: signal.signal(sig, handle_termination)
+        for sig in (signal.SIGTERM, signal.SIGHUP)
+    }
     try:
-        for name, command in [
-            (
-                "configure",
-                [
-                    "cmake",
-                    "-S",
-                    str(ROOT),
-                    "-B",
-                    str(build_dir),
-                    "-G",
-                    "Ninja",
-                    "-DCMAKE_BUILD_TYPE=Release",
-                ],
-            ),
-            ("build", ["cmake", "--build", str(build_dir), "--parallel", "2"]),
-        ]:
-            steps.append(run_step(name, command, run_dir, args.timeout_seconds))
-            if steps[-1]["exit_code"] != 0:
-                break
-        if steps[-1]["exit_code"] == 0:
-            junit = run_dir / "native.xml"
-            native = run_step(
-                "native",
-                [
-                    "ctest",
-                    "--test-dir",
-                    str(build_dir),
-                    "--output-on-failure",
-                    "--no-tests=error",
-                    "--output-junit",
-                    str(junit),
-                ],
-                run_dir,
-                args.timeout_seconds,
-            )
-            try:
-                native.update(native_counts(junit))
-            except (OSError, ET.ParseError) as error:
-                native["report_error"] = str(error)
-                native["status"], native["exit_code"] = "ERROR", 1
-            steps.append(native)
-            if cool_files:
-                steps.append(
-                    run_step(
-                        "cool-local-contracts",
-                        [
-                            str(build_dir / "ubc_cool_predebit_reader_tests"),
-                            "--local-files",
-                            *cool_files,
-                        ],
-                        run_dir,
-                        args.timeout_seconds,
-                    )
+        try:
+            for name, command in [
+                (
+                    "configure",
+                    [
+                        "cmake",
+                        "-S",
+                        str(ROOT),
+                        "-B",
+                        str(build_dir),
+                        "-G",
+                        "Ninja",
+                        "-DCMAKE_BUILD_TYPE=Release",
+                    ],
+                ),
+                ("build", ["cmake", "--build", str(build_dir), "--parallel", "2"]),
+            ]:
+                steps.append(run_step(name, command, run_dir, args.timeout_seconds))
+                if steps[-1]["exit_code"] != 0:
+                    break
+            if steps[-1]["exit_code"] == 0:
+                junit = run_dir / "native.xml"
+                native = run_step(
+                    "native",
+                    [
+                        "ctest",
+                        "--test-dir",
+                        str(build_dir),
+                        "--output-on-failure",
+                        "--no-tests=error",
+                        "--output-junit",
+                        str(junit),
+                    ],
+                    run_dir,
+                    args.timeout_seconds,
                 )
-                steps.append(
-                    run_step(
-                        "bow-local-contracts",
-                        [
-                            str(build_dir / "ubc_bow_item_runtime_tests"),
-                            "--local-files",
-                            *cool_files,
-                        ],
-                        run_dir,
-                        args.timeout_seconds,
+                try:
+                    native.update(native_counts(junit))
+                except (OSError, ET.ParseError) as error:
+                    native["report_error"] = str(error)
+                    native["status"], native["exit_code"] = "ERROR", 1
+                steps.append(native)
+                if cool_files:
+                    steps.append(
+                        run_step(
+                            "cool-local-contracts",
+                            [
+                                str(build_dir / "ubc_cool_predebit_reader_tests"),
+                                "--local-files",
+                                *cool_files,
+                            ],
+                            run_dir,
+                            args.timeout_seconds,
+                        )
                     )
-                )
-                engine, union = cool_files[0], cool_files[3]
-                steps.append(
-                    run_step(
-                        "grind-entry-local-contracts",
-                        [
-                            str(build_dir / "ubc_zbug_end_compat_tests"),
-                            engine,
-                        ],
-                        run_dir,
-                        args.timeout_seconds,
+                    steps.append(
+                        run_step(
+                            "bow-local-contracts",
+                            [
+                                str(build_dir / "ubc_bow_item_runtime_tests"),
+                                "--local-files",
+                                *cool_files,
+                            ],
+                            run_dir,
+                            args.timeout_seconds,
+                        )
                     )
-                )
-                steps.append(
-                    run_step(
-                        "union-shared-hook-local-contracts",
-                        [
-                            str(build_dir / "ubc_union_shared_hook_tests"),
-                            "--local-files",
-                            engine,
-                            union,
-                        ],
-                        run_dir,
-                        args.timeout_seconds,
+                    engine, union = cool_files[0], cool_files[3]
+                    steps.append(
+                        run_step(
+                            "grind-entry-local-contracts",
+                            [
+                                str(build_dir / "ubc_zbug_end_compat_tests"),
+                                engine,
+                            ],
+                            run_dir,
+                            args.timeout_seconds,
+                        )
                     )
-                )
-            if args.local_facts:
-                steps.append(
-                    run_step(
-                        "menu-decoded-layout",
-                        [
-                            sys.executable,
-                            "-B",
-                            "tools/profile/ui_instruction_layout.py",
-                            str(args.local_facts[0]),
-                            "--check",
-                            "include/ubc/ui/instruction_layout.hpp",
-                        ],
-                        run_dir,
-                        args.timeout_seconds,
+                    steps.append(
+                        run_step(
+                            "union-shared-hook-local-contracts",
+                            [
+                                str(build_dir / "ubc_union_shared_hook_tests"),
+                                "--local-files",
+                                engine,
+                                union,
+                            ],
+                            run_dir,
+                            args.timeout_seconds,
+                        )
                     )
-                )
-                steps.append(
-                    run_step(
-                        "menu-local-contracts",
-                        [
-                            str(build_dir / "ubc_native_crafting_ui_tests"),
-                            "--local-exe",
-                            str(args.local_facts[0]),
-                        ],
-                        run_dir,
-                        args.timeout_seconds,
+                if args.local_facts:
+                    steps.append(
+                        run_step(
+                            "menu-decoded-layout",
+                            [
+                                sys.executable,
+                                "-B",
+                                "tools/profile/ui_instruction_layout.py",
+                                str(args.local_facts[0]),
+                                "--check",
+                                "include/ubc/ui/instruction_layout.hpp",
+                            ],
+                            run_dir,
+                            args.timeout_seconds,
+                        )
                     )
-                )
+                    steps.append(
+                        run_step(
+                            "menu-local-contracts",
+                            [
+                                str(build_dir / "ubc_native_crafting_ui_tests"),
+                                "--local-exe",
+                                str(args.local_facts[0]),
+                            ],
+                            run_dir,
+                            args.timeout_seconds,
+                        )
+                    )
+        finally:
+            # Drop the native build tree as soon as native steps end (pass, fail, timeout, or abort).
+            remove_build_dir(build_dir, run_dir)
         # Evaluate the independent Python tests even if C++ fails.
         helpers = run_step(
             "tools", ["mise", "run", "test:tools"], run_dir, args.timeout_seconds
@@ -331,10 +374,15 @@ def main(argv=None) -> int:
                 )
     except KeyboardInterrupt:
         interrupted = True
+        interrupt_code = 130
+    except Terminated as exc:
+        interrupted = True
+        interrupt_code = 128 + exc.signum
     finally:
-        # Remove only the build we just created. Never remove other builds.
-        if build_dir.is_dir() and not build_dir.is_symlink():
-            shutil.rmtree(build_dir)
+        # Guarantee removal of our own build dir even on early abort or unexpected error.
+        remove_build_dir(build_dir, run_dir)
+        for sig, prev in previous_handlers.items():
+            signal.signal(sig, prev)
     failed = interrupted or any(step["exit_code"] != 0 for step in steps)
     result = {
         "status": "INTERRUPTED" if interrupted else ("FAIL" if failed else "PASS"),
@@ -362,7 +410,7 @@ def main(argv=None) -> int:
             if "report_error" in step:
                 print(step["report_error"])
     print("REPORT: " + str(report))
-    return 130 if interrupted else (1 if failed else 0)
+    return interrupt_code if interrupted else (1 if failed else 0)
 
 
 if __name__ == "__main__":
