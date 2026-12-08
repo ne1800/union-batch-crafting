@@ -15,6 +15,7 @@ import tempfile
 import time
 import types
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -443,6 +444,100 @@ class CleanTestTmpTests(unittest.TestCase):
         self.assertEqual(payload["tmp_root"], "/tmp")
         self.assertEqual(payload["min_age_hours"], 24.0)
         self.assertEqual(payload["removed"], [])
+
+    def test_apply_deletes_old_dir_with_read_only_subdir(self):
+        if os.geteuid() == 0:
+            self.skipTest("Root ignores directory permissions")
+        now = 2_000_000.0
+        old_time = now - 48 * 3600
+        target = self._make_dir(
+            "gothic-batch-test.read-only", payload=b"ro", mtime=old_time
+        )
+        locked = target / "payload"
+        locked.mkdir()
+        (locked / "game.dll").write_bytes(b"dll")
+        set_tree_mtime(target, old_time)
+        os.chmod(locked / "game.dll", 0o444)
+        os.chmod(locked, 0o555)
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = self.cleaner.main(
+                ["--apply", "--json"], tmp_root=self.tmp_root, now=now
+            )
+        self.assertEqual(rc, 0)
+        self.assertEqual(json.loads(out.getvalue())["removed"], [str(target)])
+        self.assertFalse(target.exists())
+
+    def test_mount_point_inside_candidate_aborts_and_deletes_nothing(self):
+        now = 2_000_000.0
+        old_time = now - 48 * 3600
+        first_old = self._make_dir(
+            "gothic-batch-test.a-plain", payload=b"ok", mtime=old_time
+        )
+        mounted = self._make_dir(
+            "gothic-batch-test.b-mount", payload=b"m", mtime=old_time
+        )
+        (mounted / "mnt").mkdir()
+        set_tree_mtime(mounted, old_time)
+        real_lstat = os.lstat
+
+        def other_device_lstat(path):
+            st = real_lstat(path)
+            if Path(path) == mounted / "mnt":
+                return types.SimpleNamespace(
+                    st_mode=st.st_mode,
+                    st_ino=st.st_ino,
+                    st_dev=st.st_dev + 1,
+                    st_uid=st.st_uid,
+                    st_size=st.st_size,
+                    st_mtime=st.st_mtime,
+                )
+            return st
+
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc = self.cleaner.main(
+                ["--apply"],
+                tmp_root=self.tmp_root,
+                now=now,
+                stat_fn=other_device_lstat,
+            )
+        self.assertEqual(rc, 1)
+        self.assertIn("Mount point", err.getvalue())
+        self.assertTrue(first_old.is_dir())
+        self.assertTrue((mounted / "mnt").is_dir())
+
+    def test_delete_error_is_reported_and_other_dirs_still_removed(self):
+        now = 2_000_000.0
+        old_time = now - 48 * 3600
+        failing = self._make_dir(
+            "gothic-batch-test.a-fails", payload=b"x", mtime=old_time
+        )
+        removable = self._make_dir(
+            "gothic-batch-test.b-ok", payload=b"y", mtime=old_time
+        )
+        real_remove = self.cleaner.remove_tree_writable
+
+        def flaky_remove(root):
+            if Path(root) == failing:
+                raise PermissionError(13, "Permission denied", str(root))
+            real_remove(root)
+
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            patch.object(
+                self.cleaner, "remove_tree_writable", side_effect=flaky_remove
+            ),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            rc = self.cleaner.main(["--apply"], tmp_root=self.tmp_root, now=now)
+        self.assertEqual(rc, 1)
+        self.assertIn(f"FEHLER beim Loeschen: {failing}", err.getvalue())
+        self.assertIn("Geloescht: 1 Ordner", out.getvalue())
+        self.assertTrue(failing.is_dir())
+        self.assertFalse(removable.exists())
 
 
 if __name__ == "__main__":

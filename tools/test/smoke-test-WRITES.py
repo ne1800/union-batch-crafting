@@ -9,8 +9,10 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import struct
 import subprocess
+import sys
 import tempfile
 from cool_local_facts import local_files
 from runpy import run_path
@@ -23,17 +25,30 @@ PREFIX = "gothic-batch-test."
 FAILURE_LOGS = frozenset({"hosts.log", "wine.log", "exitcodes.json"})
 
 
-def _remove_readonly(func, path: str, _exc: BaseException) -> None:
-    if not os.path.islink(path):
-        os.chmod(path, 0o700)
-    func(path)
+def remove_tree_writable(root: str | os.PathLike[str]) -> None:
+    """Delete root; on errors make the entry and its parent inside root writable, then retry.
+
+    Read-only directories (for example copied payloads with mode 555) block unlink of
+    their children, so the parent must become writable too. Nothing outside root is
+    ever chmod-ed.
+    """
+    base = os.fspath(root)
+
+    def retry(func, path: str, _exc: BaseException) -> None:
+        for target in (os.path.dirname(path), path):
+            inside = target == base or target.startswith(base + os.sep)
+            if inside and not os.path.islink(target):
+                os.chmod(target, stat.S_IRWXU)
+        func(path)
+
+    shutil.rmtree(base, onexc=retry)
 
 
 def remove_tree(path: Path) -> None:
     if path.is_symlink() or not path.is_dir():
         path.unlink(missing_ok=True)
     else:
-        shutil.rmtree(path, onexc=_remove_readonly)
+        remove_tree_writable(path)
 
 
 def cleanup_failure_work(work: Path) -> None:
@@ -933,8 +948,17 @@ def main() -> None:
             if args.keep:
                 print(f"Testnachweise: {work}")
             else:
-                cleanup_failure_work(work)
-                print(f"Testprefix entfernt; Fehlerlogs: {work}")
+                try:
+                    cleanup_failure_work(work)
+                except Exception as error:
+                    # Keep the original test failure as the reported error.
+                    print(
+                        f"Warnung: Testprefix nicht vollständig entfernt ({error}); "
+                        f"Testnachweise: {work}",
+                        file=sys.stderr,
+                    )
+                else:
+                    print(f"Testprefix entfernt; Fehlerlogs: {work}")
 
 
 if __name__ == "__main__":
