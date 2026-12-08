@@ -4,7 +4,7 @@
 
 [English](STATIONS.md) · [Deutsch](STATIONEN.md)
 
-This guide covers the five supported stations in German Night of the Raven 2.6, the 98 recipe profiles across nine stations in Marcello L’Hiver DE 2.0.4 and the 25 recipe profiles across seven stations in German L’Hiver Edition 1.3. At recipe stations you can check your materials, stock and output before you confirm.
+This guide covers the five supported stations in German Night of the Raven 2.6, the 98 recipe profiles across nine stations in Marcello L’Hiver DE 2.0.4 and the 25 recipe profiles across seven stations in L’Hiver Edition 1.3 (German, English and Russian). At recipe stations you can check your materials, stock and output before you confirm.
 
 <a id="install"></a>
 
@@ -117,9 +117,9 @@ The campfire also offers the original 1/5/10/all choices for ordinary meat. Choo
 
 <a id="lhiver-edition"></a>
 
-## German L’Hiver Edition 1.3
+## L’Hiver Edition 1.3
 
-The German L’Hiver Edition 1.3 (Steam Workshop 2807488408) offers quantity selection for 25 recipe profiles across seven stations:
+L’Hiver Edition 1.3 (Steam Workshop 2807488408) in German (`Lhiver_de.ini`), English (`Lhiver_en.ini`) and Russian (`Lhiver.ini`) offers quantity selection for 25 recipe profiles across seven stations:
 
 - **Alchemy table (12)** – all six healing and mana potion tiers, swampweed reefer, Green Novice and four flavoured tobaccos (honey, swampweed, mushroom and double apple).
 - **Saw (1)** – cutting wooden logs into wood.
@@ -127,7 +127,7 @@ The German L’Hiver Edition 1.3 (Steam Workshop 2807488408) offers quantity sel
 - **Leather bench (10)** – making leather from hides and skins (sheep, wolf, hound, ice wolf, boar, warg, swampshark, shadowbeast, troll and black troll).
 - **Cauldron (1)** – Snaf’s meatbug ragout after learning the recipe.
 
-Packed ingredients are unpacked automatically when entering a supported station. Other Edition recipes, including the bow bench, the smithing chain and additional specialty or quest potions, remain available through the original dialogue.
+Packed ingredients are unpacked automatically when entering a supported station. In English and Russian, the quantity menu uses English text by default. The Polish Edition (`Lhiver_pl.ini`) is not supported and keeps its original dialogue. Other Edition recipes, including the bow bench, the smithing chain and additional specialty or quest potions, remain available through the original dialogue.
 
 <a id="tobacco"></a>
 
@@ -135,7 +135,7 @@ Packed ingredients are unpacked automatically when entering a supported station.
 
 **Marcello L’Hiver.** Choose honey, swampweed or mushroom tobacco at the alchemy table. Each portion costs one apple tobacco and one laboratory flask. One honey, swampweed or mushroom is sufficient for the entire order. Cancelling the mod menu before Craft preserves stock. Multiple portions require safe removal of the extra apple tobacco and flasks from storage. The three profiles passed the in-game comparison in 0.0.52. In the original dialogue, choosing BACK after opening the variety selector consumes one apple tobacco.
 
-**German L’Hiver Edition 1.3.** Honey, swampweed, mushroom and double apple tobacco each use one apple tobacco, one laboratory flask and one flavouring per portion. Three portions of honey tobacco use three units of honey. The quantity menu counts the flask already in the hero’s hand and unpacks packed stacks automatically; if unpacking is rejected, the original dialogue remains available.
+**L’Hiver Edition 1.3.** Honey, swampweed, mushroom and double apple tobacco each use one apple tobacco, one laboratory flask and one flavouring per portion. Three portions of honey tobacco use three units of honey. The quantity menu counts the flask already in the hero’s hand and unpacks packed stacks automatically; if unpacking is rejected, the original dialogue remains available.
 
 <a id="cooling"></a>
 

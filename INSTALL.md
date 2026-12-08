@@ -1,6 +1,6 @@
 <a id="player"></a>
 
-# Union Batch Crafting 0.0.87 for players
+# Union Batch Crafting 0.0.88 for players
 
 [English](INSTALL.md) · [Deutsch](INSTALL.de.md) · [Tested with](TESTED-WITH.md)
 
@@ -9,8 +9,8 @@
 ## Install
 
 1. Install **Union 1.0m** for Gothic II: Night of the Raven. Close the game and the Workshop launcher. In Steam, open the game's **Properties → Installed Files → Browse**. The right folder contains `system/Gothic2.exe`.
-2. Open `union-batch-crafting-player-0.0.87.zip`. Copy its `system/autorun/UnionBatchCraftingExtended.dll` into the matching folder in the game. Use the existing spelling of the autorun folder on Linux/Proton. The final path, relative to the game folder, is `system/autorun/UnionBatchCraftingExtended.dll`. If that DLL already exists, move it outside the game first and keep it for rollback. Keep the guides and licences wherever you like.
-3. Start Gothic as usual, select the original game, Marcello L’Hiver DE 2.0.4 or German L’Hiver Edition 1.3, and start or load a game. At a supported station with a learned recipe, choose the recipe and quantity and confirm Craft. The DLL stays enabled on subsequent starts. Union loads it from the autorun directory.
+2. Open `union-batch-crafting-player-0.0.88.zip`. Copy its `system/autorun/UnionBatchCraftingExtended.dll` into the matching folder in the game. Use the existing spelling of the autorun folder on Linux/Proton. The final path, relative to the game folder, is `system/autorun/UnionBatchCraftingExtended.dll`. If that DLL already exists, move it outside the game first and keep it for rollback. Keep the guides and licences wherever you like.
+3. Start Gothic as usual, select the original game, Marcello L’Hiver DE 2.0.4 or L’Hiver Edition 1.3 (German, English or Russian), and start or load a game. At a supported station with a learned recipe, choose the recipe and quantity and confirm Craft. The DLL stays enabled on subsequent starts. Union loads it from the autorun directory.
 
 For a first check, take two pieces of raw meat to a stove and select quantity 2.
 
@@ -52,7 +52,7 @@ The supported unmodded edition is German 2.6, using the loose `_work/Data/Script
 
 - **Night of the Raven without a campaign mod** – alchemy table (20 potion and specialty recipes, three tobacco blends), anvil (five regular and eight ore weapons), forge, frying pan and stove.
 - **Marcello L’Hiver DE 2.0.4** – 98 recipe profiles across the stove, alchemy table, leather bench, saw, forge, anvil, bow bench, cooling tub and grindstone.
-- **German L’Hiver Edition 1.3** – 25 recipe profiles across the alchemy table (all six healing and mana potions, swampweed reefer, Green Novice and four flavoured tobaccos), saw, stove, campfire, frying pan, leather bench and cauldron. Other Edition recipes keep the original dialogue.
+- **L’Hiver Edition 1.3 (German, English and Russian)** – 25 recipe profiles across the alchemy table (all six healing and mana potions, swampweed reefer, Green Novice and four flavoured tobaccos), saw, stove, campfire, frying pan, leather bench and cauldron. The Polish Edition is not supported and keeps its original dialogue. Other Edition recipes keep the original dialogue.
 
 In Night of the Raven, the forge, frying pan and stove offer 1, a custom quantity or the maximum. Each piece plays its original animation. With zGamepad 1.0.0.1, the forge quantity menu also works with the D-pad and A. Cancelling in the quantity menu costs nothing. As in the original game, pressing Marvin F8 after reservation can cost one cold raw steel at the forge or one raw meat at the stove. A hard interruption of the stove animation can also consume the reserved meat.
 

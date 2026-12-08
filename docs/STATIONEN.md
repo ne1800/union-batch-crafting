@@ -4,7 +4,7 @@
 
 [English](STATIONS.md) · [Deutsch](STATIONEN.md)
 
-Diese Anleitung beschreibt die fünf unterstützten Stationen der deutschen Nacht des Raben 2.6, die 98 Rezeptprofile an neun Stationen in Marcello L’Hiver DE 2.0.4 sowie die 25 Rezeptprofile an sieben Stationen in der deutschen L’Hiver Edition 1.3. An Stationen mit Rezeptauswahl kannst du vor dem Bestätigen Materialbedarf, Vorrat und Ertrag prüfen.
+Diese Anleitung beschreibt die fünf unterstützten Stationen der deutschen Nacht des Raben 2.6, die 98 Rezeptprofile an neun Stationen in Marcello L’Hiver DE 2.0.4 sowie die 25 Rezeptprofile an sieben Stationen in der L’Hiver Edition 1.3 (Deutsch, Englisch und Russisch). An Stationen mit Rezeptauswahl kannst du vor dem Bestätigen Materialbedarf, Vorrat und Ertrag prüfen.
 
 <a id="install"></a>
 
@@ -117,9 +117,9 @@ Zusätzlich bietet das Lagerfeuer für gewöhnliches Fleisch den Originaldialog 
 
 <a id="lhiver-edition"></a>
 
-## Deutsche L’Hiver Edition 1.3
+## L’Hiver Edition 1.3
 
-In der deutschen L’Hiver Edition 1.3 (Steam Workshop 2807488408) steht die Mengenwahl für 25 Rezeptprofile an sieben Stationen bereit:
+In der L’Hiver Edition 1.3 (Steam Workshop 2807488408) auf Deutsch (`Lhiver_de.ini`), Englisch (`Lhiver_en.ini`) und Russisch (`Lhiver.ini`) steht die Mengenwahl für 25 Rezeptprofile an sieben Stationen bereit:
 
 - **Alchemietisch (12)** – alle sechs Heil- und Manatrank-Stufen, Sumpfkrautstängel, Grüner Novize und vier aromatisierte Tabaksorten (Honig-, Sumpf-, Pilz- und Doppelapfeltabak).
 - **Säge (1)** – Holzstämme zu Holz verarbeiten.
@@ -127,7 +127,7 @@ In der deutschen L’Hiver Edition 1.3 (Steam Workshop 2807488408) steht die Men
 - **Lederbank (10)** – Leder aus Fellen und Häuten (Schaf, Wolf, Hund, Eiswolf, Keiler, Warg, Sumpfhai, Schattenläufer, Troll und schwarzer Troll).
 - **Kochkessel (1)** – Snafs Fleischwanzenragout nach dem Erlernen des Rezepts.
 
-Gepackte Zutaten werden beim Betreten einer unterstützten Station automatisch entpackt. Andere Rezepte der Edition, darunter Bogenbank, Schmiedekette sowie weitere Spezial- und Questtränke, bleiben über den Originaldialog erreichbar.
+Gepackte Zutaten werden beim Betreten einer unterstützten Station automatisch entpackt. In der englischen und russischen Fassung verwendet das Mengenmenü standardmäßig englische Texte. Die polnische Ausgabe (`Lhiver_pl.ini`) wird nicht unterstützt und bleibt im Originaldialog. Andere Rezepte der Edition, darunter Bogenbank, Schmiedekette sowie weitere Spezial- und Questtränke, bleiben über den Originaldialog erreichbar.
 
 <a id="tobacco"></a>
 
@@ -135,7 +135,7 @@ Gepackte Zutaten werden beim Betreten einer unterstützten Station automatisch e
 
 **Marcello L’Hiver.** Am Alchemietisch kannst du Honigtabak, Sumpftabak oder Pilztabak wählen. Jeder Durchgang verbraucht einen Apfeltabak und eine Laborflasche. Ein Honig, ein Sumpfkraut oder ein Pilz genügt als Zusatz für die ganze Menge. Beim Verlassen der Modauswahl vor „Herstellen“ bleibt der Bestand erhalten. Mehrere Stücke werden nur angeboten, wenn die zusätzlichen Apfeltabake und Flaschen aus den Lagerstapeln sicher entnommen werden können. Die drei Profile bestanden den Vergleich in der Spielwelt mit 0.0.52. Im Original kostet ZURÜCK nach dem Öffnen der Sortenwahl einen Apfeltabak.
 
-**Deutsche L’Hiver Edition 1.3.** Honig-, Sumpf-, Pilz- und Doppelapfeltabak kosten pro Stück einen Apfeltabak, eine Laborwasserflasche und einen Zusatz. Drei Portionen Honigtabak verbrauchen drei Einheiten Honig. Die Mengenwahl zählt die Flasche in der Hand des Helden mit und entpackt gepackte Stapel automatisch; schlägt das Entpacken fehl, bleibt der Originaldialog erreichbar.
+**L’Hiver Edition 1.3.** Honig-, Sumpf-, Pilz- und Doppelapfeltabak kosten pro Stück einen Apfeltabak, eine Laborwasserflasche und einen Zusatz. Drei Portionen Honigtabak verbrauchen drei Einheiten Honig. Die Mengenwahl zählt die Flasche in der Hand des Helden mit und entpackt gepackte Stapel automatisch; schlägt das Entpacken fehl, bleibt der Originaldialog erreichbar.
 
 <a id="cooling"></a>
 

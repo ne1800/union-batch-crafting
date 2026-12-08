@@ -49,7 +49,7 @@ protontricks-launch --appid 39510 ./GothicSteamWorkshopUploader.exe publish \
 
 On the hidden Workshop page, add only Union (2787458679) under **Required Items**. The Gothic launcher requires all listed items. Steamworks provides no optional flag for this relationship. Link the optional Marcello L’Hiver DE (2847787799) and L’Hiver Edition (2807488408) campaigns in the description. [Steamworks](https://partner.steamgames.com/doc/api/ISteamUGC#AddDependency) · [Gothic Workshop Guide](https://steamcommunity.com/sharedfiles/filedetails/?id=2779846714)
 
-Add the German title and description from `title.de.txt` and `description.de.bbcode`. Subscribe to the hidden item and enable it with Union. Test German Night of the Raven 2.6 without a campaign mod, Marcello L’Hiver DE 2.0.4 and German L’Hiver Edition 1.3 in game before making the page public. When moving from a manual installation, close Gothic and remove the loose `system/autorun/UnionBatchCraftingExtended.dll` first.
+Add the German title and description from `title.de.txt` and `description.de.bbcode`. Subscribe to the hidden item and enable it with Union. Test German Night of the Raven 2.6 without a campaign mod, Marcello L’Hiver DE 2.0.4 and L’Hiver Edition 1.3 (German, English and Russian) in game before making the page public. When moving from a manual installation, close Gothic and remove the loose `system/autorun/UnionBatchCraftingExtended.dll` first.
 
 ## Update the existing item
 

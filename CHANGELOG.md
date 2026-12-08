@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.88** Added support for English and Russian L’Hiver Edition 1.3 (Steam Workshop) across the same 25 recipe profiles as the German Edition. The Polish Edition remains unsupported and keeps its original dialogue.
+
 - **0.0.87** Added support for German L’Hiver Edition 1.3 (Steam Workshop) at the alchemy table (all six healing and mana potions, swampweed reefer, Green Novice and four flavoured tobaccos), saw, stove, campfire, frying pan, leather bench and cauldron. Packed ingredients can be used directly after loading. Other Edition recipes, including the bow bench and smithing chain, remain available through the original dialogue.
 
 - **0.0.86** In Marcello L’Hiver you can saw ammunition in batches even when UBC does not recognize the version of an installed Union plugin, provided its saw hook works. This includes Vob Locator, zBugFixes, Ext Stat and zTorchControl.
@@ -77,6 +79,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.88** Neu: L’Hiver Edition 1.3 (Steam Workshop) wird jetzt auch auf Englisch und Russisch mit denselben 25 Rezeptprofilen unterstützt wie die deutsche Fassung. Die polnische Ausgabe bleibt nicht unterstützt und nutzt den Originaldialog.
 
 - **0.0.87** Neu: Unterstützung für die deutsche L’Hiver Edition 1.3 (Steam Workshop) an Alchemietisch (alle sechs Heil- und Manatränke, Sumpfkrautstängel, Grüner Novize und vier aromatisierte Tabaksorten), Säge, Herd, Lagerfeuer, Pfanne, Lederbank und Kochkessel. Gepackte Zutaten lassen sich direkt nach dem Laden verwenden. Andere Rezepte der Edition, darunter Bogenbank und Schmiedekette, bleiben über den Originaldialog erreichbar.
 
