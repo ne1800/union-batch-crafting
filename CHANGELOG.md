@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.87** Added support for German L’Hiver Edition 1.3 (Steam Workshop) at the alchemy table (all six healing and mana potions, swampweed reefer, Green Novice and four flavoured tobaccos), saw, stove, campfire, frying pan, leather bench and cauldron. Packed ingredients can be used directly after loading. Other Edition recipes, including the bow bench and smithing chain, remain available through the original dialogue.
+
 - **0.0.86** In Marcello L’Hiver you can saw ammunition in batches even when UBC does not recognize the version of an installed Union plugin, provided its saw hook works. This includes Vob Locator, zBugFixes, Ext Stat and zTorchControl.
 
 - **0.0.85** In Night of the Raven the anvil opens the quantity selector when you start smithing. The alchemy table and anvil can use packed or split ingredients. The forge, frying pan and stove count output already in your pack. In Marcello L’Hiver the grindstone reuses its preview while the selection and stock stay the same. UBC checks the functions it needs from unfamiliar versions of supported Union plugins. At the bow bench, when mixing tobacco and at animated stations, UBC retries a temporarily unreadable stock check up to twice. An interrupted bow or tobacco order with matching stock leaves the next order available.
@@ -75,6 +77,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.87** Neu: Unterstützung für die deutsche L’Hiver Edition 1.3 (Steam Workshop) an Alchemietisch (alle sechs Heil- und Manatränke, Sumpfkrautstängel, Grüner Novize und vier aromatisierte Tabaksorten), Säge, Herd, Lagerfeuer, Pfanne, Lederbank und Kochkessel. Gepackte Zutaten lassen sich direkt nach dem Laden verwenden. Andere Rezepte der Edition, darunter Bogenbank und Schmiedekette, bleiben über den Originaldialog erreichbar.
 
 - **0.0.86** In Marcello L’Hiver kannst du an der Säge auch dann mehrere Bündel Munition herstellen, wenn UBC die Version eines installierten Union-Plugins nicht kennt. Das gilt etwa für Vob Locator, zBugFixes, Ext Stat und zTorchControl, sofern ihre Anbindung an die Säge funktioniert.
 

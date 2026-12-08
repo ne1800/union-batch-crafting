@@ -47,9 +47,9 @@ protontricks-launch --appid 39510 ./GothicSteamWorkshopUploader.exe publish \
   --content="$content" --preview="$preview"
 ```
 
-Trage auf der versteckten Workshop-Seite ausschließlich Union (2787458679) als **benötigtes Objekt** ein. Der Gothic-Launcher verlangt alle eingetragenen Objekte. Steamworks bietet für diese Beziehung kein optionales Kennzeichen. Verlinke die optionale Kampagne Marcello L’Hiver DE (2847787799) in der Beschreibung. [Steamworks](https://partner.steamgames.com/doc/api/ISteamUGC#AddDependency) · [Gothic Workshop Guide](https://steamcommunity.com/sharedfiles/filedetails/?id=2779846714)
+Trage auf der versteckten Workshop-Seite ausschließlich Union (2787458679) als **benötigtes Objekt** ein. Der Gothic-Launcher verlangt alle eingetragenen Objekte. Steamworks bietet für diese Beziehung kein optionales Kennzeichen. Verlinke die optionalen Kampagnen Marcello L’Hiver DE (2847787799) und L’Hiver Edition (2807488408) in der Beschreibung. [Steamworks](https://partner.steamgames.com/doc/api/ISteamUGC#AddDependency) · [Gothic Workshop Guide](https://steamcommunity.com/sharedfiles/filedetails/?id=2779846714)
 
-Ergänze den deutschen Titel und die Beschreibung aus `title.de.txt` und `description.de.bbcode`. Abonniere den versteckten Eintrag und aktiviere ihn mit Union. Prüfe die deutsche Version 2.6 von Die Nacht des Raben ohne Kampagnenmod und Marcello L’Hiver DE 2.0.4 jeweils im Spiel, bevor du den Eintrag sichtbar schaltest. Entferne beim Umstieg von einer manuellen Installation zuerst die lose `system/autorun/UnionBatchCraftingExtended.dll` bei geschlossenem Spiel.
+Ergänze den deutschen Titel und die Beschreibung aus `title.de.txt` und `description.de.bbcode`. Abonniere den versteckten Eintrag und aktiviere ihn mit Union. Prüfe die deutsche Version 2.6 von Die Nacht des Raben ohne Kampagnenmod, Marcello L’Hiver DE 2.0.4 sowie die deutsche L’Hiver Edition 1.3 jeweils im Spiel, bevor du den Eintrag sichtbar schaltest. Entferne beim Umstieg von einer manuellen Installation zuerst die lose `system/autorun/UnionBatchCraftingExtended.dll` bei geschlossenem Spiel.
 
 ## Bestehenden Eintrag aktualisieren
 
