@@ -4,7 +4,7 @@
 
 [English](README.md) · [Deutsch](README.de.md)
 
-Wähle an einer Werkstation ein gelerntes Rezept und stelle die Menge ein. Vor dem Bestätigen zeigt das Menü, was der Auftrag verbraucht und was du erhältst. Es unterstützt Gothic II: Die Nacht des Raben (deutsche Fassung 2.6), Marcello L’Hiver DE 2.0.4 und die deutsche L’Hiver Edition 1.3.
+Wähle an einer Werkstation ein gelerntes Rezept und stelle die Menge ein. Vor dem Bestätigen zeigt das Menü, was der Auftrag verbraucht und was du erhältst. Es unterstützt Gothic II: Die Nacht des Raben (deutsche Fassung 2.6), Marcello L’Hiver DE 2.0.4 und die L’Hiver Edition 1.3 (Deutsch, Englisch und Russisch).
 
 ![Mengenmenü in Gothic-Optik an der Außensäge im Minental. Für fünf Bündel zeigen die drei Gegenstandsbilder +150 Pfeile, −5 Holz und −5 Rohstahl.](docs/images/quantity-menu-de.webp)
 
@@ -37,7 +37,7 @@ Installiere **Union 1.0m** und beende das Spiel. Lade das Spieler-ZIP von der **
 
 - **Die Nacht des Raben ohne Kampagnenmod.** Mit den deutschen 2.6-Skripten aus Gothic II: Gold Classic gibt es die Mengenwahl an Alchemietisch (20 Trank- und Sonderrezepte sowie drei Tabaksorten), Amboss (fünf normale und acht Erzwaffen), Esse, Pfanne und Herd. Mit zGamepad 1.0.0.1 bedienst du die Mengenwahl an der Esse mit Steuerkreuz und A. Bei nicht unterstützten Skriptfassungen bleibt das Plugin untätig.
 - **Marcello L’Hiver DE 2.0.4.** Neun Stationen bieten 98 Rezeptprofile. Ist Marcello ausgewählt, prüft `TolerantScripts=1` eine geänderte Skriptfassung Rezept für Rezept. Passende Rezepte erhalten die Mengenwahl. Die übrigen bleiben im Originaldialog. [Geprüfte Stationen und Mengen](docs/STATIONEN.md#coverage)
-- **Deutsche L’Hiver Edition 1.3.** Unterstützt 25 Rezeptprofile an Alchemietisch (alle sechs Heil- und Manatränke, Sumpfkrautstängel, Grüner Novize und vier aromatisierte Tabaksorten), Säge, Herd, Lagerfeuer, Pfanne, Lederbank und Kochkessel. Andere Rezepte der Edition, darunter Bogenbank und Schmiedekette, bleiben im Originaldialog. [Stationen und Rezepte der Edition](docs/STATIONEN.md#lhiver-edition) · [Tabakrezepte](docs/STATIONEN.md#tobacco)
+- **L’Hiver Edition 1.3 (Deutsch, Englisch und Russisch).** Unterstützt 25 Rezeptprofile an Alchemietisch (alle sechs Heil- und Manatränke, Sumpfkrautstängel, Grüner Novize und vier aromatisierte Tabaksorten), Säge, Herd, Lagerfeuer, Pfanne, Lederbank und Kochkessel. Die polnische Ausgabe wird nicht unterstützt und bleibt im Originaldialog. Andere Rezepte der Edition, darunter Bogenbank und Schmiedekette, bleiben im Originaldialog. [Stationen und Rezepte der Edition](docs/STATIONEN.md#lhiver-edition) · [Tabakrezepte](docs/STATIONEN.md#tobacco)
 
 <a id="union-plugins"></a>
 

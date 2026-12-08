@@ -4,7 +4,7 @@
 
 [English](README.md) · [Deutsch](README.de.md)
 
-Choose a learned recipe at a crafting station and set how many to make. The menu shows what the order will use and what you will receive before you confirm. It supports Gothic II: Night of the Raven (German 2.6), Marcello L’Hiver DE 2.0.4 and German L’Hiver Edition 1.3.
+Choose a learned recipe at a crafting station and set how many to make. The menu shows what the order will use and what you will receive before you confirm. It supports Gothic II: Night of the Raven (German 2.6), Marcello L’Hiver DE 2.0.4 and L’Hiver Edition 1.3 (German, English and Russian).
 
 ![Gothic-style menu at the outdoor saw in the Valley of Mines. For five bundles, the three item pictures show +150 arrows, −5 wood and −5 raw steel.](docs/images/quantity-menu-en.webp)
 
@@ -37,7 +37,7 @@ Install **Union 1.0m** and close the game. Download the player ZIP from the **Gi
 
 - **Night of the Raven without a campaign mod.** The German 2.6 scripts from Gothic II: Gold Classic support the alchemy table (20 potion and specialty recipes plus three tobacco blends), the anvil (five regular and eight ore weapons), the forge, the frying pan and the stove. With zGamepad 1.0.0.1, the forge quantity menu also works with the D-pad and A. With unsupported script sets, the plugin stays idle.
 - **Marcello L’Hiver DE 2.0.4.** There are 98 recipe profiles across nine stations. With Marcello selected, `TolerantScripts=1` checks a changed script set recipe by recipe. Matching recipes get quantity selection. The others keep their original dialogue. [Tested stations and quantities](docs/STATIONS.md#coverage)
-- **German L’Hiver Edition 1.3.** Supports 25 recipe profiles across the alchemy table (all six healing and mana potions, swampweed reefer, Green Novice and four flavoured tobaccos), saw, stove, campfire, frying pan, leather bench and cauldron. Other Edition recipes, including the bow bench and smithing chain, keep their original dialogue. [Edition stations and recipes](docs/STATIONS.md#lhiver-edition) · [Tobacco recipes](docs/STATIONS.md#tobacco)
+- **L’Hiver Edition 1.3 (German, English and Russian).** Supports 25 recipe profiles across the alchemy table (all six healing and mana potions, swampweed reefer, Green Novice and four flavoured tobaccos), saw, stove, campfire, frying pan, leather bench and cauldron. The Polish Edition is not supported and keeps its original dialogue. Other Edition recipes, including the bow bench and smithing chain, keep their original dialogue. [Edition stations and recipes](docs/STATIONS.md#lhiver-edition) · [Tobacco recipes](docs/STATIONS.md#tobacco)
 
 <a id="union-plugins"></a>
 
