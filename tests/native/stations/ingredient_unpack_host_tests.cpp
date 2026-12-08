@@ -435,7 +435,14 @@ struct EventRecord {
   std::string fields;
 };
 
-enum class BalanceFault { none, short_merge, corrupt_other, leftover_token };
+enum class BalanceFault {
+  none,
+  short_merge,
+  corrupt_other,
+  leftover_token,
+  pure_wrong_pos,
+  pure_dup_node,
+};
 
 struct HostState {
   Image* image = nullptr;
@@ -748,7 +755,20 @@ struct HostState {
       image->put(new_item + 0x158, flags);
       image->put(new_item + 0x32c, delta);
       image->put(new_item + 0x330, sym_id);
-      if (insert_at_head || !tail) {
+      if (balance_fault == BalanceFault::pure_wrong_pos) {
+        // Drop existing listed nodes by terminating the newly inserted head node early.
+        image->put(new_node + 8, 0u);
+        image->put(hero + 0x718, new_node);
+      } else if (balance_fault == BalanceFault::pure_dup_node) {
+        // Insert a second node referencing the same newly created item object.
+        const auto dup_node = next_unpack_node;
+        next_unpack_node += 16u;
+        image->block(dup_node, 12);
+        image->put(dup_node + 4, new_item);
+        image->put(dup_node + 8, head);
+        image->put(new_node + 8, dup_node);
+        image->put(hero + 0x718, new_node);
+      } else if (insert_at_head || !tail) {
         image->put(new_node + 8, head);
         image->put(hero + 0x718, new_node);
       } else {
@@ -1966,6 +1986,36 @@ void test_befund_a_and_matrix(const Files& files) {
           (std::string("L'Hiver anvil: ") + tc.name).c_str());
   }
 
+  // Active-marker ('E') parity on Marcello and DNdR: packed target with 'E' is rejected
+  // preflight (matching 0.0.86 via canonical_pack_token), while foreign RING:1E is allowed.
+  {
+    const ModuleConfig plain_dndr{ModState::absent, ModState::absent, ModState::verified};
+    const ModuleConfig full_lhiver{ModState::verified, ModState::verified, ModState::verified, true,
+                                   true};
+    const auto r_dndr_active = run_dialog_unpack(files, true, plain_dndr, cat::Station::anvil,
+                                                 dndr_anv, dndr_anv_inv, "ITMISWORDRAWHOT:3E");
+    CHECK(r_dndr_active == Result::original && host.calls.empty() &&
+              has_event("anvil_unpack_rejected",
+                        static_cast<int>(ubc::ingredient_unpack::Issue::representation)),
+          "DNdR anvil rejects packed active-marker stack preflight");
+    const auto r_dndr_foreign =
+        run_dialog_unpack(files, true, plain_dndr, cat::Station::anvil, dndr_anv, dndr_anv_inv,
+                          "RING:1E,ITMISWORDRAWHOT:3");
+    CHECK(r_dndr_foreign == Result::prepared && host.calls.size() == 1u,
+          "DNdR anvil unpacks target alongside foreign active-marker entry");
+
+    const auto r_lh_active = run_dialog_unpack(files, false, full_lhiver, cat::Station::anvil,
+                                               lh_anv, lh_anv_inv, "ITMISWORDRAWHOT:3E");
+    CHECK(r_lh_active == Result::original && host.calls.empty() &&
+              has_event("anvil_unpack_rejected",
+                        static_cast<int>(ubc::ingredient_unpack::Issue::representation)),
+          "L'Hiver anvil rejects packed active-marker stack preflight");
+    const auto r_lh_foreign = run_dialog_unpack(files, false, full_lhiver, cat::Station::anvil,
+                                                lh_anv, lh_anv_inv, "RING:1E,ITMISWORDRAWHOT:3");
+    CHECK(r_lh_foreign == Result::prepared && host.calls.size() == 1u,
+          "L'Hiver anvil unpacks target alongside foreign active-marker entry");
+  }
+
   // --- Exact module_untested metadata check for each of the 5 foreign DLLs ---
   {
     struct ModCheck {
@@ -2826,6 +2876,31 @@ void test_edition_packed_and_mixed(const Files& files) {
     CHECK(res == (mixed ? Result::original : Result::untouched) && host.calls.empty() &&
               ubc::edition_has_offer(before.snapshot) == !mixed,
           "Edition saw failed unpack falls back when mixed and preserves pure-packed offer");
+  }
+
+  // 4. verify_inserted negative cases on pure-pack Edition unpack: wrong position,
+  //    duplicate node, and wrong amount must each fail with Result::uncertain, stay
+  //    locked across leave (falling back to the original dialog), and unlock on reload.
+  for (const auto fault :
+       {BalanceFault::pure_wrong_pos, BalanceFault::pure_dup_node, BalanceFault::short_merge}) {
+    WorldFixture wf(files, false, edition_cfg, true, cat::Station::saw, true);
+    wf.set_hand_item(0x01300000u, 8442, true);
+    wf.set_inventory({{8434, 2, 1, ubc::mixed_hotsteel::item_multi | 1u}},
+                     "ITMI_WOODBAR_BIG:4,RING:1E");
+    wf.activate();
+    host.balance_fault = fault;
+    const auto c = ubc_native::context();
+    const auto before = ubc_native::capture(c);
+    const auto res = ubc_native::prepare_ingredient_inventory(c, before.snapshot);
+    CHECK(res == Result::uncertain && host.calls.size() == 1u &&
+              has_event("ingredient_unpack_rejected",
+                        static_cast<int>(ubc::ingredient_unpack::Issue::result)),
+          "Edition pure-pack verify_inserted fault yields Result::uncertain");
+    ubc_native::leave_ingredient_inventory();
+    const auto retry = ubc_native::prepare_ingredient_inventory(c, before.snapshot);
+    CHECK(retry == Result::uncertain && host.calls.size() == 1u,
+          "Edition pure-pack verify_inserted fault stays locked until inventory reload");
+    ubc_native::reset_ingredient_inventory();
   }
 }
 } // namespace unpack_host
