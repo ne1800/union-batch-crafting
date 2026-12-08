@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 import shutil
 import signal
+import stat
 import sys
 import subprocess
 import tempfile
@@ -31,10 +32,23 @@ class Terminated(BaseException):
         self.signum = signum
 
 
-def _remove_readonly(func, path: str, _exc: BaseException) -> None:
-    if not os.path.islink(path):
-        os.chmod(path, 0o700)
-    func(path)
+def remove_tree_writable(root: str | os.PathLike[str]) -> None:
+    """Delete root; on errors make the entry and its parent inside root writable, then retry.
+
+    Read-only directories (for example copied payloads with mode 555) block unlink of
+    their children, so the parent must become writable too. Nothing outside root is
+    ever chmod-ed.
+    """
+    base = os.fspath(root)
+
+    def retry(func, path: str, _exc: BaseException) -> None:
+        for target in (os.path.dirname(path), path):
+            inside = target == base or target.startswith(base + os.sep)
+            if inside and not os.path.islink(target):
+                os.chmod(target, stat.S_IRWXU)
+        func(path)
+
+    shutil.rmtree(base, onexc=retry)
 
 
 def remove_build_dir(build_dir: Path, run_dir: Path) -> None:
@@ -51,7 +65,17 @@ def remove_build_dir(build_dir: Path, run_dir: Path) -> None:
     if build_dir != resolved_run / "native" or build_dir.is_symlink():
         raise RuntimeError("Ungueltiges temporaeres Buildverzeichnis")
     if build_dir.is_dir():
-        shutil.rmtree(build_dir, onexc=_remove_readonly)
+        remove_tree_writable(build_dir)
+
+
+def try_remove_build_dir(build_dir: Path, run_dir: Path, errors: list[str]) -> None:
+    """Remove the build dir; record a failure instead of losing summary.json."""
+    try:
+        remove_build_dir(build_dir, run_dir)
+    except Exception as error:
+        message = f"{type(error).__name__}: {error}"
+        if message not in errors:
+            errors.append(message)
 
 
 def positive_seconds(value: str) -> float:
@@ -195,6 +219,7 @@ def main(argv=None) -> int:
     steps = []
     interrupted = False
     interrupt_code = 130
+    cleanup_errors: list[str] = []
 
     def handle_termination(signum: int, _frame) -> None:
         raise Terminated(signum)
@@ -326,7 +351,7 @@ def main(argv=None) -> int:
                     )
         finally:
             # Drop the native build tree as soon as native steps end (pass, fail, timeout, or abort).
-            remove_build_dir(build_dir, run_dir)
+            try_remove_build_dir(build_dir, run_dir, cleanup_errors)
         # Evaluate the independent Python tests even if C++ fails.
         helpers = run_step(
             "tools", ["mise", "run", "test:tools"], run_dir, args.timeout_seconds
@@ -380,7 +405,7 @@ def main(argv=None) -> int:
         interrupt_code = 128 + exc.signum
     finally:
         # Guarantee removal of our own build dir even on early abort or unexpected error.
-        remove_build_dir(build_dir, run_dir)
+        try_remove_build_dir(build_dir, run_dir, cleanup_errors)
         for sig, prev in previous_handlers.items():
             signal.signal(sig, prev)
     failed = interrupted or any(step["exit_code"] != 0 for step in steps)
@@ -393,6 +418,12 @@ def main(argv=None) -> int:
         "physical_controller_tested": False,
         "steps": steps,
     }
+    if cleanup_errors:
+        result["cleanup_errors"] = cleanup_errors
+        print(
+            "Warnung: native/ nicht entfernt: " + "; ".join(cleanup_errors),
+            file=sys.stderr,
+        )
     report = run_dir / "summary.json"
     report.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     print(

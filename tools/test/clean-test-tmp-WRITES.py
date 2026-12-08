@@ -97,6 +97,7 @@ def latest_mtime_and_size(
         raise FilterError(f"Expected non-symlink directory: {directory}")
 
     latest = _validate_mtime(top_st.st_mtime, directory)
+    top_dev = top_st.st_dev
     total_bytes = 0
     stack: list[Path] = [directory]
     while stack:
@@ -114,6 +115,9 @@ def latest_mtime_and_size(
                 raise FilterError(f"stat failed for {entry_path}: {exc}") from exc
             latest = max(latest, _validate_mtime(est.st_mtime, entry_path))
             if stat.S_ISDIR(est.st_mode):
+                if est.st_dev != top_dev:
+                    # rmtree would descend into a mounted filesystem; never delete across it.
+                    raise FilterError(f"Mount point inside candidate: {entry_path}")
                 stack.append(entry_path)
             else:
                 total_bytes += max(0, int(est.st_size))
@@ -144,6 +148,9 @@ def _normalize_proc_target(target: str) -> str:
 
 
 def _ignorable_proc_error(exc: OSError) -> bool:
+    # EACCES/EPERM stay ignorable: same-uid desktop processes such as systemd --user or a
+    # capability-holding compositor are routinely unreadable. Treating them as fatal would
+    # abort every run; the 24 h age filter already excludes directories a live test writes to.
     return exc.errno in (
         errno.ENOENT,
         errno.ESRCH,
@@ -323,10 +330,23 @@ def scan_candidates(
     )
 
 
-def _remove_readonly(func, path: str, _exc: BaseException) -> None:
-    if not os.path.islink(path):
-        os.chmod(path, 0o700)
-    func(path)
+def remove_tree_writable(root: str | os.PathLike[str]) -> None:
+    """Delete root; on errors make the entry and its parent inside root writable, then retry.
+
+    Read-only directories (for example copied payloads with mode 555) block unlink of
+    their children, so the parent must become writable too. Nothing outside root is
+    ever chmod-ed.
+    """
+    base = os.fspath(root)
+
+    def retry(func, path: str, _exc: BaseException) -> None:
+        for target in (os.path.dirname(path), path):
+            inside = target == base or target.startswith(base + os.sep)
+            if inside and not os.path.islink(target):
+                os.chmod(target, stat.S_IRWXU)
+        func(path)
+
+    shutil.rmtree(base, onexc=retry)
 
 
 def delete_candidates(
@@ -335,14 +355,23 @@ def delete_candidates(
     proc_root: Path = PROC_ROOT,
     owner_uid: int | None = None,
     stat_fn: Callable[[str | os.PathLike[str]], os.stat_result] = os.lstat,
-) -> tuple[list[CandidateDir], list[tuple[CandidateDir, list[str]]]]:
-    """Re-verify ownership, identity, and process usage, then delete eligible directories."""
+) -> tuple[
+    list[CandidateDir],
+    list[tuple[CandidateDir, list[str]]],
+    list[tuple[CandidateDir, str]],
+]:
+    """Re-verify ownership, identity, and process usage, then delete eligible directories.
+
+    A delete error on one directory is recorded and does not stop the others; each
+    was re-verified on its own.
+    """
     uid = os.getuid() if owner_uid is None else owner_uid
     recheck_in_use = find_in_use_paths(
         [item.path for item in scan.eligible], proc_root=proc_root
     )
     removed: list[CandidateDir] = []
     newly_active: list[tuple[CandidateDir, list[str]]] = []
+    failed: list[tuple[CandidateDir, str]] = []
     for item in scan.eligible:
         if item.path in recheck_in_use:
             newly_active.append((item, recheck_in_use[item.path]))
@@ -365,9 +394,13 @@ def delete_candidates(
             or cur.st_ino != item.ino
         ):
             raise FilterError(f"Candidate identity changed before delete: {item.path}")
-        shutil.rmtree(item.path, onexc=_remove_readonly)
+        try:
+            remove_tree_writable(item.path)
+        except OSError as exc:
+            failed.append((item, str(exc)))
+            continue
         removed.append(item)
-    return removed, newly_active
+    return removed, newly_active, failed
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -413,9 +446,10 @@ def main(
             stat_fn=stat_fn,
         )
         removed: list[CandidateDir] = []
+        failed: list[tuple[CandidateDir, str]] = []
         active = list(scan.active)
         if args.apply:
-            removed, newly_active = delete_candidates(
+            removed, newly_active, failed = delete_candidates(
                 scan,
                 proc_root=effective_proc,
                 owner_uid=owner_uid,
@@ -442,6 +476,9 @@ def main(
                 for item in scan.eligible
             ],
             "removed": [str(item.path) for item in removed],
+            "failed": [
+                {"path": str(item.path), "error": error} for item, error in failed
+            ],
             "skipped_active": [
                 {"path": str(item.path), "holders": holders} for item, holders in active
             ],
@@ -450,7 +487,7 @@ def main(
             ),
         }
         print(json.dumps(payload, indent=2))
-        return 0
+        return 1 if failed else 0
 
     shown = removed if args.apply else scan.eligible
     total = sum(item.size_bytes for item in shown)
@@ -465,6 +502,8 @@ def main(
         )
     for item, holders in active:
         print(f"UEBERSPRUNGEN (in Benutzung: {', '.join(holders)}): {item.path}")
+    for item, error in failed:
+        print(f"FEHLER beim Loeschen: {item.path}: {error}", file=sys.stderr)
     if args.apply:
         print(f"Geloescht: {len(removed)} Ordner ({format_bytes(total)}).")
     else:
@@ -472,7 +511,7 @@ def main(
             f"Dry-run: {len(scan.eligible)} Ordner ({format_bytes(total)}). "
             "Mit --apply loeschen."
         )
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

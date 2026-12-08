@@ -528,6 +528,110 @@ class ToolTests(unittest.TestCase):
             self.assertEqual(step["exit_code"], 124)
             self.assertIn("Timeout", Path(step["log"]).read_text())
 
+    def test_report_cleanup_error_still_writes_summary(self):
+        tool = load_tool("test/test-report-WRITES.py")
+        real_mkdtemp = tempfile.mkdtemp
+        created: list[Path] = []
+
+        def create_directory(*args, **kwargs):
+            value = real_mkdtemp(*args, **kwargs)
+            created.append(Path(value))
+            return value
+
+        def fake_run_step(name, _command, run_dir, _timeout):
+            log = run_dir / f"{name}.log"
+            if name == "build":
+                log.write_text("build failed\n")
+                exit_code = 2
+            else:
+                log.write_text("Ran 5 tests in 0.1s\nOK\n")
+                exit_code = 0
+            return {
+                "name": name,
+                "status": "PASS" if exit_code == 0 else "FAIL",
+                "exit_code": exit_code,
+                "seconds": 0.1,
+                "log": str(log),
+            }
+
+        def failing_remove(_build_dir, _run_dir):
+            raise OSError(13, "Permission denied")
+
+        err = io.StringIO()
+        try:
+            with (
+                patch.object(tool.tempfile, "mkdtemp", side_effect=create_directory),
+                patch.object(tool, "run_step", side_effect=fake_run_step),
+                patch.object(tool, "remove_build_dir", side_effect=failing_remove),
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(err),
+            ):
+                rc = tool.main(["--apply"])
+            self.assertEqual(rc, 1)
+            summary = json.loads((created[0] / "summary.json").read_text())
+            self.assertEqual(summary["status"], "FAIL")
+            self.assertEqual(
+                summary["cleanup_errors"],
+                ["PermissionError: [Errno 13] Permission denied"],
+            )
+            self.assertIn("native/ nicht entfernt", err.getvalue())
+        finally:
+            for path in created:
+                if path.exists():
+                    shutil.rmtree(path)
+
+    def test_smoke_cleanup_error_keeps_original_failure(self):
+        tool = load_tool("test/smoke-test-WRITES.py")
+        real_mkdtemp = tempfile.mkdtemp
+        with tempfile.TemporaryDirectory(
+            prefix="gothic-batch-test.", dir="/tmp"
+        ) as directory:
+            root = Path(directory)
+            self._prepare_smoke_fixtures(root)
+            created: list[Path] = []
+
+            def create_directory(*args, **kwargs):
+                value = real_mkdtemp(*args, **kwargs)
+                created.append(Path(value))
+                return value
+
+            def process(arguments, **kwargs):
+                if arguments[0] == "/fake/wineserver":
+                    return subprocess.CompletedProcess(arguments, 0)
+                return subprocess.CompletedProcess(arguments, 7, stdout="failing")
+
+            def failing_cleanup(_work):
+                raise OSError(13, "Permission denied")
+
+            err = io.StringIO()
+            try:
+                with (
+                    patch.object(tool, "ROOT", root),
+                    patch.object(sys, "argv", ["smoke", "--apply"]),
+                    patch.object(
+                        tool.shutil,
+                        "which",
+                        side_effect=lambda name: "/fake/" + name,
+                    ),
+                    patch.object(
+                        tool.tempfile, "mkdtemp", side_effect=create_directory
+                    ),
+                    patch.object(tool.subprocess, "run", side_effect=process),
+                    patch.object(
+                        tool, "cleanup_failure_work", side_effect=failing_cleanup
+                    ),
+                    contextlib.redirect_stdout(io.StringIO()),
+                    contextlib.redirect_stderr(err),
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "fehlgeschlagen"):
+                        tool.main()
+                self.assertIn("nicht vollständig entfernt", err.getvalue())
+            finally:
+                for path in created:
+                    if path.exists():
+                        tool.validate_temporary(path)
+                        shutil.rmtree(path)
+
 
 if __name__ == "__main__":
     unittest.main()
