@@ -646,6 +646,216 @@ void ingredient_visits() {
                 [] { return true; }, [](const auto&) {}, [](int, Issue) {},
                 Scope::packed_and_mixed) == Result::uncertain);
     }
+    // 5. verify_inserted negative cases on a 2-node list: wrong position, duplicate node,
+    //    and wrong amount must all fail with Result::uncertain and lock until reload.
+    enum class InsertFault {
+      wrong_pos_head_skips_first,
+      wrong_pos_mid_drops_tail,
+      wrong_pos_mid_foreign_target,
+      wrong_pos_patch_after_insert,
+      wrong_pos_swapped_existing,
+      wrong_pos_unlinked,
+      dup_created_consecutive,
+      dup_created_head_and_tail,
+      dup_old_node_address,
+      dup_old_object_alias,
+      dup_self_cycle,
+      dup_tail_cycle,
+      wrong_amount_short,
+      wrong_amount_excess,
+      wrong_amount_zero,
+      wrong_amount_negative,
+    };
+    for (const auto fault :
+         {InsertFault::wrong_pos_head_skips_first, InsertFault::wrong_pos_mid_drops_tail,
+          InsertFault::wrong_pos_mid_foreign_target, InsertFault::wrong_pos_patch_after_insert,
+          InsertFault::wrong_pos_swapped_existing, InsertFault::wrong_pos_unlinked,
+          InsertFault::dup_created_consecutive, InsertFault::dup_created_head_and_tail,
+          InsertFault::dup_old_node_address, InsertFault::dup_old_object_alias,
+          InsertFault::dup_self_cycle, InsertFault::dup_tail_cycle, InsertFault::wrong_amount_short,
+          InsertFault::wrong_amount_excess, InsertFault::wrong_amount_zero,
+          InsertFault::wrong_amount_negative}) {
+      Fixture fx;
+      auto v = std::make_unique<Visit>();
+      const std::array target{ubc::PackedInventoryTarget{"ITMI_FLASK", 8434}};
+      fx.storage({{42, 4}, {99, 2}}, "ITMI_FLASK:5,OTHER:1");
+      unsigned calls = 0, confirmed_count = 0;
+      int rejected_sym = -1;
+      Issue rejected_issue = Issue::none;
+      const auto res = v->prepare(
+          fx.image.memory(), hero, target, 1, [](auto&&...) { return 7u; },
+          [&](auto) -> std::uint32_t {
+            ++calls;
+            constexpr std::uint32_t n1 = 0x525000u, n2 = 0x526000u;
+            constexpr std::uint32_t o1 = 0x625000u, o2 = 0x626000u;
+            constexpr std::uint32_t fl = mix::item_multi | 1u;
+            set_pack_str(fx, 0x835000u, "OTHER:1");
+            switch (fault) {
+            case InsertFault::wrong_pos_head_skips_first:
+              make_new_item(fx, n1, o1, 8434, 5, 1, fl, node(1));
+              fx.image.put(hero + 0x718, n1);
+              return o1;
+            case InsertFault::wrong_pos_mid_drops_tail:
+              make_new_item(fx, n1, o1, 8434, 5, 1, fl, 0);
+              fx.image.put(node(0) + 8, n1);
+              return o1;
+            case InsertFault::wrong_pos_mid_foreign_target:
+              make_new_item(fx, n1, o1, 8434, 5, 1, fl, 0);
+              make_new_item(fx, n2, o2, 777, 1, 1, fl, node(1));
+              fx.image.put(node(0) + 8, n2);
+              return o1;
+            case InsertFault::wrong_pos_patch_after_insert:
+              make_new_item(fx, n1, o1, 8434, 5, 1, fl, node(0));
+              fx.image.put(hero + 0x718, n1);
+              make_new_item(fx, n2, o2, 777, 1, 1, fl, node(1));
+              fx.image.put(node(0) + 8, n2);
+              return o1;
+            case InsertFault::wrong_pos_swapped_existing:
+              make_new_item(fx, n1, o1, 8434, 5, 1, fl, node(0));
+              fx.image.put(hero + 0x718, node(1));
+              fx.image.put(node(1) + 8, n1);
+              fx.image.put(node(0) + 8, 0);
+              return o1;
+            case InsertFault::wrong_pos_unlinked:
+              make_new_item(fx, n1, o1, 8434, 5, 1, fl, 0);
+              return o1;
+            case InsertFault::dup_created_consecutive:
+              make_new_item(fx, n1, o1, 8434, 5, 1, fl, n2);
+              fx.image.block(n2, 12);
+              fx.image.put(n2 + 4, o1);
+              fx.image.put(n2 + 8, node(0));
+              fx.image.put(hero + 0x718, n1);
+              return o1;
+            case InsertFault::dup_created_head_and_tail:
+              make_new_item(fx, n1, o1, 8434, 5, 1, fl, node(0));
+              fx.image.put(hero + 0x718, n1);
+              fx.image.block(n2, 12);
+              fx.image.put(n2 + 4, o1);
+              fx.image.put(n2 + 8, 0);
+              fx.image.put(node(1) + 8, n2);
+              return o1;
+            case InsertFault::dup_old_node_address:
+              make_new_item(fx, n1, o1, 8434, 5, 1, fl, 0);
+              fx.image.block(n2, 12);
+              fx.image.put(n2 + 4, object(0));
+              fx.image.put(n2 + 8, node(1));
+              fx.image.put(node(0) + 4, o1);
+              fx.image.put(node(0) + 8, n2);
+              return o1;
+            case InsertFault::dup_old_object_alias:
+              fx.image.put(object(0) + 0x330, 8434);
+              fx.image.put(object(0) + 0x32c, 5);
+              fx.image.block(n1, 12);
+              fx.image.put(n1 + 4, object(0));
+              fx.image.put(n1 + 8, node(0));
+              fx.image.put(hero + 0x718, n1);
+              return object(0);
+            case InsertFault::dup_self_cycle:
+              make_new_item(fx, n1, o1, 8434, 5, 1, fl, n1);
+              fx.image.put(hero + 0x718, n1);
+              return o1;
+            case InsertFault::dup_tail_cycle:
+              make_new_item(fx, n1, o1, 8434, 5, 1, fl, node(0));
+              fx.image.put(hero + 0x718, n1);
+              fx.image.put(node(1) + 8, node(0));
+              return o1;
+            case InsertFault::wrong_amount_short:
+              make_new_item(fx, n1, o1, 8434, 4, 1, fl, node(0));
+              fx.image.put(hero + 0x718, n1);
+              return o1;
+            case InsertFault::wrong_amount_excess:
+              make_new_item(fx, n1, o1, 8434, 6, 1, fl, node(0));
+              fx.image.put(hero + 0x718, n1);
+              return o1;
+            case InsertFault::wrong_amount_zero:
+              make_new_item(fx, n1, o1, 8434, 0, 1, fl, node(0));
+              fx.image.put(hero + 0x718, n1);
+              return o1;
+            case InsertFault::wrong_amount_negative:
+              make_new_item(fx, n1, o1, 8434, -5, 1, fl, node(0));
+              fx.image.put(hero + 0x718, n1);
+              return o1;
+            }
+            return 0u;
+          },
+          [] { return true; }, [&](const auto&) { ++confirmed_count; },
+          [&](int sym, Issue why) {
+            rejected_sym = sym;
+            rejected_issue = why;
+          },
+          Scope::packed_and_mixed);
+      CHECK(res == Result::uncertain && v->issue == Issue::result && calls == 1 &&
+            confirmed_count == 0 && rejected_sym == 8434 && rejected_issue == Issue::result);
+      v->leave();
+      CHECK(v->prepare(
+                fx.image.memory(), hero, target, 1, [](auto&&...) { return 7u; },
+                [&](auto) {
+                  ++calls;
+                  return 0u;
+                },
+                [] { return true; }, [](const auto&) {}, [](int, Issue) {},
+                Scope::packed_and_mixed) == Result::uncertain &&
+            calls == 1);
+      v->inventory_loaded();
+      fx.storage({{42, 4}, {99, 2}}, "OTHER:1");
+      CHECK(v->prepare(
+                fx.image.memory(), hero, target, 1, [](auto&&...) { return 7u; },
+                [&](auto) {
+                  ++calls;
+                  return 0u;
+                },
+                [] { return true; }, [](const auto&) {}, [](int, Issue) {},
+                Scope::packed_and_mixed) == Result::untouched &&
+            calls == 1);
+    }
+    // 6. Active-marker ('E') parity across Marcello/DNdR and Edition scopes:
+    //    canonical_pack_token rejects the 'E' suffix (matching 0.0.86), while an unrelated
+    //    foreign equipped entry (RING:1E) never blocks unpacking.
+    {
+      const std::string active_tok = "ITMISWORDRAWHOT:1E";
+      const std::string foreign_tok = "RING:1E,ITMISWORDRAWHOT:1";
+      CHECK(mix::detail::canonical_pack_token(
+                reinterpret_cast<const std::uint8_t*>(active_tok.data()),
+                static_cast<std::uint32_t>(active_tok.size()), 1, "ITMISWORDRAWHOT",
+                mix::detail::PackNameSearch::followed_by_colon) == nullptr);
+      CHECK(mix::detail::canonical_pack_token(
+                reinterpret_cast<const std::uint8_t*>(active_tok.data()),
+                static_cast<std::uint32_t>(active_tok.size()), 1, "ITMISWORDRAWHOT",
+                mix::detail::PackNameSearch::raw_substring) == nullptr);
+      CHECK(mix::detail::canonical_pack_token(
+                reinterpret_cast<const std::uint8_t*>(foreign_tok.data()),
+                static_cast<std::uint32_t>(foreign_tok.size()), 1, "ITMISWORDRAWHOT",
+                mix::detail::PackNameSearch::followed_by_colon) != nullptr);
+      const std::array steel{mix::target};
+      for (const auto scope :
+           {Scope::recipe_ingredients, Scope::single_animation_stack, Scope::packed_and_mixed}) {
+        Fixture fx;
+        auto v = std::make_unique<Visit>();
+        fx.storage({{mix::symbol, 2}}, "ITMISWORDRAWHOT:1E");
+        unsigned calls = 0;
+        CHECK(v->prepare(
+                  fx.image.memory(), hero, steel, 1, [](auto&&...) { return 7u; },
+                  [&](auto) {
+                    ++calls;
+                    return 0u;
+                  },
+                  [] { return true; }, [](const auto&) {}, [](int, Issue) {},
+                  scope) == Result::original &&
+              v->issue == Issue::representation && calls == 0);
+        v->leave();
+        fx.storage({{mix::symbol, 2}}, "RING:1E,ITMISWORDRAWHOT:1");
+        CHECK(v->prepare(
+                  fx.image.memory(), hero, steel, 1, [](auto&&...) { return 7u; },
+                  [&](auto) {
+                    ++calls;
+                    fx.storage({{mix::symbol, 3}}, "RING:1E");
+                    return object(0);
+                  },
+                  [] { return true; }, [](const auto&) {}, [](int, Issue) {},
+                  scope) == Result::prepared &&
+              calls == 1);
+      }
+    }
   }
   const std::array cold{ubc::PackedInventoryTarget{"ITMISWORDRAW", 16610}};
   const auto always_current = [] { return true; };
