@@ -2,8 +2,11 @@
 
 import contextlib
 import io
+import json
+import os
 from pathlib import Path
 import shutil
+import signal
 import struct
 import subprocess
 import sys
@@ -176,6 +179,354 @@ class ToolTests(unittest.TestCase):
                     for path in created:
                         tool.validate_temporary(path)
                         shutil.rmtree(path)
+
+    def _prepare_smoke_fixtures(self, root: Path) -> None:
+        build = root / "build/windows"
+        build.mkdir(parents=True)
+        (build / "UnionBatchCraftingProbe.dll").write_bytes(b"own-fixture-dll")
+        (build / "ubc_core_tests.exe").write_bytes(b"own-fixture-core")
+        executable = bytearray(512)
+        executable[:2] = b"MZ"
+        struct.pack_into("<I", executable, 0x3C, 128)
+        executable[128:132] = b"PE\0\0"
+        struct.pack_into("<I", executable, 128 + 24 + 28, 0x400000)
+        (build / "ubc_probe_host.exe").write_bytes(executable)
+
+    def test_smoke_failure_deletes_prefix_keeps_only_logs(self):
+        tool = load_tool("test/smoke-test-WRITES.py")
+        real_mkdtemp = tempfile.mkdtemp
+        with tempfile.TemporaryDirectory(
+            prefix="gothic-batch-test.", dir="/tmp"
+        ) as directory:
+            root = Path(directory)
+            self._prepare_smoke_fixtures(root)
+            created: list[Path] = []
+
+            def create_directory(*args, **kwargs):
+                value = real_mkdtemp(*args, **kwargs)
+                created.append(Path(value))
+                return value
+
+            def process(arguments, **kwargs):
+                if arguments[0] == "/fake/wineserver":
+                    return subprocess.CompletedProcess(arguments, 0)
+                prefix_dir = Path(kwargs["env"]["WINEPREFIX"])
+                (prefix_dir / "drive_c").mkdir(parents=True, exist_ok=True)
+                (prefix_dir / "drive_c/huge.bin").write_bytes(b"prefix-data")
+                return subprocess.CompletedProcess(
+                    arguments, 7, stdout="failing host output"
+                )
+
+            try:
+                with (
+                    patch.object(tool, "ROOT", root),
+                    patch.object(sys, "argv", ["smoke", "--apply"]),
+                    patch.object(
+                        tool.shutil,
+                        "which",
+                        side_effect=lambda name: "/fake/" + name,
+                    ),
+                    patch.object(
+                        tool.tempfile, "mkdtemp", side_effect=create_directory
+                    ),
+                    patch.object(tool.subprocess, "run", side_effect=process),
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "fehlgeschlagen"):
+                        tool.main()
+                self.assertEqual(len(created), 1)
+                work = created[0]
+                self.assertTrue(work.is_dir())
+                self.assertFalse((work / "prefix").exists())
+                self.assertEqual(
+                    sorted(p.name for p in work.iterdir()),
+                    ["exitcodes.json", "hosts.log", "wine.log"],
+                )
+                codes = json.loads((work / "exitcodes.json").read_text())
+                self.assertEqual(codes["status"], "FAIL")
+                self.assertEqual(codes["runs"][0]["exit_code"], 7)
+                self.assertFalse(codes["runs"][0]["timed_out"])
+                self.assertIn("exit=7", (work / "hosts.log").read_text())
+            finally:
+                for path in created:
+                    if path.exists():
+                        tool.validate_temporary(path)
+                        shutil.rmtree(path)
+
+    def test_smoke_failure_with_keep_preserves_prefix(self):
+        tool = load_tool("test/smoke-test-WRITES.py")
+        real_mkdtemp = tempfile.mkdtemp
+        with tempfile.TemporaryDirectory(
+            prefix="gothic-batch-test.", dir="/tmp"
+        ) as directory:
+            root = Path(directory)
+            self._prepare_smoke_fixtures(root)
+            created: list[Path] = []
+
+            def create_directory(*args, **kwargs):
+                value = real_mkdtemp(*args, **kwargs)
+                created.append(Path(value))
+                return value
+
+            def process(arguments, **kwargs):
+                if arguments[0] == "/fake/wineserver":
+                    return subprocess.CompletedProcess(arguments, 0)
+                prefix_dir = Path(kwargs["env"]["WINEPREFIX"])
+                (prefix_dir / "drive_c").mkdir(parents=True, exist_ok=True)
+                (prefix_dir / "drive_c/keep.bin").write_bytes(b"kept")
+                return subprocess.CompletedProcess(arguments, 3, stdout="fail")
+
+            try:
+                with (
+                    patch.object(tool, "ROOT", root),
+                    patch.object(sys, "argv", ["smoke", "--apply", "--keep"]),
+                    patch.object(
+                        tool.shutil,
+                        "which",
+                        side_effect=lambda name: "/fake/" + name,
+                    ),
+                    patch.object(
+                        tool.tempfile, "mkdtemp", side_effect=create_directory
+                    ),
+                    patch.object(tool.subprocess, "run", side_effect=process),
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "fehlgeschlagen"):
+                        tool.main()
+                work = created[0]
+                self.assertTrue((work / "prefix/drive_c/keep.bin").is_file())
+                self.assertTrue((work / "Probe Ä mit Leerzeichen").is_dir())
+                self.assertTrue((work / "hosts.log").is_file())
+                self.assertTrue((work / "wine.log").is_file())
+                self.assertTrue((work / "exitcodes.json").is_file())
+            finally:
+                for path in created:
+                    if path.exists():
+                        tool.validate_temporary(path)
+                        shutil.rmtree(path)
+
+    def test_smoke_timeout_deletes_prefix_and_records_exitcode(self):
+        tool = load_tool("test/smoke-test-WRITES.py")
+        real_mkdtemp = tempfile.mkdtemp
+        with tempfile.TemporaryDirectory(
+            prefix="gothic-batch-test.", dir="/tmp"
+        ) as directory:
+            root = Path(directory)
+            self._prepare_smoke_fixtures(root)
+            created: list[Path] = []
+
+            def create_directory(*args, **kwargs):
+                value = real_mkdtemp(*args, **kwargs)
+                created.append(Path(value))
+                return value
+
+            def process(arguments, **kwargs):
+                if arguments[0] == "/fake/wineserver":
+                    return subprocess.CompletedProcess(arguments, 0)
+                prefix_dir = Path(kwargs["env"]["WINEPREFIX"])
+                prefix_dir.mkdir(parents=True, exist_ok=True)
+                raise subprocess.TimeoutExpired(arguments, 120, output="partial")
+
+            try:
+                with (
+                    patch.object(tool, "ROOT", root),
+                    patch.object(sys, "argv", ["smoke", "--apply"]),
+                    patch.object(
+                        tool.shutil,
+                        "which",
+                        side_effect=lambda name: "/fake/" + name,
+                    ),
+                    patch.object(
+                        tool.tempfile, "mkdtemp", side_effect=create_directory
+                    ),
+                    patch.object(tool.subprocess, "run", side_effect=process),
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "Zeitüberschreitung"):
+                        tool.main()
+                work = created[0]
+                self.assertFalse((work / "prefix").exists())
+                codes = json.loads((work / "exitcodes.json").read_text())
+                self.assertEqual(codes["runs"][0]["exit_code"], 124)
+                self.assertTrue(codes["runs"][0]["timed_out"])
+                self.assertIn("exit=124 (timeout)", (work / "hosts.log").read_text())
+            finally:
+                for path in created:
+                    if path.exists():
+                        tool.validate_temporary(path)
+                        shutil.rmtree(path)
+
+    def test_report_timeout_removes_build_dir_keeps_logs_and_summary(self):
+        tool = load_tool("test/test-report-WRITES.py")
+        real_mkdtemp = tempfile.mkdtemp
+        created: list[Path] = []
+        build_present_at_tools: list[bool] = []
+
+        def create_directory(*args, **kwargs):
+            value = real_mkdtemp(*args, **kwargs)
+            created.append(Path(value))
+            return value
+
+        def fake_run_step(name, _command, run_dir, _timeout):
+            log = run_dir / f"{name}.log"
+            if name == "configure":
+                (run_dir / "native").mkdir(exist_ok=True)
+                (run_dir / "native/artifact.o").write_bytes(b"obj")
+                log.write_text("configured\n")
+                return {
+                    "name": name,
+                    "status": "PASS",
+                    "exit_code": 0,
+                    "seconds": 0.1,
+                    "log": str(log),
+                }
+            if name == "build":
+                log.write_text("Timeout; eigene Testprozessgruppe beendet.\n")
+                return {
+                    "name": name,
+                    "status": "TIMEOUT",
+                    "exit_code": 124,
+                    "seconds": 1.0,
+                    "log": str(log),
+                }
+            build_present_at_tools.append((run_dir / "native").exists())
+            log.write_text("Ran 5 tests in 0.1s\nOK\n")
+            return {
+                "name": name,
+                "status": "PASS",
+                "exit_code": 0,
+                "seconds": 0.1,
+                "log": str(log),
+            }
+
+        try:
+            with (
+                patch.object(tool.tempfile, "mkdtemp", side_effect=create_directory),
+                patch.object(tool, "run_step", side_effect=fake_run_step),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                rc = tool.main(["--apply", "--timeout-seconds", "1"])
+            self.assertEqual(rc, 1)
+            self.assertEqual(build_present_at_tools, [False])
+            run_dir = created[0]
+            self.assertFalse((run_dir / "native").exists())
+            self.assertTrue((run_dir / "configure.log").is_file())
+            self.assertTrue((run_dir / "build.log").is_file())
+            self.assertTrue((run_dir / "tools.log").is_file())
+            summary = json.loads((run_dir / "summary.json").read_text())
+            self.assertEqual(summary["status"], "FAIL")
+            self.assertEqual(summary["steps"][1]["status"], "TIMEOUT")
+        finally:
+            for path in created:
+                if path.exists():
+                    shutil.rmtree(path)
+
+    def test_report_sigterm_removes_build_dir_keeps_logs_and_summary(self):
+        tool = load_tool("test/test-report-WRITES.py")
+        real_mkdtemp = tempfile.mkdtemp
+        created: list[Path] = []
+
+        def create_directory(*args, **kwargs):
+            value = real_mkdtemp(*args, **kwargs)
+            created.append(Path(value))
+            return value
+
+        def fake_run_step(name, _command, run_dir, _timeout):
+            log = run_dir / f"{name}.log"
+            if name == "configure":
+                (run_dir / "native").mkdir(exist_ok=True)
+                (run_dir / "native/artifact.o").write_bytes(b"obj")
+                log.write_text("configured\n")
+                return {
+                    "name": name,
+                    "status": "PASS",
+                    "exit_code": 0,
+                    "seconds": 0.1,
+                    "log": str(log),
+                }
+            log.write_text("building...\n")
+            os.kill(os.getpid(), signal.SIGTERM)
+            raise AssertionError("SIGTERM handler should have interrupted run_step")
+
+        try:
+            with (
+                patch.object(tool.tempfile, "mkdtemp", side_effect=create_directory),
+                patch.object(tool, "run_step", side_effect=fake_run_step),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                rc = tool.main(["--apply"])
+            self.assertEqual(rc, 128 + signal.SIGTERM)
+            run_dir = created[0]
+            self.assertFalse((run_dir / "native").exists())
+            self.assertTrue((run_dir / "configure.log").is_file())
+            self.assertTrue((run_dir / "build.log").is_file())
+            summary = json.loads((run_dir / "summary.json").read_text())
+            self.assertEqual(summary["status"], "INTERRUPTED")
+        finally:
+            for path in created:
+                if path.exists():
+                    shutil.rmtree(path)
+
+    def test_report_keyboard_interrupt_removes_build_dir_keeps_summary(self):
+        tool = load_tool("test/test-report-WRITES.py")
+        real_mkdtemp = tempfile.mkdtemp
+        created: list[Path] = []
+
+        def create_directory(*args, **kwargs):
+            value = real_mkdtemp(*args, **kwargs)
+            created.append(Path(value))
+            return value
+
+        def fake_run_step(name, _command, run_dir, _timeout):
+            log = run_dir / f"{name}.log"
+            if name == "configure":
+                (run_dir / "native").mkdir(exist_ok=True)
+                (run_dir / "native/artifact.o").write_bytes(b"obj")
+                log.write_text("configured\n")
+                return {
+                    "name": name,
+                    "status": "PASS",
+                    "exit_code": 0,
+                    "seconds": 0.1,
+                    "log": str(log),
+                }
+            log.write_text("interrupted\n")
+            raise KeyboardInterrupt
+
+        try:
+            with (
+                patch.object(tool.tempfile, "mkdtemp", side_effect=create_directory),
+                patch.object(tool, "run_step", side_effect=fake_run_step),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                rc = tool.main(["--apply"])
+            self.assertEqual(rc, 130)
+            run_dir = created[0]
+            self.assertFalse((run_dir / "native").exists())
+            self.assertTrue((run_dir / "summary.json").is_file())
+            self.assertTrue((run_dir / "build.log").is_file())
+            summary = json.loads((run_dir / "summary.json").read_text())
+            self.assertEqual(summary["status"], "INTERRUPTED")
+        finally:
+            for path in created:
+                if path.exists():
+                    shutil.rmtree(path)
+
+    def test_report_run_step_real_timeout_stops_process_group(self):
+        tool = load_tool("test/test-report-WRITES.py")
+        with tempfile.TemporaryDirectory(
+            prefix="gothic-batch-test.report-step-", dir="/tmp"
+        ) as directory:
+            run_dir = Path(directory)
+            step = tool.run_step(
+                "slow",
+                [sys.executable, "-c", "import time; time.sleep(30)"],
+                run_dir,
+                0.2,
+            )
+            self.assertEqual(step["status"], "TIMEOUT")
+            self.assertEqual(step["exit_code"], 124)
+            self.assertIn("Timeout", Path(step["log"]).read_text())
 
 
 if __name__ == "__main__":
