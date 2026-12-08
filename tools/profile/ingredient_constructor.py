@@ -13,7 +13,10 @@ def words(*values):
     return struct.pack("<" + "I" * len(values), *(n & 0xFFFFFFFF for n in values))
 
 
-def constructor(dat, item):
+LOCALIZED_ITEM_TEXT_FIELDS = {"C_ITEM.NAME", "C_ITEM.DESCRIPTION", "C_ITEM.TEXT"}
+
+
+def constructor(dat, item, *, ignore_localized_text: bool = False):
     bounds = dat.extent(item)
     if not bounds or item.parent != dat["C_ITEM"].index:
         return None
@@ -87,8 +90,23 @@ def constructor(dat, item):
             (text,) = value.content
             if len(text) > 255:
                 return None
-            digest.update(words(len(text)))
-            digest.update(text)
+            localized_target = (
+                ignore_localized_text
+                and ins.opcode == 65
+                and pos + 2 < len(instructions)
+                and instructions[pos + 1].opcode in (65, 245)
+                and instructions[pos + 2].opcode == 70
+                and dat.symbols[instructions[pos + 1].operand].classvar
+                and dat.symbols[instructions[pos + 1].operand].parent == item.parent
+                and dat.symbols[instructions[pos + 1].operand].type == 3
+                and dat.symbols[instructions[pos + 1].operand].name
+                in LOCALIZED_ITEM_TEXT_FIELDS
+            )
+            if localized_target:
+                digest.update(words(0xFFFFFFFF))
+            else:
+                digest.update(words(len(text)))
+                digest.update(text)
         else:
             return None
     if category not in (1, 8, 32, 128) or (flags & ~0x1000) != 0x200000 or not visual:
@@ -100,10 +118,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dat", type=Path)
     parser.add_argument("names", nargs="+")
+    parser.add_argument(
+        "--ignore-localized-text",
+        action="store_true",
+        help="Omit localized C_ITEM.NAME/DESCRIPTION/TEXT contents from the digest",
+    )
     args = parser.parse_args()
     dat = DatFile.parse(args.dat.read_bytes())
     for item in sorted((dat[name] for name in set(args.names)), key=lambda s: s.index):
-        proof = constructor(dat, item)
+        proof = constructor(dat, item, ignore_localized_text=args.ignore_localized_text)
         if proof:
             length, category, flags, digest = proof
             extra = "" if flags == 0x200000 else f", 0x{flags:x}u"

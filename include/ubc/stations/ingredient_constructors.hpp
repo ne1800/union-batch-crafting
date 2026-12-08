@@ -211,138 +211,138 @@ inline constexpr Constructor dndr_constructors[] = {
 inline constexpr Constructor edition_constructors[] = {
     {7459, 135, 1,
      lhiver::digest_literal(
-         "9988631a1ee5a8eeee9ecf5242f068d90198e10176252444f481b12935def6ba")}, // ITMI_ADDON_JOINT_01
+         "31d8d8150cb0cbcb332f223f4eb84a3409cea33ccb20fe84acac1ea74a70c83b")}, // ITMI_ADDON_JOINT_01
     {7762, 183, 32,
      lhiver::digest_literal(
-         "36b508498d6d19c182cb906718865bfef3108b42dd4885565b2164e109607340")}, // ITAT_MEATBUGFLESH
+         "dfba5ffa46ac987cfca380157432e352b4dfcdd2cf2b74d16ddcb8fd181645a6")}, // ITAT_MEATBUGFLESH
     {7764, 149, 1,
      lhiver::digest_literal(
-         "7887cafa250d718e8458b2878516fe91fe1c1ba291853849f6053e978504309a")}, // ITAT_SHEEPFUR
+         "1cfc447bd3aee2418ef7db76253b1cbbeeed2293eb77c9e3710cc856818443ad")}, // ITAT_SHEEPFUR
     {7765, 149, 1,
      lhiver::digest_literal(
-         "c07491426e32e06893fe6db2c240d139d9f2d21f92bc402118c03a7c51c2b89c")}, // ITAT_WOLFFUR
+         "601bca331523e2845f82cbf3eb0ba1d5020086d4ba2f41e6b462014c7b4eb0ce")}, // ITAT_WOLFFUR
     {7766, 149, 1,
      lhiver::digest_literal(
-         "91415686b96c63c1032d42064c06417b97a6d70977c23f74a8995c6e4e4b7351")}, // ITAT_ICEWOLFFUR
+         "0f9db7c6d21936365dd6ce9aa0e6f0a41ad936a9630e57de0b25f05fb0c79ae2")}, // ITAT_ICEWOLFFUR
     {7767, 149, 1,
      lhiver::digest_literal(
-         "de58c20bec52002529593f096df3cc771dfb1f112e5d31ce7007d6a48f1e88e7")}, // ITAT_DOGFUR
+         "88b6edfc35beafe4a6b371c12b7ba62e3b40ba23f26171ad8a44bdb7d9d38581")}, // ITAT_DOGFUR
     {7780, 149, 1,
      lhiver::digest_literal(
-         "17a7253509ab01e9c23b1005f8d81a731ef9519184331ad9f66b34b04e66688a")}, // ITAT_WARGFUR
+         "3e26948199570176f8384341f3d06e83e3cae060f74d5889a218ef01ceb0a5e0")}, // ITAT_WARGFUR
     {7781, 149, 1,
      lhiver::digest_literal(
-         "03400a7a040d60c66c99ad44f8bacd467a37c874412f7a70f77c4ed8fc6a0e15")}, // ITAT_ADDON_KEILERFUR
+         "1e626987533a6aa22d947c95eb1c242e6dbd583cc61df573cef262fa6bdd357a")}, // ITAT_ADDON_KEILERFUR
     {7784, 149, 1,
      lhiver::digest_literal(
-         "11619481ced5fd49bed65eace6d855d35aee140c07c23941f4cbeb9be0519537")}, // ITAT_SHADOWFUR
+         "c3e3c6ea142a85cf3a33074c0c38aa5c872dc8b81f7d9fad89c6b4e70e61bc78")}, // ITAT_SHADOWFUR
     {7785, 149, 1,
      lhiver::digest_literal(
-         "5b8fce8a0935e431f075a9b5a3abde454e9ce5abb236c236dcc32341bb3f43d1")}, // ITAT_SHARKSKIN
+         "f00234c8cba35f3f58208f59907d2d3974cc33ba6918d315e3b1de8d18777c8e")}, // ITAT_SHARKSKIN
     {7786, 149, 1,
      lhiver::digest_literal(
-         "adaf5f565e338c280c46412c0670a426958612701f804b6d5a8bc103151e86d8")}, // ITAT_TROLLFUR
+         "17d9cf08b44d5501079c704e320ebe7abe756f582da8dbf493a113283540a134")}, // ITAT_TROLLFUR
     {7787, 149, 1,
      lhiver::digest_literal(
-         "935012c35fca279b8fe39e5c9a9041937cd8267cc1aa438320f496163dc8ac2b")}, // ITAT_TROLLBLACKFUR
+         "2d2fa164b76ce9e7a2fa3fc6ed52763289ea7416e8a89104f67e79cb49d8dd68")}, // ITAT_TROLLBLACKFUR
     {7996, 184, 32,
      lhiver::digest_literal(
-         "20d8cd98b266f2411f4722a2d36a0acdbad3f2d4e5310874951d6bb542f8b78d")}, // ITFO_APPLE
+         "3c95d0f46ac8ad5ebb502a9d6c6774648ecbeff55acef7d7f32a05ee775e438a")}, // ITFO_APPLE
     {8010, 148, 32,
      lhiver::digest_literal(
-         "825d1147e193318aff0518b719b4553ac5484bb58d7888e29b7e339cf5cadce1")}, // ITFOMUTTONRAW
+         "fc3ee68f3451f24746449ce01e24d4c584507a53aa66a1d950b5c57dd19775ef")}, // ITFOMUTTONRAW
     {8013, 148, 32,
      lhiver::digest_literal(
-         "8ac1b2d41430c86d7d287d052732e5e2af4a613f9f356e28d944690d781a82e5")}, // ITFOMUTTON
+         "82f06c13ea21c30906bb0c07e862712271c419fbc6056e41ded3251040aa2d7c")}, // ITFOMUTTON
     {8022, 148, 32,
      lhiver::digest_literal(
-         "fd43a06598b193ad8d2ba3810eaa14394912d9cc55fd49ed396494bee7889f0e")}, // ITFO_MEATBUGRAGOUT
+         "29b2614f212f2a113e1fc49fd9049fd8ece42760f3fc66213f4d69e5e0ff6829")}, // ITFO_MEATBUGRAGOUT
     {8035, 160, 32,
      lhiver::digest_literal(
-         "c48e295fb497b62dc0043e86b026c72959e8f6dfedd0d2c00275282bd4b1c87a")}, // ITFO_HONEY
+         "1d469cb860b4a6899f6c05a09a95e54cd9039991b30a5f6d095fc7836694f158")}, // ITFO_HONEY
     {8037, 160, 32,
      lhiver::digest_literal(
-         "c5825b87dc3964ddcb2dee13e9bb0b999a7f757ce16f2981775b6b553ac01ac6")}, // ITFO_WATER
+         "26e730275561a1cce17c91c89daf64457c9bdee62075cb411dbb1985afbcb363")}, // ITFO_WATER
     {8434, 102, 1,
      lhiver::digest_literal(
-         "41c9a3eb65fea490dcdcd0acc0fb5b40aab672b0b7c68c360477f1e967d2c8c9")}, // ITMI_FLASK
+         "5a372084963dbddddc4ac3d4420c58d39537014481751157e0c47d0b57855b0d")}, // ITMI_FLASK
     {8437, 135, 1,
      lhiver::digest_literal(
-         "3b9726f5b0241f41c0a3aee27111955a500587155a5f58b7f18c9fb1124bbf67")}, // ITMI_LEATHER
+         "082f0c933df3e617da0980160563e83df20dc1f00bf1865fced104830679efc5")}, // ITMI_LEATHER
     {8438, 135, 1,
      lhiver::digest_literal(
-         "da88e44dd6b2aaf0e9d093bfed31657c207b6bf8f9916ed0f7f2ed1397dbce5b")}, // ITMI_WOODBAR
+         "7a611574bfcfdd074f9581cb7b3ece9e6397823dd17c216807bf7650bab0e041")}, // ITMI_WOODBAR
     {8439, 135, 1,
      lhiver::digest_literal(
-         "080fa5c1f2b7c6fe19a2f9d02ac5a9139c1b23f038582bbd2a0fe18498962078")}, // ITMI_WOODBAR_BIG
+         "73ec15e749f7084839545dc781198c478bdfd538eaa0d4bb5b8936fb76687723")}, // ITMI_WOODBAR_BIG
     {8440, 102, 1,
      lhiver::digest_literal(
-         "97318456f47588bc7581c858b322eea6ebcc11d7682f14979745082fba4daaaf")}, // ITMI_SCOOP
+         "2eb33f2aaee6179398812149d8d209db284b4e9328b450f803f8124a3eec57dc")}, // ITMI_SCOOP
     {8442, 102, 1,
      lhiver::digest_literal(
-         "b6d23c635f58eab9955e3430f0f6b6c4e12acd91ef6c3e671d6a59af3dcb0b39")}, // ITMI_SAW
+         "e0a65b323808fbfb3546a4a30c97c5236dbcd2a5e58f60524c886cd9f5f10151")}, // ITMI_SAW
     {8470, 135, 1,
      lhiver::digest_literal(
-         "7de40ae08b8cc6f1d9a5c25e2a7696645517d5d18e1d19efe9e9469056a8b2bc")}, // ITMI_JOINT
+         "5c287225e290d4f51365509a48112f26ad6b030bda4e05272f1abc52aa7dcb9b")}, // ITMI_JOINT
     {8525, 114, 1,
      lhiver::digest_literal(
-         "a9bb2aa97c1c85a423e0f99ca07f911d4a375dbc674db937eb25b149352a202e")}, // ITMI_APFELTABAK
+         "660042beb34da645f3067b82f89efd2eb8c91d22d1d9d8d76c0196ec816b2c52")}, // ITMI_APFELTABAK
     {8526, 114, 1,
      lhiver::digest_literal(
-         "3f46a050557dd08fbaedb0568133185d8c720d8c8a0c7c85564291b6a724df8b")}, // ITMI_PILZTABAK
+         "efe6b8ae88a417dd9726c09cd3f98abf7a561e829eb15438ac83f9a5eb5cae89")}, // ITMI_PILZTABAK
     {8527, 114, 1,
      lhiver::digest_literal(
-         "ff90357c159036c41b9bed6a7d6e3d139394a73b66105015b28e957a03e8c6b3")}, // ITMI_DOPPELTABAK
+         "a17294a7e231ca09c91e9e18c4d81ecf823c57acba3c65fada0cdfe05b2a2165")}, // ITMI_DOPPELTABAK
     {8528, 114, 1,
      lhiver::digest_literal(
-         "b5b70aee94998619b0aea70ab753a6c1fa1f45a42a12df3b838438c59d839120")}, // ITMI_HONIGTABAK
+         "6a38b0b52db4bdd4b5296177d5553d610c667c65ff7db6291b193ef19db1d2c2")}, // ITMI_HONIGTABAK
     {8529, 114, 1,
      lhiver::digest_literal(
-         "bcd58eae4f073984365a3e76b966daabb8bb83c3947dbff8121b3bfe0b7fe98d")}, // ITMI_SUMPFTABAK
+         "e1f1537ec1a62ae412c27553cb46272a059f299a10507f2cf1f8d31fd68a18a0")}, // ITMI_SUMPFTABAK
     {8569, 124, 32,
      lhiver::digest_literal(
-         "b02e14671f1ddb3e3098b2876d9549e40c3771f27a45b8f9bf9f4f2df691660a")}, // ITPL_SWAMPHERB
+         "570d5efd7c78daf1f3322786751d04b253a86c3b137c1d521070691aa02163b1")}, // ITPL_SWAMPHERB
     {8571, 160, 32,
      lhiver::digest_literal(
-         "793af0f2c8c130c1e641f1e6b39365b76af306391de4dcc7daf582fce488961d")}, // ITPL_MANA_HERB_01
+         "9fab944f4892f3c014766abf101e7e2ed0e5c98d11ac2fa473559e1d1edaf070")}, // ITPL_MANA_HERB_01
     {8573, 160, 32,
      lhiver::digest_literal(
-         "d86e5166af79b84491d5c87a2519a9efbd3dfa3fa779f511c9c0ec683c368826")}, // ITPL_MANA_HERB_02
+         "02a2959d95f607755b65299ca04b60322195523427ea694001af2d8fd5c43990")}, // ITPL_MANA_HERB_02
     {8575, 160, 32,
      lhiver::digest_literal(
-         "9123cebb199b58ba1db78e91b636b992b92997eca63283ebbc1fa0fd4c923fcf")}, // ITPL_MANA_HERB_03
+         "a5165e38a55cc8592746104432d4d566da826fdab85a1d445415eb501b722945")}, // ITPL_MANA_HERB_03
     {8577, 160, 32,
      lhiver::digest_literal(
-         "3e9ac2b86901a334d17545e04a65a4fca13c1ac5ac0fe759a81f041da4c81d07")}, // ITPL_HEALTH_HERB_01
+         "cbc84f280ee6d2be201596d1417df52cf9b7087a5be0af2d377f35fed3d34510")}, // ITPL_HEALTH_HERB_01
     {8579, 160, 32,
      lhiver::digest_literal(
-         "9f42a62e5492df2910a0c05f3882326ba505442054365c4db3f12e0a50acc520")}, // ITPL_HEALTH_HERB_02
+         "e22499b10f76fc93314f8c5453bca37aeaf546b499495e7a02039ccd5e1f0166")}, // ITPL_HEALTH_HERB_02
     {8581, 160, 32,
      lhiver::digest_literal(
-         "811c003f232a1c9b3b15ad3c3132d2115804c8b831f01b8db930eaa37d4b20b3")}, // ITPL_HEALTH_HERB_03
+         "8cc5a36816d788112d9f8ed0e6ba8cd4626395845fc90b3245d6a3ee0dd8c74d")}, // ITPL_HEALTH_HERB_03
     {8589, 160, 32,
      lhiver::digest_literal(
-         "e6f2524fbcf2c00a544f9ba47fd034e68c50a4e64efadbaa768ece65d4a73e07")}, // ITPL_MUSHROOM_01
+         "a134c6bdf202571334ca0be9f27e7866b4acc67aa030e6a8c70850ca94ad7017")}, // ITPL_MUSHROOM_01
     {8599, 166, 32,
-     lhiver::digest_literal("1895c16d0325a47d215c526ffb935c604abb8f87f948b566381c5c5d6b572712"),
+     lhiver::digest_literal("be242f979f7f3ce577473ef92a2ffe826fb2902e1e2f9b6ffb2fb24ce22ca8bd"),
      0x00201000u}, // ITPL_TEMP_HERB
     {8636, 148, 128,
      lhiver::digest_literal(
-         "dd3650a19ba53b6ed65a91db6bf1047cc1d0a68248bbb8050d15e6e580abd82b")}, // ITPO_MANA_01
+         "2efb38a0fce1270581c9cbd23191ff279415f32988608c67ec42bba122603e55")}, // ITPO_MANA_01
     {8638, 148, 128,
      lhiver::digest_literal(
-         "b00cd4dd954fb5b923a627172fe849bbf0a86e802f6501ede224a5dea9f48af5")}, // ITPO_MANA_02
+         "41d7ea45e1daeeedc89a1db2c3c5f4504405dba55f359866effc9cde2c9bff44")}, // ITPO_MANA_02
     {8640, 148, 128,
      lhiver::digest_literal(
-         "082690b3fb82008de6403198c2700996b38216089a9a2c8bbaadf2a3e1b82fad")}, // ITPO_MANA_03
+         "115f74f75e76bac75c75a9ad2b67a57e5ebb6afaafee8b86b0024fba44cf096f")}, // ITPO_MANA_03
     {8642, 160, 128,
      lhiver::digest_literal(
-         "519829c488bf2efe4dfcdbedb3f57fdce1fef9657a5b6b32e6d320bc3217ac75")}, // ITPO_HEALTH_01
+         "0afbe2162c7486dc66c04c7106e73cd3ed7f5ca77e48b4cb4e30853a1df4c608")}, // ITPO_HEALTH_01
     {8645, 160, 128,
      lhiver::digest_literal(
-         "fd6f0a4aabb5c2f91f8d555fe7fca3b1c79170caae23475cd0aab20dc0fc709a")}, // ITPO_HEALTH_02
+         "3e1eb0feebd56da36b24bdd0625a6174e0c114514df03e57e829c55870866d2d")}, // ITPO_HEALTH_02
     {8648, 160, 128,
      lhiver::digest_literal(
-         "317d3d4e13558bc11de6c594e736fd5a0641c457151ab3a15dcef354f493d424")}, // ITPO_HEALTH_03
+         "b330578cda7760c80567315fc8f7962e2d01ea9a941aeff9e1e4d265c5d4748b")}, // ITPO_HEALTH_03
 };
 } // namespace ubc::ingredient_unpack

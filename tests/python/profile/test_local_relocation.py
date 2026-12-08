@@ -612,6 +612,43 @@ class EditionRelocationTest(unittest.TestCase):
             caption.content = [b"Different label"]
             check("dialog-description", total)
 
+            # Display texts in Edition workshop/tobacco INFO functions (EN/RU localization)
+            # must stay active while functional strings like WLD_STOPEFFECT remain bound.
+            for fn_name in (
+                "PC_WOODSAW_ADDON_INFO",
+                "PC_ITMI_TABAK_INFO",
+                "PC_FRYINGMEAT_ADDON_INFO",
+                "PC_LEATHERWORK_ADDON_INFO",
+            ):
+                fs, fe = dat.extent(dat[fn_name])
+                anon = next(
+                    dat.symbols[i.operand]
+                    for i in dat.instructions(fs, fe)
+                    if i.opcode in SYMBOL_OPERANDS and dat.symbols[i.operand].anonymous
+                )
+                anon.content = [b"Localized display text"]
+            check("localized-display-texts", total)
+
+            bs, be = dat.extent(dat["B_ENDPRODUCTIONDIALOG"])
+            fx_sym = next(
+                dat.symbols[i.operand]
+                for i in dat.instructions(bs, be)
+                if i.opcode in SYMBOL_OPERANDS and dat.symbols[i.operand].anonymous
+            )
+            orig_fx = fx_sym.content
+            fx_sym.content = [b"CHANGED_FX"]
+            mutated_fx = campaign.relocate(
+                campaign.dat, "mutated-effect-name", player=True
+            )
+            self.assertTrue(mutated_fx["player_ok"], mutated_fx)
+            self.assertEqual(
+                (mutated_fx["active"], mutated_fx["callbacks"], mutated_fx["total"]),
+                (0, 0, total),
+                mutated_fx,
+            )
+            fx_sym.content = orig_fx
+            check("restored-effect-name", total)
+
             herb, other = dat["ITPL_MANA_HERB_01"], dat["ITPL_MANA_HERB_02"]
             herb.name, other.name = other.name, herb.name
             start, end = dat.extent(dat["PC_ITPO_MANA_01_INFO"])

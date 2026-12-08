@@ -31,7 +31,8 @@ inline const Constructor* constructor(bool dndr, int symbol) noexcept {
 // can read or write. The reference initializers assign only C_ITEM members.
 inline std::uint32_t verified_constructor(const ReadOnlyMemory& memory,
                                           const lhiver::Profile& profile, const Constructor& item,
-                                          std::uint32_t item_class, const char* name) noexcept {
+                                          std::uint32_t item_class, const char* name,
+                                          bool ignore_localized_text = false) noexcept {
   namespace rt = runtime_script::detail;
   using Issue = runtime_script::Issue;
   rt::Layout layout{};
@@ -84,8 +85,27 @@ inline std::uint32_t verified_constructor(const ReadOnlyMemory& memory,
       if (length >= text.size() || (!pointer && (length || capacity)) ||
           (pointer && (!memory.copy(pointer, text.data(), length + 1) || text[length])))
         return 0;
-      digest.update_words(std::array{length});
-      digest.update(text.data(), length);
+      // Display-only C_ITEM.NAME (292), DESCRIPTION (628) and TEXT (648) vary by language;
+      // functional strings such as C_ITEM.VISUAL (524) and SCEMENAME (588) remain hashed.
+      bool localized_target = false;
+      if (ignore_localized_text && op == 65 && i < item.length) {
+        const auto next_op = bytes[i];
+        const std::size_t next_len = next_op == 65 ? 5u : next_op == 245 ? 6u : 0u;
+        if (next_len && item.length - i >= next_len + 1u && bytes[i + next_len] == 70) {
+          rt::Symbol dest{};
+          if (rt::lookup_live(memory, layout, rt::u32(bytes.data() + i + 1u), dest) ==
+                  Issue::none &&
+              (dest.flags & 4u) && dest.parent == base.address && dest.type == 3 &&
+              (dest.offset == 292u || dest.offset == 628u || dest.offset == 648u))
+            localized_target = true;
+        }
+      }
+      if (localized_target) {
+        digest.update_words(std::array{0xffffffffu});
+      } else {
+        digest.update_words(std::array{length});
+        digest.update(text.data(), length);
+      }
     } else {
       return 0;
     }
