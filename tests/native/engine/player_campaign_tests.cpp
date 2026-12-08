@@ -11,6 +11,11 @@ int main() {
   if (!pc::dat_path(R"(S:\GAME)", R"(\_WORK\DATA\SCRIPTS\_COMPILED\)", R"(CONTENT\GOTHIC.SRC)",
                     path) ||
       std::string_view(path) != R"(_WORK\DATA\SCRIPTS\_COMPILED\GOTHIC.DAT)" ||
+      !pc::dat_path(R"(S:\GAME)", R"(\_WORK\DATA\SCRIPTS\_COMPILED\)", R"(Content\Gothic)", path) ||
+      std::string_view(path) != R"(_WORK\DATA\SCRIPTS\_COMPILED\Gothic.DAT)" ||
+      !pc::dat_path(R"(S:\GAME)", R"(\_WORK\DATA\SCRIPTS\_COMPILED\)", R"(Content\Gothic_woa)",
+                    path) ||
+      std::string_view(path) != R"(_WORK\DATA\SCRIPTS\_COMPILED\Gothic_woa.DAT)" ||
       pc::dat_path(R"(S:\GAME)", R"(\\server\share\scripts)", "GOTHIC.SRC", path))
     return 6;
   if (!pc::dat_path("C:\\Gothic\\", "c:\\GOTHIC\\_Work\\Scripts\\", "Content\\Gothic.src", path) ||
@@ -35,14 +40,24 @@ int main() {
     return 8;
   if (pc::selected_campaign(L"System/2807488408_LHIVER_DE.INI") != pc::Campaign::edition_de ||
       pc::selected_campaign(L"Lhiver_de") != pc::Campaign::edition_de ||
+      pc::selected_campaign(L"System/2807488408_LHIVER_EN.INI") != pc::Campaign::edition_de ||
+      pc::selected_campaign(L"Lhiver_en.ini") != pc::Campaign::edition_de ||
+      pc::selected_campaign(L"System/2807488408_LHIVER.INI") != pc::Campaign::edition_de ||
+      pc::selected_campaign(L"Lhiver.ini") != pc::Campaign::edition_de ||
+      pc::selected_campaign(L"2807488408_Lhiver_ru.ini") != pc::Campaign::edition_de ||
+      pc::selected_campaign(L"Lhiver_ru") != pc::Campaign::edition_de ||
       pc::selected_campaign(L"Other_Lhiver_de.ini") != pc::Campaign::unknown ||
-      pc::selected_campaign(L"Lhiver_en.ini") != pc::Campaign::unknown ||
-      pc::mode(pc::Campaign::edition_de, false, false) != pc::Mode::crafting ||
-      pc::identify(ubc::edition::dat_size, [](void* buffer, long size) {
-        std::memset(buffer, 0, static_cast<std::size_t>(size));
-        return size;
-      }) != pc::Campaign::unknown)
+      pc::selected_campaign(L"Lhiver_pl.ini") != pc::Campaign::unknown ||
+      pc::selected_campaign(L"2807488408_Lhiver_pl.ini") != pc::Campaign::unknown ||
+      pc::mode(pc::Campaign::edition_de, false, false) != pc::Mode::crafting)
     return 9;
+  for (const auto& dat : ubc::edition::known_dats) {
+    if (pc::identify(dat.size, [](void* buffer, long size) {
+          std::memset(buffer, 0, static_cast<std::size_t>(size));
+          return size;
+        }) != pc::Campaign::unknown)
+      return 9;
+  }
   constexpr std::string_view dat = "abc";
   const auto expected = ubc::lhiver::digest_literal(
       "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");

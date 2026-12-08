@@ -354,6 +354,99 @@ void ingredient_constructor_changes() {
   CHECK(verify("MATERIAL") == live.symbol_address(symbol));
   live.image.bytes[code + size - 1] = 62;
   CHECK(!verify("MATERIAL"));
+
+  // Localized C_ITEM.NAME/DESCRIPTION/TEXT may vary when ignore_localized_text is set,
+  // while C_ITEM.VISUAL, C_ITEM.SCEMENAME and zSTRING validity remain enforced.
+  {
+    auto build_localized = [&](const char* item_name, const char* desc, const char* line,
+                               const char* visual, const char* sceme) {
+      test::Script m;
+      m.data("C_ITEM", 4, 0);
+      m.data("CATEGORY", 2, 1, 1, {}, 32);
+      m.data("C_ITEM.NAME", 3, 4, 1, "C_ITEM", 0, 292);
+      m.data("C_ITEM.MAINFLAG", 2, 4, 1, "C_ITEM", 0, 0x154);
+      m.data("C_ITEM.VISUAL", 3, 4, 1, "C_ITEM", 0, 524);
+      m.data("C_ITEM.SCEMENAME", 3, 4, 1, "C_ITEM", 0, 588);
+      m.data("C_ITEM.DESCRIPTION", 3, 4, 1, "C_ITEM", 0, 628);
+      m.data("C_ITEM.TEXT", 3, 4, 6, "C_ITEM", 0, 648);
+      m.text("T_NAME", item_name);
+      m.text("T_DESC", desc);
+      m.text("T_LINE", line);
+      m.text("T_VIS", visual);
+      m.text("T_SCEME", sceme);
+      test::Assembler a;
+      a.push_var("T_NAME").push_var("C_ITEM.NAME").op(70);
+      a.push_var("CATEGORY").push_var("C_ITEM.MAINFLAG").op(9);
+      a.push_var("T_VIS").push_var("C_ITEM.VISUAL").op(70);
+      a.push_var("T_SCEME").push_var("C_ITEM.SCEMENAME").op(70);
+      a.push_var("T_DESC").push_var("C_ITEM.DESCRIPTION").op(70);
+      a.push_var("T_LINE").push_array("C_ITEM.TEXT", 1).op(70).op(60);
+      m.function("LOCALIZED_ITEM", a, 7, 1, 0, "C_ITEM");
+      return test::build(m);
+    };
+    auto de_live = build_localized("Heiltrank", "Stellt HP her", "Gewicht", "ITPO.3DS", "POTION");
+    const auto dcode = de_live.code_address("LOCALIZED_ITEM");
+    const auto dsize = de_live.length.at("LOCALIZED_ITEM");
+    const auto dsym = de_live.index.at("LOCALIZED_ITEM");
+    auto make_profile = [](const auto& l) {
+      auto p = ubc::lhiver::profile;
+      p.parser_address = l.image.header;
+      p.symbol_count = l.count;
+      p.code_length = l.code_length;
+      return p;
+    };
+    ubc::Sha256 lhash;
+    lhash.update(de_live.image.bytes.data() + dcode, dsize);
+    // T_NAME -> C_ITEM.NAME (localized)
+    lhash.update_words(std::array{3u, 1u, 1u, 0xffffffffu, 3u, 4u, 1u, 292u});
+    // CATEGORY -> C_ITEM.MAINFLAG
+    lhash.update_words(std::array{2u, 1u, 1u, 32u, 2u, 4u, 1u, 0x154u});
+    // T_VIS -> C_ITEM.VISUAL (hashed verbatim)
+    lhash.update_words(std::array{3u, 1u, 1u, 8u});
+    lhash.update("ITPO.3DS", 8);
+    lhash.update_words(std::array{3u, 4u, 1u, 524u});
+    // T_SCEME -> C_ITEM.SCEMENAME (hashed verbatim)
+    lhash.update_words(std::array{3u, 1u, 1u, 6u});
+    lhash.update("POTION", 6);
+    lhash.update_words(std::array{3u, 4u, 1u, 588u});
+    // T_DESC -> C_ITEM.DESCRIPTION (localized)
+    lhash.update_words(std::array{3u, 1u, 1u, 0xffffffffu, 3u, 4u, 1u, 628u});
+    // T_LINE -> C_ITEM.TEXT[1] (localized)
+    lhash.update_words(std::array{3u, 1u, 1u, 0xffffffffu, 3u, 4u, 6u, 648u});
+    const ingredient::Constructor c_item{static_cast<int>(dsym), dsize, 32, lhash.finish()};
+    CHECK(ingredient::verified_constructor(de_live.memory(), make_profile(de_live), c_item,
+                                           de_live.index.at("C_ITEM"), "LOCALIZED_ITEM",
+                                           true) == de_live.symbol_address(dsym));
+    CHECK(!ingredient::verified_constructor(de_live.memory(), make_profile(de_live), c_item,
+                                            de_live.index.at("C_ITEM"), "LOCALIZED_ITEM", false));
+
+    auto en_live =
+        build_localized("Healing Potion", "Restores HP", "Weight 0.1kg", "ITPO.3DS", "POTION");
+    CHECK(ingredient::verified_constructor(en_live.memory(), make_profile(en_live), c_item,
+                                           en_live.index.at("C_ITEM"), "LOCALIZED_ITEM",
+                                           true) == en_live.symbol_address(dsym));
+    // Corrupt zSTRING metadata on a localized field must still fail.
+    const auto tname_hdr =
+        en_live.image.get(en_live.symbol_address(en_live.index.at("T_NAME")) + 0x18);
+    const auto saved_ptr = en_live.image.get(tname_hdr + 8);
+    en_live.image.put(tname_hdr + 8, 0);
+    CHECK(!ingredient::verified_constructor(en_live.memory(), make_profile(en_live), c_item,
+                                            en_live.index.at("C_ITEM"), "LOCALIZED_ITEM", true));
+    en_live.image.put(tname_hdr + 8, saved_ptr);
+    CHECK(ingredient::verified_constructor(en_live.memory(), make_profile(en_live), c_item,
+                                           en_live.index.at("C_ITEM"), "LOCALIZED_ITEM",
+                                           true) == en_live.symbol_address(dsym));
+
+    // Changing C_ITEM.VISUAL or C_ITEM.SCEMENAME must still fail even with ignore_localized_text.
+    auto bad_vis =
+        build_localized("Healing Potion", "Restores HP", "Weight 0.1kg", "OTHER.3DS", "POTION");
+    CHECK(!ingredient::verified_constructor(bad_vis.memory(), make_profile(bad_vis), c_item,
+                                            bad_vis.index.at("C_ITEM"), "LOCALIZED_ITEM", true));
+    auto bad_sceme =
+        build_localized("Healing Potion", "Restores HP", "Weight 0.1kg", "ITPO.3DS", "FOOD");
+    CHECK(!ingredient::verified_constructor(bad_sceme.memory(), make_profile(bad_sceme), c_item,
+                                            bad_sceme.index.at("C_ITEM"), "LOCALIZED_ITEM", true));
+  }
 }
 
 void ingredient_visits() {

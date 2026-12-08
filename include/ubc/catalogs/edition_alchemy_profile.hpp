@@ -4,9 +4,21 @@
 
 namespace ubc::edition {
 using lhiver::digest_literal;
-inline constexpr long dat_size = 8461192;
-inline constexpr auto dat_digest =
-    digest_literal("bd0a72ed6838ed752ee4cdbf7fa5e25ac78cddf44061a1b22c0dc6a6d1b0833c");
+struct DatIdentity {
+  long size;
+  lhiver::Digest digest;
+};
+// Edition 1.3 DE, EN, and RU (standard, OWW, WOA) share the exact same symbol
+// order and crafting bytecode; only localized texts and two world-init flags differ.
+inline constexpr std::array<DatIdentity, 5> known_dats{{
+    {8461192, digest_literal("bd0a72ed6838ed752ee4cdbf7fa5e25ac78cddf44061a1b22c0dc6a6d1b0833c")},
+    {8425490, digest_literal("2b769e9eb007aff937a5b3eb01123d26204495ed8bf566b396385ebb1438c637")},
+    {8432461, digest_literal("704473c1b6b413430fceccdfe9148eff8d79d3a179febb86479981905959c55b")},
+    {8426299, digest_literal("1d4f73c393fecbda98a930e0f17a52d00e02b66d7c8355ad5aa6eda303215286")},
+    {8424243, digest_literal("dd5bf0809a081a84772c1b31c13bccedcdbe4fa215599afb7d6d002bc6a0d845")},
+}};
+inline constexpr long dat_size = known_dats[0].size;
+inline constexpr auto dat_digest = known_dats[0].digest;
 inline constexpr unsigned hero = 1679, self = 1675, production = 2069, flask = 8434;
 inline constexpr lhiver::SymbolBinding item_class_binding{"C_ITEM", 1580, 4, 0, 44, -1};
 inline constexpr lhiver::SymbolBinding item_binding{"ITEM", 1678,  7, 1,     0,

@@ -75,7 +75,8 @@ std::uint32_t bind_ingredient(const Context& c, Recipe recipe,
                                       : ubc::lhiver::profile;
   const auto item_class = edition_active ? 1580u : dndr_active ? 1521u : 1584u;
   const auto name = [&] {
-    return stock::verified_constructor(live_memory, layout, *item, item_class, target.name);
+    return stock::verified_constructor(live_memory, layout, *item, item_class, target.name,
+                                       edition_active);
   };
   const auto address = name();
   if (!address)

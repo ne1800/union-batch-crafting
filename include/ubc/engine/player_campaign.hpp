@@ -72,9 +72,12 @@ inline Campaign selected_campaign(std::wstring_view ini) noexcept {
   auto name = basename(ini);
   if (name.size() >= 4 && equal_name(name.substr(name.size() - 4), L".ini"))
     name.remove_suffix(4);
-  return equal_name(name, L"Lhiver_de") || equal_name(name, L"2807488408_Lhiver_de")
-             ? Campaign::edition_de
-             : Campaign::unknown;
+  if (equal_name(name, L"Lhiver_de") || equal_name(name, L"2807488408_Lhiver_de") ||
+      equal_name(name, L"Lhiver_en") || equal_name(name, L"2807488408_Lhiver_en") ||
+      equal_name(name, L"Lhiver_ru") || equal_name(name, L"2807488408_Lhiver_ru") ||
+      equal_name(name, L"Lhiver") || equal_name(name, L"2807488408_Lhiver"))
+    return Campaign::edition_de;
+  return Campaign::unknown;
 }
 
 inline Mode mode(Campaign campaign, bool supported_ini, bool tolerant_scripts) noexcept {
@@ -146,8 +149,9 @@ template <class Read> Campaign identify(long size, Read read) noexcept {
     return Campaign::marcello;
   if (size == dndr::dat_size && matches(size, read, dndr::dat_size, dndr::dat_digest))
     return Campaign::dndr;
-  if (size == edition::dat_size && matches(size, read, edition::dat_size, edition::dat_digest))
-    return Campaign::edition_de;
+  for (const auto& dat : edition::known_dats)
+    if (size == dat.size && matches(size, read, dat.size, dat.digest))
+      return Campaign::edition_de;
   return Campaign::unknown;
 }
 } // namespace ubc::player_campaign

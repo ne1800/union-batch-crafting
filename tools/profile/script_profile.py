@@ -23,7 +23,7 @@ the station share or of that block exemption; otherwise the build fails.
 PUSH_INT operands count as symbol indices only in slots whose values are
 symbol indices throughout the script (stack consumer analysis). Every
 anonymous text operand enters its fingerprint with the length and SHA-256,
-except for display-only descriptions in Edition C_INFO constructors. Relocation reads
+except for display-only texts in Edition crafting functions and C_INFO constructors. Relocation reads
 those texts through the live operand, since the loaded parser names
 anonymous symbols differently than the DAT. Constant INT and FLOAT scalars
 are compared by value (FLOAT as its raw 32-bit pattern).
@@ -140,6 +140,108 @@ _UNARY = {30, 31, 32, 33}
 _PUSHES = {65, 66, 67, 68, 245}
 ASSIGN_FUNC = 72
 _EQUALITY = {16, 17}
+
+
+_DISPLAY_TEXT_SLOTS = {
+    ("assign", 70, "C_INFO.DESCRIPTION"),
+    ("external", "PRINT", 0),
+    ("external", "PRINTSCREEN", 0),
+    ("external", "AI_PRINTSCREEN", 0),
+    ("external", "INFO_ADDCHOICE", 1),
+    ("call", "B_SAY_OVERLAY", 2),
+}
+
+
+def anon_text_consumers(
+    dat: DatFile, start: int, end: int
+) -> tuple[list, dict[int, tuple]]:
+    """Map each anonymous string PUSH_VAR (by instruction position) to its consumer slot."""
+    code = dat.instructions(start, end)
+    leaders = {start}
+    for instruction in code:
+        if (
+            instruction.opcode in (OP_JUMP, OP_JUMPF)
+            and start <= instruction.operand < end
+        ):
+            leaders.add(instruction.operand)
+        if instruction.opcode in (OP_RET, OP_JUMP, OP_JUMPF):
+            leaders.add(instruction.offset + instruction.size)
+    slot_of: dict[int, tuple] = {}
+    stack: list[tuple] = []
+
+    def consume(entry: tuple, slot: tuple) -> None:
+        if entry[0] == "anon_str":
+            slot_of[entry[1]] = slot
+
+    def pop() -> tuple:
+        return stack.pop() if stack else ("value", "argument")
+
+    def drain(slot: tuple) -> None:
+        for entry in stack:
+            consume(entry, slot)
+        stack.clear()
+
+    symbols = dat.symbols
+    for k, instruction in enumerate(code):
+        opcode = instruction.opcode
+        if instruction.offset in leaders:
+            drain(("dangling",))
+        if opcode == OP_PUSH_INT:
+            stack.append(("value", "int"))
+        elif opcode == 65 and 0 <= instruction.operand < len(symbols):
+            sym = symbols[instruction.operand]
+            if sym.anonymous and sym.type == STRING:
+                stack.append(("anon_str", k))
+            else:
+                stack.append(("value", "variable"))
+        elif opcode in _PUSHES:
+            stack.append(("value", "variable"))
+        elif opcode in _BINARY:
+            right, left = pop(), pop()
+            consume(left, ("operator", opcode))
+            consume(right, ("operator", opcode))
+            stack.append(("value", "expression"))
+        elif opcode in _UNARY:
+            consume(pop(), ("unary", opcode))
+            stack.append(("value", "expression"))
+        elif opcode in _ASSIGNS:
+            previous = code[k - 1] if k else None
+            target = (
+                symbols[previous.operand].name
+                if previous is not None
+                and previous.opcode in SYMBOL_OPERANDS
+                and 0 <= previous.operand < len(symbols)
+                else "?"
+            )
+            consume(pop(), ("assign_dest", opcode, target))
+            consume(pop(), ("assign", opcode, target))
+        elif opcode == OP_CALL_EXTERNAL:
+            external = (
+                symbols[instruction.operand]
+                if 0 <= instruction.operand < len(symbols)
+                else None
+            )
+            argc = external.elements if external is not None else 0
+            arguments = [pop() for _ in range(argc)][::-1]
+            for position, entry in enumerate(arguments):
+                consume(entry, ("external", external.name, position))
+            if external is not None and external.returns:
+                stack.append(("value", ("return", external.name)))
+        elif opcode == OP_CALL:
+            callee = dat.entry(instruction.operand)
+            argc = callee.elements if callee is not None and callee.type == FUNC else 0
+            name = callee.name if callee is not None else f"?{instruction.operand}"
+            arguments = [pop() for _ in range(argc)][::-1]
+            for position, entry in enumerate(arguments):
+                consume(entry, ("call", name, position))
+            if callee is not None and callee.returns:
+                stack.append(("value", ("return", name)))
+        elif opcode == OP_JUMPF:
+            consume(pop(), ("condition",))
+        elif opcode == OP_RET:
+            drain(("return",))
+    drain(("dangling",))
+    return code, slot_of
 
 
 class ProfileError(ValueError):
@@ -349,29 +451,30 @@ class Builder:
             )
         self.cache: dict[int, Function] = {}
 
-    def only_dialog_descriptions(self, facts: Function) -> bool:
-        """Only anonymous strings assigned directly to the C_INFO display label."""
+    def only_display_texts(self, facts: Function) -> bool:
+        """True when every anonymous operand feeds only a display-only UI/voice sink."""
         s = facts.symbol
-        if (
-            not facts.anonymous
-            or s.type != INSTANCE
-            or self.dat.class_of(s.index) != "C_INFO"
-        ):
+        if not facts.anonymous:
             return False
-        code = self.dat.instructions(s.address, s.address + facts.length)
+        is_cinfo = s.type == INSTANCE and self.dat.class_of(s.index) == "C_INFO"
+        code, slot_of = anon_text_consumers(
+            self.dat, s.address, s.address + facts.length
+        )
         for k, op in enumerate(code):
             if (
                 op.opcode not in SYMBOL_OPERANDS
                 or not self.dat.symbols[op.operand].anonymous
             ):
                 continue
-            if (
-                op.opcode != 65
-                or k + 2 >= len(code)
-                or code[k + 1].opcode != 65
-                or self.dat.symbols[code[k + 1].operand].name != "C_INFO.DESCRIPTION"
-                or code[k + 2].opcode != 70
-            ):
+            target = self.dat.symbols[op.operand]
+            if op.opcode != 65 or target.type != STRING:
+                return False
+            slot = slot_of.get(k)
+            if slot == ("assign", 70, "C_INFO.DESCRIPTION"):
+                if not is_cinfo:
+                    return False
+                continue
+            if slot not in _DISPLAY_TEXT_SLOTS:
                 return False
         return True
 
@@ -885,7 +988,7 @@ class Builder:
             ignore_text = (
                 self.campaign == "edition-de"
                 and index not in text_functions
-                and self.only_dialog_descriptions(facts)
+                and self.only_display_texts(facts)
             )
             result = fp.fingerprint(
                 dat.code,

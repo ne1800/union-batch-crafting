@@ -54,9 +54,9 @@ class Script:
             )
             if kind == INT and not flags & 4:
                 out += struct.pack(f"<{elements}i", *content)
-            elif kind == FLOAT:
+            elif kind == FLOAT and not flags & 4:
                 out += struct.pack(f"<{elements}f", *content)
-            elif kind == STRING:
+            elif kind == STRING and not flags & 4:
                 out += b"".join(text + b"\n" for text in content)
             elif kind in (CLASS, FUNC, 6, INSTANCE):
                 out += struct.pack("<i", content or 0)
@@ -395,6 +395,69 @@ class SyntheticProfileTest(unittest.TestCase):
         profile = self.build()
         self.assertTrue(profile.functions)
         self.assertFalse(any(r["ignore_text"] for r in profile.functions))
+
+    def test_edition_only_display_texts_ignores_ui_sinks_only(self):
+        s = Script()
+        c_info = s.add("C_INFO", CLASS, 0, 2, 0)
+        desc = s.add("C_INFO.DESCRIPTION", STRING, 4, 1, None, c_info, 20)
+        ai_print = s.add("AI_PRINTSCREEN", FUNC, 8 | 1, 5, 0)
+        add_choice = s.add("INFO_ADDCHOICE", FUNC, 8 | 1, 3, 0)
+        stop_fx = s.add("WLD_STOPEFFECT", FUNC, 8 | 1, 3, 0)
+        play_ani = s.add("AI_PLAYANI", FUNC, 8 | 1, 2, 0)
+        hero = s.add("HERO", INSTANCE, 0, 1, 0)
+        font = s.add("FONT_SCREEN", STRING, 1, 1, [b"F"])
+        t_desc = s.add("\xff1", STRING, 1, 1, [b"Label"])
+        t_screen = s.add("\xff2", STRING, 1, 1, [b"Done!"])
+        t_choice = s.add("\xff3", STRING, 1, 1, [b"Choice"])
+        t_fx = s.add("\xff4", STRING, 1, 1, [b"SPELLFX"])
+        t_ani = s.add("\xff5", STRING, 1, 1, [b"T_DONTKNOW"])
+        s.code += bytes((60,))
+        b_say_overlay = s.function("B_SAY_OVERLAY", bytes((60,)), argc=3)
+        owner = s.function(
+            "PC_TEST_OWNER",
+            word(65, t_desc) + word(65, desc) + bytes((70, 60)),
+            INSTANCE,
+            parent=c_info,
+        )
+        child = s.function("PC_TEST_CHILD", bytes((60,)))
+        display_info = s.function(
+            "PC_TEST_DISPLAY_INFO",
+            word(65, t_screen)
+            + word(64, 1)
+            + bytes((31,))
+            + word(64, 52)
+            + word(65, font)
+            + word(64, 2)
+            + word(62, ai_print)
+            + word(64, owner)
+            + word(65, t_choice)
+            + word(64, child)
+            + word(62, add_choice)
+            + word(67, hero)
+            + word(67, hero)
+            + word(65, t_screen)
+            + word(61, s.symbols[b_say_overlay][4])
+            + bytes((60,)),
+        )
+        fx_info = s.function(
+            "PC_TEST_FX_INFO",
+            word(67, hero)
+            + word(67, hero)
+            + word(65, t_fx)
+            + word(62, stop_fx)
+            + bytes((60,)),
+        )
+        ani_info = s.function(
+            "PC_TEST_ANI_INFO",
+            word(67, hero) + word(65, t_ani) + word(62, play_ani) + bytes((60,)),
+        )
+        dat = DatFile.parse(s.bytes())
+        builder = script_profile.Builder("edition-de", dat, [], ([], []))
+        self.assertTrue(builder.only_display_texts(builder.function(owner)))
+        self.assertTrue(builder.only_display_texts(builder.function(display_info)))
+        self.assertFalse(builder.only_display_texts(builder.function(fx_info)))
+        self.assertFalse(builder.only_display_texts(builder.function(ani_info)))
+        self.assertFalse(builder.only_display_texts(builder.function(child)))
 
     def test_unmatched_verifiers_fail(self):
         recipes = recorded(self.dat, self.ids)
