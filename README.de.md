@@ -14,7 +14,9 @@ Ein Bündel ergibt 30 Pfeile. Mit fünf Bündeln steigt der Pfeilbestand von 881
 
 ## Installation
 
-Installiere **Union 1.0m** und beende das Spiel. Lade das Spieler-ZIP von der **Releases-Seite auf GitHub** herunter. Kopiere daraus `system/autorun/UnionBatchCraftingExtended.dll` in den entsprechenden Ordner deiner Gothic-II-Installation. [Spieler-ZIP herunterladen](https://github.com/ne1800/union-batch-crafting/releases) · [Einstellungen und Deinstallation](INSTALL.de.md)
+**Steam Workshop.** Abonniere [Union Batch Crafting](https://steamcommunity.com/sharedfiles/filedetails/?id=3847018907). Steam bietet Union als erforderlichen Gegenstand mit an. Aktiviere beides im Gothic-Workshop-Launcher und starte das Spiel.
+
+**Manuell.** Installiere **Union 1.0m** und beende das Spiel. Lade das Spieler-ZIP von der **Releases-Seite auf GitHub** herunter. Kopiere daraus `system/autorun/UnionBatchCraftingExtended.dll` in den entsprechenden Ordner deiner Gothic-II-Installation. [Spieler-ZIP herunterladen](https://github.com/ne1800/union-batch-crafting/releases) · [Einstellungen und Deinstallation](INSTALL.de.md)
 
 <a id="features"></a>
 
