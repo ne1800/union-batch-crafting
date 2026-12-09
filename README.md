@@ -14,7 +14,9 @@ Each bundle makes 30 arrows. Five bundles take the arrow count from 881 to 1,031
 
 ## Installation
 
-Install **Union 1.0m** and close the game. Download the player ZIP from the **GitHub releases** page. Copy its `system/autorun/UnionBatchCraftingExtended.dll` into the matching folder in your Gothic II installation. [Download the player ZIP](https://github.com/ne1800/union-batch-crafting/releases) · [Settings and removal](INSTALL.md)
+**Steam Workshop.** Subscribe to [Union Batch Crafting](https://steamcommunity.com/sharedfiles/filedetails/?id=3847018907). Steam also offers Union as a required item. Enable both in the Gothic Workshop launcher and start the game.
+
+**Manual install.** Install **Union 1.0m** and close the game. Download the player ZIP from the **GitHub releases** page. Copy its `system/autorun/UnionBatchCraftingExtended.dll` into the matching folder in your Gothic II installation. [Download the player ZIP](https://github.com/ne1800/union-batch-crafting/releases) · [Settings and removal](INSTALL.md)
 
 <a id="features"></a>
 

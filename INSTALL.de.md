@@ -8,6 +8,10 @@
 
 ## Installieren
 
+**Steam Workshop.** Abonniere [Union Batch Crafting](https://steamcommunity.com/sharedfiles/filedetails/?id=3847018907). Steam bietet [Union](https://steamcommunity.com/sharedfiles/filedetails/?id=2787458679) als erforderlichen Gegenstand mit an. Aktiviere Union und das Addon im Gothic-Workshop-Launcher, wähle das Originalspiel oder eine unterstützte Kampagne und starte. Hast du die DLL vorher manuell installiert, entferne zuerst die lose `system/autorun/UnionBatchCraftingExtended.dll`. Der Workshop aktualisiert das Addon selbst.
+
+**Manuell.** Ohne das Workshop-Addon gehst du so vor:
+
 1. Installiere **Union 1.0m** für Gothic II: Die Nacht des Raben. Beende Gothic und den Workshop-Launcher. Öffne in Steam die **Eigenschaften → Installierte Dateien → Durchsuchen**. Im richtigen Spielverzeichnis findest du `system/Gothic2.exe`.
 2. Öffne `union-batch-crafting-player-0.0.88.zip`. Kopiere daraus `system/autorun/UnionBatchCraftingExtended.dll` in den entsprechenden Ordner im Spiel. Unter Linux/Proton übernimmst du die Schreibweise des vorhandenen autorun-Ordners. Vom Spielverzeichnis aus lautet der fertige Pfad `system/autorun/UnionBatchCraftingExtended.dll`. Liegt dort schon eine gleichnamige DLL, verschiebe sie vorher zur Sicherung aus dem Spielverzeichnis. Anleitungen und Lizenzen kannst du separat aufbewahren.
 3. Starte Gothic wie gewohnt, wähle das Originalspiel, Marcello L’Hiver DE 2.0.4 oder die L’Hiver Edition 1.3 (Deutsch, Englisch oder Russisch) und starte oder lade ein Spiel. Wähle an einer unterstützten Station ein gelerntes Rezept, stelle die Menge ein und bestätige die Herstellung. Union lädt die DLL bei jedem Start aus dem autorun-Ordner.
