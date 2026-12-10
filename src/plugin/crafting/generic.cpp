@@ -41,6 +41,7 @@ struct Entry {
 Entry entry{}, owner_entry{}, navigation_entry{};
 Context bound{}, navigation_context{};
 std::uint64_t collection = 0, dispatched_frame = 0;
+std::uint64_t navigation_generation = 0;
 ULONGLONG deadline = 0;
 int health = -1;
 bool navigation_valid = false;
@@ -297,10 +298,12 @@ int generic_event(void* callback, int input) noexcept {
   event("generic_classification", selected.function, selected.owner, fields);
   if (!selected.valid)
     return -1;
-  if (selected.mode == 1 && selected.verdict.kind == ge::Kind::navigation) {
+  if (selected.mode == 1 &&
+      (selected.verdict.kind == ge::Kind::navigation || selected.verdict.kind == ge::Kind::other)) {
     navigation_entry = selected;
     workspace->navigation_stock = capture_stock(c);
     navigation_context = c;
+    navigation_generation = rows.generation;
     navigation_valid = workspace->navigation_stock.valid;
     return -1;
   }
@@ -310,18 +313,20 @@ int generic_event(void* callback, int input) noexcept {
   entry = selected;
   owner_entry = {};
   workspace->before = capture_stock(c);
+  const bool info_category = closing() && selected.mode == 1 && navigation_valid &&
+                             same(c, navigation_context) && rows.generation > navigation_generation;
   const bool complete = selected.mode == 1 ||
                         (navigation_valid && same(c, navigation_context) &&
                          navigation_entry.owner == selected.owner &&
                          (closing() || unchanged(workspace->navigation_stock, workspace->before)));
-  if (complete && selected.mode == 2 && closing())
+  if (complete && (selected.mode == 2 || info_category) && closing())
     workspace->before = workspace->navigation_stock;
   navigation_valid = false;
   if (!workspace->before.valid || !complete) {
     event("generic_stop", selected.function, 0, R"(,"reason":"incomplete_baseline")");
     return -1;
   }
-  if (selected.mode == 2)
+  if (selected.mode == 2 || info_category)
     owner_entry = navigation_entry;
   bound = c;
   health = integer(c.hero, 0x1b8);
@@ -366,6 +371,11 @@ void generic_frame() noexcept {
     }
   }
   if (stage == Stage::idle) {
+    if (navigation_valid &&
+        (c.game != navigation_context.game || c.world != navigation_context.world ||
+         c.hero != navigation_context.hero || c.station != navigation_context.station ||
+         c.dialog.view != navigation_context.dialog.view))
+      navigation_valid = false;
     if (c.valid && (!parser_attempted || parser_world != c.world)) {
 
       parser_attempted = true;
@@ -498,11 +508,11 @@ void generic_frame() noexcept {
         stop("input_context");
         return;
       }
-      if (stage == Stage::owner && (!callback_seen || c.dialog.mode != 2)) {
+      if (stage == Stage::owner && (!callback_seen || c.dialog.mode != entry.mode)) {
         stop("navigation_changed");
         return;
       }
-      const bool owner = stage == Stage::entering && entry.mode == 2;
+      const bool owner = stage == Stage::entering && owner_entry.valid;
       const auto index = locate(c, owner ? owner_entry : entry);
       if (index < 0) {
         stop("missing_material");

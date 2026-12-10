@@ -22,6 +22,7 @@ inline bool linked = true, place_ready = true, interrupted = false;
 inline unsigned reentries = 0;
 inline int health = 100;
 inline bool owns_station = true;
+inline bool navigation_other = false;
 inline bool context_ok = true, focused = true, quiet = true, progress_failed = false;
 inline unsigned dispatches = 0, restores = 0;
 inline int mapped_input = 99;
@@ -46,7 +47,9 @@ template <std::size_t = 131072> struct Parser {
   std::int32_t resolve(const ReadOnlyMemory&, std::string_view) const { return 10; }
   Verdict classify(const ReadOnlyMemory&, std::int32_t function, std::string_view) const {
     Verdict v;
-    v.kind = function == 20 ? generic_entry::Kind::navigation : generic_entry::Kind::crafting;
+    v.kind = function == 20 ? (generic_host::navigation_other ? generic_entry::Kind::other
+                                                              : generic_entry::Kind::navigation)
+                            : generic_entry::Kind::crafting;
     v.closes_station = generic_host::closes_station && function != 20;
     return v;
   }
