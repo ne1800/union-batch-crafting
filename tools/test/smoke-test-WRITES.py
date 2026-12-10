@@ -316,6 +316,7 @@ def main() -> None:
                 "UnionBatchCraftingExtended.dll",
                 "ubc_crafting_probe_host.exe",
                 "ubc_crafting_result_tests.exe",
+                "ubc_generic_runtime_tests.exe",
                 "ubc_native_crafting_ui_tests.exe",
                 "ubc_ammo_runtime_tests.exe",
                 "ubc_crafting_effect_guard_tests.exe",
@@ -637,6 +638,7 @@ def main() -> None:
                 game_ini.unlink()
                 for name in (
                     "ubc_crafting_result_tests.exe",
+                    "ubc_generic_runtime_tests.exe",
                     "ubc_native_crafting_ui_tests.exe",
                     "ubc_ammo_runtime_tests.exe",
                     "ubc_alchemy_flask_debit_tests.exe",
