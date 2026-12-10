@@ -35,7 +35,7 @@ void setup() {
   generic_leave();
   generic_host::station_ok = true;
   generic_host::closes_station = false;
-  generic_host::linked = generic_host::place_ready = generic_host::reentry_accepted = true;
+  generic_host::linked = generic_host::place_ready = true;
   generic_host::interrupted = false;
   generic_host::reentries = 0;
   generic_host::health = 100;
@@ -368,6 +368,16 @@ void ownership_and_depth() {
   tick();
   check(rt::stage == rt::Stage::choosing, "next outer frame can measure the settled exit");
 }
+void rejected_reentry() {
+  first_closing();
+  choose(3);
+  tick();
+  generic_station_end(0x4000, 0x3000);
+  tick();
+  check(rt::stage == rt::Stage::idle && reason("reentry_rejected"),
+        "actual station refusal ends the posted request");
+  check(generic_host::reentries == 1, "refused station entry is never retried");
+}
 void submenu_followup() {
   setup();
   host_dialog.selected = 1;
@@ -406,6 +416,7 @@ int main(int argc, char** argv) {
     reentry_stops();
     reentry_witness();
     ownership_and_depth();
+    rejected_reentry();
   } else if (test == "submenu")
     submenu_followup();
   else {
@@ -415,6 +426,7 @@ int main(int argc, char** argv) {
     reentry_stops();
     reentry_witness();
     ownership_and_depth();
+    rejected_reentry();
     submenu_followup();
     interruptions();
     owner_refusal();

@@ -484,8 +484,7 @@ void generic_frame() noexcept {
       collection = rows.generation;
       deadline = GetTickCount64() + cycle_timeout();
       event("generic_reentry", static_cast<int>(workspace->guard.completed() + 1));
-      if (!generic_reentry_start(bound.station, c.hero))
-        stop("reentry_rejected");
+      generic_reentry_start(bound.station, c.hero);
       return; // A posted StartInteraction request is never retried.
     }
     if (stage == Stage::entering || stage == Stage::owner) {
