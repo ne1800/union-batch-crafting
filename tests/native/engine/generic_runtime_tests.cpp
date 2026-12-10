@@ -135,7 +135,7 @@ void owner_refusal() {
   rt::owner_entry = rt::entry;
   rt::owner_entry.mode = 1;
   rt::owner_entry.function = 20;
-  std::strcpy(rt::owner_entry.label, "Owner");
+  std::snprintf(rt::owner_entry.label, sizeof(rt::owner_entry.label), "%s", "Owner");
   tick();
   check(rt::stage == rt::Stage::owner, "one owner click dispatched");
   const auto count = generic_host::dispatches;
@@ -156,7 +156,7 @@ void owner_preconditions() {
   rt::owner_entry = rt::entry;
   rt::owner_entry.mode = 1;
   rt::owner_entry.function = 20;
-  std::strcpy(rt::owner_entry.label, "Owner");
+  std::snprintf(rt::owner_entry.label, sizeof(rt::owner_entry.label), "%s", "Owner");
   rt::workspace->guard.cancel();
   const auto count = generic_host::dispatches;
   tick();
