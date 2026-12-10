@@ -125,6 +125,7 @@ foreach(
     engine/player_campaign
     engine/script_fingerprint
     engine/script_relocation
+    engine/generic_entry
     engine/player_station_readers
     catalogs/script_profiles
     stations/alchemy/dndr_alchemy
