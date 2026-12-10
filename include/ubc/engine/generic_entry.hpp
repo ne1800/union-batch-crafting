@@ -10,11 +10,16 @@
 // verified profile (generic mode, study 0102).
 //
 // An entry crafts when its information or choice function, or a function it
-// calls directly, calls CreateInvItem(s) or Npc_RemoveInvItem(s), when its own
-// body does not open a submenu with Info_AddChoice and when its text is not
-// DIALOG_ENDE or DIALOG_BACK. The rule ignores C_INFO.nr: Marcello numbers
-// its grindstone recipes 990-994. Station end entries need the text check
-// because many of them hand back a flask or a tool.
+// calls directly, calls CreateInvItem(s) or Npc_RemoveInvItem(s), when neither
+// opens a submenu with Info_AddChoice and when its text is not DIALOG_ENDE or
+// DIALOG_BACK. The rule ignores C_INFO.nr: Marcello numbers its grindstone
+// recipes 990-993. Station end entries need the text check because many of
+// them hand back a flask or a tool. A submenu helper is real: the Beliar idol
+// upgrade in Marcello and Night of the Raven adds its choices in a callee.
+//
+// The scan has no function boundary. Compiled scripts never jump behind the
+// end of their function; hand-made code that does may let the scan read into
+// the next function.
 //
 // Reference scripts (tools/profile/generic_entries.py): Marcello 2.0.4,
 // Night of the Raven 2.6 and L'Hiver Edition 1.3 DE yield 201, 73 and 281
@@ -234,7 +239,7 @@ Verdict classify(std::uint32_t start, bool end_text, Read read, Role role,
   verdict.creates = own.creates || called.creates;
   verdict.removes = own.removes || called.removes;
   verdict.closes_station = own.stops || called.stops;
-  if (own.add_choice)
+  if (own.add_choice || called.add_choice)
     verdict.kind = Kind::navigation;
   else if (verdict.creates || verdict.removes)
     verdict.kind = Kind::crafting;

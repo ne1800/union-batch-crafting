@@ -122,7 +122,8 @@ void classification() {
   v = code.classify(submenu);
   check(v.kind == ge::Kind::navigation && v.creates, "Info_AddChoice makes a submenu");
   v = code.classify(helper_submenu);
-  check(v.kind == ge::Kind::crafting, "Info_AddChoice only counts in the entry body itself");
+  check(v.kind == ge::Kind::navigation && v.creates,
+        "Info_AddChoice in a direct callee makes a submenu");
   v = code.classify(nothing);
   check(v.kind == ge::Kind::other, "an entry without item calls is other");
   v = code.classify(direct, true);

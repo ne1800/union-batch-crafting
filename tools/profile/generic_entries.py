@@ -131,7 +131,7 @@ def classify(dat: DatFile, start: int, end_text: bool) -> dict[str, object]:
         removes="remove_item" in both,
         closes_station="stop_dialogue" in both,
     )
-    if "add_choice" in own:
+    if "add_choice" in both:
         verdict["kind"] = "navigation"
     elif verdict["creates"] or verdict["removes"]:
         verdict["kind"] = "crafting"
@@ -151,6 +151,16 @@ def _body(dat: DatFile, start: int) -> list:
     return dat.instructions(*extent) if extent else []
 
 
+def _symbol(dat: DatFile, index: int):
+    """Symbol at index, None outside the table (operands are signed)."""
+    return dat.symbols[index] if 0 <= index < len(dat.symbols) else None
+
+
+def _name(dat: DatFile, index: int) -> str:
+    symbol = _symbol(dat, index)
+    return symbol.name if symbol else ""
+
+
 def _fields(dat: DatFile, instance) -> dict[str, tuple[int, int]]:
     """C_INFO fields set by an instance constructor: name -> (opcode, operand)."""
     fields, stack = {}, []
@@ -158,7 +168,7 @@ def _fields(dat: DatFile, instance) -> dict[str, tuple[int, int]]:
         if instruction.opcode in (OP_PUSH_INT, OP_PUSH_VAR, 67, 245):
             stack.append(instruction)
         elif instruction.opcode in ASSIGN_OPCODES and len(stack) >= 2:
-            field = dat.symbols[stack[-1].operand].name.rsplit(".", 1)[-1]
+            field = _name(dat, stack[-1].operand).rsplit(".", 1)[-1]
             fields[field] = (stack[-2].opcode, stack[-2].operand)
             stack.clear()
         else:
@@ -173,6 +183,29 @@ class Entry:
     function: int
     text: bytes | None
     station: str
+
+
+def _added_choices(dat: DatFile, body: list) -> list[tuple[int, bytes | None]]:
+    """Info_AddChoice calls in body: (choice function, choice text)."""
+    found = []
+    for k, instruction in enumerate(body):
+        if (
+            k < 2
+            or instruction.opcode != OP_CALL_EXTERNAL
+            or _name(dat, instruction.operand) != "INFO_ADDCHOICE"
+        ):
+            continue
+        target, label = body[k - 1], body[k - 2]
+        function = _symbol(dat, target.operand)
+        if target.opcode != OP_PUSH_INT or not function or function.type != FUNC:
+            continue
+        text_symbol = (
+            _symbol(dat, label.operand) if label.opcode == OP_PUSH_VAR else None
+        )
+        found.append(
+            (target.operand, _text(text_symbol.content) if text_symbol else None)
+        )
+    return found
 
 
 def production_entries(dat: DatFile) -> list[Entry]:
@@ -196,25 +229,25 @@ def production_entries(dat: DatFile) -> list[Entry]:
             continue
         if condition[0] != OP_PUSH_INT or information[0] != OP_PUSH_INT:
             continue
+        condition_symbol = _symbol(dat, condition[1])
+        if not condition_symbol or not _symbol(dat, information[1]):
+            continue
         reads = [
             i.operand
-            for i in _body(dat, dat.symbols[condition[1]].address)
+            for i in _body(dat, condition_symbol.address)
             if i.opcode == OP_PUSH_VAR
         ]
         if production not in reads:
             continue
         station = next(
-            (
-                dat.symbols[i].name
-                for i in reads
-                if dat.symbols[i].name.startswith("MOBSI_")
-            ),
+            (_name(dat, i) for i in reads if _name(dat, i).startswith("MOBSI_")),
             "",
         )
         description = fields.get("DESCRIPTION")
+        described = _symbol(dat, description[1]) if description else None
         text = (
-            _text(dat.symbols[description[1]].content)
-            if description and description[0] == OP_PUSH_VAR
+            _text(described.content)
+            if described and description[0] == OP_PUSH_VAR
             else None
         )
         entries.append(Entry("info", symbol.name, information[1], text, station))
@@ -222,37 +255,20 @@ def production_entries(dat: DatFile) -> list[Entry]:
     queue = list(entries)
     while queue:
         parent = queue.pop()
-        body = _body(dat, dat.symbols[parent.function].address)
-        for k, instruction in enumerate(body):
-            if (
-                instruction.opcode != OP_CALL_EXTERNAL
-                or dat.symbols[instruction.operand].name != "INFO_ADDCHOICE"
-                or k < 2
-            ):
-                continue
-            target, label = body[k - 1], body[k - 2]
-            if (
-                target.opcode != OP_PUSH_INT
-                or not 0 <= target.operand < len(dat.symbols)
-                or dat.symbols[target.operand].type != FUNC
-                or target.operand in seen
-            ):
-                continue
-            seen.add(target.operand)
-            text = (
-                _text(dat.symbols[label.operand].content)
-                if label.opcode == OP_PUSH_VAR
-                else None
-            )
-            choice = Entry(
-                "choice",
-                dat.symbols[target.operand].name,
-                target.operand,
-                text,
-                parent.station,
-            )
-            entries.append(choice)
-            queue.append(choice)
+        own = _body(dat, dat.symbols[parent.function].address)
+        # Choices added by the entry itself or by a direct callee, as in
+        # classify(): the Beliar idol upgrade adds its choices in a helper.
+        bodies = [own] + [_body(dat, i.operand) for i in own if i.opcode == OP_CALL]
+        for body in bodies:
+            for target, label in _added_choices(dat, body):
+                if target in seen:
+                    continue
+                seen.add(target)
+                choice = Entry(
+                    "choice", _name(dat, target), target, label, parent.station
+                )
+                entries.append(choice)
+                queue.append(choice)
     return entries
 
 

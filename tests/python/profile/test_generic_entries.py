@@ -1,10 +1,16 @@
 """Portable checks of the generic-mode entry reference on a synthetic script."""
 
 from pathlib import Path
+import os
+import random
 import re
+import shutil
 import struct
+import subprocess
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools/profile"))
@@ -190,6 +196,240 @@ class GenericEntries(unittest.TestCase):
         self.assertEqual(
             tuple(re.findall(r'"([A-Z]+)"', cpp_prefixes)), ge.BLACKLIST_PREFIXES
         )
+
+
+EXTERNAL_NAMES = [
+    "X",
+    "INFO_ADDCHOICE",
+    "CREATEINVITEMS",
+    "NPC_REMOVEINVITEMS",
+    "AI_STOPPROCESSINFOS",
+    "PRINT",
+]
+
+
+def code_dat(code: bytes) -> DatFile:
+    """A script with external functions at indices 1-5 and the given code."""
+    symbols = [
+        Symbol(i, name, 0, 1, FUNC, EXTERNAL, 0, -1)
+        for i, name in enumerate(EXTERNAL_NAMES)
+    ]
+    dat = DatFile(50, symbols, bytes(code), len(code), "code")
+    dat._index()
+    return dat
+
+
+class Code:
+    """Raw bytecode builder, the Python twin of Code in generic_entry_tests.cpp."""
+
+    def __init__(self) -> None:
+        self.bytes = bytearray()
+
+    def here(self) -> int:
+        return len(self.bytes)
+
+    def op(self, opcode: int, operand: int | None = None) -> int:
+        at = self.here()
+        self.bytes.append(opcode)
+        if operand is not None:
+            self.bytes += struct.pack("<I", operand)
+        return at
+
+    def external(self, index: int) -> None:
+        self.op(64, 7)
+        self.op(62, index)
+
+    def function(self, *externals: int) -> int:
+        at = self.here()
+        for index in externals:
+            self.external(index)
+        self.op(60)
+        return at
+
+    def kind(self, start: int, end_text: bool = False) -> str:
+        return ge.classify(code_dat(self.bytes), start, end_text)["kind"]
+
+
+ADD, CREATE, REMOVE, STOP, PRINT = 1, 2, 3, 4, 5
+
+
+class SyntheticCode(unittest.TestCase):
+    def test_depth(self) -> None:
+        c = Code()
+        give = c.function(REMOVE, CREATE)
+        deep = c.here()
+        c.op(61, give)
+        c.op(60)
+        only_deep = c.here()
+        c.op(61, deep)
+        c.op(60)
+        menu = c.function(ADD)
+        helper_menu = c.here()
+        c.op(61, menu)
+        c.external(CREATE)
+        c.op(60)
+        self.assertEqual(c.kind(deep), "crafting")
+        self.assertEqual(c.kind(only_deep), "other")
+        self.assertEqual(c.kind(helper_menu), "navigation")
+
+    def test_early_return_and_jumps(self) -> None:
+        c = Code()
+        start = c.here()
+        c.op(64, 1)
+        branch = c.op(76, 0)
+        c.op(60)
+        c.bytes[branch + 1 : branch + 5] = struct.pack("<I", c.here())
+        c.external(CREATE)
+        c.op(60)
+        c.op(60)
+        self.assertEqual(c.kind(start), "crafting")
+        out = Code()
+        out.op(75, 0x7FFFFFFF)
+        out.op(60)
+        self.assertEqual(out.kind(0), "unreadable")
+
+    def test_limits(self) -> None:
+        c = Code()
+        start = c.function(PRINT, PRINT, CREATE)  # 31 bytes
+        with mock.patch.object(ge, "FUNCTION_BYTES", 10):
+            self.assertEqual(c.kind(start), "unreadable")
+        with mock.patch.object(ge, "FUNCTION_BYTES", 31):
+            self.assertEqual(c.kind(start), "crafting")
+        many = Code()
+        helpers = [many.function(PRINT) for _ in range(4)]
+        entry = many.here()
+        for helper in helpers + helpers[:1]:
+            many.op(61, helper)
+        many.op(60)
+        with mock.patch.object(ge, "CALLEES", 4):
+            self.assertEqual(many.kind(entry), "other")
+        with mock.patch.object(ge, "CALLEES", 3):
+            self.assertEqual(many.kind(entry), "unreadable")
+
+    def test_unreadable_code(self) -> None:
+        bad = Code()
+        bad.op(10)
+        bad.op(60)
+        self.assertEqual(bad.kind(0), "unreadable")
+        cut = Code()
+        cut.op(64, 1)
+        del cut.bytes[-1]
+        self.assertEqual(cut.kind(0), "unreadable")
+        open_end = Code()
+        open_end.function(CREATE)
+        del open_end.bytes[-1]
+        self.assertEqual(open_end.kind(0), "unreadable")
+        missing = Code()
+        missing.op(61, 0x1000)
+        missing.op(60)
+        self.assertEqual(missing.kind(0), "unreadable")
+        self.assertEqual(missing.kind(0xFFFFFFFE), "unreadable")
+
+
+CXX = os.environ.get("CXX", "c++")
+
+
+@unittest.skipUnless(shutil.which(CXX), "no C++ compiler for the probe")
+class ProbeParity(unittest.TestCase):
+    """C++ and Python agree on seeded random code images."""
+
+    def test_random_images(self) -> None:
+        rng = random.Random(107)
+        with tempfile.TemporaryDirectory(prefix="ubc-generic-parity-") as work:
+            work = Path(work)
+            probe = work / "probe"
+            subprocess.run(
+                [
+                    CXX,
+                    "-std=c++17",
+                    "-O1",
+                    "-I",
+                    str(ROOT / "include"),
+                    str(ROOT / "tools/profile/generic_entry_probe.cpp"),
+                    "-o",
+                    str(probe),
+                ],
+                check=True,
+            )
+            roles = work / "roles"
+            roles.write_text(
+                "".join(
+                    f"{i} {ge.ROLE_NUMBERS[ge.external_role(name)]}\n"
+                    for i, name in enumerate(EXTERNAL_NAMES)
+                    if ge.external_role(name) != "other"
+                )
+            )
+            mismatches, kinds = [], set()
+            for case in range(300):
+                code = random_code(rng)
+                dat = code_dat(code)
+                queries = [
+                    (rng.randint(0, len(code) + 2), rng.random() < 0.1)
+                    for _ in range(6)
+                ]
+                queries.append((0, False))
+                (work / "code").write_bytes(code)
+                (work / "queries").write_text(
+                    "".join(f"{s} {int(e)}\n" for s, e in queries)
+                )
+                lines = subprocess.run(
+                    [str(probe), str(work / "code"), str(roles), str(work / "queries")],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                ).stdout.splitlines()
+                for (start, end_text), line in zip(queries, lines, strict=True):
+                    verdict = ge.classify(dat, start, end_text)
+                    expected = " ".join(
+                        [str(verdict["kind"])]
+                        + [
+                            str(int(verdict[k]))
+                            for k in ("creates", "removes", "closes_station")
+                        ]
+                    )
+                    kinds.add(expected.split()[0])
+                    if line != expected:
+                        mismatches.append(
+                            f"case {case} start {start}: C++ {line} != {expected}"
+                        )
+            self.assertEqual(mismatches[:5], [])
+            self.assertTrue(
+                {"crafting", "navigation", "ending", "other", "unreadable"} <= kinds
+            )
+
+
+def random_code(rng: random.Random) -> bytes:
+    code = bytearray()
+    length = rng.randint(1, 120)
+    while len(code) < length:
+        r = rng.random()
+        if r < 0.15:
+            code.append(60)
+        elif r < 0.30:
+            target = rng.choice(
+                [rng.randint(0, length + 10), rng.randint(0, 2**32 - 1)]
+            )
+            code.append(rng.choice([75, 76]))
+            code += struct.pack("<I", target)
+        elif r < 0.45:
+            code.append(62)
+            code += struct.pack("<I", rng.randint(0, 7))
+        elif r < 0.60:
+            code.append(61)
+            code += struct.pack("<I", rng.randint(0, length + 5))
+        elif r < 0.65:
+            code.append(245)
+            code += bytes(rng.randrange(256) for _ in range(5))
+        elif r < 0.68:
+            code.append(rng.randrange(256))
+        else:
+            opcode = rng.choice([64, 65, 9, 16, 70, 72])
+            code.append(opcode)
+            if opcode in (64, 65):
+                code += struct.pack("<I", rng.randint(0, 9))
+    if rng.random() < 0.3:
+        code = code[: rng.randint(0, len(code))]
+    return bytes(code)
 
 
 if __name__ == "__main__":
