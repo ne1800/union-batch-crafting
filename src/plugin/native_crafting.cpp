@@ -86,13 +86,13 @@ static void install(bool execute) noexcept {
   char mode_fields[64]{};
   std::snprintf(mode_fields, sizeof(mode_fields), R"(,"mode":"%s")",
                 ubc::player_campaign::mode_name(campaign));
-  event("campaign_mode", static_cast<int>(campaign), 0, mode_fields);
   if (campaign == ubc::player_campaign::Mode::idle) {
     event("plugin_idle", 0, 0,
           selected ? ",\"reason\":\"unsupported_scripts\""
                    : ",\"reason\":\"unsupported_scripts_without_marcello_lhiver\"");
     return;
   }
+  event("campaign_mode", static_cast<int>(campaign), 0, mode_fields);
 #endif
   const char* header = execute ? "crafting_version=1\r\nmode=recipe_amounts\r\n"
                                : "crafting_version=1\r\nmode=ui_only\r\n";
