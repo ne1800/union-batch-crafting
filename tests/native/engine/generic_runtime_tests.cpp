@@ -37,6 +37,9 @@ void setup() {
   generic_host::closes_station = false;
   generic_host::linked = generic_host::place_ready = true;
   generic_host::interrupted = false;
+  generic_host::focus = 0x4000;
+  generic_host::buttons_down = false;
+  generic_host::choice_function = 30;
   generic_host::reentries = 0;
   generic_host::health = 100;
   generic_host::owns_station = true;
@@ -477,7 +480,7 @@ void deep_route_order() {
   check(rt::stage == rt::Stage::owner && generic_effect(25), "category replayed");
   const auto clicks = generic_host::dispatches;
   show_list({30});
-  check(rt::stage == rt::Stage::idle && reason("missing_material") &&
+  check(rt::stage == rt::Stage::idle && reason("route_missing") &&
             generic_host::dispatches == clicks,
         "a route step missing after the category stops without clicking");
 }
@@ -517,6 +520,16 @@ void route_limit() {
     tick();
   }
   check(!rt::navigation_valid && !rt::trail_count, "routes deeper than four steps are not kept");
+  host_dialog.selected = 1;
+  generic_event(reinterpret_cast<void*>(0x6004), 28);
+  tick();
+  check(!rt::navigation_valid && !rt::trail_count,
+        "sixth click cannot restart an overflowed trail");
+  host_dialog.view = 0x6100;
+  tick();
+  generic_event(reinterpret_cast<void*>(0x6104), 28);
+  check(!rt::navigation_valid, "another dialog view cannot clear station overflow");
+  host_dialog.view = 0x6000;
   host_dialog.mode = 2;
   host_dialog.count = 1;
   host_dialog.selected = 0;
@@ -541,6 +554,151 @@ void submenu_followup() {
   first_order(7, 3);
   choose(2);
   check(rt::stage == rt::Stage::repeating, "second order in open submenu repeats");
+}
+void review_regressions() {
+  for (int path = 0; path < 4; ++path) {
+    first_closing();
+    if (path == 1) {
+      choose(3);
+      tick();
+    } else if (path == 2) {
+      choose(3);
+      tick();
+      station_enter();
+      generic_effect(30);
+      station_exit(8, 2);
+    } else if (path == 3) {
+      // The manual click has run, but its EndInteraction is still pending.
+      setup();
+      generic_host::closes_station = true;
+      generic_event(reinterpret_cast<void*>(0x6004), 28);
+      generic_effect(30);
+    }
+    const auto clicks = generic_host::dispatches;
+    check(generic_effect(path % 2 ? 30 : 999), "unsolicited callback passes through after stop");
+    check(rt::stage == rt::Stage::idle && reason("callback_changed"),
+          "callback without outstanding click ends order");
+    station_enter();
+    check(generic_host::dispatches == clicks, "unsolicited callback never triggers another click");
+  }
+  deep_route_first(2);
+  show_list({25});
+  generic_effect(25);
+  stock(8, 1);
+  const auto clicks = generic_host::dispatches;
+  show_list({20});
+  check(rt::stage == rt::Stage::idle && reason("navigation_changed") &&
+            generic_host::dispatches == clicks,
+        "unexpected route inventory drift stops before next click");
+  deep_route_first(2);
+  show_list({25});
+  generic_effect(25);
+  show_list({20});
+  generic_effect(20);
+  stock(8, 1);
+  const auto owner_clicks = generic_host::dispatches;
+  station_enter(true);
+  check(rt::stage == rt::Stage::idle && reason("navigation_changed") &&
+            generic_host::dispatches == owner_clicks,
+        "last owner drift stops before recipe even without first-pass INFO regeneration");
+  setup();
+  host_dialog.count = 3;
+  host_dialog.selected = 2;
+  generic_event(reinterpret_cast<void*>(0x6004), 28);
+  stock(9, 0); // A category side effect predates the 2A owner baseline on main.
+  tick();
+  host_dialog.selected = 1;
+  generic_event(reinterpret_cast<void*>(0x6004), 28);
+  host_dialog.mode = 2;
+  host_dialog.count = 1;
+  host_dialog.selected = 0;
+  generic_event(reinterpret_cast<void*>(0x6004), 28);
+  check(rt::stage == rt::Stage::first, "2A baseline starts at its navigation owner as on main");
+  setup();
+  generic_host::navigation_other = true;
+  host_dialog.selected = 1;
+  generic_event(reinterpret_cast<void*>(0x6004), 28);
+  host_dialog.mode = 2;
+  host_dialog.count = 1;
+  host_dialog.selected = 0;
+  generic_event(reinterpret_cast<void*>(0x6004), 28);
+  check(rt::stage == rt::Stage::idle && reason("incomplete_baseline"),
+        "2A refuses an other owner as on main");
+  for (int path = 0; path < 3; ++path) {
+    setup();
+    generic_host::closes_station = true;
+    host_dialog.selected = 1;
+    generic_event(reinterpret_cast<void*>(0x6004), 28);
+    tick();
+    if (path < 2) {
+      host_dialog.mode = 2;
+      host_dialog.count = 1;
+      host_dialog.selected = 0;
+      generic_host::choice_function = path == 0 ? 20 : 40;
+      generic_event(reinterpret_cast<void*>(0x6004), 28);
+      generic_host::choice_function = 30;
+    } else {
+      generic_event(reinterpret_cast<void*>(0x6004), 57);
+    }
+    host_dialog.mode = 2;
+    host_dialog.count = 1;
+    host_dialog.selected = 0;
+    generic_host::closes_station = true;
+    generic_event(reinterpret_cast<void*>(0x6004), 28);
+    check(rt::stage == rt::Stage::idle && reason("incomplete_baseline"),
+          "unrecorded input invalidates the closing route");
+  }
+  for (int path = 0; path < 5; ++path) {
+    first_closing();
+    if (path == 0)
+      generic_host::place_ready = false;
+    if (path == 1)
+      generic_host::focus = 0;
+    if (path == 2)
+      generic_host::focus = 0x9999;
+    choose(3);
+    tick();
+    if (path == 1) {
+      check(generic_host::reentries == 0, "missing focus waits without a post");
+      generic_host::focus = 0x4000;
+      tick();
+      tick();
+      check(generic_host::reentries == 1, "restored station focus admits one post");
+    } else if (path == 0 || path == 2) {
+      check(rt::stage == rt::Stage::idle && generic_host::reentries == 0,
+            "unready place or foreign focus refuses entry");
+    } else if (path == 3) {
+      ++info_depth;
+      host_ticks += 12001;
+      tick();
+      --info_depth;
+      check(rt::stage == rt::Stage::idle && reason("timeout"),
+            "timeout fires even inside original callback depth");
+    } else {
+      host_ticks += 2001;
+      tick();
+      check(rt::stage == rt::Stage::idle && reason("reentry_rejected"),
+            "quiet rejected entry without EndInteraction ends normally");
+    }
+  }
+  deep_route_first(2);
+  show_list({25});
+  generic_host::owns_station = false;
+  tick();
+  check(rt::stage == rt::Stage::idle && reason("context_changed"),
+        "ownership loss in a route submenu stops before recipe");
+  first_closing();
+  generic_host::focus = 0;
+  choose(3);
+  host_ticks += 1001;
+  tick();
+  check(rt::stage == rt::Stage::idle && reason("focus_lost"), "missing focus window expires");
+  first_closing();
+  generic_host::buttons_down = true;
+  // Select directly because the quantity release gate deliberately waits.
+  rt::quantity.handle(ubc::CraftingMenuAction::confirm);
+  tick();
+  check(generic_host::reentries == 0, "held action cannot post reentry");
 }
 }
 int main(int argc, char** argv) {
@@ -575,7 +733,11 @@ int main(int argc, char** argv) {
     route_limit();
   } else if (test == "submenu")
     submenu_followup();
-  else {
+  else if (test == "review") {
+    review_regressions();
+    route_limit();
+  } else {
+    review_regressions();
     closing_entry();
     reentry_cycles(false);
     reentry_cycles(true);

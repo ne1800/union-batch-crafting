@@ -12,6 +12,7 @@ void generic_station_end(std::uint32_t mob, std::uint32_t hero) noexcept;
 bool generic_reentry_place(std::uint32_t hero, std::uint32_t mob, std::uint32_t world) noexcept;
 void generic_reentry_start(std::uint32_t mob, std::uint32_t hero) noexcept;
 bool generic_reentry_interrupted() noexcept;
+bool generic_reentry_action_held() noexcept;
 #ifdef UBC_ENABLE_DNDR
 struct Context;
 void install_forge() noexcept;
