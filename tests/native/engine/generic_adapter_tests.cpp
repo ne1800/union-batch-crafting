@@ -136,6 +136,22 @@ int main() {
   check(ga::scheme_id("woodsaw", "saw") == ga::scheme_id("WOODSAW", "SAW") &&
             ga::scheme_id("WOODSAW", "SAW") != ga::scheme_id("FRYINGMEAT", "CAMPFIRE"),
         "stable scheme IDs");
+  namespace sa = ubc::script_addresses;
+  const sa::Symbol mapping{91, 1, Image::address(1)};
+  const sa::Map profile{Image::parser, Image::table, 10, Image::code, 128,     16, 128,
+                        &mapping,      &mapping,     1,  nullptr,     nullptr, 0};
+  sa::active = &profile;
+  check(!parser.stable(m), "profile change invalidates the parser binding");
+  check(parser.bind(m, Image::parser) && parser.resolve(m, "ORE") == 91,
+        "profiled resolver returns reference rather than live index");
+  image.symbol(9, "EXTRA_ITEM", 7, 1, 0, 0, Image::address(0));
+  check(parser.bind(m, Image::parser) &&
+            parser.resolve(m, "EXTRA_ITEM") == static_cast<std::int32_t>(sa::unprofiled + 9),
+        "uncatalogued item preserves its canonical live namespace");
+  sa::invalidated.store(true);
+  check(!parser.stable(m) && parser.resolve(m, "ORE") == -1, "invalidated profile fails closed");
+  sa::active = nullptr;
+  sa::invalidated.store(false);
   std::printf("%u checks, %u failures\n", checks, failures);
   return failures ? 1 : 0;
 }
