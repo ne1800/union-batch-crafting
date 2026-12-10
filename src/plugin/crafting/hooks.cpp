@@ -108,6 +108,14 @@ void __fastcall observe_info(void* info, void*) {
   const auto error = GetLastError();
   const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
   const bool own = own_thread();
+  if (generic_active) {
+    const auto actual = ubc::read_selection_info(memory, reinterpret_cast<std::uint32_t>(info));
+    const bool allow = !own || generic_effect(actual.valid ? actual.function : -1);
+    SetLastError(error);
+    if (allow)
+      original_info(info);
+    return;
+  }
   // The original INFO may change during the call. On normal
   // return, log only the identifiers read beforehand.
   const auto observed =
@@ -249,6 +257,15 @@ void __fastcall observe_choice(void* manager, void* choice) {
   const auto error = GetLastError();
   const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
   const bool own = own_thread();
+  if (generic_active) {
+    const auto actual = ubc::read_choice(memory, reinterpret_cast<std::uint32_t>(manager),
+                                         reinterpret_cast<std::uint32_t>(choice));
+    const bool allow = !own || generic_effect(actual.valid ? actual.function : -1);
+    SetLastError(error);
+    if (allow)
+      original_choice(manager, choice);
+    return;
+  }
   const auto previous_grind_lease = grind_choice_lease;
   const int previous_tobacco_choice = tobacco_choice_call;
   const bool previous_writer_entered = tobacco_writer_entered;
@@ -387,6 +404,10 @@ void __fastcall observe_choice(void* manager, void* choice) {
   }
 }
 void __fastcall observe_start(void* mob, void*, void* npc) {
+  if (generic_active) {
+    original_start(mob, npc);
+    return;
+  }
   const auto error = GetLastError();
   const bool own = own_thread();
   if (own)
@@ -454,6 +475,10 @@ ubc::StationEndPoint end_point(const ubc::CraftingKey& k, bool before) noexcept 
   return out;
 }
 void __fastcall observe_end(void* mob, void*, void* npc, int flag) {
+  if (generic_active) {
+    original_end(mob, npc, flag);
+    return;
+  }
   const auto error = GetLastError();
   const auto caller = reinterpret_cast<std::uint32_t>(_ReturnAddress());
   const bool own = own_thread();

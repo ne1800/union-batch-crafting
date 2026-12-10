@@ -127,6 +127,7 @@ foreach(
     engine/script_relocation
     engine/generic_entry
     engine/generic_repeat
+    engine/generic_adapter
     engine/player_station_readers
     catalogs/script_profiles
     stations/alchemy/dndr_alchemy
@@ -415,6 +416,7 @@ if(UBC_SANITIZE AND NOT WIN32)
         ubc_packed_inventory_tests
         ubc_generic_entry_tests
         ubc_generic_repeat_tests
+        ubc_generic_adapter_tests
         ubc_selection_session_tests
         ubc_selection_stock_tests
         ubc_selection_snapshot_tests
@@ -694,6 +696,7 @@ if(WIN32)
         src/plugin/native_crafting.cpp
         src/plugin/crafting/state.cpp
         src/plugin/crafting/context.cpp
+        src/plugin/crafting/generic.cpp
         src/plugin/crafting/player_contracts.cpp
         src/plugin/crafting/stations.cpp
         src/plugin/crafting/ingredient_unpack.cpp

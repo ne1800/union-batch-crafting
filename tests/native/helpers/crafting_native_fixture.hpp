@@ -2,6 +2,7 @@
 // Include under the host's engine and UI substitutions.
 #include "../../../src/plugin/crafting/state.cpp"
 #include "../../../src/plugin/crafting/context.cpp"
+#include "../../../src/plugin/crafting/generic.cpp"
 #include "../../../src/plugin/crafting/player_contracts.cpp"
 #include "../../../src/plugin/crafting/stations.cpp"
 #include "../../../src/plugin/crafting/cooling.cpp"

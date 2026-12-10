@@ -1387,6 +1387,13 @@ void __fastcall after_frame(void* game, void* manager) {
   }
   static const bool prewarmed = (ubc::NativeSelectionUi::prewarm_gamepad(), true);
   (void)prewarmed;
+  if (generic_active) {
+    if (frame != UINT64_MAX)
+      ++frame;
+    generic_frame();
+    SetLastError(error);
+    return;
+  }
 #ifdef UBC_PLAYER_RELEASE
   if (script_notice.handle(
           [&](bool& pending) { return observe_script_notice(current, pending); })) {
@@ -1596,6 +1603,11 @@ void __fastcall observe_add(void* view, void* text, int number) {
 
 int handle_menu_input(void* menu, int input) {
   const auto error = GetLastError();
+  if (generic_active) {
+    const auto handled = generic_menu_input(menu, input);
+    SetLastError(error);
+    return handled;
+  }
 #ifdef UBC_ENABLE_DNDR
   if (forge_event(menu, input)) {
     SetLastError(error);
@@ -1642,6 +1654,11 @@ int handle_menu_input(void* menu, int input) {
 }
 int __fastcall observe_choice_event(void* callback, void*, int input) {
   const auto error = GetLastError();
+  if (generic_active && own_thread()) {
+    const auto handled = generic_event(callback, input);
+    SetLastError(error);
+    return handled < 0 ? original_choice_event(callback, input) : handled;
+  }
   if (own_thread() && handoff.active()) {
     const auto c = context();
     if (private_enter) {

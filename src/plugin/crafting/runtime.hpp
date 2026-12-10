@@ -3,6 +3,11 @@
 #include "state.hpp"
 
 namespace ubc_native {
+void generic_frame() noexcept;
+int generic_event(void* callback, int input) noexcept;
+int generic_menu_input(void* menu, int input) noexcept;
+bool generic_effect(std::int32_t function) noexcept;
+void generic_leave() noexcept;
 #ifdef UBC_ENABLE_DNDR
 struct Context;
 void install_forge() noexcept;

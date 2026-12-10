@@ -8,7 +8,7 @@
 #include <string_view>
 
 namespace ubc::player_campaign {
-enum class Mode { idle, notice, crafting, tolerant };
+enum class Mode { idle, notice, crafting, tolerant, generic };
 
 enum class Campaign { unknown, marcello, dndr, edition_de, unavailable };
 
@@ -80,12 +80,17 @@ inline Campaign selected_campaign(std::wstring_view ini) noexcept {
   return Campaign::unknown;
 }
 
-inline Mode mode(Campaign campaign, bool supported_ini, bool tolerant_scripts) noexcept {
+inline Mode mode(Campaign campaign, bool supported_ini, bool tolerant_scripts, bool generic = false,
+                 bool force_generic = false) noexcept {
+  if (campaign != Campaign::unavailable && force_generic)
+    return Mode::generic;
   if (campaign == Campaign::marcello || campaign == Campaign::dndr ||
       campaign == Campaign::edition_de)
     return Mode::crafting;
   if (supported_ini && tolerant_scripts && campaign == Campaign::unknown)
     return Mode::tolerant;
+  if (campaign == Campaign::unknown && generic)
+    return Mode::generic;
   return supported_ini ? Mode::notice : Mode::idle;
 }
 
@@ -112,6 +117,7 @@ void install_hooks(Mode mode, bool grouped, Exact exact, Groups groups, Notice n
       crafting();
     return;
   case Mode::idle:
+  case Mode::generic: // Installed separately: engine dialogue hooks only.
     return;
   }
 }

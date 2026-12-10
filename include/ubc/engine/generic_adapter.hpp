@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include "ubc/engine/generic_entry.hpp"
+#include "ubc/engine/runtime_script.hpp"
+#include "ubc/engine/hand_snapshot.hpp"
+#include <algorithm>
+#include <cstring>
+
+namespace ubc::generic_adapter {
+namespace rs = runtime_script::detail;
+
+template <std::size_t N>
+bool text(const ReadOnlyMemory& memory, std::uint32_t object, char (&out)[N]) noexcept {
+  std::array<std::uint8_t, 16> header{};
+  if (!rs::range(object, header.size()) || !memory.copy(object, header.data(), header.size()))
+    return false;
+  const auto data = rs::u32(header.data() + 8), length = rs::u32(header.data() + 12);
+  if (length >= N)
+    return false;
+  out[0] = 0;
+  return !length || (rs::range(data, length + 1u) && memory.copy(data, out, length + 1u) &&
+                     !out[length] && !std::memchr(out, 0, length));
+}
+
+// Name index belongs to one parser/profile allocation. All names are indexed,
+// not just catalogue items, so duplicate names cannot silently select an item.
+// Longer names cannot match any bounded packed name. Exhaustion fails closed.
+template <std::size_t Capacity = 65536> class Parser {
+public:
+  bool bind(const ReadOnlyMemory& memory, std::uint32_t parser) noexcept {
+    valid_ = false;
+    count_ = 0;
+    parser_ = parser;
+    profile_ = script_addresses::active;
+    const lhiver::Profile spec{parser, 0, 0, {}, nullptr, 0, nullptr, 0};
+    if (rs::read_layout(memory, parser, spec, layout_) != runtime_script::Issue::none)
+      return false;
+    for (std::uint32_t i = 0; i < layout_.count; ++i) {
+      rs::Symbol symbol{};
+      if (rs::lookup_live(memory, layout_, i, symbol) != runtime_script::Issue::none)
+        return false;
+      if (!symbol.name_length || symbol.name_length >= sizeof(Name::name))
+        continue;
+      if (count_ == Capacity)
+        return false;
+      auto& entry = names_[count_];
+      if (!read_name(memory, symbol, entry.name))
+        return false;
+      entry.index = i;
+      ++count_;
+    }
+    std::sort(names_.begin(), names_.begin() + count_,
+              [](const Name& a, const Name& b) { return std::strcmp(a.name, b.name) < 0; });
+    valid_ = true;
+    if (!stable(memory)) {
+      valid_ = false;
+      return false;
+    }
+    return true;
+  }
+  void clear() noexcept { valid_ = false; }
+  bool stable(const ReadOnlyMemory& memory) const noexcept {
+    const lhiver::Profile spec{parser_, 0, 0, {}, nullptr, 0, nullptr, 0};
+    return valid_ && profile_ == script_addresses::active &&
+           rs::stable_layout(memory, parser_, spec, layout_) == runtime_script::Issue::none;
+  }
+  bool symbol(const ReadOnlyMemory& memory, std::uint32_t index, rs::Symbol& out) const noexcept {
+    return stable(memory) &&
+           rs::lookup_live(memory, layout_, index, out) == runtime_script::Issue::none;
+  }
+  std::int32_t find(const ReadOnlyMemory& memory, std::string_view name) const noexcept {
+    if (!stable(memory) || name.empty() || name.size() >= sizeof(Name::name))
+      return -1;
+    char upper[128]{};
+    for (std::size_t i = 0; i < name.size(); ++i)
+      upper[i] = generic_entry::detail::upper(name[i]);
+    const auto end = names_.begin() + count_;
+    const auto at = std::lower_bound(names_.begin(), end, upper, [](const Name& a, const char* b) {
+      return std::strcmp(a.name, b) < 0;
+    });
+    if (at == end || std::strcmp(at->name, upper) ||
+        (at + 1 != end && !std::strcmp((at + 1)->name, upper)))
+      return -1;
+    rs::Symbol current{};
+    char current_name[128]{};
+    if (!symbol(memory, at->index, current) || !read_name(memory, current, current_name) ||
+        std::strcmp(current_name, upper))
+      return -1;
+    return static_cast<std::int32_t>(at->index);
+  }
+  std::int32_t resolve(const ReadOnlyMemory& memory, std::string_view name) const noexcept {
+    const auto index = find(memory, name), item = find(memory, "C_ITEM");
+    rs::Symbol value{}, base{};
+    if (index < 0 || item < 0 || !symbol(memory, static_cast<std::uint32_t>(index), value) ||
+        !symbol(memory, static_cast<std::uint32_t>(item), base) || value.type != 7 ||
+        base.type != 4)
+      return -1;
+    // Instances can inherit prototypes. Resolve parent pointers through this
+    // parser's symbol table, never by dereferencing arbitrary foreign memory.
+    auto parent = value.parent;
+    for (unsigned depth = 0; depth < 16 && parent; ++depth) {
+      if (parent == base.address)
+        return script_addresses::reference(index);
+      bool found = false;
+      for (std::uint32_t i = 0; i < layout_.count; ++i) {
+        rs::Symbol candidate{};
+        if (!symbol(memory, i, candidate))
+          return -1;
+        if (candidate.address == parent) {
+          if (candidate.type != 6)
+            return -1;
+          parent = candidate.parent;
+          found = true;
+          break;
+        }
+      }
+      if (!found)
+        return -1;
+    }
+    return -1;
+  }
+  bool constant(const ReadOnlyMemory& memory, const char* name, char (&out)[256]) const noexcept {
+    const auto index = find(memory, name);
+    rs::Symbol s{};
+    return index >= 0 && symbol(memory, static_cast<std::uint32_t>(index), s) && s.type == 3 &&
+           s.flags == 1 && s.elements == 1 && !s.parent && text(memory, s.data, out);
+  }
+  generic_entry::Verdict classify(const ReadOnlyMemory& memory, std::int32_t function,
+                                  std::string_view label) const noexcept {
+    char ending[256]{}, back[256]{};
+    rs::Symbol s{};
+    if (function < 0 || !constant(memory, "DIALOG_ENDE", ending) ||
+        !constant(memory, "DIALOG_BACK", back) ||
+        !symbol(memory, script_addresses::observed_live(static_cast<std::uint32_t>(function)), s) ||
+        s.type != 5 || s.flags != 1 || s.elements || s.offset || s.parent ||
+        s.data >= layout_.code_length)
+      return {};
+    bool roles_readable = true;
+    const auto verdict = generic_entry::classify(
+        s.data, label == ending || label == back,
+        [&](std::uint32_t offset, void* out, std::size_t size) {
+          return offset < layout_.code_length && size <= layout_.code_length - offset &&
+                 memory.copy(layout_.code + offset, out, size);
+        },
+        [&](std::uint32_t index) {
+          rs::Symbol external{};
+          char name[128]{};
+          if (!symbol(memory, index, external) || external.type != 5 || !(external.flags & 8u) ||
+              !read_name(memory, external, name)) {
+            roles_readable = false;
+            return generic_entry::External::other;
+          }
+          return generic_entry::external_role(name);
+        });
+    return roles_readable && stable(memory) ? verdict : generic_entry::Verdict{};
+  }
+
+private:
+  struct Name {
+    char name[128]{};
+    std::uint32_t index = 0;
+  };
+  static bool read_name(const ReadOnlyMemory& m, const rs::Symbol& s, char (&name)[128]) noexcept {
+    if (!s.name_length || s.name_length >= sizeof(name) ||
+        !m.copy(s.name_data, name, s.name_length + 1u) || name[s.name_length] ||
+        std::memchr(name, 0, s.name_length))
+      return false;
+    for (std::uint32_t i = 0; i < s.name_length; ++i)
+      name[i] = generic_entry::detail::upper(name[i]);
+    return true;
+  }
+  std::array<Name, Capacity> names_{};
+  std::size_t count_ = 0;
+  rs::Layout layout_{};
+  decltype(script_addresses::active) profile_ = nullptr;
+  std::uint32_t parser_ = 0;
+  bool valid_ = false;
+};
+
+// oCNpc's inherited event manager owns the queue at +0x30 (zCArray).
+// Requiring an empty queue, not merely two equal inventories, waits for AI_Wait
+// and all queued script/animation effects. A cutscene is never a quiet boundary.
+inline bool quiet(const ReadOnlyMemory& m, std::uint32_t hero) noexcept {
+  std::uint32_t manager = 0;
+  if (!hand_detail::at_offset(m, hero, 0xfc, &manager, 4) || !manager)
+    return false;
+  std::array<std::uint8_t, 0x40> bytes{};
+  return m.copy(manager, bytes.data(), bytes.size()) && rs::u32(bytes.data()) == 0x83e23c &&
+         !rs::u32(bytes.data() + 0x2c) && !rs::u32(bytes.data() + 0x38) &&
+         rs::u32(bytes.data() + 0x3c) == hero;
+}
+inline std::uint64_t scheme_id(std::string_view state, std::string_view scheme) noexcept {
+  std::uint64_t hash = 14695981039346656037ull;
+  for (const auto name : {state, scheme}) {
+    for (char c : name) {
+      hash ^= static_cast<unsigned char>(generic_entry::detail::upper(c));
+      hash *= 1099511628211ull;
+    }
+    hash ^= 0xffu;
+    hash *= 1099511628211ull;
+  }
+  return hash ? hash : 1;
+}
+} // namespace ubc::generic_adapter

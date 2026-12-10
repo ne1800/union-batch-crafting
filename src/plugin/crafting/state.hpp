@@ -58,6 +58,8 @@
 #include "ubc/stations/grind/grind_preview_measurement.hpp"
 
 namespace ubc_native {
+inline bool generic_active = false;
+inline bool generic_mode = false, force_generic_mode = false;
 namespace a = ubc::selection_abi;
 namespace s = ubc::station_abi;
 namespace m = ubc::native_menu;

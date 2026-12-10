@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "ubc/ui/native_crafting_ui.hpp"
-#ifdef UBC_ENABLE_DNDR
 #include "ubc/ui/station_quantity.hpp"
-#endif
 #include "ubc/ui/crafting_block_text.hpp"
 #include "ubc/stations/bow/bow_menu_trace.hpp"
 #include "ubc/core/crafting_result.hpp"
@@ -840,13 +838,13 @@ bool NativeCraftingUi::render(const CraftingSession& session, bool execution_ena
 #endif
   return rendered;
 }
-#ifdef UBC_ENABLE_DNDR
 bool NativeCraftingUi::station_action(int key, CraftingMenuAction& result) noexcept {
   bool fault = false;
   result = action(key, fault);
   return !fault;
 }
 
+#ifdef UBC_ENABLE_DNDR
 bool NativeCraftingUi::render_station_quantity(const StationQuantity& menu, bool cooking) noexcept {
   using L = ui_text::Label;
   const auto& text = window_.texts();
@@ -890,6 +888,34 @@ const char* NativeCraftingUi::show_station_progress(unsigned completed, unsigned
   return print_screen_text(line);
 }
 #endif
+bool NativeCraftingUi::render_repeat_quantity(const StationQuantity& menu,
+                                              const char* label) noexcept {
+  using L = ui_text::Label;
+  const auto& text = window_.texts();
+  frame_ = {};
+  char amount[128]{}, maximum[48]{}, controls[128]{};
+  if (!owns_input() || !update_size() || !crafting_ui::append(frame_, 2300, 2000, label, 60))
+    return false;
+  std::snprintf(amount, sizeof(amount), text[L::quantity], menu.amount(), menu.maximum(), "< / >");
+  std::snprintf(maximum, sizeof(maximum), "%s (%u)", text[L::max_short], menu.maximum());
+  std::snprintf(controls, sizeof(controls), text[L::controls], text[L::key_confirm],
+                text[L::change_field]);
+  const char* options[] = {"1", amount, maximum};
+  for (unsigned i = 0; i < 3; ++i)
+    if (!crafting_ui::choice(frame_, 2400, 3000 + 580 * static_cast<int>(i), options[i], 48,
+                             menu.row() == i ? ">" : nullptr))
+      return false;
+  frame_.valid = crafting_ui::wrapped(
+      frame_, 1400, 5600, window_.gamepad_document_context() ? text[L::pad_quantity] : controls,
+      46);
+  return submit();
+}
+const char* NativeCraftingUi::show_repeat_progress(unsigned completed, unsigned selected,
+                                                   const char* label) noexcept {
+  char line[128]{};
+  std::snprintf(line, sizeof(line), "%.80s %u / %u", label, completed, selected);
+  return print_screen_text(line);
+}
 const char* NativeCraftingUi::print_screen_text(const char* line) noexcept {
   auto* screen = pointer(m::screen_pointer);
   std::uint32_t vtable = 0;
