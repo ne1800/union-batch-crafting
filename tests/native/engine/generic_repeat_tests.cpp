@@ -4,7 +4,6 @@
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
-#include <memory>
 #include <string>
 #include <vector>
 
@@ -168,6 +167,36 @@ void full_inventory() {
   image.mutate = 0;
   image.put(hero + 0x9b8, 0);
   check(image.capture().valid, "verified absent hand slots mean empty hands");
+}
+
+void packed_repeat_pipeline() {
+  Image image;
+  image.listed(0, 10, 4);
+  image.packed("ORE:6");
+  const auto before = image.capture();
+  image.listed(0, 10, 3);
+  image.packed("ORE:5,BLADE:1");
+  const auto first = image.capture();
+  Guard guard;
+  guard.observe_first(before, first, 20, true);
+  check(guard.maximum() == 5 && guard.admit(first),
+        "real packed/listed snapshot delta authorizes one original repeat");
+  image.listed(0, 10, 6);
+  image.listed(1, 20, 2);
+  image.packed("");
+  const auto second = image.capture();
+  guard.complete(second);
+  check(guard.stop() == gr::Stop::none && guard.completed() == 2,
+        "engine unpacking changes representation without changing per-pass net delta");
+  image.hand(0x9000, 30, 1, 0);
+  const auto held = image.capture();
+  image.put(0x6030, 0);
+  image.put(hero + 0x968, 0);
+  image.listed(2, 30, 1);
+  const auto returned = image.capture();
+  const auto movement = gi::difference(held, returned);
+  check(movement.valid && !movement.count && movement.hands_changed,
+        "tool moving from hand to inventory has zero material delta and separate hand evidence");
 }
 
 void deltas_and_bounds() {
@@ -362,6 +391,7 @@ void session_cache() {
 
 int main() {
   full_inventory();
+  packed_repeat_pipeline();
   deltas_and_bounds();
   repetition();
   first_pass_and_abort();
