@@ -353,6 +353,8 @@ void generic_frame() noexcept {
   using namespace generic_runtime;
   if (!generic_active)
     return;
+  if (!depths_clear())
+    return;
   const auto c = live();
   if (!workspace) {
     if (!c.valid)
@@ -377,6 +379,8 @@ void generic_frame() noexcept {
                         (!c.station || c.station == bound.station);
   if ((!closing() && !same(bound, c)) || (closing() && !identity) ||
       !workspace->parser.stable(memory) || integer(c.hero, 0x1b8) < health ||
+      (closing() && !end_seen && stage != Stage::entering && c.station == bound.station &&
+       !station_owns(c.station, c.hero)) ||
       (c.dialog.valid && !c.dialog.done && (c.dialog.npc != c.hero || c.dialog.player != c.hero))) {
     stop("context_changed");
     return;

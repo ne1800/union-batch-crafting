@@ -39,6 +39,7 @@ void setup() {
   generic_host::interrupted = false;
   generic_host::reentries = 0;
   generic_host::health = 100;
+  generic_host::owns_station = true;
   rows.rows[0].function = 30;
   generic_host::context_ok = generic_host::focused = generic_host::quiet = true;
   generic_host::progress_failed = false;
@@ -346,6 +347,27 @@ void reentry_witness() {
   tick();
   check(rt::stage == rt::Stage::choosing, "own exit witness permits the later quiet balance");
 }
+void ownership_and_depth() {
+  first_closing();
+  choose(3);
+  tick();
+  station_enter();
+  generic_host::owns_station = false;
+  tick();
+  check(rt::stage == rt::Stage::idle && reason("context_changed"),
+        "ownership loss stops immediately before another callback");
+  setup();
+  generic_host::closes_station = true;
+  generic_event(reinterpret_cast<void*>(0x6004), 28);
+  generic_effect(30);
+  ++station_depth;
+  station_exit(9, 1);
+  check(rt::stage == rt::Stage::first,
+        "reentrant frame cannot measure an unfinished original call");
+  --station_depth;
+  tick();
+  check(rt::stage == rt::Stage::choosing, "next outer frame can measure the settled exit");
+}
 void submenu_followup() {
   setup();
   host_dialog.selected = 1;
@@ -383,6 +405,7 @@ int main(int argc, char** argv) {
     reentry_cycles(true);
     reentry_stops();
     reentry_witness();
+    ownership_and_depth();
   } else if (test == "submenu")
     submenu_followup();
   else {
@@ -391,6 +414,7 @@ int main(int argc, char** argv) {
     reentry_cycles(true);
     reentry_stops();
     reentry_witness();
+    ownership_and_depth();
     submenu_followup();
     interruptions();
     owner_refusal();

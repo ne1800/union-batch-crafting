@@ -21,6 +21,7 @@ inline bool closes_station = false;
 inline bool linked = true, place_ready = true, reentry_accepted = true, interrupted = false;
 inline unsigned reentries = 0;
 inline int health = 100;
+inline bool owns_station = true;
 inline bool context_ok = true, focused = true, quiet = true, progress_failed = false;
 inline unsigned dispatches = 0, restores = 0;
 inline int mapped_input = 99;
@@ -162,7 +163,7 @@ inline bool field(std::uint32_t, int offset, std::uint32_t& out) {
                                                                  : 0x4000;
   return true;
 }
-inline bool station_owns(std::uint32_t, std::uint32_t) { return true; }
+inline bool station_owns(std::uint32_t, std::uint32_t) { return generic_host::owns_station; }
 struct HostRows {
   struct Info {
     int instance, function;

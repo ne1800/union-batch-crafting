@@ -988,6 +988,10 @@ bool healthy() noexcept { return true; }
 } // namespace ubc::native_crafting_ammo
 
 namespace ubc_native {
+// This isolated unpack host never dispatches a real station interaction.
+bool generic_reentry_place(std::uint32_t, std::uint32_t, std::uint32_t) noexcept { return false; }
+bool generic_reentry_start(std::uint32_t, std::uint32_t) noexcept { return false; }
+bool generic_reentry_interrupted() noexcept { return true; }
 bool execution_enabled = true;
 scat::Station station_kind(cat::Station kind) noexcept {
   return kind == cat::Station::leather ? scat::Station::leatherwork
