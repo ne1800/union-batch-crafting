@@ -126,6 +126,7 @@ foreach(
     engine/script_fingerprint
     engine/script_relocation
     engine/generic_entry
+    engine/generic_repeat
     engine/player_station_readers
     catalogs/script_profiles
     stations/alchemy/dndr_alchemy
@@ -412,6 +413,7 @@ if(UBC_SANITIZE AND NOT WIN32)
         ubc_animation_observation_tests
         ubc_info_snapshot_tests
         ubc_packed_inventory_tests
+        ubc_generic_repeat_tests
         ubc_selection_session_tests
         ubc_selection_stock_tests
         ubc_selection_snapshot_tests
