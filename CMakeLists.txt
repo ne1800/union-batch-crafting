@@ -413,6 +413,7 @@ if(UBC_SANITIZE AND NOT WIN32)
         ubc_animation_observation_tests
         ubc_info_snapshot_tests
         ubc_packed_inventory_tests
+        ubc_generic_entry_tests
         ubc_generic_repeat_tests
         ubc_selection_session_tests
         ubc_selection_stock_tests

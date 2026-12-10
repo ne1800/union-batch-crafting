@@ -245,6 +245,11 @@ public:
         entry.delta = delta;
         return true;
       }
+    for (auto& entry : entries_)
+      if (!entry.used) {
+        entry = {true, key, delta};
+        return true;
+      }
     entries_[next_] = {true, key, delta};
     next_ = (next_ + 1) % Slots;
     return true;

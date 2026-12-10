@@ -44,6 +44,15 @@ inline bool known_hands(const StationRecipeHands& hands) noexcept {
          (!hands.interact_item || hands.interact_item == left.object ||
           hands.interact_item == right.object);
 }
+inline bool same_hands(StationRecipeHands a, StationRecipeHands b) noexcept {
+  // Empty slots can retain an old tmpLevel or be absent altogether.
+  // Only an occupied hand has a meaningful lifetime to compare.
+  if (!a.hands.left.object && !b.hands.left.object)
+    a.left_tmp_level = b.left_tmp_level = -1;
+  if (!a.hands.right.object && !b.hands.right.object)
+    a.right_tmp_level = b.right_tmp_level = -1;
+  return inventory_balance::same_hands(a, b);
+}
 } // namespace detail
 
 template <std::size_t Capacity> inline bool well_formed(const Snapshot<Capacity>& s) noexcept {
@@ -84,9 +93,15 @@ inline Issue add(Snapshot<Capacity>& s, std::int32_t symbol, std::int32_t amount
 
 } // namespace detail
 
-// resolve(name) must return the exact instance symbol from a stable, validated
-// parser, or -1. It must not call the engine or mutate this workspace. The same
-// parser/world must cover the whole capture and all snapshots in one order.
+// resolve(name) must uniquely identify the instance in a stable, validated
+// parser and return script_addresses::reference(live), just like listed items
+// and hands: a profile reference, unprofiled + live for uncatalogued symbols,
+// or the live index when no profile is active. Never return a raw live index
+// under an active profile. Return -1 if identity or this canonical key cannot
+// be established. Noncanonical keys fail closed; key validation alone cannot
+// prove the name-to-instance mapping, which remains the adapter's contract.
+// resolve must not call the engine or mutate this workspace. The same stable
+// parser/world/profile must cover the capture and all snapshots in one order.
 // Layout, limits and byte verification are shared with packed_inventory and the
 // hand reader. Invoke only at an independently verified quiescent game-thread
 // boundary. Two matching reads cannot prove atomicity against foreign writers.
@@ -143,8 +158,12 @@ inline Snapshot<Capacity> capture(const ReadOnlyMemory& memory, std::uint32_t he
     const auto parse = pd::next_entry(stock.packed_bytes.data(), length, pos, entry);
     if (parse != PackedInventoryIssue::none)
       return fail(Issue::inventory, parse);
-    const auto issue =
-        detail::add(out, resolve(entry.name), static_cast<std::int32_t>(entry.amount));
+    const auto symbol = resolve(entry.name);
+    if (symbol < 0 || script_addresses::reference(
+                          script_addresses::observed_live(static_cast<std::uint32_t>(symbol))) !=
+                          static_cast<std::uint32_t>(symbol))
+      return fail(Issue::unresolved_item);
+    const auto issue = detail::add(out, symbol, static_cast<std::int32_t>(entry.amount));
     if (issue != Issue::none)
       return fail(issue);
   }
@@ -210,7 +229,7 @@ inline Difference<Capacity> difference(const Snapshot<Capacity>& before,
   Difference<Capacity> out;
   if (!well_formed(before) || !well_formed(after))
     return out;
-  out.hands_changed = !inventory_balance::same_hands(before.hands, after.hands);
+  out.hands_changed = !detail::same_hands(before.hands, after.hands);
   std::size_t b = 0, a = 0;
   while (b < before.count || a < after.count) {
     const auto bs = b < before.count ? before.items[b].symbol : INT32_MAX;
