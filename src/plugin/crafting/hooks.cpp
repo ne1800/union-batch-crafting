@@ -2,6 +2,55 @@
 #include "runtime.hpp"
 
 namespace ubc_native {
+bool generic_reentry_place(std::uint32_t hero, std::uint32_t mob, std::uint32_t world) noexcept {
+  std::uint32_t node = 0, linked = 0, actor_world = 0, mob_world = 0;
+  std::array<float, 16> actor{};
+  if (!field(hero, 0xb8, actor_world) || actor_world != world || !field(mob, 0xb8, mob_world) ||
+      mob_world != world || !field(hero, s::npc_interact_mob, linked) || linked ||
+      !field(mob, 0x18c, node) || !field(hero, 0x3c, actor) || integer(mob, 0x1f8) != 1 ||
+      integer(mob, 0x200) != 0 || integer(mob, 0x1f4) != 0 || integer(mob, 0x1fc) != 0)
+    return false;
+  // Unlike the forge-specific path, allow more than one usable position.
+  for (unsigned i = 0; node && i < 32; ++i) {
+    std::uint32_t position = 0, next = 0, occupant = 0;
+    std::array<float, 16> place{};
+    if (!read(node, position) || !field(node, 4, next) || !field(position, 0x44, occupant) ||
+        !field(position, 0, place))
+      return false;
+    float distance = 0;
+    for (unsigned axis : {3u, 7u, 11u}) {
+      const auto d = place[axis] - actor[axis];
+      distance += d * d;
+    }
+    if (!occupant && distance <= 150.0f * 150.0f)
+      return true;
+    node = next;
+  }
+  return false;
+}
+bool generic_reentry_start(std::uint32_t mob, std::uint32_t hero) noexcept {
+  using Enter = int(__thiscall*)(void*, void*, int);
+  // Reserves/posts once, just as in dndr_forge.cpp. Never retry this request.
+  return reinterpret_cast<Enter>(0x721f00)(reinterpret_cast<void*>(mob),
+                                           reinterpret_cast<void*>(hero), 1) != 0;
+}
+bool generic_reentry_interrupted() noexcept {
+  std::uint32_t input = 0, table = 0, state = 0, pressed = 0;
+  if (!read(m::input_pointer, input) || !input || !read(input, table) || !field(table, 4, state) ||
+      !field(table, 4 * m::key_pressed_slot, pressed) ||
+      !w::readable(reinterpret_cast<void*>(state), 1, true) ||
+      !w::readable(reinterpret_cast<void*>(pressed), 1, true))
+    return true;
+  auto* device = reinterpret_cast<void*>(input);
+  if (reinterpret_cast<m::KeyPressed>(pressed)(device, m::key_escape))
+    return true;
+  using KeyState = float(__thiscall*)(void*, unsigned short);
+  for (unsigned short key : {m::game_left, m::game_right, m::game_up, m::game_down,
+                             m::game_strafe_left, m::game_strafe_right})
+    if (reinterpret_cast<KeyState>(state)(device, key) != 0)
+      return true;
+  return false;
+}
 bool bound_callback(const ubc::CraftingHandoffOffer& offer) noexcept {
   const auto* ticket = handoff.current_ticket();
   return ticket && offer.valid && offer.owner == ticket->offer.owner &&
@@ -112,8 +161,13 @@ void __fastcall observe_info(void* info, void*) {
     const auto actual = ubc::read_selection_info(memory, reinterpret_cast<std::uint32_t>(info));
     const bool allow = !own || generic_effect(actual.valid ? actual.function : -1);
     SetLastError(error);
-    if (allow)
+    if (allow) {
+      if (own)
+        ++info_depth;
       original_info(info);
+      if (own)
+        --info_depth;
+    }
     return;
   }
   // The original INFO may change during the call. On normal
@@ -262,8 +316,13 @@ void __fastcall observe_choice(void* manager, void* choice) {
                                          reinterpret_cast<std::uint32_t>(choice));
     const bool allow = !own || generic_effect(actual.valid ? actual.function : -1);
     SetLastError(error);
-    if (allow)
+    if (allow) {
+      if (own)
+        ++choice_depth;
       original_choice(manager, choice);
+      if (own)
+        --choice_depth;
+    }
     return;
   }
   const auto previous_grind_lease = grind_choice_lease;
@@ -405,7 +464,12 @@ void __fastcall observe_choice(void* manager, void* choice) {
 }
 void __fastcall observe_start(void* mob, void*, void* npc) {
   if (generic_active) {
+    const bool own = own_thread();
+    if (own)
+      ++station_depth;
     original_start(mob, npc);
+    if (own)
+      --station_depth;
     return;
   }
   const auto error = GetLastError();
@@ -476,7 +540,15 @@ ubc::StationEndPoint end_point(const ubc::CraftingKey& k, bool before) noexcept 
 }
 void __fastcall observe_end(void* mob, void*, void* npc, int flag) {
   if (generic_active) {
+    const bool own = own_thread();
+    if (own)
+      ++station_depth;
     original_end(mob, npc, flag);
+    if (own) {
+      --station_depth;
+      generic_station_end(reinterpret_cast<std::uint32_t>(mob),
+                          reinterpret_cast<std::uint32_t>(npc));
+    }
     return;
   }
   const auto error = GetLastError();

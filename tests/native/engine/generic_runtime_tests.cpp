@@ -34,6 +34,12 @@ void tick() {
 void setup() {
   generic_leave();
   generic_host::station_ok = true;
+  generic_host::closes_station = false;
+  generic_host::linked = generic_host::place_ready = generic_host::reentry_accepted = true;
+  generic_host::interrupted = false;
+  generic_host::reentries = 0;
+  generic_host::health = 100;
+  rows.rows[0].function = 30;
   generic_host::context_ok = generic_host::focused = generic_host::quiet = true;
   generic_host::progress_failed = false;
   generic_host::events.clear();
@@ -211,6 +217,153 @@ void free_product() {
   first_order(10, 1);
   check(rt::quantity.maximum() <= 100, "production without inventory cost has bounded maximum");
 }
+void closing_entry() {
+  setup();
+  generic_host::closes_station = true;
+  check(generic_event(reinterpret_cast<void*>(0x6004), 28) == -1,
+        "closing entry keeps its first manual click");
+  check(rt::stage == rt::Stage::first, "closing entry records the first full cycle");
+}
+void station_exit(int material, int product, bool witness = true) {
+  if (witness)
+    generic_station_end(0x4000, 0x3000);
+  generic_host::linked = false;
+  host_dialog.waiting = host_dialog.open = false;
+  host_dialog.done = true;
+  stock(material, product);
+  tick();
+}
+void station_enter(bool submenu = false) {
+  generic_host::linked = true;
+  host_dialog.done = false;
+  host_dialog.waiting = host_dialog.open = true;
+  host_dialog.mode = submenu ? 2 : 1;
+  host_dialog.count = submenu ? 1 : 2;
+  tick();
+}
+void first_closing(bool submenu = false, bool hand = false) {
+  setup();
+  generic_host::closes_station = true;
+  if (submenu) {
+    host_dialog.selected = 1;
+    generic_event(reinterpret_cast<void*>(0x6004), 28);
+    check(rt::navigation_valid, "manual owner records a navigation baseline");
+    host_dialog.mode = 2;
+    host_dialog.count = 1;
+    host_dialog.selected = 0;
+  }
+  if (hand) {
+    // The total includes this permanent hand item before the first click.
+    generic_host::stock.hands.hands.right = {1, 10, 1, 0x9000};
+    generic_host::stock.hands.right_tmp_level = 0;
+  }
+  check(generic_event(reinterpret_cast<void*>(0x6004), 28) == -1,
+        "closing recipe first click stays manual");
+  check(generic_effect(30), "closing recipe original callback accepted");
+  station_exit(9, 1);
+  check(rt::stage == rt::Stage::choosing && ui.opened(),
+        "quantity opens only after the station exit full balance");
+}
+void reentry_cycles(bool submenu) {
+  first_closing(submenu, !submenu);
+  choose(3);
+  tick();
+  check(rt::stage == rt::Stage::entering && generic_host::reentries == 1,
+        "exactly one reentry request is admitted");
+  const auto clicks = generic_host::dispatches;
+  for (int i = 0; i < 5; ++i)
+    tick();
+  check(generic_host::reentries == 1 && generic_host::dispatches == clicks,
+        "posted reentry is never retried while waiting");
+  for (int cycle = 2; cycle <= 3; ++cycle) {
+    station_enter();
+    if (submenu) {
+      check(rt::stage == rt::Stage::owner, "reentry replays the owner first");
+      check(generic_effect(20), "recorded owner callback accepted");
+      station_enter(true);
+    }
+    check(rt::stage == rt::Stage::repeating, "reentry finds and dispatches the recipe");
+    check(generic_effect(30), "one recipe callback per admitted cycle");
+    station_exit(10 - cycle, cycle);
+    if (cycle < 3) {
+      tick();
+      check(rt::stage == rt::Stage::entering, "next cycle admitted only after complete balance");
+    }
+  }
+  check(rt::stage == rt::Stage::idle && reason("maximum"), "three total cycles end normally");
+  check(generic_host::reentries == 2, "first manual click counts towards total three");
+}
+void reentry_stops() {
+  for (int path = 0; path < 9; ++path) {
+    first_closing();
+    choose(3);
+    tick();
+    const auto requests = generic_host::reentries;
+    switch (path) {
+    case 0:
+      generic_host::interrupted = true;
+      break;
+    case 1:
+      host_ticks += 12001;
+      break;
+    case 2:
+      generic_host::health = 99;
+      break;
+    case 3:
+      host_dialog.npc = 0x9999;
+      host_dialog.done = false;
+      break;
+    case 4:
+      generic_host::focused = false;
+      break;
+    case 5:
+      rows.rows[0].function = 999;
+      station_enter();
+      break;
+    default:
+      station_enter();
+      generic_effect(30);
+      station_exit(path == 6 ? 7 : path == 7 ? 8 : 9, path == 7 ? 1 : 2);
+      break;
+    }
+    tick();
+    check(rt::stage == rt::Stage::idle, "interruption or changed balance ends reentry order");
+    tick();
+    check(generic_host::reentries == requests, "stop never admits another station entry");
+  }
+}
+void reentry_witness() {
+  setup();
+  generic_host::closes_station = true;
+  generic_event(reinterpret_cast<void*>(0x6004), 28);
+  generic_effect(30);
+  station_exit(9, 1, false);
+  check(rt::stage == rt::Stage::first, "no exit balance without original EndInteraction witness");
+  generic_station_end(0x9999, 0x3000);
+  tick();
+  check(rt::stage == rt::Stage::first, "foreign station exit cannot complete our cycle");
+  generic_station_end(0x4000, 0x3000);
+  tick();
+  check(rt::stage == rt::Stage::choosing, "own exit witness permits the later quiet balance");
+}
+void submenu_followup() {
+  setup();
+  host_dialog.selected = 1;
+  generic_event(reinterpret_cast<void*>(0x6004), 28);
+  host_dialog.mode = 2;
+  host_dialog.count = 1;
+  host_dialog.selected = 0;
+  first_order();
+  choose(2);
+  generic_effect(30);
+  stock(8, 2);
+  tick();
+  check(rt::stage == rt::Stage::idle && rt::navigation_valid,
+        "completed submenu order keeps a fresh navigation baseline");
+  first_order(7, 3);
+  choose(2);
+  check(rt::stage == rt::Stage::repeating, "second order in open submenu repeats");
+}
 }
 int main(int argc, char** argv) {
   const std::string test = argc > 1 ? argv[1] : "all";
@@ -224,7 +377,21 @@ int main(int argc, char** argv) {
     early_counters();
   else if (test == "free")
     free_product();
+  else if (test == "reentry") {
+    closing_entry();
+    reentry_cycles(false);
+    reentry_cycles(true);
+    reentry_stops();
+    reentry_witness();
+  } else if (test == "submenu")
+    submenu_followup();
   else {
+    closing_entry();
+    reentry_cycles(false);
+    reentry_cycles(true);
+    reentry_stops();
+    reentry_witness();
+    submenu_followup();
     interruptions();
     owner_refusal();
 #ifndef UBC_GENERIC_REVIEW_BASELINE
