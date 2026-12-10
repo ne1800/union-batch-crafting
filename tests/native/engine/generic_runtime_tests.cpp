@@ -40,6 +40,7 @@ void setup() {
   generic_host::reentries = 0;
   generic_host::health = 100;
   generic_host::owns_station = true;
+  generic_host::navigation_other = false;
   rows.rows[0].function = 30;
   generic_host::context_ok = generic_host::focused = generic_host::quiet = true;
   generic_host::progress_failed = false;
@@ -378,6 +379,32 @@ void rejected_reentry() {
         "actual station refusal ends the posted request");
   check(generic_host::reentries == 1, "refused station entry is never retried");
 }
+void info_category_reentry() {
+  setup();
+  generic_host::closes_station = generic_host::navigation_other = true;
+  host_dialog.selected = 1;
+  generic_event(reinterpret_cast<void*>(0x6004), 28);
+  tick();
+  host_dialog.selected = 0;
+  generic_event(reinterpret_cast<void*>(0x6004), 28);
+  generic_effect(30);
+  station_exit(9, 1);
+  choose(3);
+  tick();
+  station_enter();
+  check(rt::stage == rt::Stage::owner,
+        "reentry replays a recorded info category before an info recipe");
+  if (rt::stage != rt::Stage::owner)
+    return;
+  check(generic_effect(20), "recorded flag-only category callback accepted once");
+  station_enter();
+  check(rt::stage == rt::Stage::repeating,
+        "category may lead to another info list instead of choices");
+  check(generic_effect(30), "info recipe follows the recorded category");
+  station_exit(8, 2);
+  check(rt::workspace->guard.completed() == 2,
+        "category and recipe share a single admitted full cycle");
+}
 void submenu_followup() {
   setup();
   host_dialog.selected = 1;
@@ -417,6 +444,7 @@ int main(int argc, char** argv) {
     reentry_witness();
     ownership_and_depth();
     rejected_reentry();
+    info_category_reentry();
   } else if (test == "submenu")
     submenu_followup();
   else {
@@ -427,6 +455,7 @@ int main(int argc, char** argv) {
     reentry_witness();
     ownership_and_depth();
     rejected_reentry();
+    info_category_reentry();
     submenu_followup();
     interruptions();
     owner_refusal();
