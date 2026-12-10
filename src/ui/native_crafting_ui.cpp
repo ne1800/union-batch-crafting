@@ -894,7 +894,9 @@ bool NativeCraftingUi::render_repeat_quantity(const StationQuantity& menu,
   const auto& text = window_.texts();
   frame_ = {};
   char amount[128]{}, maximum[48]{}, controls[128]{};
-  if (!owns_input() || !update_size() || !crafting_ui::append(frame_, 2300, 2000, label, 60))
+  if (!owns_input() || !update_size() ||
+      !crafting_ui::append(frame_, 2300, 1800, text[L::title], 48) ||
+      !crafting_ui::append(frame_, 2300, 2400, label, 60))
     return false;
   std::snprintf(amount, sizeof(amount), text[L::quantity], menu.amount(), menu.maximum(), "< / >");
   std::snprintf(maximum, sizeof(maximum), "%s (%u)", text[L::max_short], menu.maximum());
