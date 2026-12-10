@@ -529,6 +529,10 @@ void route_limit() {
   tick();
   generic_event(reinterpret_cast<void*>(0x6104), 28);
   check(!rt::navigation_valid, "another dialog view cannot clear station overflow");
+  generic_event(reinterpret_cast<void*>(0x6104), 1);
+  generic_event(reinterpret_cast<void*>(0x6104), 28);
+  check(!rt::navigation_valid && !rt::trail_count,
+        "back followed by a category cannot clear station overflow");
   host_dialog.view = 0x6000;
   host_dialog.mode = 2;
   host_dialog.count = 1;
@@ -536,6 +540,56 @@ void route_limit() {
   generic_event(reinterpret_cast<void*>(0x6004), 28);
   check(rt::stage == rt::Stage::idle && reason("incomplete_baseline"),
         "a choice behind an unrecorded route never starts an order");
+}
+void trail_reset() {
+  for (int path = 0; path < 5; ++path) {
+    setup();
+    generic_host::closes_station = true;
+    host_dialog.count = 3;
+    host_dialog.selected = 2;
+    generic_event(reinterpret_cast<void*>(0x6004), 28);
+    tick();
+    if (path == 0 || path == 3)
+      generic_event(reinterpret_cast<void*>(0x6004), path == 0 ? 1 : 99);
+    else {
+      host_dialog.mode = path == 1 ? 2 : 1;
+      generic_host::choice_function = 20;
+      host_dialog.selected = path == 2 ? -1 : 0;
+      if (path == 4)
+        rows.rows[0].function = 40;
+      generic_event(reinterpret_cast<void*>(0x6004), 28);
+    }
+    check(!rt::trail_count && !rt::navigation_valid,
+          "unrecorded input clears the navigation baseline");
+    host_dialog.mode = 1;
+    host_dialog.count = 3;
+    host_dialog.selected = 1;
+    rows.rows[0].function = generic_host::choice_function = 30;
+    tick();
+    generic_event(reinterpret_cast<void*>(0x6004), 28);
+    check(rt::trail_count == 1 && rt::trail[0].function == 20 && rt::navigation_valid,
+          "category B starts a fresh route after unrecorded input");
+    host_dialog.mode = 2;
+    host_dialog.count = 1;
+    host_dialog.selected = 0;
+    generic_event(reinterpret_cast<void*>(0x6004), 28);
+    check(rt::stage == rt::Stage::first && rt::route_count == 1 && rt::route[0].function == 20,
+          "the recipe records only route B, without the abandoned category A");
+    if (rt::stage != rt::Stage::first)
+      continue;
+    generic_effect(30);
+    station_exit(9, 1);
+    choose(2);
+    tick();
+    show_list({20});
+    check(rt::stage == rt::Stage::owner && generic_effect(20), "only category B is replayed");
+    station_enter(true);
+    check(rt::stage == rt::Stage::repeating && generic_effect(30),
+          "fresh route reaches the recipe exactly once");
+    station_exit(8, 2);
+    check(rt::stage == rt::Stage::idle && reason("maximum"),
+          "fresh route completes with the same full balance as the first cycle");
+  }
 }
 void submenu_followup() {
   setup();
@@ -727,6 +781,7 @@ int main(int argc, char** argv) {
     persistent_category();
     route_limit();
   } else if (test == "route") {
+    trail_reset();
     deep_route_reentry();
     deep_route_order();
     persistent_category();
@@ -737,6 +792,7 @@ int main(int argc, char** argv) {
     review_regressions();
     route_limit();
   } else {
+    trail_reset();
     review_regressions();
     closing_entry();
     reentry_cycles(false);

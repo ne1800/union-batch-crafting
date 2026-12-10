@@ -40,8 +40,8 @@ struct Entry {
   ge::Verdict verdict{};
 };
 Entry entry{}, owner_entry{}, navigation_entry{};
-// Closing entries replay every manual navigation click since the station list
-// opened (Marcello anvil: category -> owner -> choice). Deeper menus stay
+// Closing entries replay the current uninterrupted manual navigation trail
+// (Marcello anvil: category -> owner -> choice). Deeper menus stay
 // unrecorded, so the replay stops safely instead of guessing.
 constexpr std::size_t route_capacity = 4;
 std::array<Entry, route_capacity> trail{}, route{};
@@ -332,7 +332,6 @@ int generic_event(void* callback, int input) noexcept {
     return -1;
   const auto invalidate = [&] {
     navigation_valid = false;
-    trail_invalid = true;
     trail_count = 0;
     navigation_context = c;
   };
@@ -372,6 +371,7 @@ int generic_event(void* callback, int input) noexcept {
                         rows.generation > navigation_generation;
     if (extend && trail_count == route_capacity) {
       invalidate();
+      trail_invalid = true;
       return -1;
     }
     if (!extend) {
