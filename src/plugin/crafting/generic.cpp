@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: MIT
-#include "runtime.hpp"
+#ifndef UBC_GENERIC_RUNTIME_HEADER
+#define UBC_GENERIC_RUNTIME_HEADER "runtime.hpp"
+#endif
+#include UBC_GENERIC_RUNTIME_HEADER
 #include "ubc/engine/generic_adapter.hpp"
 #include "ubc/engine/generic_repeat.hpp"
 #include "ubc/ui/station_quantity.hpp"
+#include <memory>
+#include <new>
 
 namespace ubc_native {
 namespace generic_runtime {
@@ -14,14 +19,17 @@ constexpr std::size_t capacity = 4096;
 using Stock = gi::Snapshot<capacity>;
 enum class Stage { idle, first, choosing, ready, owner, repeating };
 Stage stage = Stage::idle;
-ga::Parser<> parser;
+// Keep the large index and stock buffers out of the default profile paths.
+struct Workspace {
+  ga::Parser<> parser;
+  Stock before{}, after{}, navigation_stock{};
+  gr::RepeatGuard<capacity> guard;
+  ubc::PackedInventoryWorkspace inventory;
+  ubc::station_recipe_snapshot_detail::HandWorkspace hands;
+};
+std::unique_ptr<Workspace> workspace;
 bool parser_bound = false, parser_attempted = false, callback_seen = false, synthetic = false;
 std::uint32_t parser_world = 0;
-Stock before{}, after{}, navigation_stock{};
-gr::RepeatGuard<capacity> guard;
-gr::SessionCache<capacity> cache;
-ubc::PackedInventoryWorkspace inventory;
-ubc::station_recipe_snapshot_detail::HandWorkspace hands;
 ubc::StationQuantity quantity;
 struct Entry {
   bool valid = false;
@@ -35,7 +43,6 @@ std::uint64_t collection = 0, dispatched_frame = 0;
 ULONGLONG deadline = 0;
 int health = -1;
 bool navigation_valid = false;
-std::uint64_t station_scheme = 0;
 
 Context live() noexcept {
   Context c;
@@ -67,9 +74,10 @@ bool quiet(const Context& c, bool hidden = false) noexcept {
 }
 Stock capture_stock(const Context& c, bool hidden = false) noexcept {
   const auto sample = gi::capture<capacity>(
-      memory, c.hero, quiet(c, hidden) && parser.stable(memory),
-      [](std::string_view name) { return parser.resolve(memory, name); }, inventory, hands);
-  return parser.stable(memory) ? sample : Stock{};
+      memory, c.hero, quiet(c, hidden) && workspace->parser.stable(memory),
+      [](std::string_view name) { return workspace->parser.resolve(memory, name); },
+      workspace->inventory, workspace->hands);
+  return workspace->parser.stable(memory) ? sample : Stock{};
 }
 bool unchanged(const Stock& a, const Stock& b) noexcept {
   const auto delta = gi::difference(a, b);
@@ -101,19 +109,23 @@ const char* stop_name(gr::Stop reason) noexcept {
 void restore_dialog() noexcept {
   if (ui.opened())
     ui.close();
-  const auto c = live();
-  if (same(bound, c) && c.dialog.hidden) {
-    reinterpret_cast<a::FastObject>(a::choice_open_immediate)(
-        reinterpret_cast<void*>(c.dialog.view), nullptr);
-    reinterpret_cast<a::Select>(a::choice_activate)(reinterpret_cast<void*>(c.dialog.view), 1);
+  std::uint32_t game = 0, world = 0, hero = 0;
+  const auto dialog = ubc::read_selection_dialog(live_memory, s::information_manager);
+  if (bound.valid && read(a::game_pointer, game) && game == bound.game &&
+      field(game, a::game_world, world) && world == bound.world && read(s::hero_pointer, hero) &&
+      hero == bound.hero && dialog.valid && dialog.player == hero && dialog.npc == hero &&
+      dialog.view == bound.dialog.view && dialog.hidden) {
+    reinterpret_cast<a::FastObject>(a::choice_open_immediate)(reinterpret_cast<void*>(dialog.view),
+                                                              nullptr);
+    reinterpret_cast<a::Select>(a::choice_activate)(reinterpret_cast<void*>(dialog.view), 1);
   }
 }
 void stop(const char* reason) noexcept {
   char fields[128]{};
   std::snprintf(fields, sizeof(fields), R"(,"reason":"%s","completed":%u,"maximum":%u)", reason,
-                guard.completed(), guard.maximum());
+                workspace->guard.completed(), workspace->guard.maximum());
   event("generic_stop", entry.function, 0, fields);
-  guard.cancel();
+  workspace->guard.abort();
   stage = Stage::idle;
   navigation_valid = false;
   restore_dialog();
@@ -150,7 +162,7 @@ Entry row(const Context& c, int index) noexcept {
   out.mode = c.dialog.mode;
   if (!ga::text(memory, text, out.label))
     return {};
-  out.verdict = parser.classify(memory, out.function, out.label);
+  out.verdict = workspace->parser.classify(memory, out.function, out.label);
   out.valid = out.verdict.kind != ge::Kind::unreadable;
   return out;
 }
@@ -193,12 +205,11 @@ void generic_leave() noexcept {
   using namespace generic_runtime;
   if (stage != Stage::idle)
     stop("context_changed");
-  parser.clear();
+  workspace.reset();
   parser_bound = false;
   parser_attempted = false;
   parser_world = 0;
   navigation_valid = false;
-  cache.clear();
 }
 bool generic_effect(std::int32_t function) noexcept {
   using namespace generic_runtime;
@@ -219,15 +230,20 @@ int generic_event(void* callback, int input) noexcept {
     return -1;
   if (synthetic)
     return -1;
+  if (!workspace)
+    return -1;
   const auto c = live();
   if (stage != Stage::idle) {
-    if (input == m::key_escape || input == m::key_up || input == m::key_down ||
-        input == m::key_left || input == m::key_right)
+    ubc::CraftingMenuAction action{};
+    if (!ubc::NativeCraftingUi::station_action(input, action) ||
+        action == ubc::CraftingMenuAction::back || action == ubc::CraftingMenuAction::up ||
+        action == ubc::CraftingMenuAction::down || action == ubc::CraftingMenuAction::left ||
+        action == ubc::CraftingMenuAction::right)
       stop("interrupted");
     return 1;
   }
   if (input != m::key_return || !quiet(c) || !parser_bound ||
-      reinterpret_cast<std::uint32_t>(callback) != c.dialog.view + a::view_callback)
+      reinterpret_cast<std::uintptr_t>(callback) != c.dialog.view + a::view_callback)
     return -1;
   const auto selected = row(c, c.dialog.selected);
   char fields[96]{};
@@ -239,21 +255,23 @@ int generic_event(void* callback, int input) noexcept {
     return -1;
   if (selected.mode == 1 && selected.verdict.kind == ge::Kind::navigation) {
     navigation_entry = selected;
-    navigation_stock = capture_stock(c);
+    workspace->navigation_stock = capture_stock(c);
     navigation_context = c;
-    navigation_valid = navigation_stock.valid;
+    navigation_valid = workspace->navigation_stock.valid;
     return -1;
   }
   if (selected.verdict.kind != ge::Kind::crafting || selected.verdict.closes_station)
     return -1;
+  workspace->guard.reset();
   entry = selected;
   owner_entry = {};
-  before = capture_stock(c);
-  const bool complete = selected.mode == 1 || (navigation_valid && same(c, navigation_context) &&
-                                               navigation_entry.owner == selected.owner &&
-                                               unchanged(navigation_stock, before));
+  workspace->before = capture_stock(c);
+  const bool complete =
+      selected.mode == 1 || (navigation_valid && same(c, navigation_context) &&
+                             navigation_entry.owner == selected.owner &&
+                             unchanged(workspace->navigation_stock, workspace->before));
   navigation_valid = false;
-  if (!before.valid || !complete) {
+  if (!workspace->before.valid || !complete) {
     event("generic_stop", selected.function, 0, R"(,"reason":"incomplete_baseline")");
     return -1;
   }
@@ -263,10 +281,6 @@ int generic_event(void* callback, int input) noexcept {
   health = integer(c.hero, 0x1b8);
   if (health <= 0)
     return -1;
-  char state[128]{}, scheme[128]{};
-  if (!ga::text(memory, c.station + 0x1e0, state) || !ga::text(memory, c.station + 0x1b8, scheme))
-    return -1;
-  station_scheme = ga::scheme_id(state, scheme);
   collection = rows.generation;
   dispatched_frame = frame;
   deadline = GetTickCount64() + 8000;
@@ -290,18 +304,29 @@ int generic_menu_input(void* menu, int input) noexcept {
 }
 void generic_frame() noexcept {
   using namespace generic_runtime;
+  if (!generic_active)
+    return;
   const auto c = live();
+  if (!workspace) {
+    if (!c.valid)
+      return;
+    workspace.reset(new (std::nothrow) Workspace);
+    if (!workspace) {
+      event("generic_workspace_failed");
+      return;
+    }
+  }
   if (stage == Stage::idle) {
     if (c.valid && (!parser_attempted || parser_world != c.world)) {
-      cache.clear();
+
       parser_attempted = true;
-      parser_bound = parser.bind(memory, s::game_parser);
+      parser_bound = workspace->parser.bind(memory, s::game_parser);
       parser_world = c.world;
       event("generic_parser", parser_bound);
     }
     return;
   }
-  if (!same(bound, c) || !parser.stable(memory) || integer(c.hero, 0x1b8) < health) {
+  if (!same(bound, c) || !workspace->parser.stable(memory) || integer(c.hero, 0x1b8) < health) {
     stop("context_changed");
     return;
   }
@@ -335,10 +360,11 @@ void generic_frame() noexcept {
       return;
     }
     // Amount is the total number of original executions, including click one.
-    guard.observe_first(before, after, static_cast<unsigned>(quantity.decision()), true);
+    workspace->guard.observe_first(workspace->before, workspace->after,
+                                   static_cast<unsigned>(quantity.decision()), true);
     restore_dialog();
-    if (guard.stop() != gr::Stop::none) {
-      stop(stop_name(guard.stop()));
+    if (workspace->guard.stop() != gr::Stop::none) {
+      stop(stop_name(workspace->guard.stop()));
       return;
     }
     stage = Stage::ready;
@@ -350,21 +376,23 @@ void generic_frame() noexcept {
       return;
     const auto current = capture_stock(c);
     if (stage == Stage::owner) {
-      if (!unchanged(after, current)) {
+      const auto choices = ubc::read_selection_choices(memory, c.dialog);
+      if (c.dialog.mode != 2 || !choices.valid || choices.owner.instance != entry.owner ||
+          !unchanged(workspace->after, current)) {
         stop("navigation_changed");
         return;
       }
       stage = Stage::ready;
     } else if (stage == Stage::first) {
-      after = current;
-      guard.observe_first(before, after, INT32_MAX, true);
-      log_delta(before, after, 1);
-      if (guard.stop() != gr::Stop::none) {
-        stop(stop_name(guard.stop()));
+      workspace->after = current;
+      workspace->guard.observe_first(workspace->before, workspace->after, 100, true);
+      log_delta(workspace->before, workspace->after, 1);
+      if (workspace->guard.stop() != gr::Stop::none) {
+        stop(stop_name(workspace->guard.stop()));
         return;
       }
-      cache.remember({station_scheme, entry.function}, guard.reference());
-      quantity.open(guard.maximum());
+
+      quantity.open(workspace->guard.maximum());
       if (!ui.open()) {
         stop("ui_open_failed");
         return;
@@ -373,14 +401,14 @@ void generic_frame() noexcept {
       reinterpret_cast<a::FastObject>(a::choice_close_immediate)(
           reinterpret_cast<void*>(c.dialog.view), nullptr);
       stage = Stage::choosing;
-      event("generic_quantity_open", static_cast<int>(guard.maximum()), 1);
+      event("generic_quantity_open", static_cast<int>(workspace->guard.maximum()), 1);
       return;
     } else {
-      guard.complete(current);
-      log_delta(after, current, guard.completed());
-      after = current;
-      if (guard.stop() != gr::Stop::none) {
-        stop(stop_name(guard.stop()));
+      workspace->guard.complete(current);
+      log_delta(workspace->after, current, workspace->guard.completed());
+      workspace->after = current;
+      if (workspace->guard.stop() != gr::Stop::none) {
+        stop(stop_name(workspace->guard.stop()));
         return;
       }
       stage = Stage::ready;
@@ -393,8 +421,12 @@ void generic_frame() noexcept {
     return;
   }
   const auto current = capture_stock(c);
-  if (!unchanged(after, current)) {
+  if (!unchanged(workspace->after, current)) {
     stop("context_changed");
+    return;
+  }
+  if (!workspace->guard.check_next(current)) {
+    stop(stop_name(workspace->guard.stop()));
     return;
   }
   if (entry.mode == 2 && c.dialog.mode == 1) {
@@ -411,11 +443,12 @@ void generic_frame() noexcept {
     stop("missing_material");
     return;
   }
-  if (!guard.admit(current)) {
-    stop(stop_name(guard.stop()));
+  if (!workspace->guard.admit(current)) {
+    stop(stop_name(workspace->guard.stop()));
     return;
   }
-  if (ui.show_repeat_progress(guard.completed(), guard.maximum(), entry.label)) {
+  if (ui.show_repeat_progress(workspace->guard.completed(), workspace->guard.maximum(),
+                              entry.label)) {
     stop("progress_failed");
     return;
   }

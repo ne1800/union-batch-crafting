@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+// Synthetic services for the real generic.cpp state machine. No engine memory
+// or game process is used; guard, quantity model and orchestration are real.
+#include "ubc/engine/generic_adapter.hpp"
+#include "ubc/engine/generic_repeat.hpp"
+#include "ubc/ui/station_quantity.hpp"
+#include "ubc/core/selection_snapshot.hpp"
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+using ULONGLONG = std::uint64_t;
+inline ULONGLONG host_ticks = 100;
+inline ULONGLONG GetTickCount64() { return host_ticks; }
+namespace generic_host {
+using Stock = ubc::generic_inventory::Snapshot<4096>;
+inline Stock stock;
+inline bool station_ok = true;
+inline bool context_ok = true, focused = true, quiet = true, progress_failed = false;
+inline unsigned dispatches = 0, restores = 0;
+inline int mapped_input = 99;
+struct Event {
+  std::string name, fields;
+  int detail, quantity;
+};
+inline std::vector<Event> events;
+inline void select(void*, int) {}
+inline int handle(void*, int) {
+  ++dispatches;
+  return 1;
+}
+inline void restore(void*, void*) { ++restores; }
+}
+namespace ubc::generic_host_adapter {
+using generic_entry::Verdict;
+template <std::size_t = 131072> struct Parser {
+  bool bind(const ReadOnlyMemory&, std::uint32_t) { return true; }
+  bool stable(const ReadOnlyMemory&) const { return true; }
+  void clear() {}
+  std::int32_t resolve(const ReadOnlyMemory&, std::string_view) const { return 10; }
+  Verdict classify(const ReadOnlyMemory&, std::int32_t function, std::string_view) const {
+    Verdict v;
+    v.kind = function == 20 ? generic_entry::Kind::navigation : generic_entry::Kind::crafting;
+    return v;
+  }
+};
+template <std::size_t N> bool text(const ReadOnlyMemory&, std::uint32_t address, char (&out)[N]) {
+  std::snprintf(out, N, "%s", address == 0x5030 ? "Make" : address == 0x5130 ? "Owner" : "WOODSAW");
+  return true;
+}
+inline bool quiet(const ReadOnlyMemory&, std::uint32_t) { return generic_host::quiet; }
+using generic_adapter::scheme_id;
+}
+namespace ubc::generic_host_inventory {
+using namespace generic_inventory;
+template <std::size_t N, class Resolve>
+Snapshot<N> capture(const ReadOnlyMemory&, std::uint32_t, bool boundary, Resolve,
+                    PackedInventoryWorkspace&, station_recipe_snapshot_detail::HandWorkspace&) {
+  static_assert(N == 4096);
+  auto value = generic_host::stock;
+  value.valid &= boundary;
+  return value;
+}
+}
+namespace ubc {
+class NativeCraftingUi {
+  bool opened_ = false;
+
+public:
+  bool opened() const { return opened_; }
+  bool open() {
+    opened_ = true;
+    return true;
+  }
+  void close() { opened_ = false; }
+  void* object() { return this; }
+  bool buttons_held(bool* known) {
+    *known = true;
+    return false;
+  }
+  bool owns_input() { return true; }
+  bool context_valid() { return true; }
+  bool render_repeat_quantity(const StationQuantity&, const char*) { return true; }
+  const char* show_repeat_progress(unsigned, unsigned, const char*) {
+    return generic_host::progress_failed ? "failed" : nullptr;
+  }
+  static bool focused() { return generic_host::focused; }
+  static bool station_action(int input, CraftingMenuAction& out) {
+    out = input == generic_host::mapped_input || input == 1 ? CraftingMenuAction::back
+          : input == 106                                    ? CraftingMenuAction::right
+          : input == 28                                     ? CraftingMenuAction::confirm
+                                                            : CraftingMenuAction::none;
+    return out != CraftingMenuAction::none;
+  }
+};
+struct NativeSelectionUi {
+  static bool callback_is_top(std::uint32_t) { return true; }
+};
+}
+namespace ubc_native {
+using ubc::ReadOnlyMemory;
+inline ReadOnlyMemory memory{}, live_memory{};
+namespace a {
+inline constexpr std::uint32_t game_pointer = 1, game_vtable = 2, game_world = 8, view_callback = 4;
+using Select = void (*)(void*, int);
+using HandleEvent = int (*)(void*, int);
+using FastObject = void (*)(void*, void*);
+inline auto choice_select = reinterpret_cast<std::uintptr_t>(&generic_host::select);
+inline auto choice_handle_event = reinterpret_cast<std::uintptr_t>(&generic_host::handle);
+inline auto choice_open_immediate = reinterpret_cast<std::uintptr_t>(&generic_host::restore);
+inline auto choice_close_immediate = reinterpret_cast<std::uintptr_t>(&generic_host::restore);
+inline auto choice_activate = reinterpret_cast<std::uintptr_t>(&generic_host::select);
+}
+namespace s {
+inline constexpr std::uint32_t hero_pointer = 3, npc_interact_mob = 0x964, information_manager = 4,
+                               game_parser = 5;
+inline bool valid_dialog_target(int) { return true; }
+}
+namespace m {
+inline constexpr int key_return = 28, key_escape = 1, key_up = 103, key_down = 108, key_left = 105,
+                     key_right = 106;
+}
+struct Context {
+  bool valid = false, ownership_known = false;
+  std::uint32_t game = 0, world = 0, hero = 0, station = 0;
+  ubc::SelectionDialog dialog{};
+};
+inline ubc::SelectionDialog host_dialog;
+inline bool own_thread() { return true; }
+inline bool generic_active = true;
+inline std::uint64_t frame = 100;
+inline unsigned update_depth = 0, info_depth = 0, choice_depth = 0, station_depth = 0,
+                collection_depth = 0;
+inline bool read(std::uint32_t at, std::uint32_t& out) {
+  out = at == a::game_pointer ? 0x1000 : 0x3000;
+  return generic_host::context_ok;
+}
+inline int integer(std::uint32_t at, int offset) {
+  if (at == 0x4000 && offset == 0x1f4 && !generic_host::station_ok)
+    return 0;
+  return at == 0x1000 && !offset ? a::game_vtable : offset == 0x1b8 && at == 0x3000 ? 100 : 1;
+}
+inline bool field(std::uint32_t, int offset, std::uint32_t& out) {
+  out = offset == a::game_world ? 0x2000 : 0x4000;
+  return true;
+}
+inline bool station_owns(std::uint32_t, std::uint32_t) { return true; }
+struct HostRows {
+  struct Info {
+    int instance, function;
+    std::uint32_t address;
+  };
+  Info rows[2]{{10, 30, 0x5000}, {10, 20, 0x5100}};
+  std::uint64_t generation = 10;
+  bool complete(const ubc::SelectionDialog&) { return true; }
+};
+inline HostRows rows;
+inline bool choice_collection = true;
+inline std::size_t choice_count = 1;
+inline ubc::NativeCraftingUi ui;
+inline void event(const char* name, int detail = 0, int quantity = 0, const char* fields = "") {
+  generic_host::events.push_back({name, fields, detail, quantity});
+}
+}
+namespace ubc {
+inline SelectionDialog host_read_dialog(const ReadOnlyMemory&, std::uint32_t) {
+  return ubc_native::host_dialog;
+}
+inline SelectionChoices host_read_choices(const ReadOnlyMemory&, const SelectionDialog&) {
+  return {};
+}
+}
+#define generic_adapter generic_host_adapter
+#define generic_inventory generic_host_inventory
+#define read_selection_dialog host_read_dialog
+#define read_selection_choices host_read_choices

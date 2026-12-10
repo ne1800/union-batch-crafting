@@ -128,6 +128,7 @@ foreach(
     engine/generic_entry
     engine/generic_repeat
     engine/generic_adapter
+    engine/generic_runtime
     engine/player_station_readers
     catalogs/script_profiles
     stations/alchemy/dndr_alchemy

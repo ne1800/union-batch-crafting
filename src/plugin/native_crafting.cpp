@@ -92,13 +92,15 @@ static void install(bool execute) noexcept {
                    : ",\"reason\":\"unsupported_scripts_without_marcello_lhiver\"");
     return;
   }
-  event("campaign_mode", static_cast<int>(campaign), 0, mode_fields);
 #endif
   const char* header = execute ? "crafting_version=1\r\nmode=recipe_amounts\r\n"
                                : "crafting_version=1\r\nmode=ui_only\r\n";
   DWORD written = 0;
   WriteFile(log_file, header, static_cast<DWORD>(std::strlen(header)), &written, nullptr);
   log_bytes = written;
+#ifdef UBC_PLAYER_RELEASE
+  event("campaign_mode", static_cast<int>(campaign), 0, mode_fields);
+#endif
   if (shared_hooks_unknown_value && !shared_hooks_unknown_logged) {
     shared_hooks_unknown_logged = true;
     event("hooks_shared_config_unknown");

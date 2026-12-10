@@ -30,6 +30,8 @@ public:
   bool bind(const ReadOnlyMemory& memory, std::uint32_t parser) noexcept {
     valid_ = false;
     count_ = 0;
+    parents_ = {};
+    next_parent_ = 0;
     parser_ = parser;
     profile_ = script_addresses::active;
     const lhiver::Profile spec{parser, 0, 0, {}, nullptr, 0, nullptr, 0};
@@ -100,8 +102,21 @@ public:
     auto parent = value.parent;
     for (unsigned depth = 0; depth < 16 && parent; ++depth) {
       if (parent == base.address)
-        return script_addresses::reference(index);
+        return stable(memory) ? script_addresses::reference(index) : -1;
       bool found = false;
+      for (const auto& cached : parents_) {
+        if (cached.address != parent)
+          continue;
+        rs::Symbol candidate{};
+        if (!symbol(memory, cached.index, candidate) || candidate.address != parent ||
+            candidate.type != 6)
+          return -1;
+        parent = candidate.parent;
+        found = true;
+        break;
+      }
+      if (found)
+        continue;
       for (std::uint32_t i = 0; i < layout_.count; ++i) {
         rs::Symbol candidate{};
         if (!symbol(memory, i, candidate))
@@ -109,6 +124,8 @@ public:
         if (candidate.address == parent) {
           if (candidate.type != 6)
             return -1;
+          parents_[next_parent_] = {parent, i};
+          next_parent_ = (next_parent_ + 1) % parents_.size();
           parent = candidate.parent;
           found = true;
           break;
@@ -170,6 +187,11 @@ private:
     return true;
   }
   std::array<Name, Capacity> names_{};
+  struct Parent {
+    std::uint32_t address = 0, index = 0;
+  };
+  mutable std::array<Parent, 32> parents_{};
+  mutable std::size_t next_parent_ = 0;
   std::size_t count_ = 0;
   rs::Layout layout_{};
   decltype(script_addresses::active) profile_ = nullptr;
