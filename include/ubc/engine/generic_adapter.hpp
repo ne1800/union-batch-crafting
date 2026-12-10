@@ -25,7 +25,7 @@ bool text(const ReadOnlyMemory& memory, std::uint32_t object, char (&out)[N]) no
 // Name index belongs to one parser/profile allocation. All names are indexed,
 // not just catalogue items, so duplicate names cannot silently select an item.
 // Longer names cannot match any bounded packed name. Exhaustion fails closed.
-template <std::size_t Capacity = 65536> class Parser {
+template <std::size_t Capacity = 131072> class Parser {
 public:
   bool bind(const ReadOnlyMemory& memory, std::uint32_t parser) noexcept {
     valid_ = false;

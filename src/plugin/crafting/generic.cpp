@@ -15,7 +15,7 @@ using Stock = gi::Snapshot<capacity>;
 enum class Stage { idle, first, choosing, ready, owner, repeating };
 Stage stage = Stage::idle;
 ga::Parser<> parser;
-bool parser_bound = false, callback_seen = false, synthetic = false;
+bool parser_bound = false, parser_attempted = false, callback_seen = false, synthetic = false;
 std::uint32_t parser_world = 0;
 Stock before{}, after{}, navigation_stock{};
 gr::RepeatGuard<capacity> guard;
@@ -195,6 +195,7 @@ void generic_leave() noexcept {
     stop("context_changed");
   parser.clear();
   parser_bound = false;
+  parser_attempted = false;
   parser_world = 0;
   navigation_valid = false;
   cache.clear();
@@ -291,8 +292,9 @@ void generic_frame() noexcept {
   using namespace generic_runtime;
   const auto c = live();
   if (stage == Stage::idle) {
-    if (c.valid && (!parser_bound || parser_world != c.world)) {
+    if (c.valid && (!parser_attempted || parser_world != c.world)) {
       cache.clear();
+      parser_attempted = true;
       parser_bound = parser.bind(memory, s::game_parser);
       parser_world = c.world;
       event("generic_parser", parser_bound);
