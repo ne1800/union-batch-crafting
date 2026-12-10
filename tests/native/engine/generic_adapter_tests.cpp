@@ -117,6 +117,17 @@ int main() {
   image.put(0xb038, 1);
   check(!ga::quiet(m, 0xa000), "AI_Wait queue prevents early measurement");
   image.put(0xb038, 0);
+  image.put(0xb034, 1);
+  image.put(0xb038, 1);
+  image.put(0xb030, 0xc000);
+  image.put(0xc000, 0xd000);
+  image.put(0xd000, 0x83de0c);
+  image.put(0xd024, 16);
+  image.put(0xd06c, 0xa000);
+  check(ga::quiet(m, 0xa000), "only persistent self-dialogue may remain queued");
+  image.put(0xd024, 7);
+  check(!ga::quiet(m, 0xa000), "conversation wait blocks measurement");
+  image.put(0xb038, 0);
   image.put(0xb02c, 0xc000);
   check(!ga::quiet(m, 0xa000), "cutscene prevents measurement");
   image.put(0xb02c, 0);

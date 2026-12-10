@@ -178,16 +178,27 @@ private:
 };
 
 // oCNpc's inherited event manager owns the queue at +0x30 (zCArray).
-// Requiring an empty queue, not merely two equal inventories, waits for AI_Wait
-// and all queued script/animation effects. A cutscene is never a quiet boundary.
+// Only the self-dialogue's persistent EV_PROCESSINFOS may remain. AI_Wait,
+// animations, damage and every other queued message prevent measurement.
+// Caller additionally proves an open, waiting self-dialogue on the game thread.
 inline bool quiet(const ReadOnlyMemory& m, std::uint32_t hero) noexcept {
   std::uint32_t manager = 0;
   if (!hand_detail::at_offset(m, hero, 0xfc, &manager, 4) || !manager)
     return false;
   std::array<std::uint8_t, 0x40> bytes{};
-  return m.copy(manager, bytes.data(), bytes.size()) && rs::u32(bytes.data()) == 0x83e23c &&
-         !rs::u32(bytes.data() + 0x2c) && !rs::u32(bytes.data() + 0x38) &&
-         rs::u32(bytes.data() + 0x3c) == hero;
+  if (!m.copy(manager, bytes.data(), bytes.size()) || rs::u32(bytes.data()) != 0x83e23c ||
+      rs::u32(bytes.data() + 0x2c) || rs::u32(bytes.data() + 0x3c) != hero)
+    return false;
+  const auto count = rs::u32(bytes.data() + 0x38), allocated = rs::u32(bytes.data() + 0x34);
+  if (count > allocated || allocated > 4096 || count > 1)
+    return false;
+  if (!count)
+    return true;
+  std::uint32_t message = 0;
+  std::array<std::uint8_t, 0x70> event{};
+  return m.copy(rs::u32(bytes.data() + 0x30), &message, 4) && message &&
+         m.copy(message, event.data(), event.size()) && rs::u32(event.data()) == 0x83de0c &&
+         event[0x24] == 16 && event[0x25] == 0 && rs::u32(event.data() + 0x6c) == hero;
 }
 inline std::uint64_t scheme_id(std::string_view state, std::string_view scheme) noexcept {
   std::uint64_t hash = 14695981039346656037ull;
