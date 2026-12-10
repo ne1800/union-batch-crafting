@@ -7,6 +7,16 @@ namespace pc = ubc::player_campaign;
 #error The player package must support Night of the Raven
 #endif
 int main() {
+  for (auto c : {pc::Campaign::marcello, pc::Campaign::dndr, pc::Campaign::edition_de}) {
+    if (pc::mode(c, true, true, true, false) != pc::Mode::crafting ||
+        pc::mode(c, true, true, false, true) != pc::Mode::generic)
+      return 10;
+  }
+  if (pc::mode(pc::Campaign::unknown, false, true, false, false) != pc::Mode::idle ||
+      pc::mode(pc::Campaign::unknown, false, true, true, false) != pc::Mode::generic ||
+      pc::mode(pc::Campaign::unknown, true, true, true, false) != pc::Mode::tolerant ||
+      pc::mode(pc::Campaign::unavailable, false, true, true, true) != pc::Mode::idle)
+    return 11;
   char path[128]{}, too_short[8]{};
   if (!pc::dat_path(R"(S:\GAME)", R"(\_WORK\DATA\SCRIPTS\_COMPILED\)", R"(CONTENT\GOTHIC.SRC)",
                     path) ||

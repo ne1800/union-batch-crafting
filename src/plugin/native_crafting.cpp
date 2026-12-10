@@ -80,7 +80,11 @@ static void install(bool execute) noexcept {
   const auto scripts = ubc::player_campaign::active_dat();
   const auto ini_campaign = ubc::player_campaign::selected_campaign();
   const bool selected = ini_campaign != ubc::player_campaign::Campaign::unknown;
-  const auto campaign = ubc::player_campaign::mode(scripts, selected, tolerant_scripts);
+  const auto campaign = ubc::player_campaign::mode(scripts, selected, tolerant_scripts,
+                                                   generic_mode, force_generic_mode);
+  generic_active = campaign == ubc::player_campaign::Mode::generic;
+  event("campaign_mode", static_cast<int>(campaign), 0,
+        generic_active ? R"(,"mode":"generic")" : R"(,"mode":"profile")");
   if (campaign == ubc::player_campaign::Mode::idle) {
     event("plugin_idle", 0, 0,
           selected ? ",\"reason\":\"unsupported_scripts\""
@@ -135,6 +139,11 @@ static void install(bool execute) noexcept {
     } else
       event("hooks_rejected");
   };
+  if (generic_active) {
+    dndr_active = edition_active = false;
+    install_crafting_hooks();
+    return;
+  }
   ubc::player_campaign::install_hooks(
       campaign, formula_campaign(), exact_player_scripts_match,
       [](bool exact) {
@@ -167,6 +176,8 @@ static void install_crafting_hooks() noexcept {
        reinterpret_cast<std::uintptr_t>(&observe_choice_event)}};
   std::array<bool, sites.size()> direct_sites{};
   direct_sites.fill(true);
+  if (generic_active)
+    direct_sites[9] = false; // No CallFunc hook, AmountPatch or batch bridge.
   add_hook_shared = false;
   add_observer_disabled = false;
   if (shared_hooks_requested) {
@@ -220,31 +231,33 @@ static void install_crafting_hooks() noexcept {
   original_end = reinterpret_cast<End>(hooks.original(8));
   UbcBatchCallOriginal = reinterpret_cast<void*>(hooks.original(9));
   original_choice_event = reinterpret_cast<a::HandleEvent>(hooks.original(10));
-  bc::Config config;
-  config.parser = reinterpret_cast<void*>(s::game_parser);
-  config.signature = batch_signature;
-  config.select = select_batch_call;
-  config.writer = execute_amount;
-  config.reject_unexpected = reject_unexpected_cool_info;
-  if (!cat::configure_batch_symbols(config, dndr_active, edition_active)) {
-    teardown_shared_add_hook("install_rollback");
-    event("hooks_rejected");
-    return;
-  }
+  if (!generic_active) {
+    bc::Config config;
+    config.parser = reinterpret_cast<void*>(s::game_parser);
+    config.signature = batch_signature;
+    config.select = select_batch_call;
+    config.writer = execute_amount;
+    config.reject_unexpected = reject_unexpected_cool_info;
+    if (!cat::configure_batch_symbols(config, dndr_active, edition_active)) {
+      teardown_shared_add_hook("install_rollback");
+      event("hooks_rejected");
+      return;
+    }
 #ifdef UBC_PLAYER_RELEASE
-  if (!bind_script_callbacks(config)) {
-    teardown_shared_add_hook("install_rollback");
-    event("hooks_rejected");
-    return;
-  }
+    if (!bind_script_callbacks(config)) {
+      teardown_shared_add_hook("install_rollback");
+      event("hooks_rejected");
+      return;
+    }
 #endif
-  if (!bc::configure(config)) {
-    teardown_shared_add_hook("install_rollback");
-    event("hooks_rejected");
-    return;
+    if (!bc::configure(config)) {
+      teardown_shared_add_hook("install_rollback");
+      event("hooks_rejected");
+      return;
+    }
+    if (!formula_campaign() && !ammo::configure({nullptr, read_ammo_context, read_ammo_scope}))
+      event("ammo_hooks_rejected", static_cast<int>(ammo::Fault::configuration));
   }
-  if (!formula_campaign() && !ammo::configure({nullptr, read_ammo_context, read_ammo_scope}))
-    event("ammo_hooks_rejected", static_cast<int>(ammo::Fault::configuration));
   if (hooks.install(reinterpret_cast<std::uintptr_t>(&UbcFrameBridge))) {
     InterlockedExchange(&installed, 1);
     event("hooks_installed");
@@ -282,6 +295,11 @@ static InventoryLoad pending_load = InventoryLoad::none;
 static void leave_world(InventoryLoad load = InventoryLoad::none) {
   const auto error = GetLastError();
   if (own_thread()) {
+    if (generic_active) {
+      generic_leave();
+      SetLastError(error);
+      return;
+    }
     pending_load = load;
     if (load != InventoryLoad::none)
       event("inventory_load_begin", static_cast<int>(load));
@@ -357,6 +375,9 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
       strict_engine_code =
           GetPrivateProfileIntW(L"UNIONBATCHCRAFTING", L"StrictEngineCode", 0, ini) != 0;
       tolerant_scripts = ubc::player_campaign::read_tolerant_scripts(ini, GetPrivateProfileIntW);
+      generic_mode = GetPrivateProfileIntW(L"UNIONBATCHCRAFTING", L"GenericMode", 0, ini) != 0;
+      force_generic_mode =
+          GetPrivateProfileIntW(L"UNIONBATCHCRAFTING", L"ForceGenericMode", 0, ini) == 1;
       read_shared_hooks_option(ini);
       execution_enabled = true;
 #ifdef UBC_UNPACK_LOCK_WORLD_TEST

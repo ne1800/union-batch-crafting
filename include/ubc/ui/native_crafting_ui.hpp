@@ -86,9 +86,12 @@ public:
   void discard_resume() noexcept { resumable_receipt_ = 0; }
   void close() noexcept;
   bool render(const CraftingSession&, bool execution_enabled) noexcept;
+  bool render_repeat_quantity(const StationQuantity&, const char* label) noexcept;
+  const char* show_repeat_progress(unsigned completed, unsigned selected,
+                                   const char* label) noexcept;
+  static bool station_action(int key, CraftingMenuAction& result) noexcept;
 #ifdef UBC_ENABLE_DNDR
   bool render_station_quantity(const StationQuantity&, bool cooking) noexcept;
-  static bool station_action(int key, CraftingMenuAction& result) noexcept;
   const char* show_station_progress(unsigned completed, unsigned selected, bool cooking) noexcept;
 #endif
   bool render_failure() noexcept;

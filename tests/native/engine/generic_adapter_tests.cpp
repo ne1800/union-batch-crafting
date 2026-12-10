@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: MIT
+#include "ubc/engine/generic_adapter.hpp"
+#include <cstdio>
+#include <vector>
+
+namespace ga = ubc::generic_adapter;
+namespace ge = ubc::generic_entry;
+unsigned checks = 0, failures = 0;
+void check(bool ok, const char* message) {
+  ++checks;
+  if (!ok) {
+    ++failures;
+    std::fprintf(stderr, "FAIL: %s\n", message);
+  }
+}
+struct Image {
+  std::vector<std::uint8_t> bytes = std::vector<std::uint8_t>(0x20000);
+  static constexpr std::uint32_t parser = 0x1000, table = 0x2000, code = 0x10000;
+  std::uint32_t denied = 0;
+  void put(std::uint32_t at, std::uint32_t value) { std::memcpy(bytes.data() + at, &value, 4); }
+  void str(std::uint32_t at, const char* value) {
+    std::memcpy(bytes.data() + at, value, std::strlen(value) + 1);
+  }
+  static constexpr std::uint32_t address(unsigned i) { return 0x3000 + i * 0x80; }
+  void symbol(unsigned i, const char* name, unsigned type, unsigned flags, unsigned data,
+              unsigned elements = 0, unsigned parent = 0) {
+    const auto at = address(i), text = 0x5000 + i * 0x80;
+    put(table + i * 4, at);
+    put(at + 8, text);
+    put(at + 12, static_cast<unsigned>(std::strlen(name)));
+    str(text, name);
+    put(at + 0x18, data);
+    put(at + 0x20, elements | (type << 12) | (flags << 16));
+    put(at + 0x38, parent);
+  }
+  void string(unsigned object, unsigned data, const char* value) {
+    put(object + 8, data);
+    put(object + 12, static_cast<unsigned>(std::strlen(value)));
+    str(data, value);
+  }
+  Image() {
+    put(parser + 0x18, table);
+    put(parser + 0x1c, 16);
+    put(parser + 0x20, 10);
+    put(parser + 0x48, code);
+    put(parser + 0x50, code + 128);
+    put(parser + 0x54, 128);
+    symbol(0, "C_ITEM", 4, 0, 0);
+    symbol(1, "ORE", 7, 1, 0, 0, address(0));
+    symbol(2, "CreateInvItems", 5, 9, 0);
+    symbol(3, "Npc_RemoveInvItems", 5, 9, 0);
+    symbol(4, "Info_AddChoice", 5, 9, 0);
+    symbol(5, "AI_StopProcessInfos", 5, 9, 0);
+    symbol(6, "MAKE", 5, 1, 0);
+    symbol(7, "DIALOG_ENDE", 3, 1, 0x8000, 1);
+    symbol(8, "DIALOG_BACK", 3, 1, 0x8100, 1);
+    symbol(9, "NOT_ITEM", 7, 1, 0);
+    string(0x8000, 0x9000, "END");
+    string(0x8100, 0x9100, "BACK");
+    bytes[code] = 62;
+    put(code + 1, 2);
+    bytes[code + 5] = 62;
+    put(code + 6, 3);
+    bytes[code + 10] = 60;
+    put(0xa000 + 0xfc, 0xb000);
+    put(0xb000, 0x83e23c);
+    put(0xb03c, 0xa000);
+  }
+  static bool copy(void* ctx, std::uint32_t at, void* out, std::size_t n) noexcept {
+    auto& image = *static_cast<Image*>(ctx);
+    if (at + std::uint64_t{n} > image.bytes.size() ||
+        (image.denied && at <= image.denied && image.denied < at + n))
+      return false;
+    std::memcpy(out, image.bytes.data() + at, n);
+    return true;
+  }
+  ubc::ReadOnlyMemory memory() { return {this, copy}; }
+};
+int main() {
+  Image image;
+  auto m = image.memory();
+  ga::Parser<16> parser;
+  check(parser.bind(m, Image::parser), "bind live symbol table");
+  check(parser.resolve(m, "ore") == 1, "resolve case-insensitive canonical item key");
+  check(parser.resolve(m, "NOT_ITEM") == -1, "reject non-item instance");
+  check(parser.resolve(m, "MISSING") == -1, "reject missing name");
+  check(parser.classify(m, 6, "Forge").kind == ge::Kind::crafting, "live opcode classification");
+  check(parser.classify(m, 6, "END").kind == ge::Kind::ending,
+        "live DIALOG_ENDE text overrides item effects");
+  check(parser.classify(m, 6, "BACK").kind == ge::Kind::ending, "live DIALOG_BACK text");
+  image.put(Image::code + 6, 5);
+  check(parser.classify(m, 6, "Forge").closes_station, "closing entry stays original");
+  image.put(Image::code + 6, 4);
+  check(parser.classify(m, 6, "Forge").kind == ge::Kind::navigation, "submenu stays original");
+  image.denied = Image::code + 1;
+  check(parser.classify(m, 6, "Forge").kind == ge::Kind::unreadable,
+        "unreadable code fails closed");
+  image.denied = 0;
+  image.bytes[Image::code] = 250;
+  check(parser.classify(m, 6, "Forge").kind == ge::Kind::unreadable, "unknown opcode fails closed");
+  image.bytes[Image::code] = 62;
+  image.symbol(9, "ore", 7, 1, 0, 0, Image::address(0));
+  check(parser.bind(m, Image::parser) && parser.resolve(m, "ORE") == -1,
+        "duplicate live name is ambiguous");
+  image.symbol(9, "NOT_ITEM", 7, 1, 0);
+  check(parser.bind(m, Image::parser), "rebind after fixture reset");
+  image.str(0x5080, "ABC");
+  check(parser.resolve(m, "ORE") == -1, "changed name invalidates cached resolution");
+  image.str(0x5080, "ORE");
+  image.put(Image::parser + 0x20, 9);
+  check(!parser.stable(m) && parser.resolve(m, "ORE") == -1,
+        "parser layout change invalidates identity");
+  image.put(Image::parser + 0x20, 10);
+  ga::Parser<2> too_small;
+  check(!too_small.bind(m, Image::parser), "name index capacity never truncates");
+  check(ga::quiet(m, 0xa000), "empty owned queue is quiet");
+  image.put(0xb038, 1);
+  check(!ga::quiet(m, 0xa000), "AI_Wait queue prevents early measurement");
+  image.put(0xb038, 0);
+  image.put(0xb02c, 0xc000);
+  check(!ga::quiet(m, 0xa000), "cutscene prevents measurement");
+  image.put(0xb02c, 0);
+  image.put(0xb03c, 0xa004);
+  check(!ga::quiet(m, 0xa000), "foreign event owner rejected");
+  check(ga::scheme_id("woodsaw", "saw") == ga::scheme_id("WOODSAW", "SAW") &&
+            ga::scheme_id("WOODSAW", "SAW") != ga::scheme_id("FRYINGMEAT", "CAMPFIRE"),
+        "stable scheme IDs");
+  std::printf("%u checks, %u failures\n", checks, failures);
+  return failures ? 1 : 0;
+}

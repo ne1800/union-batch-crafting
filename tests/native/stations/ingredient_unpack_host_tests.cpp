@@ -970,6 +970,7 @@ inline bool category(UnpackCategory call, void* inventory) {
 #define GetModuleHandleW unpack_host::get_module_handle_w
 #include "../../../src/plugin/crafting/state.cpp"
 #include "../../../src/plugin/crafting/context.cpp"
+#include "../../../src/plugin/crafting/generic.cpp"
 #define inventory_unpack unpack_host_inventory_unpack
 #include "../../../src/plugin/crafting/ingredient_unpack.cpp"
 #include "../../../src/plugin/crafting/grinding.cpp"
