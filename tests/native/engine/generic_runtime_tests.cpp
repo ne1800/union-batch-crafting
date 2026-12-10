@@ -41,7 +41,9 @@ void setup() {
   generic_host::health = 100;
   generic_host::owns_station = true;
   generic_host::navigation_other = false;
-  rows.rows[0].function = 30;
+  rows.rows[0] = {10, 30, 0x5000};
+  rows.rows[1] = {10, 20, 0x5100};
+  rows.rows[2] = {10, 25, 0x5200};
   generic_host::context_ok = generic_host::focused = generic_host::quiet = true;
   generic_host::progress_failed = false;
   generic_host::events.clear();
@@ -243,6 +245,23 @@ void station_enter(bool submenu = false) {
   host_dialog.count = submenu ? 1 : 2;
   tick();
 }
+void top_list(int count) {
+  generic_host::linked = true;
+  host_dialog.done = false;
+  host_dialog.waiting = host_dialog.open = true;
+  host_dialog.mode = 1;
+  host_dialog.count = count;
+  tick();
+}
+// A real station shows one level at a time: 30 recipe, 20 owner, 25 category.
+void show_list(std::initializer_list<int> functions) {
+  int count = 0;
+  for (const int function : functions)
+    rows.rows[count++] = function == 30   ? HostRows::Info{10, 30, 0x5000}
+                         : function == 20 ? HostRows::Info{10, 20, 0x5100}
+                                          : HostRows::Info{10, 25, 0x5200};
+  top_list(count);
+}
 void first_closing(bool submenu = false, bool hand = false) {
   setup();
   generic_host::closes_station = true;
@@ -391,27 +410,19 @@ void info_category_reentry() {
   station_exit(9, 1);
   choose(3);
   tick();
-  station_enter();
+  show_list({20});
   check(rt::stage == rt::Stage::owner,
         "reentry replays a recorded info category before an info recipe");
   if (rt::stage != rt::Stage::owner)
     return;
   check(generic_effect(20), "recorded flag-only category callback accepted once");
-  station_enter();
+  show_list({30});
   check(rt::stage == rt::Stage::repeating,
         "category may lead to another info list instead of choices");
   check(generic_effect(30), "info recipe follows the recorded category");
   station_exit(8, 2);
   check(rt::workspace->guard.completed() == 2,
         "category and recipe share a single admitted full cycle");
-}
-void top_list(int count) {
-  generic_host::linked = true;
-  host_dialog.done = false;
-  host_dialog.waiting = host_dialog.open = true;
-  host_dialog.mode = 1;
-  host_dialog.count = count;
-  tick();
 }
 // Marcello anvil: flag category -> owner info -> crafting choice.
 void deep_route_first(unsigned total) {
@@ -437,11 +448,11 @@ void deep_route_first(unsigned total) {
 void deep_route_reentry() {
   deep_route_first(3);
   for (int cycle = 2; cycle <= 3; ++cycle) {
-    top_list(3);
+    show_list({25});
     check(rt::stage == rt::Stage::owner && rt::route_step == 1,
           "reentry first replays the recorded category");
     check(generic_effect(25), "recorded category callback accepted");
-    top_list(3);
+    show_list({20, 25});
     check(rt::stage == rt::Stage::owner && rt::route_step == 2,
           "reentry then replays the recorded owner");
     check(generic_effect(20), "recorded owner callback accepted");
@@ -457,18 +468,44 @@ void deep_route_reentry() {
 }
 void deep_route_order() {
   deep_route_first(2);
-  top_list(3);
+  show_list({25});
   check(rt::stage == rt::Stage::owner && !generic_effect(20) && rt::stage == rt::Stage::idle &&
             reason("callback_changed"),
         "a callback out of route order stops the order");
   deep_route_first(2);
-  top_list(3);
+  show_list({25});
   check(rt::stage == rt::Stage::owner && generic_effect(25), "category replayed");
   const auto clicks = generic_host::dispatches;
-  top_list(1);
+  show_list({30});
   check(rt::stage == rt::Stage::idle && reason("missing_material") &&
             generic_host::dispatches == clicks,
         "a route step missing after the category stops without clicking");
+}
+// DNdR alchemy keeps its category flag: the station reopens in the recipe list.
+void persistent_category() {
+  setup();
+  generic_host::closes_station = generic_host::navigation_other = true;
+  host_dialog.selected = 1;
+  generic_event(reinterpret_cast<void*>(0x6004), 28);
+  tick();
+  host_dialog.selected = 0;
+  generic_event(reinterpret_cast<void*>(0x6004), 28);
+  generic_effect(30);
+  station_exit(9, 1);
+  choose(2);
+  tick();
+  show_list({30});
+  check(rt::stage == rt::Stage::repeating,
+        "a visible recipe is clicked without replaying its persistent category");
+  check(generic_effect(30), "recipe callback accepted after the skipped category");
+  station_exit(8, 2);
+  check(rt::stage == rt::Stage::idle && reason("maximum"), "skipped category completes the order");
+  deep_route_first(2);
+  show_list({20});
+  check(rt::stage == rt::Stage::owner && rt::route_step == 2,
+        "replay resumes at the deepest visible route step");
+  check(!generic_effect(25) && reason("callback_changed"),
+        "a skipped step can no longer be accepted as callback");
 }
 void route_limit() {
   setup();
@@ -529,10 +566,12 @@ int main(int argc, char** argv) {
     info_category_reentry();
     deep_route_reentry();
     deep_route_order();
+    persistent_category();
     route_limit();
   } else if (test == "route") {
     deep_route_reentry();
     deep_route_order();
+    persistent_category();
     route_limit();
   } else if (test == "submenu")
     submenu_followup();
@@ -547,6 +586,7 @@ int main(int argc, char** argv) {
     info_category_reentry();
     deep_route_reentry();
     deep_route_order();
+    persistent_category();
     route_limit();
     submenu_followup();
     interruptions();

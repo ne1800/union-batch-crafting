@@ -538,12 +538,22 @@ void generic_frame() noexcept {
         stop("input_context");
         return;
       }
-      const bool owner = route_step < route_count;
-      if ((stage == Stage::owner && !callback_seen) || (!owner && c.dialog.mode != entry.mode)) {
+      if (stage == Stage::owner && !callback_seen) {
         stop("navigation_changed");
         return;
       }
-      const auto index = locate(c, owner ? route[route_step] : entry);
+      // Flag categories may persist across visits (DNdR alchemy reopens in
+      // its recipe list), so resume at the deepest recorded step shown now.
+      // The full balance of each cycle still has to equal the first one.
+      auto index = locate(c, entry);
+      bool owner = false;
+      for (auto i = route_count; index < 0 && i-- > route_step;) {
+        index = locate(c, route[i]);
+        if (index >= 0) {
+          route_step = i;
+          owner = true;
+        }
+      }
       if (index < 0) {
         stop("missing_material");
         return;
