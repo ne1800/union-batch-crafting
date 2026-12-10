@@ -152,6 +152,16 @@ int main() {
   check(!parser.stable(m) && parser.resolve(m, "ORE") == -1, "invalidated profile fails closed");
   sa::active = nullptr;
   sa::invalidated.store(false);
+  image.bytes.resize(0x280000);
+  constexpr std::uint32_t large_table = 0x200000, marcello_count = 93005;
+  for (std::uint32_t i = 0; i < marcello_count; ++i)
+    image.put(large_table + 4 * i, Image::address(i < 10 ? i : 6));
+  image.put(Image::parser + 0x18, large_table);
+  image.put(Image::parser + 0x1c, marcello_count);
+  image.put(Image::parser + 0x20, marcello_count);
+  static ga::Parser<> large_parser;
+  check(large_parser.bind(m, Image::parser), "default index admits Marcello's 93005 symbols");
+  check(large_parser.resolve(m, "ORE") == 1, "large index preserves unique item identity");
   std::printf("%u checks, %u failures\n", checks, failures);
   return failures ? 1 : 0;
 }
