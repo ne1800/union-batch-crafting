@@ -17,6 +17,10 @@ namespace generic_host {
 using Stock = ubc::generic_inventory::Snapshot<4096>;
 inline Stock stock;
 inline bool station_ok = true;
+inline bool closes_station = false;
+inline bool linked = true, place_ready = true, reentry_accepted = true, interrupted = false;
+inline unsigned reentries = 0;
+inline int health = 100;
 inline bool context_ok = true, focused = true, quiet = true, progress_failed = false;
 inline unsigned dispatches = 0, restores = 0;
 inline int mapped_input = 99;
@@ -42,6 +46,7 @@ template <std::size_t = 131072> struct Parser {
   Verdict classify(const ReadOnlyMemory&, std::int32_t function, std::string_view) const {
     Verdict v;
     v.kind = function == 20 ? generic_entry::Kind::navigation : generic_entry::Kind::crafting;
+    v.closes_station = generic_host::closes_station && function != 20;
     return v;
   }
 };
@@ -128,21 +133,33 @@ struct Context {
 };
 inline ubc::SelectionDialog host_dialog;
 inline bool own_thread() { return true; }
+inline bool generic_reentry_place(std::uint32_t, std::uint32_t, std::uint32_t) {
+  return generic_host::place_ready;
+}
+inline bool generic_reentry_start(std::uint32_t, std::uint32_t) {
+  ++generic_host::reentries;
+  return generic_host::reentry_accepted;
+}
+inline bool generic_reentry_interrupted() { return generic_host::interrupted; }
 inline bool generic_active = true;
 inline std::uint64_t frame = 100;
 inline unsigned update_depth = 0, info_depth = 0, choice_depth = 0, station_depth = 0,
                 collection_depth = 0;
 inline bool read(std::uint32_t at, std::uint32_t& out) {
-  out = at == a::game_pointer ? 0x1000 : 0x3000;
+  out = at == a::game_pointer ? 0x1000 : at == 0x7000 ? 0x5030 : 0x3000;
   return generic_host::context_ok;
 }
 inline int integer(std::uint32_t at, int offset) {
   if (at == 0x4000 && offset == 0x1f4 && !generic_host::station_ok)
     return 0;
-  return at == 0x1000 && !offset ? a::game_vtable : offset == 0x1b8 && at == 0x3000 ? 100 : 1;
+  return at == 0x1000 && !offset           ? a::game_vtable
+         : offset == 0x1b8 && at == 0x3000 ? generic_host::health
+                                           : 1;
 }
 inline bool field(std::uint32_t, int offset, std::uint32_t& out) {
-  out = offset == a::game_world ? 0x2000 : 0x4000;
+  out = offset == a::game_world                                  ? 0x2000
+        : offset == s::npc_interact_mob && !generic_host::linked ? 0
+                                                                 : 0x4000;
   return true;
 }
 inline bool station_owns(std::uint32_t, std::uint32_t) { return true; }
@@ -168,7 +185,13 @@ inline SelectionDialog host_read_dialog(const ReadOnlyMemory&, std::uint32_t) {
   return ubc_native::host_dialog;
 }
 inline SelectionChoices host_read_choices(const ReadOnlyMemory&, const SelectionDialog&) {
-  return {};
+  SelectionChoices result;
+  result.valid = true;
+  result.count = 1;
+  result.owner.instance = 10;
+  result.owner.first_choice = 0x7000;
+  result.functions[0] = 30;
+  return result;
 }
 }
 #define generic_adapter generic_host_adapter
