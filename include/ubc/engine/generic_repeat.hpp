@@ -75,7 +75,7 @@ public:
       stop_ = Stop::protocol;
       return;
     }
-    *this = RepeatGuard{};
+    reset();
     stop_ = Stop::none;
     completed_ = maximum_ = 1;
     last_ = after;
@@ -111,7 +111,9 @@ public:
       stop_ = Stop::maximum;
   }
 
-  bool admit(const Snapshot& current, const Environment& env = {}) noexcept {
+  // Navigation needs the same checks before it may execute any owner callback.
+  // This leaves a successful check unadmitted until the crafting row is found.
+  bool check_next(const Snapshot& current, const Environment& env = {}) noexcept {
     if (stop_ != Stop::none)
       return false;
     if (in_flight_) {
@@ -141,6 +143,12 @@ public:
       stop_ = Stop::missing_material;
       return false;
     }
+    return true;
+  }
+
+  bool admit(const Snapshot& current, const Environment& env = {}) noexcept {
+    if (!check_next(current, env))
+      return false;
     in_flight_ = true;
     return true;
   }
@@ -186,6 +194,18 @@ public:
   void cancel() noexcept {
     if (stop_ == Stop::none)
       stop_ = Stop::interrupted;
+  }
+  // Terminal adapter stop: no late completion will be observed for this order.
+  void abort() noexcept {
+    cancel();
+    in_flight_ = false;
+  }
+  void reset() noexcept {
+    stop_ = Stop::protocol;
+    completed_ = maximum_ = 0;
+    in_flight_ = false;
+    last_.valid = reference_.valid = false;
+    reference_.count = 0;
   }
   Stop stop() const noexcept { return stop_; }
   bool in_flight() const noexcept { return in_flight_; }

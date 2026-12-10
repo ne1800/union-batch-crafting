@@ -84,6 +84,16 @@ int main() {
   check(parser.resolve(m, "ore") == 1, "resolve case-insensitive canonical item key");
   check(parser.resolve(m, "NOT_ITEM") == -1, "reject non-item instance");
   check(parser.resolve(m, "MISSING") == -1, "reject missing name");
+  image.put(Image::address(9) + 0x20, 6u << 12);
+  image.put(Image::address(9) + 0x38, Image::address(0));
+  image.put(Image::address(1) + 0x38, Image::address(9));
+  check(parser.resolve(m, "ORE") == 1, "prototype parent resolves on cache miss");
+  check(parser.resolve(m, "ORE") == 1, "prototype parent resolves on cache hit");
+  image.put(Image::address(9) + 0x38, 0xdead);
+  check(parser.resolve(m, "ORE") == -1, "cached prototype rereads its current parent");
+  image.put(Image::address(1) + 0x38, Image::address(0));
+  image.put(Image::address(9) + 0x20, 7u << 12);
+  image.put(Image::address(9) + 0x38, 0);
   check(parser.classify(m, 6, "Forge").kind == ge::Kind::crafting, "live opcode classification");
   check(parser.classify(m, 6, "END").kind == ge::Kind::ending,
         "live DIALOG_ENDE text overrides item effects");

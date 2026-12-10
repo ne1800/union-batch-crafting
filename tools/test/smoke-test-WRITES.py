@@ -833,6 +833,10 @@ def main() -> None:
                     for line in player_log.read_text().splitlines()
                     if line.startswith("{")
                 }
+                if not player_log.read_bytes().startswith(
+                    b"crafting_version=1\r\nmode=recipe_amounts\r\n"
+                ):
+                    raise RuntimeError("Non-idle player log must start with its header")
                 # The synthetic host reaches the notice path but lacks the engine sites.
                 if (
                     not {"script_profile_rejected", "engine_station_disabled"} <= events
