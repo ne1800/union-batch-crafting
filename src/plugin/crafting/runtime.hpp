@@ -10,7 +10,7 @@ bool generic_effect(std::int32_t function) noexcept;
 void generic_leave() noexcept;
 void generic_station_end(std::uint32_t mob, std::uint32_t hero) noexcept;
 bool generic_reentry_place(std::uint32_t hero, std::uint32_t mob, std::uint32_t world) noexcept;
-bool generic_reentry_start(std::uint32_t mob, std::uint32_t hero) noexcept;
+void generic_reentry_start(std::uint32_t mob, std::uint32_t hero) noexcept;
 bool generic_reentry_interrupted() noexcept;
 #ifdef UBC_ENABLE_DNDR
 struct Context;

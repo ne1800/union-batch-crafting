@@ -18,7 +18,7 @@ using Stock = ubc::generic_inventory::Snapshot<4096>;
 inline Stock stock;
 inline bool station_ok = true;
 inline bool closes_station = false;
-inline bool linked = true, place_ready = true, reentry_accepted = true, interrupted = false;
+inline bool linked = true, place_ready = true, interrupted = false;
 inline unsigned reentries = 0;
 inline int health = 100;
 inline bool owns_station = true;
@@ -137,10 +137,7 @@ inline bool own_thread() { return true; }
 inline bool generic_reentry_place(std::uint32_t, std::uint32_t, std::uint32_t) {
   return generic_host::place_ready;
 }
-inline bool generic_reentry_start(std::uint32_t, std::uint32_t) {
-  ++generic_host::reentries;
-  return generic_host::reentry_accepted;
-}
+inline void generic_reentry_start(std::uint32_t, std::uint32_t) { ++generic_host::reentries; }
 inline bool generic_reentry_interrupted() { return generic_host::interrupted; }
 inline bool generic_active = true;
 inline std::uint64_t frame = 100;

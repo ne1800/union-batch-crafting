@@ -28,11 +28,12 @@ bool generic_reentry_place(std::uint32_t hero, std::uint32_t mob, std::uint32_t 
   }
   return false;
 }
-bool generic_reentry_start(std::uint32_t mob, std::uint32_t hero) noexcept {
+void generic_reentry_start(std::uint32_t mob, std::uint32_t hero) noexcept {
   using Enter = int(__thiscall*)(void*, void*, int);
   // Reserves/posts once, just as in dndr_forge.cpp. Never retry this request.
-  return reinterpret_cast<Enter>(0x721f00)(reinterpret_cast<void*>(mob),
-                                           reinterpret_cast<void*>(hero), 1) != 0;
+  // The return value does not acknowledge the later posted interaction.
+  // Completion/rejection is observed from the actual dialog/exit, as in forge.
+  reinterpret_cast<Enter>(0x721f00)(reinterpret_cast<void*>(mob), reinterpret_cast<void*>(hero), 1);
 }
 bool generic_reentry_interrupted() noexcept {
   std::uint32_t input = 0, table = 0, state = 0, pressed = 0;
