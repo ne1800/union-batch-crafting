@@ -1,0 +1,329 @@
+"""Generic-mode classification of production dialogue entries (reference).
+
+Mirrors include/ubc/engine/generic_entry.hpp on a compiled GOTHIC.DAT and
+lists every self-dialogue entry of the production stations: the C_INFO
+instances of PC_HERO whose condition reads PLAYER_MOBSI_PRODUCTION and,
+transitively, the choices their functions add with Info_AddChoice.
+
+Read-only. Prints a JSON summary per station; --entries adds every entry.
+
+    python3 tools/profile/generic_entries.py GOTHIC.DAT [--entries]
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+from dataclasses import dataclass
+import json
+from pathlib import Path
+import struct
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from datfile import (  # noqa: E402
+    FUNC,
+    INSTANCE,
+    OP_CALL,
+    OP_CALL_EXTERNAL,
+    OP_JUMP,
+    OP_JUMPF,
+    OP_PUSH_INT,
+    OP_RET,
+    DatFile,
+    instruction_size,
+)
+
+OP_PUSH_VAR = 65
+ASSIGN_OPCODES = {9, 70, 72, 74}
+ROLES = {
+    "INFO_ADDCHOICE": "add_choice",
+    "CREATEINVITEM": "create_item",
+    "CREATEINVITEMS": "create_item",
+    "NPC_REMOVEINVITEM": "remove_item",
+    "NPC_REMOVEINVITEMS": "remove_item",
+    "AI_STOPPROCESSINFOS": "stop_dialogue",
+}
+# Same order as ubc::generic_entry::External.
+ROLE_NUMBERS = {
+    "other": 0,
+    "add_choice": 1,
+    "create_item": 2,
+    "remove_item": 3,
+    "stop_dialogue": 4,
+}
+BLACKLIST_PREFIXES = (
+    "SLEEPABIT",
+    "SLEEPSACK",
+    "BED",
+    "PRAYSHRINE",
+    "PRAYIDOL",
+    "BOOK",
+    "CHEST",
+)
+FUNCTION_BYTES = 32768
+CALLEES = 16
+
+
+class Unreadable(Exception):
+    """The scan could not read a function completely."""
+
+
+def external_role(name: str) -> str:
+    return ROLES.get(name.upper(), "other")
+
+
+def blacklisted_station(name: str) -> bool:
+    name = name.upper()
+    if name.startswith("MOBSI_"):
+        name = name[len("MOBSI_") :]
+    return name.startswith(BLACKLIST_PREFIXES) or "HACKEN" in name
+
+
+def _scan(dat: DatFile, start: int, facts: set[str]) -> list[int]:
+    """Facts and direct callees of one function, see detail::scan."""
+    code, used, furthest, callees = dat.code, 0, start, []
+    while used < FUNCTION_BYTES:
+        position = start + used
+        if not 0 <= position < len(code):
+            raise Unreadable(f"code offset {position}")
+        opcode = code[position]
+        size = instruction_size(opcode)
+        if size == 0 or size > FUNCTION_BYTES - used or position + size > len(code):
+            raise Unreadable(f"instruction at {position}")
+        operand = struct.unpack_from("<I", code, position + 1)[0] if size > 1 else 0
+        if opcode in (OP_JUMP, OP_JUMPF):
+            furthest = max(furthest, operand)
+        elif opcode == OP_CALL_EXTERNAL:
+            name = dat.symbols[operand].name if operand < len(dat.symbols) else ""
+            role = external_role(name)
+            if role != "other":
+                facts.add(role)
+        elif opcode == OP_CALL and operand not in callees:
+            callees.append(operand)
+        used += size
+        if opcode == OP_RET and position + size > furthest:
+            return callees
+    raise Unreadable(f"function at {start} exceeds {FUNCTION_BYTES} bytes")
+
+
+def classify(dat: DatFile, start: int, end_text: bool) -> dict[str, object]:
+    verdict = dict(
+        kind="unreadable", creates=False, removes=False, closes_station=False
+    )
+    if end_text:
+        verdict["kind"] = "ending"
+        return verdict
+    own: set[str] = set()
+    called: set[str] = set()
+    try:
+        callees = _scan(dat, start, own)
+        if len(callees) > CALLEES:
+            return verdict
+        for callee in callees:
+            _scan(dat, callee, called)
+    except Unreadable:
+        return verdict
+    both = own | called
+    verdict.update(
+        creates="create_item" in both,
+        removes="remove_item" in both,
+        closes_station="stop_dialogue" in both,
+    )
+    if "add_choice" in own:
+        verdict["kind"] = "navigation"
+    elif verdict["creates"] or verdict["removes"]:
+        verdict["kind"] = "crafting"
+    else:
+        verdict["kind"] = "other"
+    return verdict
+
+
+def _text(content: object) -> bytes | None:
+    value = content[0] if isinstance(content, list) and content else content
+    return value if isinstance(value, bytes) else None
+
+
+def _body(dat: DatFile, start: int) -> list:
+    symbol = dat.entry(start)
+    extent = dat.extent(symbol) if symbol else None
+    return dat.instructions(*extent) if extent else []
+
+
+def _fields(dat: DatFile, instance) -> dict[str, tuple[int, int]]:
+    """C_INFO fields set by an instance constructor: name -> (opcode, operand)."""
+    fields, stack = {}, []
+    for instruction in _body(dat, instance.address):
+        if instruction.opcode in (OP_PUSH_INT, OP_PUSH_VAR, 67, 245):
+            stack.append(instruction)
+        elif instruction.opcode in ASSIGN_OPCODES and len(stack) >= 2:
+            field = dat.symbols[stack[-1].operand].name.rsplit(".", 1)[-1]
+            fields[field] = (stack[-2].opcode, stack[-2].operand)
+            stack.clear()
+        else:
+            stack.clear()
+    return fields
+
+
+@dataclass(frozen=True)
+class Entry:
+    kind: str  # info or choice
+    name: str
+    function: int
+    text: bytes | None
+    station: str
+
+
+def production_entries(dat: DatFile) -> list[Entry]:
+    hero = dat["PC_HERO"].index
+    production = dat["PLAYER_MOBSI_PRODUCTION"].index
+    entries: list[Entry] = []
+    for symbol in dat.symbols:
+        if (
+            symbol.type != INSTANCE
+            or symbol.address is None
+            or dat.class_of(symbol.index) != "C_INFO"
+        ):
+            continue
+        fields = _fields(dat, symbol)
+        npc, condition, information = (
+            fields.get("NPC"),
+            fields.get("CONDITION"),
+            fields.get("INFORMATION"),
+        )
+        if not npc or npc[1] != hero or not condition or not information:
+            continue
+        if condition[0] != OP_PUSH_INT or information[0] != OP_PUSH_INT:
+            continue
+        reads = [
+            i.operand
+            for i in _body(dat, dat.symbols[condition[1]].address)
+            if i.opcode == OP_PUSH_VAR
+        ]
+        if production not in reads:
+            continue
+        station = next(
+            (
+                dat.symbols[i].name
+                for i in reads
+                if dat.symbols[i].name.startswith("MOBSI_")
+            ),
+            "",
+        )
+        description = fields.get("DESCRIPTION")
+        text = (
+            _text(dat.symbols[description[1]].content)
+            if description and description[0] == OP_PUSH_VAR
+            else None
+        )
+        entries.append(Entry("info", symbol.name, information[1], text, station))
+    seen = {entry.function for entry in entries}
+    queue = list(entries)
+    while queue:
+        parent = queue.pop()
+        body = _body(dat, dat.symbols[parent.function].address)
+        for k, instruction in enumerate(body):
+            if (
+                instruction.opcode != OP_CALL_EXTERNAL
+                or dat.symbols[instruction.operand].name != "INFO_ADDCHOICE"
+                or k < 2
+            ):
+                continue
+            target, label = body[k - 1], body[k - 2]
+            if (
+                target.opcode != OP_PUSH_INT
+                or not 0 <= target.operand < len(dat.symbols)
+                or dat.symbols[target.operand].type != FUNC
+                or target.operand in seen
+            ):
+                continue
+            seen.add(target.operand)
+            text = (
+                _text(dat.symbols[label.operand].content)
+                if label.opcode == OP_PUSH_VAR
+                else None
+            )
+            choice = Entry(
+                "choice",
+                dat.symbols[target.operand].name,
+                target.operand,
+                text,
+                parent.station,
+            )
+            entries.append(choice)
+            queue.append(choice)
+    return entries
+
+
+def end_texts(dat: DatFile) -> set[bytes]:
+    return {
+        text
+        for name in ("DIALOG_ENDE", "DIALOG_BACK")
+        if name in dat.by_name and (text := _text(dat[name].content)) is not None
+    }
+
+
+def evaluate(dat: DatFile) -> list[dict[str, object]]:
+    ends = end_texts(dat)
+    rows = []
+    for entry in production_entries(dat):
+        start = dat.symbols[entry.function].address
+        verdict = (
+            classify(dat, start, entry.text in ends)
+            if start is not None
+            else dict(
+                kind="unreadable", creates=False, removes=False, closes_station=False
+            )
+        )
+        rows.append(
+            dict(
+                entry=entry.kind,
+                name=entry.name,
+                station=entry.station,
+                blacklisted=blacklisted_station(entry.station),
+                start=start,
+                end_text=entry.text in ends,
+                **verdict,
+            )
+        )
+    return rows
+
+
+def summary(dat: DatFile, rows: list[dict[str, object]]) -> dict[str, object]:
+    stations: dict[str, Counter] = {}
+    for row in rows:
+        counter = stations.setdefault(str(row["station"]), Counter())
+        counter[str(row["kind"])] += 1
+        if row["kind"] == "crafting":
+            counter["closes_station" if row["closes_station"] else "stays"] += 1
+    totals = Counter(str(row["kind"]) for row in rows if not row["blacklisted"])
+    return dict(
+        sha256=dat.sha256,
+        size=dat.size,
+        entries=len(rows),
+        crafting_outside_blacklist=totals["crafting"],
+        totals_outside_blacklist=dict(sorted(totals.items())),
+        stations={
+            name: dict(blacklisted=blacklisted_station(name), **dict(sorted(c.items())))
+            for name, c in sorted(stations.items())
+        },
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("dat", type=Path, help="compiled GOTHIC.DAT (read-only)")
+    parser.add_argument("--entries", action="store_true", help="list every entry")
+    args = parser.parse_args(argv)
+    dat = DatFile.load(args.dat)
+    rows = evaluate(dat)
+    result = summary(dat, rows)
+    if args.entries:
+        result["rows"] = rows
+    print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
