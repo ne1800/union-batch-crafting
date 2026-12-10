@@ -418,6 +418,7 @@ if(UBC_SANITIZE AND NOT WIN32)
         ubc_generic_entry_tests
         ubc_generic_repeat_tests
         ubc_generic_adapter_tests
+        ubc_generic_runtime_tests
         ubc_selection_session_tests
         ubc_selection_stock_tests
         ubc_selection_snapshot_tests
