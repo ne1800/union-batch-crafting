@@ -19,6 +19,9 @@ inline Stock stock;
 inline bool station_ok = true;
 inline bool closes_station = false;
 inline bool linked = true, place_ready = true, interrupted = false;
+inline std::uint32_t focus = 0x4000;
+inline bool buttons_down = false;
+inline int choice_function = 30;
 inline unsigned reentries = 0;
 inline int health = 100;
 inline bool owns_station = true;
@@ -47,7 +50,8 @@ template <std::size_t = 131072> struct Parser {
   std::int32_t resolve(const ReadOnlyMemory&, std::string_view) const { return 10; }
   Verdict classify(const ReadOnlyMemory&, std::int32_t function, std::string_view) const {
     Verdict v;
-    v.kind = function == 25   ? generic_entry::Kind::other
+    v.kind = function == 40   ? generic_entry::Kind::ending
+             : function == 25 ? generic_entry::Kind::other
              : function == 20 ? (generic_host::navigation_other ? generic_entry::Kind::other
                                                                 : generic_entry::Kind::navigation)
                               : generic_entry::Kind::crafting;
@@ -91,7 +95,7 @@ public:
   void* object() { return this; }
   bool buttons_held(bool* known) {
     *known = true;
-    return false;
+    return generic_host::buttons_down;
   }
   bool owns_input() { return true; }
   bool context_valid() { return true; }
@@ -147,6 +151,7 @@ inline bool generic_reentry_place(std::uint32_t, std::uint32_t, std::uint32_t) {
 }
 inline void generic_reentry_start(std::uint32_t, std::uint32_t) { ++generic_host::reentries; }
 inline bool generic_reentry_interrupted() { return generic_host::interrupted; }
+inline bool generic_reentry_action_held() { return generic_host::buttons_down; }
 inline bool generic_active = true;
 inline std::uint64_t frame = 100;
 inline unsigned update_depth = 0, info_depth = 0, choice_depth = 0, station_depth = 0,
@@ -164,6 +169,7 @@ inline int integer(std::uint32_t at, int offset) {
 }
 inline bool field(std::uint32_t, int offset, std::uint32_t& out) {
   out = offset == a::game_world                                  ? 0x2000
+        : offset == 0x9ac                                        ? generic_host::focus
         : offset == s::npc_interact_mob && !generic_host::linked ? 0
                                                                  : 0x4000;
   return true;
@@ -197,7 +203,7 @@ inline SelectionChoices host_read_choices(const ReadOnlyMemory&, const Selection
   result.count = 1;
   result.owner.instance = 10;
   result.owner.first_choice = 0x7000;
-  result.functions[0] = 30;
+  result.functions[0] = generic_host::choice_function;
   return result;
 }
 }

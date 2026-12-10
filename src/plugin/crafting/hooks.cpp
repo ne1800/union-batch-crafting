@@ -4,11 +4,13 @@
 namespace ubc_native {
 bool generic_reentry_place(std::uint32_t hero, std::uint32_t mob, std::uint32_t world) noexcept {
   std::uint32_t node = 0, linked = 0, actor_world = 0, mob_world = 0;
+  int menus = -1;
   std::array<float, 16> actor{};
   if (!field(hero, 0xb8, actor_world) || actor_world != world || !field(mob, 0xb8, mob_world) ||
-      mob_world != world || !field(hero, s::npc_interact_mob, linked) || linked ||
-      !field(mob, 0x18c, node) || !field(hero, 0x3c, actor) || integer(mob, 0x1f8) != 1 ||
-      integer(mob, 0x200) != 0 || integer(mob, 0x1f4) != 0 || integer(mob, 0x1fc) != 0)
+      mob_world != world || !read(0x8d1e40, menus) || menus != 0 ||
+      !field(hero, s::npc_interact_mob, linked) || linked || !field(mob, 0x18c, node) ||
+      !field(hero, 0x3c, actor) || integer(mob, 0x1f8) != 1 || integer(mob, 0x200) != 0 ||
+      integer(mob, 0x1f4) != 0 || integer(mob, 0x1fc) != 0)
     return false;
   // Unlike the forge-specific path, allow more than one usable position.
   for (unsigned i = 0; node && i < 32; ++i) {
@@ -34,6 +36,14 @@ void generic_reentry_start(std::uint32_t mob, std::uint32_t hero) noexcept {
   // The return value does not acknowledge the later posted interaction.
   // Completion/rejection is observed from the actual dialog/exit, as in forge.
   reinterpret_cast<Enter>(0x721f00)(reinterpret_cast<void*>(mob), reinterpret_cast<void*>(hero), 1);
+}
+bool generic_reentry_action_held() noexcept {
+  std::uint32_t input = 0, table = 0, state = 0;
+  if (!read(m::input_pointer, input) || !input || !read(input, table) || !field(table, 4, state) ||
+      !w::readable(reinterpret_cast<void*>(state), 1, true))
+    return true;
+  using KeyState = float(__thiscall*)(void*, unsigned short);
+  return reinterpret_cast<KeyState>(state)(reinterpret_cast<void*>(input), 5) != 0;
 }
 bool generic_reentry_interrupted() noexcept {
   std::uint32_t input = 0, table = 0, state = 0, pressed = 0;
@@ -165,9 +175,12 @@ void __fastcall observe_info(void* info, void*) {
     if (allow) {
       if (own)
         ++info_depth;
-      original_info(info);
-      if (own)
-        --info_depth;
+      __try {
+        original_info(info);
+      } __finally {
+        if (own)
+          --info_depth;
+      }
     }
     return;
   }
@@ -320,9 +333,12 @@ void __fastcall observe_choice(void* manager, void* choice) {
     if (allow) {
       if (own)
         ++choice_depth;
-      original_choice(manager, choice);
-      if (own)
-        --choice_depth;
+      __try {
+        original_choice(manager, choice);
+      } __finally {
+        if (own)
+          --choice_depth;
+      }
     }
     return;
   }
@@ -468,9 +484,12 @@ void __fastcall observe_start(void* mob, void*, void* npc) {
     const bool own = own_thread();
     if (own)
       ++station_depth;
-    original_start(mob, npc);
-    if (own)
-      --station_depth;
+    __try {
+      original_start(mob, npc);
+    } __finally {
+      if (own)
+        --station_depth;
+    }
     return;
   }
   const auto error = GetLastError();
@@ -544,9 +563,13 @@ void __fastcall observe_end(void* mob, void*, void* npc, int flag) {
     const bool own = own_thread();
     if (own)
       ++station_depth;
-    original_end(mob, npc, flag);
+    __try {
+      original_end(mob, npc, flag);
+    } __finally {
+      if (own)
+        --station_depth;
+    }
     if (own) {
-      --station_depth;
       generic_station_end(reinterpret_cast<std::uint32_t>(mob),
                           reinterpret_cast<std::uint32_t>(npc));
     }

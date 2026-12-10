@@ -24,7 +24,7 @@ Stage stage = Stage::idle;
 // Keep the large index and stock buffers out of the default profile paths.
 struct Workspace {
   ga::Parser<> parser;
-  Stock before{}, after{}, navigation_stock{};
+  Stock before{}, after{}, navigation_stock{}, owner_stock{}, step_stock{};
   gr::RepeatGuard<capacity> guard;
   ubc::PackedInventoryWorkspace inventory;
   ubc::station_recipe_snapshot_detail::HandWorkspace hands;
@@ -50,8 +50,12 @@ Context bound{}, navigation_context{};
 std::uint64_t collection = 0, dispatched_frame = 0;
 std::uint64_t navigation_generation = 0;
 ULONGLONG deadline = 0;
+ULONGLONG entry_posted_at = 0;
 int health = -1;
 bool navigation_valid = false;
+bool trail_invalid = false, click_pending = false;
+std::array<bool, route_capacity> trail_unchanged{}, route_unchanged{};
+char bound_scheme[128]{}, bound_state[128]{};
 bool end_seen = false;
 std::uint64_t end_frame = 0;
 ubc::dndr::forge::ReturnFocus return_focus;
@@ -169,10 +173,12 @@ void stop(const char* reason) noexcept {
     navigation_context = c;
     navigation_generation = rows.generation;
     workspace->navigation_stock = workspace->after;
+    workspace->owner_stock = workspace->after;
     trail[0] = owner_entry;
     trail_count = 1;
   }
   workspace->guard.abort();
+  click_pending = false;
   stage = Stage::idle;
   restore_dialog();
 }
@@ -233,12 +239,25 @@ void dispatch(const Context& c, int index, Stage next) noexcept {
   if (!closing())
     deadline = GetTickCount64() + cycle_timeout();
   callback_seen = false;
+  click_pending = true;
+  if (closing() && next == Stage::owner)
+    workspace->step_stock = capture_stock(c);
   stage = next;
   synthetic = true;
+#ifdef _WIN32
+  __try {
+    reinterpret_cast<a::Select>(a::choice_select)(reinterpret_cast<void*>(c.dialog.view), index);
+    reinterpret_cast<a::HandleEvent>(a::choice_handle_event)(
+        reinterpret_cast<void*>(c.dialog.view + a::view_callback), m::key_return);
+  } __finally {
+    synthetic = false;
+  }
+#else
   reinterpret_cast<a::Select>(a::choice_select)(reinterpret_cast<void*>(c.dialog.view), index);
   reinterpret_cast<a::HandleEvent>(a::choice_handle_event)(
       reinterpret_cast<void*>(c.dialog.view + a::view_callback), m::key_return);
   synthetic = false;
+#endif
 }
 void log_delta(const Stock& first, const Stock& last, unsigned completed) noexcept {
   const auto delta = gi::difference(first, last);
@@ -265,11 +284,20 @@ void generic_leave() noexcept {
   parser_attempted = false;
   parser_world = 0;
   navigation_valid = false;
+  trail_invalid = false;
 }
 bool generic_effect(std::int32_t function) noexcept {
   using namespace generic_runtime;
   if (stage == Stage::idle)
     return true;
+  if (!click_pending) {
+    // Foreign original calls outside our dispatch must retain their effects.
+    // Nested calls inside an authorized original are suppressed to prevent a
+    // second recipe execution within that click.
+    const bool allow = !synthetic && !info_depth && !choice_depth;
+    stop("callback_changed");
+    return allow;
+  }
   const auto expected = stage != Stage::owner ? entry.function
                         : closing()           ? (route_step ? route[route_step - 1].function : -1)
                                               : owner_entry.function;
@@ -278,6 +306,7 @@ bool generic_effect(std::int32_t function) noexcept {
     return false;
   }
   callback_seen = true;
+  click_pending = false;
   event("generic_original_click", function, stage == Stage::owner ? 0 : 1);
   return true;
 }
@@ -299,32 +328,58 @@ int generic_event(void* callback, int input) noexcept {
       stop("interrupted");
     return 1;
   }
-  if (input != m::key_return || !quiet(c) || !parser_bound ||
-      reinterpret_cast<std::uintptr_t>(callback) != c.dialog.view + a::view_callback)
+  if (reinterpret_cast<std::uintptr_t>(callback) != c.dialog.view + a::view_callback)
     return -1;
+  const auto invalidate = [&] {
+    navigation_valid = false;
+    trail_invalid = true;
+    trail_count = 0;
+    navigation_context = c;
+  };
+  if (input != m::key_return) {
+    // Moving the selection does not execute a row. Other input paths are not
+    // recorded, so they cannot form part of a proven replay route.
+    ubc::CraftingMenuAction action{};
+    if (!ubc::NativeCraftingUi::station_action(input, action) ||
+        (action != ubc::CraftingMenuAction::up && action != ubc::CraftingMenuAction::down))
+      invalidate();
+    return -1;
+  }
+  if (!quiet(c) || !parser_bound) {
+    invalidate();
+    return -1;
+  }
   const auto selected = row(c, c.dialog.selected);
   char fields[96]{};
   std::snprintf(fields, sizeof(fields), R"(,"kind":%u,"closes_station":%s)",
                 static_cast<unsigned>(selected.verdict.kind),
                 selected.verdict.closes_station ? "true" : "false");
   event("generic_classification", selected.function, selected.owner, fields);
-  if (!selected.valid)
+  if (!selected.valid) {
+    invalidate();
     return -1;
+  }
+  const auto current = capture_stock(c);
+  if (navigation_valid && trail_count && same(c, navigation_context))
+    trail_unchanged[trail_count - 1] = unchanged(workspace->step_stock, current);
   if (selected.mode == 1 &&
       (selected.verdict.kind == ge::Kind::navigation || selected.verdict.kind == ge::Kind::other)) {
+    if (trail_invalid)
+      return -1;
     // A further step in the same, since regenerated list extends the route;
     // its full balance still starts before the first recorded step.
     const bool extend = navigation_valid && trail_count && same(c, navigation_context) &&
                         rows.generation > navigation_generation;
     if (extend && trail_count == route_capacity) {
-      navigation_valid = false;
-      trail_count = 0;
+      invalidate();
       return -1;
     }
     if (!extend) {
       trail_count = 0;
-      workspace->navigation_stock = capture_stock(c);
+      workspace->navigation_stock = current;
     }
+    workspace->owner_stock = workspace->step_stock = current;
+    trail_unchanged[trail_count] = false;
     trail[trail_count++] = selected;
     navigation_entry = selected;
     navigation_context = c;
@@ -332,18 +387,22 @@ int generic_event(void* callback, int input) noexcept {
     navigation_valid = workspace->navigation_stock.valid;
     return -1;
   }
-  if (selected.verdict.kind != ge::Kind::crafting)
+  if (selected.verdict.kind != ge::Kind::crafting) {
+    invalidate();
     return -1;
+  }
   workspace->guard.reset();
   entry = selected;
   owner_entry = {};
-  workspace->before = capture_stock(c);
+  workspace->before = current;
   const bool info_category = closing() && selected.mode == 1 && navigation_valid &&
                              same(c, navigation_context) && rows.generation > navigation_generation;
-  const bool complete = selected.mode == 1 ||
-                        (navigation_valid && same(c, navigation_context) &&
-                         navigation_entry.owner == selected.owner &&
-                         (closing() || unchanged(workspace->navigation_stock, workspace->before)));
+  const bool complete = (!closing() || !trail_invalid) &&
+                        (selected.mode == 1 ||
+                         (navigation_valid && same(c, navigation_context) &&
+                          navigation_entry.owner == selected.owner &&
+                          (closing() || (navigation_entry.verdict.kind == ge::Kind::navigation &&
+                                         unchanged(workspace->owner_stock, workspace->before)))));
   if (complete && (selected.mode == 2 || info_category) && closing())
     workspace->before = workspace->navigation_stock;
   navigation_valid = false;
@@ -354,10 +413,15 @@ int generic_event(void* callback, int input) noexcept {
   if (selected.mode == 2 || info_category)
     owner_entry = navigation_entry;
   route_count = closing() && (selected.mode == 2 || info_category) ? trail_count : 0;
-  for (std::size_t i = 0; i < route_count; ++i)
+  for (std::size_t i = 0; i < route_count; ++i) {
     route[i] = trail[i];
+    route_unchanged[i] = trail_unchanged[i];
+  }
   route_step = 0;
   bound = c;
+  if (!ga::text(memory, c.station + 0x1b8, bound_scheme) ||
+      !ga::text(memory, c.station + 0x1e0, bound_state))
+    return -1;
   health = integer(c.hero, 0x1b8);
   if (health <= 0)
     return -1;
@@ -366,6 +430,7 @@ int generic_event(void* callback, int input) noexcept {
   deadline = GetTickCount64() + cycle_timeout();
   end_seen = false;
   callback_seen = false;
+  click_pending = true;
   stage = Stage::first;
   return -1; // The first click is always the user's original click.
 }
@@ -387,6 +452,10 @@ void generic_frame() noexcept {
   using namespace generic_runtime;
   if (!generic_active)
     return;
+  if (stage != Stage::idle && stage != Stage::choosing && GetTickCount64() > deadline) {
+    stop("timeout");
+    return;
+  }
   if (!depths_clear())
     return;
   const auto c = live();
@@ -400,11 +469,19 @@ void generic_frame() noexcept {
     }
   }
   if (stage == Stage::idle) {
+    // Overflow is latched for the entire station visit, even if a submenu
+    // replaces the dialog view. Navigation identity is stricter than that.
+    if (trail_invalid &&
+        (c.game != navigation_context.game || c.world != navigation_context.world ||
+         c.hero != navigation_context.hero || c.station != navigation_context.station))
+      trail_invalid = false;
     if (navigation_valid &&
         (c.game != navigation_context.game || c.world != navigation_context.world ||
          c.hero != navigation_context.hero || c.station != navigation_context.station ||
-         c.dialog.view != navigation_context.dialog.view))
+         c.dialog.view != navigation_context.dialog.view)) {
       navigation_valid = false;
+      trail_count = 0;
+    }
     if (c.valid && (!parser_attempted || parser_world != c.world)) {
 
       parser_attempted = true;
@@ -498,10 +575,18 @@ void generic_frame() noexcept {
         return;
       }
       std::uint32_t focus = 0;
-      if (!field(c.hero, 0x9ac, focus) || !generic_reentry_place(c.hero, bound.station, c.world)) {
+      char scheme[128]{}, state[128]{};
+      bool known = false;
+      const bool held = ui.buttons_held(&known) || generic_reentry_action_held();
+      if (!field(c.hero, 0x9ac, focus) || !generic_reentry_place(c.hero, bound.station, c.world) ||
+          !ga::text(memory, bound.station + 0x1b8, scheme) ||
+          !ga::text(memory, bound.station + 0x1e0, state) || std::strcmp(scheme, bound_scheme) ||
+          std::strcmp(state, bound_state) || !known) {
         stop("reentry_rejected");
         return;
       }
+      if (held)
+        return;
       namespace f = ubc::dndr::forge;
       const auto result =
           return_focus.observe(GetTickCount64(), !focus                   ? f::Focus::missing
@@ -523,12 +608,15 @@ void generic_frame() noexcept {
       dispatched_frame = frame;
       collection = rows.generation;
       deadline = GetTickCount64() + cycle_timeout();
+      entry_posted_at = GetTickCount64();
       event("generic_reentry", static_cast<int>(workspace->guard.completed() + 1));
       generic_reentry_start(bound.station, c.hero);
       return; // A posted StartInteraction request is never retried.
     }
     if (stage == Stage::entering || stage == Stage::owner) {
-      if (end_seen && outside(c)) {
+      // StartInteraction is posted asynchronously. A quiet world boundary
+      // after a bounded grace period is a normal refusal, even without End.
+      if (outside(c) && (end_seen || GetTickCount64() - entry_posted_at >= 2000)) {
         stop("reentry_rejected");
         return;
       }
@@ -539,6 +627,11 @@ void generic_frame() noexcept {
         return;
       }
       if (stage == Stage::owner && !callback_seen) {
+        stop("navigation_changed");
+        return;
+      }
+      if (stage == Stage::owner && route_step && route_unchanged[route_step - 1] &&
+          !unchanged(workspace->step_stock, capture_stock(c))) {
         stop("navigation_changed");
         return;
       }
@@ -555,7 +648,7 @@ void generic_frame() noexcept {
         }
       }
       if (index < 0) {
-        stop("missing_material");
+        stop(route_step < route_count ? "route_missing" : "missing_material");
         return;
       }
       if (!owner && ui.show_repeat_progress(workspace->guard.completed(),
