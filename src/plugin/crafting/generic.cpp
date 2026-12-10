@@ -7,6 +7,7 @@
 #include "ubc/engine/generic_repeat.hpp"
 #include "ubc/stations/forge/dndr_forge.hpp"
 #include "ubc/ui/station_quantity.hpp"
+#include <array>
 #include <memory>
 #include <new>
 
@@ -39,6 +40,12 @@ struct Entry {
   ge::Verdict verdict{};
 };
 Entry entry{}, owner_entry{}, navigation_entry{};
+// Closing entries replay every manual navigation click since the station list
+// opened (Marcello anvil: category -> owner -> choice). Deeper menus stay
+// unrecorded, so the replay stops safely instead of guessing.
+constexpr std::size_t route_capacity = 4;
+std::array<Entry, route_capacity> trail{}, route{};
+std::size_t trail_count = 0, route_count = 0, route_step = 0;
 Context bound{}, navigation_context{};
 std::uint64_t collection = 0, dispatched_frame = 0;
 std::uint64_t navigation_generation = 0;
@@ -160,7 +167,10 @@ void stop(const char* reason) noexcept {
   if (navigation_valid) {
     navigation_entry = owner_entry;
     navigation_context = c;
+    navigation_generation = rows.generation;
     workspace->navigation_stock = workspace->after;
+    trail[0] = owner_entry;
+    trail_count = 1;
   }
   workspace->guard.abort();
   stage = Stage::idle;
@@ -260,7 +270,9 @@ bool generic_effect(std::int32_t function) noexcept {
   using namespace generic_runtime;
   if (stage == Stage::idle)
     return true;
-  const auto expected = stage == Stage::owner ? owner_entry.function : entry.function;
+  const auto expected = stage != Stage::owner ? entry.function
+                        : closing()           ? (route_step ? route[route_step - 1].function : -1)
+                                              : owner_entry.function;
   if (function != expected || callback_seen) {
     stop("callback_changed");
     return false;
@@ -300,8 +312,21 @@ int generic_event(void* callback, int input) noexcept {
     return -1;
   if (selected.mode == 1 &&
       (selected.verdict.kind == ge::Kind::navigation || selected.verdict.kind == ge::Kind::other)) {
+    // A further step in the same, since regenerated list extends the route;
+    // its full balance still starts before the first recorded step.
+    const bool extend = navigation_valid && trail_count && same(c, navigation_context) &&
+                        rows.generation > navigation_generation;
+    if (extend && trail_count == route_capacity) {
+      navigation_valid = false;
+      trail_count = 0;
+      return -1;
+    }
+    if (!extend) {
+      trail_count = 0;
+      workspace->navigation_stock = capture_stock(c);
+    }
+    trail[trail_count++] = selected;
     navigation_entry = selected;
-    workspace->navigation_stock = capture_stock(c);
     navigation_context = c;
     navigation_generation = rows.generation;
     navigation_valid = workspace->navigation_stock.valid;
@@ -328,6 +353,10 @@ int generic_event(void* callback, int input) noexcept {
   }
   if (selected.mode == 2 || info_category)
     owner_entry = navigation_entry;
+  route_count = closing() && (selected.mode == 2 || info_category) ? trail_count : 0;
+  for (std::size_t i = 0; i < route_count; ++i)
+    route[i] = trail[i];
+  route_step = 0;
   bound = c;
   health = integer(c.hero, 0x1b8);
   if (health <= 0)
@@ -489,6 +518,7 @@ void generic_frame() noexcept {
         return;
       }
       end_seen = callback_seen = false;
+      route_step = 0;
       stage = Stage::entering;
       dispatched_frame = frame;
       collection = rows.generation;
@@ -508,12 +538,12 @@ void generic_frame() noexcept {
         stop("input_context");
         return;
       }
-      if (stage == Stage::owner && (!callback_seen || c.dialog.mode != entry.mode)) {
+      const bool owner = route_step < route_count;
+      if ((stage == Stage::owner && !callback_seen) || (!owner && c.dialog.mode != entry.mode)) {
         stop("navigation_changed");
         return;
       }
-      const bool owner = stage == Stage::entering && owner_entry.valid;
-      const auto index = locate(c, owner ? owner_entry : entry);
+      const auto index = locate(c, owner ? route[route_step] : entry);
       if (index < 0) {
         stop("missing_material");
         return;
@@ -523,6 +553,8 @@ void generic_frame() noexcept {
         stop("progress_failed");
         return;
       }
+      if (owner)
+        ++route_step; // generic_effect checks route[route_step - 1] during dispatch.
       dispatch(c, index, owner ? Stage::owner : Stage::repeating);
       return;
     }

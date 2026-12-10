@@ -405,6 +405,88 @@ void info_category_reentry() {
   check(rt::workspace->guard.completed() == 2,
         "category and recipe share a single admitted full cycle");
 }
+void top_list(int count) {
+  generic_host::linked = true;
+  host_dialog.done = false;
+  host_dialog.waiting = host_dialog.open = true;
+  host_dialog.mode = 1;
+  host_dialog.count = count;
+  tick();
+}
+// Marcello anvil: flag category -> owner info -> crafting choice.
+void deep_route_first(unsigned total) {
+  setup();
+  generic_host::closes_station = true;
+  host_dialog.count = 3;
+  host_dialog.selected = 2;
+  generic_event(reinterpret_cast<void*>(0x6004), 28);
+  tick();
+  host_dialog.selected = 1;
+  generic_event(reinterpret_cast<void*>(0x6004), 28);
+  check(rt::trail_count == 2, "category and owner form one recorded route");
+  host_dialog.mode = 2;
+  host_dialog.count = 1;
+  host_dialog.selected = 0;
+  check(generic_event(reinterpret_cast<void*>(0x6004), 28) == -1 && rt::stage == rt::Stage::first,
+        "choice after a two-step route starts a closing order");
+  generic_effect(30);
+  station_exit(9, 1);
+  choose(total);
+  tick();
+}
+void deep_route_reentry() {
+  deep_route_first(3);
+  for (int cycle = 2; cycle <= 3; ++cycle) {
+    top_list(3);
+    check(rt::stage == rt::Stage::owner && rt::route_step == 1,
+          "reentry first replays the recorded category");
+    check(generic_effect(25), "recorded category callback accepted");
+    top_list(3);
+    check(rt::stage == rt::Stage::owner && rt::route_step == 2,
+          "reentry then replays the recorded owner");
+    check(generic_effect(20), "recorded owner callback accepted");
+    station_enter(true);
+    check(rt::stage == rt::Stage::repeating, "route ends at the recorded choice");
+    check(generic_effect(30), "one recipe callback per admitted cycle");
+    station_exit(10 - cycle, cycle);
+    if (cycle < 3)
+      tick();
+  }
+  check(rt::stage == rt::Stage::idle && reason("maximum"), "deep route completes three cycles");
+  check(generic_host::reentries == 2, "deep route admits one entry per repetition");
+}
+void deep_route_order() {
+  deep_route_first(2);
+  top_list(3);
+  check(rt::stage == rt::Stage::owner && !generic_effect(20) && rt::stage == rt::Stage::idle &&
+            reason("callback_changed"),
+        "a callback out of route order stops the order");
+  deep_route_first(2);
+  top_list(3);
+  check(rt::stage == rt::Stage::owner && generic_effect(25), "category replayed");
+  const auto clicks = generic_host::dispatches;
+  top_list(1);
+  check(rt::stage == rt::Stage::idle && reason("missing_material") &&
+            generic_host::dispatches == clicks,
+        "a route step missing after the category stops without clicking");
+}
+void route_limit() {
+  setup();
+  generic_host::closes_station = true;
+  host_dialog.count = 3;
+  for (int i = 0; i < 5; ++i) {
+    host_dialog.selected = i % 2 ? 1 : 2;
+    generic_event(reinterpret_cast<void*>(0x6004), 28);
+    tick();
+  }
+  check(!rt::navigation_valid && !rt::trail_count, "routes deeper than four steps are not kept");
+  host_dialog.mode = 2;
+  host_dialog.count = 1;
+  host_dialog.selected = 0;
+  generic_event(reinterpret_cast<void*>(0x6004), 28);
+  check(rt::stage == rt::Stage::idle && reason("incomplete_baseline"),
+        "a choice behind an unrecorded route never starts an order");
+}
 void submenu_followup() {
   setup();
   host_dialog.selected = 1;
@@ -445,6 +527,13 @@ int main(int argc, char** argv) {
     ownership_and_depth();
     rejected_reentry();
     info_category_reentry();
+    deep_route_reentry();
+    deep_route_order();
+    route_limit();
+  } else if (test == "route") {
+    deep_route_reentry();
+    deep_route_order();
+    route_limit();
   } else if (test == "submenu")
     submenu_followup();
   else {
@@ -456,6 +545,9 @@ int main(int argc, char** argv) {
     ownership_and_depth();
     rejected_reentry();
     info_category_reentry();
+    deep_route_reentry();
+    deep_route_order();
+    route_limit();
     submenu_followup();
     interruptions();
     owner_refusal();

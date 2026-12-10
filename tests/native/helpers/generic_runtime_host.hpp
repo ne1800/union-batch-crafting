@@ -47,15 +47,20 @@ template <std::size_t = 131072> struct Parser {
   std::int32_t resolve(const ReadOnlyMemory&, std::string_view) const { return 10; }
   Verdict classify(const ReadOnlyMemory&, std::int32_t function, std::string_view) const {
     Verdict v;
-    v.kind = function == 20 ? (generic_host::navigation_other ? generic_entry::Kind::other
-                                                              : generic_entry::Kind::navigation)
-                            : generic_entry::Kind::crafting;
-    v.closes_station = generic_host::closes_station && function != 20;
+    v.kind = function == 25   ? generic_entry::Kind::other
+             : function == 20 ? (generic_host::navigation_other ? generic_entry::Kind::other
+                                                                : generic_entry::Kind::navigation)
+                              : generic_entry::Kind::crafting;
+    v.closes_station = generic_host::closes_station && function != 20 && function != 25;
     return v;
   }
 };
 template <std::size_t N> bool text(const ReadOnlyMemory&, std::uint32_t address, char (&out)[N]) {
-  std::snprintf(out, N, "%s", address == 0x5030 ? "Make" : address == 0x5130 ? "Owner" : "WOODSAW");
+  std::snprintf(out, N, "%s",
+                address == 0x5030   ? "Make"
+                : address == 0x5130 ? "Owner"
+                : address == 0x5230 ? "Category"
+                                    : "WOODSAW");
   return true;
 }
 inline bool quiet(const ReadOnlyMemory&, std::uint32_t) { return generic_host::quiet; }
@@ -169,7 +174,8 @@ struct HostRows {
     int instance, function;
     std::uint32_t address;
   };
-  Info rows[2]{{10, 30, 0x5000}, {10, 20, 0x5100}};
+  // Row 2 (a flag-only category) is visible only when a test sets count = 3.
+  Info rows[3]{{10, 30, 0x5000}, {10, 20, 0x5100}, {10, 25, 0x5200}};
   std::uint64_t generation = 10;
   bool complete(const ubc::SelectionDialog&) { return true; }
 };
