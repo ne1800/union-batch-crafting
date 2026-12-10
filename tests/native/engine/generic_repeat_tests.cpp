@@ -109,11 +109,11 @@ struct Image {
   template <std::size_t N = 16> gi::Snapshot<N> capture(bool boundary = true) {
     const auto resolve = [](std::string_view name) noexcept -> std::int32_t {
       if (name == "ORE")
-        return 10;
+        return ubc::script_addresses::reference(std::int32_t{10});
       if (name == "BLADE")
-        return 20;
+        return ubc::script_addresses::reference(std::int32_t{20});
       if (name == "TOOL")
-        return 30;
+        return ubc::script_addresses::reference(std::int32_t{30});
       return -1;
     };
     return gi::capture<N>({this, read}, hero, boundary, resolve, stock_workspace, hand_workspace);
@@ -169,6 +169,130 @@ void full_inventory() {
   check(image.capture().valid, "verified absent hand slots mean empty hands");
 }
 
+void empty_hand_levels() {
+  Image image;
+  image.listed(0, 10, 10);
+  const auto before = image.capture();
+  image.listed(0, 10, 8);
+  image.listed(1, 20, 1);
+  image.put(0x6018, 1);
+  image.put(0x6118, 2);
+  const auto first = image.capture();
+  const auto delta = gi::difference(before, first);
+  check(delta.productive() && !delta.hands_changed,
+        "stale tmpLevel changes in either empty hand do not change hand identity");
+  Guard guard;
+  guard.observe_first(before, first, 10, true);
+  check(guard.stop() == gr::Stop::none && guard.maximum() == 5 && guard.admit(first),
+        "empty hand lifetime changes do not stop a productive order");
+  image.listed(0, 10, 6);
+  image.listed(1, 20, 2);
+  image.put(hero + 0x9b8, 0);
+  const auto second = image.capture();
+  guard.complete(second);
+  check(second.hands.left_tmp_level == -1 && second.hands.right_tmp_level == -1 &&
+            guard.stop() == gr::Stop::none && guard.completed() == 2,
+        "absent empty slots compare like present empty slots with stale tmpLevel");
+  check(!gi::difference(second, first).hands_changed, "empty slot comparison is symmetric");
+
+  auto held = snapshot({{10, 10}});
+  held.hands.hands.left = {1, 30, 1, 0x9000};
+  held.hands.left_tmp_level = 1;
+  auto changed = held;
+  changed.hands.left_tmp_level = 2;
+  check(gi::difference(held, changed).hands_changed, "occupied left hand still compares tmpLevel");
+  held.hands.hands.right = held.hands.hands.left;
+  held.hands.right_tmp_level = 1;
+  held.hands.hands.left = empty_hands().hands.left;
+  changed = held;
+  changed.hands.right_tmp_level = 2;
+  check(gi::difference(held, changed).hands_changed, "occupied right hand still compares tmpLevel");
+}
+
+void capture_rejections() {
+  Image image;
+  image.packed("ORE:1");
+  image.put(header + 4, 0);
+  auto s = image.capture();
+  check(!s.valid && s.issue == gi::Issue::inventory &&
+            s.inventory_issue == ubc::PackedInventoryIssue::pack_disabled_nonempty,
+        "disabled packing with nonempty pack fails closed");
+  image.packed("");
+  image.listed(0, 10, 4);
+  image.hand(item(0), 10, 4, 0);
+  image.mutate = item(0) + 0x32c;
+  s = image.capture();
+  check(!s.valid && s.issue == gi::Issue::hands,
+        "listed hand alias with a different observed quantity fails closed");
+  image.mutate = 0;
+  image.put(0x6030, 0);
+  s = image.capture();
+  check(!s.valid && s.issue == gi::Issue::hands,
+        "interact_item pointing to no hand object fails closed");
+  Guard guard;
+  guard.observe_first(snapshot({{10, 10}}), s, 10, true);
+  check(guard.stop() == gr::Stop::unreadable && !guard.admit(s),
+        "ambiguous capture cannot authorize an original repeat");
+}
+
+void profiled_inventory() {
+  namespace sa = ubc::script_addresses;
+  const std::array<sa::Symbol, 2> symbols{{{110, 10, 0}, {120, 20, 0}}};
+  const sa::Map profile{
+      0, 0, 100, 0, 0, 100, 0, symbols.data(), symbols.data(), symbols.size(), nullptr, nullptr, 0};
+  const auto* previous = sa::active;
+  const auto invalidated = sa::invalidated.load();
+  sa::active = &profile;
+  sa::invalidated.store(false);
+  Image image;
+  image.listed(0, 10, 4);
+  image.listed(1, 30, 2);
+  image.packed("ORE:6,TOOL:3,BLADE:1");
+  image.hand(item(0), 10, 4, 0);
+  auto before = image.capture();
+  const auto tool = static_cast<std::int32_t>(sa::unprofiled + 30);
+  check(before.valid && before.count == 3 && before.amount(110) == 10 && before.amount(120) == 1 &&
+            before.amount(tool) == 5 && !before.amount(10),
+        "profiled packed, listed and aliased hand items use the same reference keys");
+  image.hand(0x9000, 30, 1, 0);
+  before = image.capture();
+  check(before.valid && before.amount(tool) == 6,
+        "unprofiled packed, listed and permanent hand items share one escaped key");
+  image.listed(0, 10, 8);
+  image.listed(1, 30, 5);
+  image.listed(2, 20, 1);
+  image.packed("");
+  const auto after = image.capture();
+  const auto delta = gi::difference(before, after);
+  check(delta.valid && !delta.hands_changed && delta.count == 1 && delta.items[0].symbol == 110 &&
+            delta.items[0].amount == -2,
+        "unpacking profiled and unprofiled items cannot invent a product");
+  Guard guard;
+  guard.observe_first(before, after, 10, true);
+  check(guard.stop() == gr::Stop::pure_loss && !guard.admit(after),
+        "pure loss stays terminal across profiled pack/list representation changes");
+
+  image.packed("ORE:1");
+  auto bad = gi::capture<16>(
+      {&image, Image::read}, hero, true, [](std::string_view) { return 10; }, stock_workspace,
+      hand_workspace);
+  check(!bad.valid && bad.issue == gi::Issue::unresolved_item,
+        "raw live index is rejected when it is not a canonical reference key");
+  guard.observe_first(before, bad, 10, true);
+  check(guard.stop() == gr::Stop::unreadable && !guard.admit(bad),
+        "uncertain resolver key cannot authorize a repeat");
+  bad = gi::capture<16>(
+      {&image, Image::read}, hero, true,
+      [](std::string_view) { return static_cast<std::int32_t>(sa::unprofiled + 10); },
+      stock_workspace, hand_workspace);
+  check(!bad.valid && bad.issue == gi::Issue::unresolved_item,
+        "escaped alias of an already profiled symbol is rejected");
+  sa::invalidated.store(true);
+  check(!image.capture().valid, "invalidated parser profile fails closed");
+  sa::active = previous;
+  sa::invalidated.store(invalidated);
+}
+
 void packed_repeat_pipeline() {
   Image image;
   image.listed(0, 10, 4);
@@ -219,6 +343,17 @@ void deltas_and_bounds() {
         "maximum uses post-first stock and consumed cost");
   guard.observe_first(a, b, 2, true);
   check(guard.maximum() == 2, "selected quantity caps observed maximum");
+  guard.observe_first(a, b, 1, true);
+  check(guard.maximum() == 1 && guard.completed() == 1 && guard.stop() == gr::Stop::maximum &&
+            !guard.admit(b),
+        "requested one ends after the first manual click");
+  guard.observe_first(snapshot({}), snapshot({{20, 1}}), UINT32_MAX, true);
+  check(guard.maximum() == static_cast<std::uint32_t>(INT32_MAX),
+        "maximum requested quantity is safely capped by product overflow");
+  guard.observe_first(snapshot({{10, INT32_MAX}}), snapshot({{10, INT32_MAX - 1}, {20, 1}}),
+                      UINT32_MAX, true);
+  check(guard.maximum() == static_cast<std::uint32_t>(INT32_MAX),
+        "maximum requested quantity is safely capped by material and product limits");
   guard.observe_first(snapshot({{10, 10}, {11, 5}}), snapshot({{10, 8}, {11, 2}, {20, 1}}), 20,
                       true);
   check(guard.maximum() == 1, "scarcest of multiple consumed goods caps repetitions");
@@ -366,6 +501,20 @@ void first_pass_and_abort() {
         "double admission cannot issue two original clicks");
   guard.complete(snapshot({{10, 6}, {20, 2}}));
   check(guard.stop() == gr::Stop::protocol, "completion cannot undo a protocol stop");
+  guard.observe_first(before, after, 10, true);
+  check(guard.admit(after), "original click is running before a new observation");
+  const auto maximum = guard.maximum();
+  guard.observe_first(before, after, 1, true);
+  check(guard.stop() == gr::Stop::protocol && guard.in_flight() && guard.completed() == 1 &&
+            guard.maximum() == maximum && !guard.admit(after),
+        "new observation during a running click stops without replacing its order");
+  guard.observe_first(before, after, UINT32_MAX, true);
+  check(guard.stop() == gr::Stop::protocol && guard.in_flight(),
+        "repeated observations cannot clear the running click protocol stop");
+  guard.complete(snapshot({{10, 6}, {20, 2}}));
+  check(guard.stop() == gr::Stop::protocol && !guard.in_flight() && guard.completed() == 2 &&
+            !guard.admit(after),
+        "running click completes once while the protocol stop remains terminal");
 }
 
 void session_cache() {
@@ -386,11 +535,24 @@ void session_cache() {
   check(!cache.find({3, 50}), "changed behavior can invalidate cached estimate");
   cache.clear();
   check(!cache.find({2, 50}), "world/parser/session change clears cache");
+  cache.remember({1, 50}, delta);
+  cache.remember({2, 50}, delta);
+  cache.forget({2, 50});
+  cache.remember({3, 50}, delta);
+  check(cache.find({1, 50}) && cache.find({3, 50}) && !cache.find({2, 50}),
+        "forgotten slot is reused before evicting any live estimate");
+  const auto updated = gi::difference(before, snapshot({{10, 7}, {20, 1}}));
+  cache.remember({1, 50}, updated);
+  check(cache.find({1, 50}) && gi::same(*cache.find({1, 50}), updated) && cache.find({3, 50}),
+        "updating an existing key preserves the other live estimate");
 }
 } // namespace
 
 int main() {
   full_inventory();
+  empty_hand_levels();
+  capture_rejections();
+  profiled_inventory();
   packed_repeat_pipeline();
   deltas_and_bounds();
   repetition();
