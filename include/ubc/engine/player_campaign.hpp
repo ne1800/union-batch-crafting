@@ -12,6 +12,22 @@ enum class Mode { idle, notice, crafting, tolerant, generic };
 
 enum class Campaign { unknown, marcello, dndr, edition_de, unavailable };
 
+inline const char* mode_name(Mode mode) noexcept {
+  switch (mode) {
+  case Mode::idle:
+    return "idle";
+  case Mode::notice:
+    return "notice";
+  case Mode::crafting:
+    return "crafting";
+  case Mode::tolerant:
+    return "tolerant";
+  case Mode::generic:
+    return "generic";
+  }
+  return "idle";
+}
+
 template <class Char> constexpr Char folded(Char c) noexcept {
   if (c == '/')
     return static_cast<Char>('\\');

@@ -83,8 +83,10 @@ static void install(bool execute) noexcept {
   const auto campaign = ubc::player_campaign::mode(scripts, selected, tolerant_scripts,
                                                    generic_mode, force_generic_mode);
   generic_active = campaign == ubc::player_campaign::Mode::generic;
-  event("campaign_mode", static_cast<int>(campaign), 0,
-        generic_active ? R"(,"mode":"generic")" : R"(,"mode":"profile")");
+  char mode_fields[64]{};
+  std::snprintf(mode_fields, sizeof(mode_fields), R"(,"mode":"%s")",
+                ubc::player_campaign::mode_name(campaign));
+  event("campaign_mode", static_cast<int>(campaign), 0, mode_fields);
   if (campaign == ubc::player_campaign::Mode::idle) {
     event("plugin_idle", 0, 0,
           selected ? ",\"reason\":\"unsupported_scripts\""
