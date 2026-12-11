@@ -356,6 +356,24 @@ void reentry_stops() {
     check(generic_host::reentries == requests, "stop never admits another station entry");
   }
 }
+void closing_cancel_preserves_engine_exit() {
+  first_closing();
+  choose(3);
+  tick();
+  station_enter();
+  check(generic_effect(30), "closing repetition callback is already admitted");
+  // The original closing callback hides its own dialog before EndInteraction.
+  // Cancellation must not reopen that engine-owned view during its exit.
+  host_dialog.open = host_dialog.waiting = false;
+  host_dialog.hidden = true;
+  const auto restores = generic_host::restores;
+  generic_host::interrupted = true;
+  tick();
+  check(rt::stage == rt::Stage::idle && reason("interrupted"),
+        "closing cancellation stops further repetitions");
+  check(generic_host::restores == restores,
+        "closing cancellation preserves the original hidden dialog and exit");
+}
 void reentry_witness() {
   setup();
   generic_host::closes_station = true;
@@ -772,6 +790,7 @@ int main(int argc, char** argv) {
     reentry_cycles(false);
     reentry_cycles(true);
     reentry_stops();
+    closing_cancel_preserves_engine_exit();
     reentry_witness();
     ownership_and_depth();
     rejected_reentry();

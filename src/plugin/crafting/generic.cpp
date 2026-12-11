@@ -146,6 +146,10 @@ const char* stop_name(gr::Stop reason) noexcept {
 void restore_dialog() noexcept {
   if (ui.opened())
     ui.close();
+  // Closing callbacks own their dialog shutdown and station exit. Reopening
+  // that view during an in-flight cancellation can interrupt EndInteraction.
+  if (closing())
+    return;
   std::uint32_t game = 0, world = 0, hero = 0;
   const auto dialog = ubc::read_selection_dialog(live_memory, s::information_manager);
   if (bound.valid && read(a::game_pointer, game) && game == bound.game &&
