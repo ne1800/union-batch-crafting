@@ -57,6 +57,9 @@ bool trail_invalid = false, click_pending = false;
 std::array<bool, route_capacity> trail_unchanged{}, route_unchanged{};
 char bound_scheme[128]{}, bound_state[128]{};
 bool end_seen = false;
+bool cancel_pending = false, exit_requested = false;
+bool drain_escape = false;
+ULONGLONG ready_since = 0;
 std::uint64_t end_frame = 0;
 ubc::dndr::forge::ReturnFocus return_focus;
 
@@ -142,6 +145,39 @@ const char* stop_name(gr::Stop reason) noexcept {
 #undef UBC_STOP
   }
   return "unknown";
+}
+bool handles_escape() noexcept {
+  return stage != Stage::idle && stage != Stage::choosing && closing();
+}
+const char* phase_name() noexcept {
+  switch (stage) {
+  case Stage::first:
+    return "first";
+  case Stage::entering:
+    return "entering";
+  case Stage::owner:
+    return "owner";
+  case Stage::repeating:
+    return end_seen ? "after_end" : callback_seen ? "after_callback" : "before_callback";
+  default:
+    return "ready";
+  }
+}
+void cancel_after_piece() noexcept {
+  if (cancel_pending)
+    return;
+  cancel_pending = true;
+  char fields[64]{};
+  std::snprintf(fields, sizeof(fields), R"(,"phase":"%s")", phase_name());
+  event("generic_cancel_pending", entry.function, static_cast<int>(workspace->guard.completed()),
+        fields);
+}
+void ready() noexcept {
+  stage = Stage::ready;
+  ready_since = GetTickCount64();
+  return_focus.reset(ready_since);
+  deadline = ready_since + cycle_timeout();
+  event("generic_ready", static_cast<int>(workspace->guard.completed()));
 }
 void restore_dialog() noexcept {
   if (ui.opened())
@@ -271,11 +307,28 @@ void log_delta(const Stock& first, const Stock& last, unsigned completed) noexce
 }
 } // namespace
 
+// Called before the engine walks its callback list. No UI or engine calls here.
+bool generic_consume_escape() noexcept {
+  using namespace generic_runtime;
+  if (!generic_active || !own_thread() ||
+      (!handles_escape() && !(stage == Stage::idle && drain_escape)))
+    return false;
+  const auto c = live();
+  if (c.game != bound.game || c.world != bound.world || c.hero != bound.hero ||
+      (c.station && c.station != bound.station) || !generic_world_input())
+    return false;
+  if (handles_escape())
+    cancel_after_piece();
+  drain_escape = true;
+  return true;
+}
+
 void generic_station_end(std::uint32_t mob, std::uint32_t hero) noexcept {
   using namespace generic_runtime;
   if (stage != Stage::idle && closing() && mob == bound.station && hero == bound.hero) {
     end_seen = true;
     end_frame = frame;
+    event("generic_end", entry.function);
   }
 }
 
@@ -283,6 +336,7 @@ void generic_leave() noexcept {
   using namespace generic_runtime;
   if (stage != Stage::idle)
     stop("context_changed");
+  drain_escape = false;
   workspace.reset();
   parser_bound = false;
   parser_attempted = false;
@@ -318,6 +372,8 @@ int generic_event(void* callback, int input) noexcept {
   using namespace generic_runtime;
   if (!own_thread())
     return -1;
+  if (input == m::key_escape && handles_escape())
+    return generic_consume_escape() ? 1 : -1;
   if (synthetic)
     return -1;
   if (!workspace)
@@ -433,6 +489,7 @@ int generic_event(void* callback, int input) noexcept {
   dispatched_frame = frame;
   deadline = GetTickCount64() + cycle_timeout();
   end_seen = false;
+  drain_escape = cancel_pending = exit_requested = false;
   callback_seen = false;
   click_pending = true;
   stage = Stage::first;
@@ -456,12 +513,13 @@ void generic_frame() noexcept {
   using namespace generic_runtime;
   if (!generic_active)
     return;
-  if (stage != Stage::idle && stage != Stage::choosing && GetTickCount64() > deadline) {
-    stop("timeout");
+  if (drain_escape && !generic_escape_down())
+    drain_escape = false;
+  if (!depths_clear()) {
+    if (stage != Stage::idle && stage != Stage::choosing && GetTickCount64() > deadline)
+      stop("timeout");
     return;
   }
-  if (!depths_clear())
-    return;
   const auto c = live();
   if (!workspace) {
     if (!c.valid)
@@ -511,7 +569,33 @@ void generic_frame() noexcept {
     stop("interrupted");
     return;
   }
+  if (handles_escape()) {
+    if (generic_escape_down() && generic_world_input()) {
+      drain_escape = true;
+      cancel_after_piece();
+    }
+    if (cancel_pending && stage != Stage::ready) {
+      generic_cancel_hint();
+    }
+  }
   if (stage != Stage::choosing && GetTickCount64() > deadline) {
+    // A flag-one request starts the original exit animation. Never force
+    // StopInteraction or count the request as an actual flag-zero end.
+    if (handles_escape() && cancel_pending && !exit_requested && callback_seen && !end_seen &&
+        (stage == Stage::first || stage == Stage::repeating) && c.station == bound.station &&
+        station_owns(c.station, c.hero) && integer(s::information_manager, 0x2c) == 1 &&
+        ga::quiet(memory, c.hero)) {
+      exit_requested = true;
+      deadline = GetTickCount64() + cycle_timeout();
+      char scheme[128]{}, state[128]{};
+      if (ga::text(memory, c.station + 0x1b8, scheme) &&
+          ga::text(memory, c.station + 0x1e0, state) && !std::strcmp(scheme, bound_scheme) &&
+          !std::strcmp(state, bound_state) && generic_exit_once(c)) {
+        event("generic_exit_requested", entry.function);
+        return;
+      }
+      event("generic_exit_rejected", entry.function);
+    }
     stop("timeout");
     return;
   }
@@ -547,6 +631,11 @@ void generic_frame() noexcept {
           stop(stop_name(workspace->guard.stop()));
           return;
         }
+        if (cancel_pending) {
+          ready();
+          stop("interrupted");
+          return;
+        }
         quantity.open(workspace->guard.maximum());
         if (!ui.open()) {
           stop("ui_open_failed");
@@ -564,9 +653,7 @@ void generic_frame() noexcept {
         stop(stop_name(workspace->guard.stop()));
         return;
       }
-      stage = Stage::ready;
-      return_focus.reset(GetTickCount64());
-      deadline = GetTickCount64() + cycle_timeout();
+      ready();
     }
     if (stage == Stage::ready) {
       if (!outside(c)) {
@@ -574,6 +661,13 @@ void generic_frame() noexcept {
         return;
       }
       const auto current = capture_outside(c);
+      if (cancel_pending) {
+        if (!free_hands(current) || !unchanged(workspace->after, current))
+          stop("context_changed");
+        else
+          stop("interrupted");
+        return;
+      }
       if (!workspace->guard.check_next(current)) {
         stop(stop_name(workspace->guard.stop()));
         return;
@@ -600,7 +694,8 @@ void generic_frame() noexcept {
         stop("focus_lost");
         return;
       }
-      if (result == f::NeutralResult::waiting)
+      // Leave a short input window outside before committing the next entry.
+      if (result == f::NeutralResult::waiting || GetTickCount64() - ready_since < 200)
         return;
       if (!workspace->guard.admit(current)) {
         stop(stop_name(workspace->guard.stop()));
@@ -695,10 +790,12 @@ void generic_frame() noexcept {
       stop(stop_name(workspace->guard.stop()));
       return;
     }
-    stage = Stage::ready;
-    deadline = GetTickCount64() + cycle_timeout();
     if (closing())
-      return_focus.reset(GetTickCount64());
+      ready();
+    else {
+      stage = Stage::ready;
+      deadline = GetTickCount64() + cycle_timeout();
+    }
     return;
   }
   if (stage == Stage::first || stage == Stage::repeating || stage == Stage::owner) {

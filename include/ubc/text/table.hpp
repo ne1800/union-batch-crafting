@@ -193,6 +193,7 @@ enum class Label {
 #ifdef UBC_ENABLE_DNDR
   stove_stored_pan,
 #endif
+  stop_after_piece,
   count
 };
 

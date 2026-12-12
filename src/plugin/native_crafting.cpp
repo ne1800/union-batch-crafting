@@ -165,6 +165,39 @@ static void install(bool execute) noexcept {
 #endif
 }
 
+// Preserve the engine frame across the optional closing-order Esc filter.
+// The only changed value on consumption is the low word returned by GetKey.
+static void* key_continuation = nullptr;
+static int __cdecl consume_escape() noexcept {
+  const auto saved = GetLastError();
+  const bool consumed = generic_consume_escape();
+  SetLastError(saved);
+  return consumed;
+}
+__declspec(naked) static void generic_key_bridge() {
+  __asm {
+    pushfd
+    cmp ax, 1
+    jne forward_key
+    pushad
+    mov ebx, esp
+    sub esp, 528
+    and esp, -16
+    fxsave [esp]
+    call consume_escape
+    fxrstor [esp]
+    mov esp, ebx
+    test eax, eax
+    jz keep_escape
+    mov word ptr [esp+28], 0
+  keep_escape:
+    popad
+  forward_key:
+    popfd
+    jmp dword ptr [key_continuation]
+  }
+}
+
 static void install_crafting_hooks() noexcept {
   const std::array<std::uintptr_t, sites.size()> destinations{
       {reinterpret_cast<std::uintptr_t>(&UbcFrameBridge),
@@ -177,9 +210,11 @@ static void install_crafting_hooks() noexcept {
        reinterpret_cast<std::uintptr_t>(&observe_start),
        reinterpret_cast<std::uintptr_t>(&observe_end),
        reinterpret_cast<std::uintptr_t>(&UbcBatchCallBridge),
-       reinterpret_cast<std::uintptr_t>(&observe_choice_event)}};
+       reinterpret_cast<std::uintptr_t>(&observe_choice_event),
+       reinterpret_cast<std::uintptr_t>(&generic_key_bridge)}};
   std::array<bool, sites.size()> direct_sites{};
   direct_sites.fill(true);
+  direct_sites[11] = generic_active;
   if (generic_active)
     direct_sites[9] = false; // No CallFunc hook, AmountPatch or batch bridge.
   add_hook_shared = false;
@@ -234,6 +269,7 @@ static void install_crafting_hooks() noexcept {
   original_start = reinterpret_cast<Start>(hooks.original(7));
   original_end = reinterpret_cast<End>(hooks.original(8));
   UbcBatchCallOriginal = reinterpret_cast<void*>(hooks.original(9));
+  key_continuation = hooks.original(11);
   original_choice_event = reinterpret_cast<a::HandleEvent>(hooks.original(10));
   if (!generic_active) {
     bc::Config config;
