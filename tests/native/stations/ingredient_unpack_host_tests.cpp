@@ -991,6 +991,10 @@ namespace ubc_native {
 // This isolated unpack host never dispatches a real station interaction.
 bool generic_reentry_place(std::uint32_t, std::uint32_t, std::uint32_t) noexcept { return false; }
 void generic_reentry_start(std::uint32_t, std::uint32_t) noexcept {}
+bool generic_world_input() noexcept { return false; }
+bool generic_escape_down() noexcept { return false; }
+void generic_cancel_hint() noexcept {}
+bool generic_exit_once(const Context&) noexcept { return false; }
 bool generic_reentry_interrupted() noexcept { return true; }
 bool generic_reentry_action_held() noexcept { return true; }
 bool execution_enabled = true;
