@@ -17,6 +17,7 @@ struct Image {
   std::vector<std::uint8_t> bytes = std::vector<std::uint8_t>(0x20000);
   static constexpr std::uint32_t parser = 0x1000, table = 0x2000, code = 0x10000;
   std::uint32_t denied = 0;
+  std::uint32_t change_layout_at = 0;
   void put(std::uint32_t at, std::uint32_t value) { std::memcpy(bytes.data() + at, &value, 4); }
   void str(std::uint32_t at, const char* value) {
     std::memcpy(bytes.data() + at, value, std::strlen(value) + 1);
@@ -72,11 +73,56 @@ struct Image {
         (image.denied && at <= image.denied && image.denied < at + n))
       return false;
     std::memcpy(out, image.bytes.data() + at, n);
+    if (image.change_layout_at && at == image.change_layout_at)
+      image.put(parser + 0x20, 9);
     return true;
   }
   ubc::ReadOnlyMemory memory() { return {this, copy}; }
 };
+void collision_and_lifetime() {
+  Image image;
+  auto m = image.memory();
+  ga::Parser<10> parser;
+  // Two distinct uppercase FNV-1a names with the same 32-bit hash.
+  static_assert(ga::name_hash("IT_1VJGCPM") == ga::name_hash("it_ojn9wa"));
+  image.symbol(1, "IT_1VJGCPM", 7, 1, 0, 0, Image::address(0));
+  image.symbol(9, "it_ojn9wa", 7, 1, 0, 0, Image::address(0));
+  check(parser.bind(m, Image::parser) && parser.resolve(m, "it_1vjgcpm") == 1 &&
+            parser.resolve(m, "IT_OJN9WA") == 9,
+        "both colliding items resolve by full name at capacity");
+  image.denied = 0x5480;
+  check(parser.find(m, "IT_1VJGCPM") == -1, "unreadable collision cannot prove uniqueness");
+  check(!parser.bind(m, Image::parser), "incomplete rebind fails");
+  image.denied = 0;
+  check(!parser.stable(m) && parser.find(m, "C_ITEM") == -1, "no partial or stale index");
+  image.symbol(6, "it_1vjgcpm", 5, 1, 0);
+  check(parser.bind(m, Image::parser) && parser.resolve(m, "IT_1VJGCPM") == -1 &&
+            parser.resolve(m, "IT_OJN9WA") == 9,
+        "non-item duplicate blocks only its own name inside a collision");
+  image.str(0x5300, "it_1vjgcp!");
+  check(parser.find(m, "IT_1VJGCPM") == -1, "changed collision bucket fails closed");
+  image.symbol(6, "MAKE", 5, 1, 0);
+  image.symbol(9, "OTHER", 7, 1, 0);
+  check(parser.bind(m, Image::parser) && parser.find(m, "IT_OJN9WA") == -1,
+        "a matching hash alone cannot resolve an absent name");
+  check(parser.find(m, std::string_view("MAKE\0X", 6)) == -1, "reject embedded query NUL");
+  image.change_layout_at = 0x5080;
+  check(parser.find(m, "IT_1VJGCPM") == -1, "layout must remain stable through the last read");
+  image.change_layout_at = 0;
+  image.put(Image::parser + 0x20, 10);
+  parser.clear();
+  check(!parser.stable(m) && parser.find(m, "MAKE") == -1, "clear retires the index");
+  image.symbol(1, "NEW_ITEM", 7, 1, 0, 0, Image::address(0));
+  check(parser.bind(m, Image::parser) && parser.find(m, "IT_1VJGCPM") == -1 &&
+            parser.resolve(m, "new_item") == 1,
+        "rebind rebuilds even at the same table address");
+  image.put(Image::address(1) + 8, 0);
+  image.str(0, "NEW_ITEM");
+  check(parser.find(m, "NEW_ITEM") == -1 && !parser.bind(m, Image::parser),
+        "null name pointer rejected even by a permissive reader");
+}
 int main() {
+  collision_and_lifetime();
   Image image;
   auto m = image.memory();
   ga::Parser<16> parser;
@@ -180,6 +226,19 @@ int main() {
   check(large_parser.bind(m, Image::parser), "default index admits Ahssun's 154516 symbols");
   check(large_parser.resolve(m, "ORE") == 1, "larger index preserves unique item identity");
   check(large_parser.find(m, "MAKE") == -1, "larger index still rejects duplicate names");
+  constexpr std::uint32_t limit = 262144;
+  image.bytes.resize(large_table + 4 * (limit + 1));
+  for (std::uint32_t i = ahssun_count; i <= limit; ++i)
+    image.put(large_table + 4 * i, Image::address(6));
+  image.put(Image::parser + 0x1c, limit + 1);
+  image.put(Image::parser + 0x20, limit);
+  check(large_parser.bind(m, Image::parser) && large_parser.resolve(m, "ORE") == 1,
+        "default index admits exactly 262144 names");
+  image.put(Image::parser + 0x20, limit + 1);
+  check(!large_parser.bind(m, Image::parser) && !large_parser.stable(m) &&
+            large_parser.resolve(m, "ORE") == -1,
+        "overflow invalidates the entire binding");
+  std::printf("Parser bytes: %zu\n", sizeof(large_parser));
   std::printf("%u checks, %u failures\n", checks, failures);
   return failures ? 1 : 0;
 }

@@ -210,11 +210,9 @@ static void install_crafting_hooks() noexcept {
        reinterpret_cast<std::uintptr_t>(&observe_start),
        reinterpret_cast<std::uintptr_t>(&observe_end),
        reinterpret_cast<std::uintptr_t>(&UbcBatchCallBridge),
-       reinterpret_cast<std::uintptr_t>(&observe_choice_event),
-       reinterpret_cast<std::uintptr_t>(&generic_key_bridge)}};
+       reinterpret_cast<std::uintptr_t>(&observe_choice_event)}};
   std::array<bool, sites.size()> direct_sites{};
   direct_sites.fill(true);
-  direct_sites[11] = generic_active;
   if (generic_active)
     direct_sites[9] = false; // No CallFunc hook, AmountPatch or batch bridge.
   add_hook_shared = false;
@@ -269,7 +267,6 @@ static void install_crafting_hooks() noexcept {
   original_start = reinterpret_cast<Start>(hooks.original(7));
   original_end = reinterpret_cast<End>(hooks.original(8));
   UbcBatchCallOriginal = reinterpret_cast<void*>(hooks.original(9));
-  key_continuation = hooks.original(11);
   original_choice_event = reinterpret_cast<a::HandleEvent>(hooks.original(10));
   if (!generic_active) {
     bc::Config config;
@@ -299,6 +296,12 @@ static void install_crafting_hooks() noexcept {
       event("ammo_hooks_rejected", static_cast<int>(ammo::Fault::configuration));
   }
   if (hooks.install(reinterpret_cast<std::uintptr_t>(&UbcFrameBridge))) {
+    if (generic_active) {
+      static w::Hooks<s::HookSite, 1> key_hooks(ubc::crafting_hook_sites::key_sites);
+      generic_key_available = ubc::crafting_hook_sites::install_key_filter(
+          key_hooks, reinterpret_cast<std::uintptr_t>(&generic_key_bridge), key_continuation,
+          [](const char* name) { event(name); });
+    }
     InterlockedExchange(&installed, 1);
     event("hooks_installed");
     if (add_hook_shared) {

@@ -319,6 +319,10 @@ bool generic_consume_escape() noexcept {
     return false;
   if (handles_escape())
     cancel_after_piece();
+  // The dialogue callback can still observe Esc without the early filter.
+  // Keep the safe stop, but let Gothic handle the key in that case.
+  if (!generic_key_available)
+    return false;
   drain_escape = true;
   return true;
 }
@@ -529,6 +533,8 @@ void generic_frame() noexcept {
       event("generic_workspace_failed");
       return;
     }
+    event("generic_workspace", static_cast<int>(sizeof(Workspace)),
+          static_cast<int>(sizeof(workspace->parser)));
   }
   if (stage == Stage::idle) {
     // Overflow is latched for the entire station visit, even if a submenu
@@ -571,7 +577,7 @@ void generic_frame() noexcept {
   }
   if (handles_escape()) {
     if (generic_escape_down() && generic_world_input()) {
-      drain_escape = true;
+      drain_escape = generic_key_available;
       cancel_after_piece();
     }
     if (cancel_pending && stage != Stage::ready) {
