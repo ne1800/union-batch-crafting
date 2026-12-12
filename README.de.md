@@ -41,6 +41,8 @@ Ein Bündel ergibt 30 Pfeile. Mit fünf Bündeln steigt der Pfeilbestand von 881
 - **Marcello L’Hiver DE 2.0.4.** Neun Stationen bieten 98 Rezeptprofile. Ist Marcello ausgewählt, prüft `TolerantScripts=1` eine geänderte Skriptfassung Rezept für Rezept. Passende Rezepte erhalten die Mengenwahl. Die übrigen bleiben im Originaldialog. [Geprüfte Stationen und Mengen](docs/STATIONEN.md#coverage)
 - **L’Hiver Edition 1.3 (Deutsch, Englisch und Russisch).** Unterstützt 25 Rezeptprofile an Alchemietisch (alle sechs Heil- und Manatränke, Sumpfkrautstängel, Grüner Novize und vier aromatisierte Tabaksorten), Säge, Herd, Lagerfeuer, Pfanne, Lederbank und Kochkessel. Die polnische Ausgabe wird nicht unterstützt und bleibt im Originaldialog. Andere Rezepte der Edition, darunter Bogenbank und Schmiedekette, bleiben im Originaldialog. [Stationen und Rezepte der Edition](docs/STATIONEN.md#lhiver-edition) · [Tabakrezepte](docs/STATIONEN.md#tobacco)
 
+Für **Legend of Ahssûn 1.2.0 DE** kannst du den [experimentellen generischen Modus einschalten](INSTALL.de.md#configure), um mehrere Portionen Kürbissuppe oder gebratenes Fleisch herzustellen. Er ist standardmäßig aus. Geprüft sind nur diese beiden Rezepte.
+
 <a id="union-plugins"></a>
 
 ### Andere Union-Plugins

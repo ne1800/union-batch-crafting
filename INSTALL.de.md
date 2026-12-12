@@ -1,6 +1,6 @@
 <a id="player"></a>
 
-# Union Batch Crafting 0.0.88 für Spieler
+# Union Batch Crafting 0.0.89 für Spieler
 
 [English](INSTALL.md) · [Deutsch](INSTALL.de.md) · [Getestet mit](TESTED-WITH.md)
 
@@ -13,7 +13,7 @@
 **Manuell.** Ohne das Workshop-Addon gehst du so vor:
 
 1. Installiere **Union 1.0m** für Gothic II: Die Nacht des Raben. Beende Gothic und den Workshop-Launcher. Öffne in Steam die **Eigenschaften → Installierte Dateien → Durchsuchen**. Im richtigen Spielverzeichnis findest du `system/Gothic2.exe`.
-2. Öffne `union-batch-crafting-player-0.0.88.zip`. Kopiere daraus `system/autorun/UnionBatchCraftingExtended.dll` in den entsprechenden Ordner im Spiel. Unter Linux/Proton übernimmst du die Schreibweise des vorhandenen autorun-Ordners. Vom Spielverzeichnis aus lautet der fertige Pfad `system/autorun/UnionBatchCraftingExtended.dll`. Liegt dort schon eine gleichnamige DLL, verschiebe sie vorher zur Sicherung aus dem Spielverzeichnis. Anleitungen und Lizenzen kannst du separat aufbewahren.
+2. Öffne `union-batch-crafting-player-0.0.89.zip`. Kopiere daraus `system/autorun/UnionBatchCraftingExtended.dll` in den entsprechenden Ordner im Spiel. Unter Linux/Proton übernimmst du die Schreibweise des vorhandenen autorun-Ordners. Vom Spielverzeichnis aus lautet der fertige Pfad `system/autorun/UnionBatchCraftingExtended.dll`. Liegt dort schon eine gleichnamige DLL, verschiebe sie vorher zur Sicherung aus dem Spielverzeichnis. Anleitungen und Lizenzen kannst du separat aufbewahren.
 3. Starte Gothic wie gewohnt, wähle das Originalspiel, Marcello L’Hiver DE 2.0.4 oder die L’Hiver Edition 1.3 (Deutsch, Englisch oder Russisch) und starte oder lade ein Spiel. Wähle an einer unterstützten Station ein gelerntes Rezept, stelle die Menge ein und bestätige die Herstellung. Union lädt die DLL bei jedem Start aus dem autorun-Ordner.
 
 Zum Ausprobieren nimm zwei Stück rohes Fleisch an einen Herd mit und stelle die Menge auf 2.
@@ -30,6 +30,7 @@ Enabled=1
 Language=auto
 MenuStyle=gothic
 TolerantScripts=1
+GenericMode=0
 StrictEngineCode=0
 SharedHooks=0
 ```
@@ -39,6 +40,8 @@ SharedHooks=0
 `Enabled=0` schaltet das Plugin ab. Fehlt der Schlüssel oder steht er auf 1, ist es aktiv. Für das Mengenmenü erkennt `auto` deutsche Spieltexte und wählt sonst Englisch. Mit `de` oder `en` legst du die Sprache fest.
 
 **Kampagnenskripte.** Mit `TolerantScripts=1` (Standard) prüft das Plugin bei ausgewähltem Marcello L’Hiver eine unbekannte Skriptfassung Rezept für Rezept. Gibt es Treffer, nennt ein Hinweis ihre Anzahl. Die Mengenwahl erfordert passende Rezept- und Stationsfunktionen einschließlich ihrer Skripttexte. Die übrigen Rezepte bleiben im Originaldialog. Lässt sich die Skriptfassung nicht lesen, gilt das für alle Rezepte. Stationsobjekte und Animationen müssen ebenfalls passen. Mit `TolerantScripts=0` muss die Skriptdatei exakt der geprüften Fassung entsprechen.
+
+**Experimenteller generischer Modus.** Mit `GenericMode=1` kannst du in Legend of Ahssûn 1.2.0 DE im Kochdialog Kürbissuppe zubereiten oder am Herd Fleisch braten. Bei erkannten Rezepten wiederholt das Plugin das Originalrezept der Mod Stück für Stück und prüft nach jedem Stück das Inventar. Mit Esc stoppst du nach dem laufenden Stück. Verhindert ein anderes Plugin das Abfangen von Esc, kann Gothic das Hauptmenü öffnen. Andere Mods und Rezepte können sich anders verhalten. Bekannte Kampagnenprofile behalten ihre gewohnten Menüs. Mit `GenericMode=0` oder durch Entfernen des Schlüssels stellst du den Standard wieder her.
 
 **Andere Union-Plugins.** Das Herstellungsmenü öffnet ein eigenes Fenster. Mit `StrictEngineCode=0` (Standard) akzeptiert es bekannte Weiterleitungen anderer Plugins und prüft vor der Eingabeübernahme, ob ihm das Fenster gehört. Belegt ein anderes Plugin bereits eine benötigte Eingriffsstelle, bleibt der Originaldialog zugänglich. Mit `StrictEngineCode=1` müssen die bisher geprüften Funktionsfassungen vorliegen. Für Inventarzugriffe gelten eigene Prüfungen.
 
