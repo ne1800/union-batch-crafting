@@ -108,6 +108,8 @@ extern "C" void cool_catalog(Emit emit) {
       c.word(table + slot.offset, slot.function, "station_end_contract::vtable_slots");
   for (const auto& r : crafting_hook_sites::sites)
     c.bytes("engine", r.address, r.original.data(), r.guard_size, "crafting_hook_sites::sites");
+  for (const auto& r : crafting_hook_sites::key_sites)
+    c.bytes("engine", r.address, r.original.data(), r.guard_size, "crafting_hook_sites::key_sites");
   c.bytes("engine", selection_abi::frame_prefix, selection_abi::frame_prefix_bytes.data(),
           selection_abi::frame_prefix_bytes.size(), "selection_abi::frame_prefix");
   c.bytes("engine", abi::destroy_entry, cool_native_path::destroy_prefix.data(),

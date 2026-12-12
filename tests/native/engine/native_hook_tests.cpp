@@ -20,6 +20,7 @@ BOOL WINAPI test_virtual_protect(LPVOID, SIZE_T, DWORD, PDWORD) noexcept;
 #define VirtualProtect test_virtual_protect
 #include "ubc/engine/windows_probe.hpp"
 #undef VirtualProtect
+#include "ubc/engine/crafting_hook_sites.hpp"
 #include "../../../src/plugin/crafting/forge_input_slot.hpp"
 #include "../../../src/ui/native_code_policy.hpp"
 #include "ubc/stations/forge/forge_input.hpp"
@@ -251,6 +252,49 @@ void partial_rollback(const Sites& values) {
         "restored original remains callable without callback");
 }
 
+// A foreign first instruction at the optional key site. Never executed.
+__declspec(naked) void foreign_key_site() {
+  __asm {
+    _emit 0x90
+    _emit 0xff
+    _emit 0x66
+    _emit 0x8b
+    _emit 0xf8
+    _emit 0x85
+    _emit 0xff
+    _emit 0x74
+    _emit 0x1c
+    _emit 0x8b
+    _emit 0x35
+    _emit 0x64
+    _emit 0x64
+    _emit 0xab
+    _emit 0x00
+  }
+}
+void foreign_key() {
+  namespace crafting = ubc::crafting_hook_sites;
+  for (const auto& site : crafting::sites)
+    check(site.address != crafting::generic_key_hook.address, "key site is optional");
+  auto keys = crafting::key_sites;
+  auto& key = keys.front();
+  key.address = reinterpret_cast<std::uintptr_t>(&foreign_key_site);
+  const auto* bytes = reinterpret_cast<const std::uint8_t*>(key.address);
+  const auto unchanged = [&] {
+    return bytes[0] == 0x90 &&
+           std::memcmp(bytes + 1, key.original.data() + 1, key.guard_size - 1) == 0;
+  };
+  check(unchanged(), "only the first key byte differs");
+  ubc::windows_probe::Hooks<ubc::station_abi::HookSite, 1> optional(keys);
+  void* continuation = nullptr;
+  unsigned logged = 0;
+  const bool active = crafting::install_key_filter(
+      optional, reinterpret_cast<std::uintptr_t>(&callback_one), continuation,
+      [&](const char* name) { logged += !std::strcmp(name, "generic_key_hook_unavailable"); });
+  check(!active && !continuation && !optional.original(0) && logged == 1 && unchanged(),
+        "foreign key site remains untouched and reports one fallback");
+}
+
 void exercise(const Sites& values) {
   Hooks installed(values);
   const bool prepared = installed.prepare(destinations());
@@ -277,6 +321,7 @@ void exercise(const Sites& values) {
   if (!active)
     return;
 
+  foreign_key();
   const auto one = &synthetic_one;
   const auto two = &synthetic_two;
   const auto update = &synthetic_update;

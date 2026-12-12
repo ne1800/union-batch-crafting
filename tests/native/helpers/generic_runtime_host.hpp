@@ -163,6 +163,7 @@ inline bool generic_exit_once(const Context&) {
 }
 inline bool generic_reentry_action_held() { return generic_host::buttons_down; }
 inline bool generic_active = true;
+inline bool generic_key_available = true;
 inline std::uint64_t frame = 100;
 inline unsigned update_depth = 0, info_depth = 0, choice_depth = 0, station_depth = 0,
                 collection_depth = 0;

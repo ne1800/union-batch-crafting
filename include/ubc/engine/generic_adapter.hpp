@@ -22,6 +22,16 @@ bool text(const ReadOnlyMemory& memory, std::uint32_t object, char (&out)[N]) no
                      !out[length] && !std::memchr(out, 0, length));
 }
 
+// FNV-1a narrows the search only. A hash is never a symbol identity.
+constexpr std::uint32_t name_hash(std::string_view name) noexcept {
+  std::uint32_t hash = 2166136261u;
+  for (char c : name) {
+    hash ^= static_cast<unsigned char>(generic_entry::detail::upper(c));
+    hash *= 16777619u;
+  }
+  return hash;
+}
+
 // Name index belongs to one parser/profile allocation. All names are indexed,
 // not just catalogue items, so duplicate names cannot silently select an item.
 // Longer names cannot match any bounded packed name. Exhaustion fails closed.
@@ -41,18 +51,17 @@ public:
       rs::Symbol symbol{};
       if (rs::lookup_live(memory, layout_, i, symbol) != runtime_script::Issue::none)
         return false;
-      if (!symbol.name_length || symbol.name_length >= sizeof(Name::name))
+      char name[128]{};
+      if (!symbol.name_length || symbol.name_length >= sizeof(name))
         continue;
       if (count_ == Capacity)
         return false;
-      auto& entry = names_[count_];
-      if (!read_name(memory, symbol, entry.name))
+      if (!read_name(memory, symbol, name))
         return false;
-      entry.index = i;
-      ++count_;
+      names_[count_++] = {name_hash({name, symbol.name_length}), i};
     }
     std::sort(names_.begin(), names_.begin() + count_,
-              [](const Name& a, const Name& b) { return std::strcmp(a.name, b.name) < 0; });
+              [](const Name& a, const Name& b) { return a.hash < b.hash; });
     valid_ = true;
     if (!stable(memory)) {
       valid_ = false;
@@ -71,24 +80,30 @@ public:
            rs::lookup_live(memory, layout_, index, out) == runtime_script::Issue::none;
   }
   std::int32_t find(const ReadOnlyMemory& memory, std::string_view name) const noexcept {
-    if (!stable(memory) || name.empty() || name.size() >= sizeof(Name::name))
-      return -1;
-    char upper[128]{};
-    for (std::size_t i = 0; i < name.size(); ++i)
-      upper[i] = generic_entry::detail::upper(name[i]);
-    const auto end = names_.begin() + count_;
-    const auto at = std::lower_bound(names_.begin(), end, upper, [](const Name& a, const char* b) {
-      return std::strcmp(a.name, b) < 0;
-    });
-    if (at == end || std::strcmp(at->name, upper) ||
-        (at + 1 != end && !std::strcmp((at + 1)->name, upper)))
-      return -1;
-    rs::Symbol current{};
     char current_name[128]{};
-    if (!symbol(memory, at->index, current) || !read_name(memory, current, current_name) ||
-        std::strcmp(current_name, upper))
+    if (!stable(memory) || name.empty() || name.size() >= sizeof(current_name))
       return -1;
-    return static_cast<std::int32_t>(at->index);
+    const auto hash = name_hash(name);
+    const auto end = names_.begin() + count_;
+    auto at = std::lower_bound(names_.begin(), end, hash,
+                               [](const Name& a, std::uint32_t b) { return a.hash < b; });
+    std::int32_t match = -1;
+    // Every candidate must still be readable, including non-items and names
+    // following the first match. Otherwise uniqueness cannot be established.
+    for (; at != end && at->hash == hash; ++at) {
+      rs::Symbol current{};
+      if (!symbol(memory, at->index, current) || !read_name(memory, current, current_name))
+        return -1;
+      const std::string_view live{current_name, current.name_length};
+      if (name_hash(live) != hash)
+        return -1;
+      if (!generic_entry::detail::same(name, live))
+        continue;
+      if (match >= 0)
+        return -1;
+      match = static_cast<std::int32_t>(at->index);
+    }
+    return match >= 0 && stable(memory) ? match : -1;
   }
   std::int32_t resolve(const ReadOnlyMemory& memory, std::string_view name) const noexcept {
     const auto index = find(memory, name), item = find(memory, "C_ITEM");
@@ -174,11 +189,13 @@ public:
 
 private:
   struct Name {
-    char name[128]{};
+    std::uint32_t hash = 0;
     std::uint32_t index = 0;
   };
+  static_assert(sizeof(Name) == 8);
   static bool read_name(const ReadOnlyMemory& m, const rs::Symbol& s, char (&name)[128]) noexcept {
     if (!s.name_length || s.name_length >= sizeof(name) ||
+        !rs::range(s.name_data, s.name_length + 1u) ||
         !m.copy(s.name_data, name, s.name_length + 1u) || name[s.name_length] ||
         std::memchr(name, 0, s.name_length))
       return false;

@@ -58,6 +58,7 @@ void setup() {
   generic_host::dispatches = generic_host::restores = 0;
   host_ticks = 100;
   generic_active = true;
+  generic_key_available = true;
   host_dialog = {};
   host_dialog.valid = host_dialog.open = host_dialog.waiting = true;
   host_dialog.view = 0x6000;
@@ -455,6 +456,18 @@ void closing_escape() {
   check(reason("\"completed\":1") && !ui.opened(), "no quantity after cancelled first piece");
 }
 void escape_filter() {
+  first_closing();
+  choose(3);
+  tick();
+  generic_key_available = false;
+  check(generic_event(reinterpret_cast<void*>(0x6004), 1) == -1 && rt::cancel_pending &&
+            !rt::drain_escape,
+        "unavailable key filter forwards Esc and retains the pending stop");
+  station_enter();
+  generic_effect(30);
+  station_exit(8, 2);
+  check(reason("interrupted") && reason("\"completed\":2") && !generic_consume_escape(),
+        "unfiltered Esc still settles the current piece and never drains the key");
   setup();
   check(!generic_consume_escape(), "idle Esc goes to the game");
   first_order();
