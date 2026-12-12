@@ -27,6 +27,8 @@ void stock(int material, int product) {
   ubc::generic_inventory::detail::add(v, 11, product);
 }
 void tick() {
+  if (rt::stage == rt::Stage::ready && rt::closing())
+    host_ticks += 200;
   ++frame;
   ++rows.generation;
   generic_frame();
@@ -40,7 +42,10 @@ void setup() {
   generic_host::focus = 0x4000;
   generic_host::buttons_down = false;
   generic_host::choice_function = 30;
-  generic_host::reentries = 0;
+  generic_host::reentries = generic_host::exits = generic_host::notices = 0;
+  generic_host::escape = false;
+  generic_host::exit_safe = true;
+  generic_host::other_menu = false;
   generic_host::health = 100;
   generic_host::owns_station = true;
   generic_host::navigation_other = false;
@@ -50,7 +55,7 @@ void setup() {
   generic_host::context_ok = generic_host::focused = generic_host::quiet = true;
   generic_host::progress_failed = false;
   generic_host::events.clear();
-  generic_host::dispatches = 0;
+  generic_host::dispatches = generic_host::restores = 0;
   host_ticks = 100;
   generic_active = true;
   host_dialog = {};
@@ -373,6 +378,156 @@ void closing_cancel_preserves_engine_exit() {
         "closing cancellation stops further repetitions");
   check(generic_host::restores == restores,
         "closing cancellation preserves the original hidden dialog and exit");
+}
+void closing_escape() {
+  // Exercise raw key polling and the real choice-event path independently.
+  for (int path = 0; path < 6; ++path) {
+    first_closing(true);
+    choose(3);
+    tick();
+    const auto cancel = [&] {
+      const auto phase = rt::stage;
+      if (path == 1 || path == 3)
+        check(generic_event(reinterpret_cast<void*>(0x6004), 1) == 1, "Esc consumed");
+      else
+        generic_host::escape = true;
+      tick();
+      generic_host::escape = false;
+      check(rt::stage == phase && !reason("interrupted"), "keep the admitted piece alive");
+      check(generic_host::notices != 0, "show pending cancellation");
+    };
+    if (path == 0)
+      cancel(); // Entering, even before the station has linked the hero.
+    if (rt::stage == rt::Stage::idle)
+      continue;
+    station_enter();
+    // The owner callback may be delayed. No new collection until it runs.
+    if (path == 1) {
+      --rows.generation;
+      cancel();
+    }
+    if (rt::stage == rt::Stage::idle)
+      continue;
+    check(generic_effect(20), "cancelled owner still resolves once");
+    station_enter(true);
+    if (path == 2)
+      cancel();
+    if (rt::stage == rt::Stage::idle)
+      continue;
+    check(generic_effect(30), "admitted recipe still resolves once");
+    host_dialog.open = host_dialog.waiting = false;
+    host_dialog.hidden = true;
+    if (path == 3)
+      cancel();
+    if (rt::stage == rt::Stage::idle)
+      continue;
+    if (path == 4) {
+      generic_station_end(0x4000, 0x3000);
+      generic_host::linked = false;
+      host_dialog.done = true;
+      generic_host::quiet = false;
+      cancel();
+      generic_host::quiet = true;
+      stock(8, 2);
+      generic_host::stock.hands.hands.right = {1, 12, 1, 0x9000};
+      generic_host::stock.hands.right_tmp_level = 1;
+      generic_host::stock.hands.interact_item = 0x9000;
+      tick();
+      check(rt::stage == rt::Stage::repeating, "wait for empty hands after EndInteraction");
+    }
+    station_exit(8, 2, path != 4);
+    if (path == 5) {
+      check(rt::stage == rt::Stage::ready, "outside before next entry");
+      generic_host::escape = true;
+    }
+    tick();
+    check(rt::stage == rt::Stage::idle && reason("interrupted") &&
+              reason("\"completed\":2,\"maximum\":3") && generic_host::reentries == 1 &&
+              generic_host::dispatches == 2 && !generic_host::restores,
+          "Esc stops after the second balance without another entry or dialog restore");
+  }
+  closing_entry();
+  generic_host::escape = true;
+  tick();
+  check(rt::stage == rt::Stage::first, "manual click before callback stays in flight");
+  generic_effect(30);
+  station_exit(9, 1);
+  check(reason("\"completed\":1") && !ui.opened(), "no quantity after cancelled first piece");
+}
+void escape_filter() {
+  setup();
+  check(!generic_consume_escape(), "idle Esc goes to the game");
+  first_order();
+  choose(3);
+  check(!generic_consume_escape(), "open-station repeats retain their own input");
+  first_closing();
+  check(!generic_consume_escape(), "quantity menu owns its own Esc");
+  choose(3);
+  tick();
+  generic_host::focused = false;
+  check(!generic_consume_escape(), "no input capture after focus loss");
+  generic_host::focused = true;
+  generic_host::escape = true;
+  generic_host::other_menu = true;
+  check(!generic_consume_escape() && generic_event(reinterpret_cast<void*>(0x6004), 1) == -1,
+        "foreign menu owns Esc on both dispatch paths");
+  tick();
+  check(!rt::cancel_pending && rt::stage == rt::Stage::entering,
+        "polling cannot cancel underneath another menu");
+  generic_host::other_menu = false;
+  check(generic_consume_escape() && generic_consume_escape(), "consume held Esc before dispatch");
+  station_enter();
+  generic_effect(30);
+  station_exit(8, 2);
+  unsigned requests = 0;
+  for (const auto& e : generic_host::events)
+    if (e.name == "generic_cancel_pending")
+      ++requests;
+  check(requests == 1 && reason("interrupted"), "repeated Esc makes only one request");
+  check(generic_consume_escape(), "held Esc cannot open the main menu after the stop");
+  generic_host::escape = false;
+  tick();
+  check(!generic_consume_escape(), "release returns control to Gothic");
+  first_closing();
+  choose(3);
+  tick();
+  station_enter();
+  generic_effect(30);
+  generic_consume_escape();
+  station_exit(7, 2);
+  check(reason("delta_changed") && !reason("interrupted"), "Esc cannot hide a bad balance");
+}
+void closing_escape_timeout() {
+  for (int path = 0; path < 5; ++path) {
+    first_closing();
+    choose(3);
+    tick();
+    station_enter();
+    generic_effect(30);
+    host_dialog.done = true;
+    host_dialog.open = host_dialog.waiting = false;
+    generic_host::escape = true;
+    tick();
+    generic_host::escape = false;
+    generic_host::exit_safe = path != 1;
+    generic_host::owns_station = path != 2;
+    if (path == 3)
+      generic_station_end(0x4000, 0x3000);
+    host_ticks += 12001;
+    tick();
+    const bool recover = path == 0 || path == 4;
+    check(generic_host::exits == (recover ? 1u : 0u), "only one verified original exit");
+    if (path == 0) {
+      station_exit(8, 2);
+      check(reason("interrupted") && reason("\"completed\":2"), "recovery waits for full balance");
+    } else {
+      host_ticks += 12001;
+      tick();
+      check(rt::stage == rt::Stage::idle && !reason("\"completed\":2"),
+            "rejected or stalled recovery never claims a completed piece");
+    }
+    check(generic_host::exits <= 1 && generic_host::reentries == 1, "no retry after timeout");
+  }
 }
 void reentry_witness() {
   setup();
@@ -775,7 +930,11 @@ void review_regressions() {
 }
 int main(int argc, char** argv) {
   const std::string test = argc > 1 ? argv[1] : "all";
-  if (test == "abort")
+  if (test == "escape") {
+    closing_escape();
+    closing_escape_timeout();
+    escape_filter();
+  } else if (test == "abort")
     interruptions(0, 1);
   else if (test == "mapped")
     interruptions(5, 6);
@@ -790,6 +949,9 @@ int main(int argc, char** argv) {
     reentry_cycles(false);
     reentry_cycles(true);
     reentry_stops();
+    closing_escape();
+    closing_escape_timeout();
+    escape_filter();
     closing_cancel_preserves_engine_exit();
     reentry_witness();
     ownership_and_depth();
@@ -817,6 +979,9 @@ int main(int argc, char** argv) {
     reentry_cycles(false);
     reentry_cycles(true);
     reentry_stops();
+    closing_escape();
+    closing_escape_timeout();
+    escape_filter();
     reentry_witness();
     ownership_and_depth();
     rejected_reentry();

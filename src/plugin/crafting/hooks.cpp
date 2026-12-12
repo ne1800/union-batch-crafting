@@ -45,6 +45,38 @@ bool generic_reentry_action_held() noexcept {
   using KeyState = float(__thiscall*)(void*, unsigned short);
   return reinterpret_cast<KeyState>(state)(reinterpret_cast<void*>(input), 5) != 0;
 }
+bool generic_world_input() noexcept {
+  int menus = -1;
+  return read(0x8d1e40, menus) && !menus && ubc::NativeCraftingUi::focused();
+}
+void generic_cancel_hint() noexcept {
+  ubc::NativeCraftingUi::show_original_hint(ubc::ui_text::Label::stop_after_piece);
+}
+bool generic_exit_once(const Context& c) noexcept {
+  std::uint32_t actor_world = 0, mob_world = 0, linked = 0, model = 0, controller = 0;
+  std::uint32_t table = 0, get_class = 0, animation = 0;
+  if (!own_thread() || !generic_world_input() || !field(c.hero, 0xb8, actor_world) ||
+      actor_world != c.world || !field(c.station, 0xb8, mob_world) || mob_world != c.world ||
+      !field(c.hero, s::npc_interact_mob, linked) || linked != c.station ||
+      !field(c.hero, 0xc8, model) || !model || !read(model, table) || !table ||
+      !read(table, get_class) || !w::readable(reinterpret_cast<void*>(get_class), 1, true) ||
+      !field(c.hero, 0x97c, controller) || integer(controller, 4) <= 0 ||
+      !field(controller, 0x1008, animation) || integer(c.station, 0x1f4) != 1 ||
+      integer(c.station, 0x1f8) != 1 || integer(c.station, 0x1fc) != 0 ||
+      integer(c.station, 0x200) != 0 || !end_path(c.station).valid)
+    return false;
+  // Use the verified original trampoline. Flag one only requests the
+  // transition. The subsequent flag-zero call must arrive through observe_end.
+  observe_end(reinterpret_cast<void*>(c.station), nullptr, reinterpret_cast<void*>(c.hero), 1);
+  return true;
+}
+bool generic_escape_down() noexcept {
+  std::uint32_t input = 0, table = 0, pressed = 0;
+  return read(m::input_pointer, input) && read(input, table) &&
+         field(table, 4 * m::key_pressed_slot, pressed) &&
+         w::readable(reinterpret_cast<void*>(pressed), 1, true) &&
+         reinterpret_cast<m::KeyPressed>(pressed)(reinterpret_cast<void*>(input), m::key_escape);
+}
 bool generic_reentry_interrupted() noexcept {
   std::uint32_t input = 0, table = 0, state = 0, pressed = 0;
   if (!read(m::input_pointer, input) || !input || !read(input, table) || !field(table, 4, state) ||
@@ -53,8 +85,6 @@ bool generic_reentry_interrupted() noexcept {
       !w::readable(reinterpret_cast<void*>(pressed), 1, true))
     return true;
   auto* device = reinterpret_cast<void*>(input);
-  if (reinterpret_cast<m::KeyPressed>(pressed)(device, m::key_escape))
-    return true;
   using KeyState = float(__thiscall*)(void*, unsigned short);
   for (unsigned short key : {m::game_left, m::game_right, m::game_up, m::game_down,
                              m::game_strafe_left, m::game_strafe_right})
@@ -569,7 +599,7 @@ void __fastcall observe_end(void* mob, void*, void* npc, int flag) {
       if (own)
         --station_depth;
     }
-    if (own) {
+    if (own && flag == 0) {
       generic_station_end(reinterpret_cast<std::uint32_t>(mob),
                           reinterpret_cast<std::uint32_t>(npc));
     }

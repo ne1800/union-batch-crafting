@@ -22,7 +22,8 @@ inline bool linked = true, place_ready = true, interrupted = false;
 inline std::uint32_t focus = 0x4000;
 inline bool buttons_down = false;
 inline int choice_function = 30;
-inline unsigned reentries = 0;
+inline unsigned reentries = 0, exits = 0, notices = 0;
+inline bool escape = false, exit_safe = true, other_menu = false;
 inline int health = 100;
 inline bool owns_station = true;
 inline bool navigation_other = false;
@@ -151,6 +152,15 @@ inline bool generic_reentry_place(std::uint32_t, std::uint32_t, std::uint32_t) {
 }
 inline void generic_reentry_start(std::uint32_t, std::uint32_t) { ++generic_host::reentries; }
 inline bool generic_reentry_interrupted() { return generic_host::interrupted; }
+inline bool generic_world_input() { return generic_host::focused && !generic_host::other_menu; }
+inline bool generic_escape_down() { return generic_host::escape; }
+inline void generic_cancel_hint() { ++generic_host::notices; }
+inline bool generic_exit_once(const Context&) {
+  if (!generic_host::exit_safe)
+    return false;
+  ++generic_host::exits;
+  return true;
+}
 inline bool generic_reentry_action_held() { return generic_host::buttons_down; }
 inline bool generic_active = true;
 inline std::uint64_t frame = 100;

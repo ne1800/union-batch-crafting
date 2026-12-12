@@ -188,6 +188,7 @@ inline constexpr SourceRow<Label> messages[] = {
 #ifdef UBC_ENABLE_DNDR
     {Label::stove_stored_pan, U"Mit einer vollen Pfanne im Inventar kannst du nur einzeln braten."},
 #endif
+    {Label::stop_after_piece, U"Abbruch nach diesem Stück."},
 };
 
 inline constexpr SourceRow<std::uint32_t> items[] = {

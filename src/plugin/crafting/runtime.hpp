@@ -11,6 +11,11 @@ void generic_leave() noexcept;
 void generic_station_end(std::uint32_t mob, std::uint32_t hero) noexcept;
 bool generic_reentry_place(std::uint32_t hero, std::uint32_t mob, std::uint32_t world) noexcept;
 void generic_reentry_start(std::uint32_t mob, std::uint32_t hero) noexcept;
+bool generic_consume_escape() noexcept;
+bool generic_world_input() noexcept;
+bool generic_escape_down() noexcept;
+void generic_cancel_hint() noexcept;
+bool generic_exit_once(const struct Context&) noexcept;
 bool generic_reentry_interrupted() noexcept;
 bool generic_reentry_action_held() noexcept;
 #ifdef UBC_ENABLE_DNDR
