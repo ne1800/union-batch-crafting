@@ -4,7 +4,7 @@
 
 [English](STATIONS.md) · [Deutsch](STATIONEN.md)
 
-Diese Anleitung beschreibt die fünf unterstützten Stationen der deutschen Nacht des Raben 2.6, die 98 Rezeptprofile an neun Stationen in Marcello L’Hiver DE 2.0.4 sowie die 27 Rezeptprofile an acht Stationen in der L’Hiver Edition 1.3 (Deutsch, Englisch und Russisch). An Stationen mit Rezeptauswahl kannst du vor dem Bestätigen Materialbedarf, Vorrat und Ertrag prüfen.
+Diese Anleitung beschreibt die fünf unterstützten Stationen der deutschen Nacht des Raben 2.6, die 98 Rezeptprofile an neun Stationen in Marcello L’Hiver DE 2.0.4 sowie die 44 Rezeptprofile an zehn Stationen in der L’Hiver Edition 1.3 (Deutsch, Englisch und Russisch). An Stationen mit Rezeptauswahl kannst du vor dem Bestätigen Materialbedarf, Vorrat und Ertrag prüfen.
 
 <a id="install"></a>
 
@@ -119,7 +119,7 @@ Zusätzlich bietet das Lagerfeuer für gewöhnliches Fleisch den Originaldialog 
 
 ## L’Hiver Edition 1.3
 
-In der L’Hiver Edition 1.3 (Steam Workshop 2807488408) auf Deutsch (`Lhiver_de.ini`), Englisch (`Lhiver_en.ini`) und Russisch (`Lhiver.ini`) steht die Mengenwahl für 27 Rezeptprofile an acht Stationen bereit:
+In der L’Hiver Edition 1.3 (Steam Workshop 2807488408) auf Deutsch (`Lhiver_de.ini`), Englisch (`Lhiver_en.ini`) und Russisch (`Lhiver.ini`) steht die Mengenwahl für 44 Rezeptprofile an zehn Stationen bereit:
 
 - **Alchemietisch (12)** – alle sechs Heil- und Manatrank-Stufen, Sumpfkrautstängel, Grüner Novize und vier aromatisierte Tabaksorten (Honig-, Sumpf-, Pilz- und Doppelapfeltabak).
 - **Säge (1)** – Holzstämme zu Holz verarbeiten.
@@ -127,12 +127,18 @@ In der L’Hiver Edition 1.3 (Steam Workshop 2807488408) auf Deutsch (`Lhiver_de
 - **Lederbank (10)** – Leder aus Fellen und Häuten (Schaf, Wolf, Hund, Eiswolf, Keiler, Warg, Sumpfhai, Schattenläufer, Troll und schwarzer Troll).
 - **Kochkessel (1)** – Snafs Fleischwanzenragout nach dem Erlernen des Rezepts.
 - **Esse (2)** – Stahlbarren und Erzbarren.
+- **Bogenbank (3)** – Bündel zu 25, 50 oder 100 Pfeilen.
+- **Verzauberungstisch (14)** – Splitter verbinden oder Edelsteine zu Staub zerlegen. Beides geht mit Bernstein, Amethyst, Topas, Rubin, Smaragd, Saphir und Diamant.
+
+**An der Bogenbank** wählst du im Originaldialog „Pfeile herstellen“. Wähle eine erlernte Bündelgröße und stelle dann die Anzahl der Bündel ein. Für 25 Pfeile brauchst du zwei Stück Holz und einen Stahlbarren. Für 50 und 100 Pfeile brauchst du die doppelte bzw. vierfache Menge. Zwei 50er-Bündel ergeben also 100 Pfeile für acht Stück Holz und vier Stahlbarren.
+
+**Am Verzauberungstisch** brauchst du mindestens den ersten Magiekreis. Wähle die Kategorie im Originaldialog. Drei gleiche Splitter ergeben einen Edelstein. Aus einem Edelstein erhältst du eine Portion Staub. Max richtet sich nach dem Material für das gewählte Rezept. An beiden Stationen kommst du mit Esc oder B zurück zur Rezeptliste und mit einem zweiten Druck zum Originaldialog.
 
 **An Carls Esse** wählst du zuerst im Originaldialog „Stahlbarren schmelzen“ oder „Magische Barren schmelzen“. Dann öffnet sich die Mengenwahl. Jeder Barren kostet zwei Stück Eisenerz. Pro Erzbarren brauchst du zusätzlich ein Stück magisches Erz. Mit sechs Stück Eisenerz und zwei Stück magischem Erz kannst du also höchstens drei Stahlbarren oder zwei Erzbarren gießen.
 
 Mit Esc oder B kommst du von der Menge zur Liste und mit einem zweiten Druck zum Originaldialog mit den Mengen 1, 5 und 10. Wähle dort „Zurück“ vor „Ende“, um die Kategorie zu verlassen. Solange eine Klinge unfertig ist, bleibt die Esse im Originaldialog. Am Amboss, im Kühlbecken und an der Montagebank bearbeitest du weiter eine Klinge nach der anderen. Auch der Schleifstein behält seinen Originaldialog.
 
-Gepackte Zutaten werden beim Betreten einer unterstützten Station automatisch entpackt. In der englischen und russischen Fassung verwendet das Mengenmenü standardmäßig englische Texte. Die polnische Ausgabe (`Lhiver_pl.ini`) wird nicht unterstützt und bleibt im Originaldialog. Andere Rezepte der Edition, darunter Bogenbank sowie weitere Spezial- und Questtränke, bleiben über den Originaldialog erreichbar.
+Gepackte Zutaten werden beim Betreten einer unterstützten Station automatisch entpackt. In der englischen und russischen Fassung verwendet das Mengenmenü standardmäßig englische Texte. Die polnische Ausgabe (`Lhiver_pl.ini`) wird nicht unterstützt und bleibt im Originaldialog. Andere Rezepte der Edition, darunter Bögen, Rüstungen, Runen, Schmuck und weitere Spezial- und Questtränke, bleiben über den Originaldialog erreichbar.
 
 <a id="tobacco"></a>
 
