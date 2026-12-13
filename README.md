@@ -41,7 +41,7 @@ Each bundle makes 30 arrows. Five bundles take the arrow count from 881 to 1,031
 - **Marcello L’Hiver DE 2.0.4.** There are 98 recipe profiles across nine stations. With Marcello selected, `TolerantScripts=1` checks a changed script set recipe by recipe. Matching recipes get quantity selection. The others keep their original dialogue. [Tested stations and quantities](docs/STATIONS.md#coverage)
 - **L’Hiver Edition 1.3 (German, English and Russian).** Supports 27 recipe profiles across the alchemy table (all six healing and mana potions, swampweed reefer, Green Novice and four flavoured tobaccos), saw, stove, campfire, frying pan, leather bench, cauldron and forge. At the forge, choose steel or magic ore bars in the original dialogue first. The Polish Edition is not supported and keeps its original dialogue. The bow bench, anvil, cooling trough, assembly bench and grindstone work as usual. [Edition stations and recipes](docs/STATIONS.md#lhiver-edition) · [Tobacco recipes](docs/STATIONS.md#tobacco)
 
-For **Legend of Ahssûn 1.2.0 DE**, you can [enable experimental generic mode](INSTALL.md#configure) to make batches of pumpkin soup or roast meat. It is off by default. These checks cover only the tested recipes.
+**Legend of Ahssûn 1.2.0 DE.** [Experimental generic mode](INSTALL.md#configure) is off by default. Tested recipes include pumpkin soup at the cauldron, roast meat at the stove, swords at the anvil, healing essence at the alchemy table, wolf skins at the tanning rack, bundles of 100 arrows at the workbench, light runes at the rune table and light peasant clothing at the monastery tailoring bench. The writing desk keeps its original dialogue for light scrolls. Other recipes may behave differently.
 
 <a id="union-plugins"></a>
 
