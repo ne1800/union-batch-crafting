@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.92** TODO: describe the change for players.
+
 - **0.0.91** In L’Hiver Edition 1.3, the bow bench now lets you make multiple bundles of 25, 50 or 100 arrows. At the enchanting table, 14 recipes let you combine fragments into gems or grind gems into dust from the first circle of magic. Choose the category in the original dialogue, then select the recipe and quantity. Bows, jewellery, the armour bench and the rune table keep their original dialogues. The default remains `GenericMode=0`.
 
 - **0.0.90** At Carl’s forge in L’Hiver Edition 1.3, choose steel or magic ore bars in the original dialogue, then set the quantity. The anvil, cooling trough, assembly bench and grindstone still work as before. We expanded the optional experimental mode and tested recipes at the cauldron, anvil, alchemy table, tanning rack, rune table, workbench and monastery tailoring bench in Legend of Ahssûn 1.2.0 DE. The writing desk keeps its original dialogue. Set `GenericMode=1` to try it. Esc stops the order after the current item. The default is `GenericMode=0`. Other recipes and mods may behave differently.
@@ -85,6 +87,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.92** TODO: die Änderung für Spieler beschreiben.
 
 - **0.0.91** In der L’Hiver Edition 1.3 kannst du an der Bogenbank mehrere Bündel zu je 25, 50 oder 100 Pfeilen herstellen. Am Verzauberungstisch stehen dir ab dem ersten Magiekreis 14 Rezepte zur Verfügung, um Splitter zu Edelsteinen zu verbinden oder Edelsteine zu Staub zu zermahlen. Wähle zuerst die Kategorie im Originaldialog, dann das Rezept und die Menge. Bögen, Schmuck, Rüstungsbank und Runentisch bleiben im Originaldialog. Standard bleibt `GenericMode=0`.
 
