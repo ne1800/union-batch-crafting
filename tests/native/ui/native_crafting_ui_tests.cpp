@@ -654,25 +654,53 @@ void test_translations() {
   static_assert(std::string_view(t::menu_font(t::ru::table, true)) == "FONT_DEFAULT_HI.TGA");
   static_assert(std::string_view(t::menu_font(t::pl::table)) == "FONT_OLD_10_WHITE.TGA");
   struct Game {
-    const char* text;
+    std::array<std::string_view, 5> texts;
     t::Language expected;
   };
-  // Edition 1.3, Night of the Raven DE and Marcello DE use the same named
-  // constant at different indices. Compare the actual Windows bytes.
+  // Windows bytes keyed by symbol name, regardless of the script's symbol order.
+  constexpr std::string_view names[] = {"PRINT_NOTENOUGHGOLD", "PRINT_LEVELUP", "PRINT_NEWLOGENTRY",
+                                        "PRINT_FULLYHEALED", "PRINT_TELEPORTTOOFARAWAY"};
   const Game games[] = {
-      {"Zu wenig Gold.", &t::de::table},
-      {"Za ma\xb3o z\xb3ota.", &t::pl::table},
-      {"\xcd\xe5\xe4\xee\xf1\xf2\xe0\xf2\xee\xf7\xed\xee \xe7\xee\xeb\xee\xf2\xe0.", &t::ru::table},
-      {"Not enough gold.", &t::en::table},
-      {"Za malo zlota.", &t::en::table},
-      {"Za ma\xb3o z\xb3ota", &t::en::table},
-      {"Zu wenig Gold.?", &t::en::table},
-      {"", &t::en::table},
+      {{"Zu wenig Roperi...", "Stufe gestiegen!", "Neuer Tagebucheintrag", "Vollst\xe4ndig geheilt",
+        "Zu weit entfernt"},
+       &t::de::table},
+      {{"Za ma\xb3o z\xb3ota.", "Kolejny poziom!", "", "Ca\xb3kowicie wyleczony", ""},
+       &t::pl::table},
+      {{"\xcd\xe5\xe4\xee\xf1\xf2\xe0\xf2\xee\xf7\xed\xee \xe7\xee\xeb\xee\xf2\xe0.",
+        "\xcf\xee\xe2\xfb\xf8\xe5\xed\xe8\xe5 \xf3\xf0\xee\xe2\xed\xff!", "", "",
+        "\xd1\xeb\xe8\xf8\xea\xee\xec \xe4\xe0\xeb\xe5\xea\xee"},
+       &t::ru::table},
+      {{"Not enough gold.", "Level Up!", "New Diary Entry", "Completely healed.", "Too far away"},
+       &t::en::table},
+      {{"Zu wenig Gold."}, &t::en::table},
+      {{"Zu wenig Gold.", "Stufe gestiegen!", "Neuer Tagebucheintrag?"}, &t::en::table},
+      {{"Zu wenig Gold.", "Stufe gestiegen!", "Neuer Tagebucheintrag", "Vollst\xe4ndig geheilt",
+        "Za daleko"},
+       &t::en::table},
+      {{"Not enough gold.", "Stufe gestiegen!", "Neuer Tagebucheintrag", "", "Zu weit entfernt"},
+       &t::en::table},
+      {{"Za ma\xb3o z\xb3ota.", "Kolejny poziom!", "Neuer Tagebucheintrag", "", "Zu weit entfernt"},
+       &t::en::table},
+      {{"Za malo zlota.", "Kolejny poziom!", "Nowy wpis w dzienniku"}, &t::en::table},
+      {{"Zu wenig Gold.?", "New level", "Journal", "Healed", "Distance"}, &t::en::table},
+      {{}, &t::en::table},
   };
-  for (auto game : games) {
-    for (auto automatic : {L"", L"auto", L" AUTO ", L"\t "})
-      check(t::choose(automatic, [=] { return t::detection::game(game.text); }) == game.expected,
-            "automatic selection uses the running game");
+  for (const auto& game : games) {
+    for (auto automatic : {L"", L"auto", L" AUTO ", L"\t "}) {
+      std::array<unsigned, 5> reads{};
+      const auto read = [&](std::string_view name) {
+        for (std::size_t i = 0; i < std::size(names); ++i) {
+          if (names[i] == name) {
+            check(++reads[i] == 1, "each named message gets at most one vote");
+            return game.texts[i];
+          }
+        }
+        check(false, "unexpected language probe");
+        return std::string_view{};
+      };
+      check(t::choose(automatic, [&] { return t::detection::game(read); }) == game.expected,
+            "automatic selection requires three matching messages and no contradiction");
+    }
     unsigned calls = 0;
     const auto detect = [&] {
       ++calls;

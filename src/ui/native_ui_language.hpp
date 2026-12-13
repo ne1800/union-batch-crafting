@@ -14,7 +14,7 @@ inline constexpr ReadOnlyMemory memory{nullptr, windows_probe::copy_memory};
 inline constexpr ReadOnlyMemory code_memory{nullptr, windows_probe::copy_engine_code};
 
 inline std::string_view short_string(const vm::Symbol& symbol,
-                                     std::array<char, 32>& bytes) noexcept {
+                                     std::array<char, detection::marker_capacity>& bytes) noexcept {
   if (symbol.type != 3 || symbol.elements != 1 || symbol.flags != 1 || symbol.parent)
     return {};
   std::array<std::uint8_t, 20> header{};
@@ -40,7 +40,7 @@ inline Language script_language(bool main_menu) noexcept {
   if (!parser || vm::read_layout(memory, parser, profile, layout) != runtime_script::Issue::none)
     return &en::table;
   vm::Symbol symbol{};
-  std::array<char, 32> bytes{};
+  std::array<char, detection::marker_capacity> bytes{};
   if (main_menu) {
     detection::Menu menu{};
     if (layout.count > 16384)
@@ -57,19 +57,20 @@ inline Language script_language(bool main_menu) noexcept {
   // loaded game, including mods which move it to a different symbol index.
   if (crafting_ui::verify_language(code_memory) != nullptr)
     return &en::table;
-  constexpr char name[] = "PRINT_NOTENOUGHGOLD";
-  native_menu::StringStorage key{};
-  reinterpret_cast<native_menu::StringConstructor>(native_menu::string_ctor)(key.bytes.data(),
-                                                                             name);
-  const auto index = reinterpret_cast<native_menu::ParserGetIndex>(native_menu::parser_get_index)(
-      reinterpret_cast<void*>(parser), key.bytes.data());
-  reinterpret_cast<native_menu::ObjectFunction>(native_menu::string_dtor)(key.bytes.data());
-  if (index < 0 ||
-      vm::lookup_live(memory, layout, static_cast<std::uint32_t>(index), symbol) !=
-          runtime_script::Issue::none ||
-      vm::name_matches(memory, symbol, name) != runtime_script::Issue::none)
-    return &en::table;
-  return detection::game(short_string(symbol, bytes));
+  return detection::game([&](const char* name) -> std::string_view {
+    native_menu::StringStorage key{};
+    reinterpret_cast<native_menu::StringConstructor>(native_menu::string_ctor)(key.bytes.data(),
+                                                                               name);
+    const auto index = reinterpret_cast<native_menu::ParserGetIndex>(native_menu::parser_get_index)(
+        reinterpret_cast<void*>(parser), key.bytes.data());
+    reinterpret_cast<native_menu::ObjectFunction>(native_menu::string_dtor)(key.bytes.data());
+    if (index < 0 ||
+        vm::lookup_live(memory, layout, static_cast<std::uint32_t>(index), symbol) !=
+            runtime_script::Issue::none ||
+        vm::name_matches(memory, symbol, name) != runtime_script::Issue::none)
+      return {};
+    return short_string(symbol, bytes);
+  });
 }
 } // namespace language_detail
 

@@ -79,7 +79,7 @@ MenuStyle=gothic
 
 `MenuStyle=gothic` is the default. The recipe menu uses the game's inventory frames and gold selection. The product shows the yield (+) and the ingredients show the cost (−) for the selected quantity. Small layouts give the product priority. The text balance stays available when a model is missing. Set `MenuStyle=classic` for the previous appearance. Unrecognized values are logged and use `gothic`. Texture packs can replace `INV_BACK.TGA`, `INV_DESC.TGA`, `INV_SLOT.TGA`, `MENU_CHOICE_BACK.TGA`, `MENU_SLIDER_BACK.TGA` and `MENU_SLIDER_POS.TGA`, changing the border width and contrast.
 
-With `Language=auto`, UBC detects German, Polish and Russian game text and falls back to English. Set `Language=de`, `Language=pl`, `Language=ru` or `Language=en` in `Gothic.INI` to choose the menu language yourself. A blank or missing entry acts like `auto`. Unknown values select English. Original dialogues stay in the game's language. Use a game font that supports your chosen language. The Polish and Russian menu texts are machine translations. Corrections are welcome.
+With `Language=auto`, UBC checks several game messages so it can detect German, Polish and Russian even when a mod changes individual messages. At least three of the five messages must match the same language. If fewer match or the matches point to different languages, the menu appears in English. Set `Language=de`, `Language=pl`, `Language=ru` or `Language=en` in `Gothic.INI` to choose the menu language yourself. A blank or missing entry acts like `auto`. Unknown values select English. Original dialogues stay in the game's language. Use a game font that supports your chosen language. The Polish and Russian menu texts are machine translations. Corrections are welcome.
 
 <a id="adding-a-language"></a>
 
@@ -88,7 +88,7 @@ With `Language=auto`, UBC detects German, Polish and Russian game text and falls
 1. In the source repository, copy `include/ubc/text/locales/en.hpp` to a sibling file such as `fr.hpp`. Use a lowercase two-letter code and change the namespace in that copy to `locale_fr`.
 2. Translate the text in `messages`, `items` and `recipes`. Preserve every key, the numerically sorted IDs, and the order and types of printf arguments. Save the source as UTF-8 and write the actual characters in the Unicode literals. Set `codepage` to the Windows codepage used by the game (1252 for German and English, 1250 for Polish, 1251 for Russian). The build converts each character to one game byte and rejects unrepresentable characters.
 3. Run `mise run test:report-WRITES -- --apply`. CMake registers the file at configure time. The tests compare every table against the reference keys. After rebuilding for Windows and packaging the DLL, select the translation with `Language=fr`.
-4. To detect German, Polish and Russian, UBC compares the game bytes of `PRINT_NOTENOUGHGOLD`. For another language, add an unambiguous match in `include/ubc/text/ui_language.hpp` and test it against the local game. Uncertain matches must fall back to English. Check the font, long names and keyboard and gamepad hints in the game.
+4. UBC compares the game bytes of five `PRINT_*` messages. For another language, add all five translations in `include/ubc/text/ui_language.hpp` and test them against the local game. Uncertain matches must fall back to English. Check the font, long names and keyboard and gamepad hints in the game.
 
 <a id="coverage"></a>
 

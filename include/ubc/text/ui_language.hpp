@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "ubc/ui_language_registry.hpp"
+#include <iterator>
 
 namespace ubc::ui_text {
 namespace en = locale_en;
@@ -29,25 +30,62 @@ constexpr MenuSymbols menu_symbols(const Table& text) noexcept {
 }
 
 namespace detection {
+inline constexpr std::size_t marker_capacity = 32;
 template <unsigned Page, std::size_t N> constexpr auto marker(const char32_t (&literal)[N]) {
-  std::array<char, N> bytes{};
+  static_assert(N <= marker_capacity);
+  std::array<char, marker_capacity> bytes{};
   for (std::size_t i = 0; i + 1 < N; ++i)
     bytes[i] = game_byte<Page>(literal[i]);
   return bytes;
 }
 
-inline constexpr auto polish = marker<pl::codepage>(U"Za mało złota.");
-inline constexpr auto russian = marker<ru::codepage>(U"Недостаточно золота.");
+struct Message {
+  const char* name;
+  const char* english;
+  std::array<char, marker_capacity> german, polish, russian;
 
-// Exact PRINT_NOTENOUGHGOLD bytes from the loaded script, independent of symbol order.
-constexpr Language game(std::string_view gold) noexcept {
-  if (gold == "Zu wenig Gold.")
-    return &de::table;
-  if (gold == polish.data())
-    return &pl::table;
-  if (gold == russian.data())
-    return &ru::table;
-  return &en::table;
+  constexpr Language match(std::string_view text) const noexcept {
+    if (text == english)
+      return &en::table;
+    if (text == german.data())
+      return &de::table;
+    if (text == polish.data())
+      return &pl::table;
+    if (text == russian.data())
+      return &ru::table;
+    return nullptr;
+  }
+};
+
+inline constexpr Message messages[] = {
+    {"PRINT_NOTENOUGHGOLD", "Not enough gold.", marker<de::codepage>(U"Zu wenig Gold."),
+     marker<pl::codepage>(U"Za mało złota."), marker<ru::codepage>(U"Недостаточно золота.")},
+    {"PRINT_LEVELUP", "Level Up!", marker<de::codepage>(U"Stufe gestiegen!"),
+     marker<pl::codepage>(U"Kolejny poziom!"), marker<ru::codepage>(U"Повышение уровня!")},
+    {"PRINT_NEWLOGENTRY", "New Diary Entry", marker<de::codepage>(U"Neuer Tagebucheintrag"),
+     marker<pl::codepage>(U"Nowy wpis w dzienniku"),
+     marker<ru::codepage>(U"Новая запись в дневнике")},
+    {"PRINT_FULLYHEALED", "Completely healed.", marker<de::codepage>(U"Vollständig geheilt"),
+     marker<pl::codepage>(U"Całkowicie wyleczony"), marker<ru::codepage>(U"Полностью исцелен.")},
+    {"PRINT_TELEPORTTOOFARAWAY", "Too far away", marker<de::codepage>(U"Zu weit entfernt"),
+     marker<pl::codepage>(U"Za daleko"), marker<ru::codepage>(U"Слишком далеко")},
+};
+
+// Require a majority of all probes. Unknown texts abstain, but even one
+// conflicting translation (including English) rules out a confident match.
+template <class Read> constexpr Language game(Read read) noexcept {
+  Language candidate = nullptr;
+  std::size_t votes = 0;
+  for (const auto& message : messages) {
+    const auto language = message.match(read(message.name));
+    if (!language)
+      continue;
+    if (candidate && candidate != language)
+      return &en::table;
+    candidate = language;
+    ++votes;
+  }
+  return votes > std::size(messages) / 2 ? candidate : &en::table;
 }
 
 // Only the standalone control probe runs before the game parser is ready.
