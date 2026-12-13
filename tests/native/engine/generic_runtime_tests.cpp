@@ -399,9 +399,10 @@ void show_list(std::initializer_list<int> functions) {
                                           : HostRows::Info{10, 25, 0x5200};
   top_list(count);
 }
-void first_closing(bool submenu = false, bool hand = false) {
+void first_closing(bool submenu = false, bool hand = false, int rewind = 0) {
   setup();
   generic_host::closes_station = true;
+  generic_host::station_rewind = rewind;
   if (submenu) {
     host_dialog.selected = 1;
     generic_event(reinterpret_cast<void*>(0x6004), 28);
@@ -956,6 +957,54 @@ void trail_reset() {
           "fresh route completes with the same full balance as the first cycle");
   }
 }
+void open_owner_order(int rewind) {
+  generic_host::closes_station = false;
+  generic_host::station_rewind = rewind;
+  const auto reads = generic_host::rewind_reads;
+  const auto posts = generic_host::reentries;
+  const auto clicks = generic_host::dispatches;
+  const auto material = generic_host::stock.amount(10);
+  const auto product = generic_host::stock.amount(11);
+  show_list({20});
+  check(generic_event(reinterpret_cast<void*>(0x6004), 28) == -1 && rt::navigation_valid,
+        "manual owner opens the recipe list");
+  station_enter(true);
+  check(generic_event(reinterpret_cast<void*>(0x6004), 28) == -1 && rt::stage == rt::Stage::first &&
+            rt::entry.mode == 2 && !rt::closing() && generic_effect(30),
+        "first open submenu recipe stays manual");
+  stock(material - 1, product + 1);
+  show_list({20}); // Each recipe returns to the owner list.
+  check(rt::stage == rt::Stage::choosing && ui.opened(), "open order offers a quantity");
+  choose(3);
+  for (int piece = 2; piece <= 3; ++piece) {
+    check(rt::stage == rt::Stage::owner && generic_effect(20), "reopen the owner once per repeat");
+    station_enter(true);
+    check(rt::stage == rt::Stage::repeating && generic_effect(30),
+          "fresh choices dispatch the same open recipe");
+    stock(material - piece, product + piece);
+    show_list({20});
+  }
+  check(rt::stage == rt::Stage::idle && reason("\"reason\":\"maximum\",\"completed\":3") &&
+            generic_host::dispatches == clicks + 4,
+        "three balanced recipes require exactly two owner and two recipe dispatches");
+  check(generic_host::reentries == posts && generic_host::rewind_reads == reads,
+        "open owner navigation neither reenters nor reads station rewind");
+}
+void open_owner_rewind() {
+  for (int rewind : {0, 1}) {
+    setup();
+    open_owner_order(rewind);
+  }
+  first_closing(false, false, 1);
+  choose(2);
+  tick();
+  station_enter();
+  check(rt::stage == rt::Stage::repeating && generic_effect(30), "repeat on rewind one");
+  station_exit(8, 2);
+  check(rt::stage == rt::Stage::idle && reason("\"completed\":2") && generic_host::reentries == 1,
+        "closing order completes before the next manual visit");
+  open_owner_order(0); // Same session, opposite flag, no setup or generic_leave.
+}
 void submenu_followup() {
   setup();
   host_dialog.selected = 1;
@@ -1162,9 +1211,10 @@ int main(int argc, char** argv) {
     deep_route_order();
     persistent_category();
     route_limit();
-  } else if (test == "submenu")
+  } else if (test == "submenu") {
+    open_owner_rewind();
     submenu_followup();
-  else if (test == "review") {
+  } else if (test == "review") {
     review_regressions();
     route_limit();
   } else {
@@ -1187,6 +1237,7 @@ int main(int argc, char** argv) {
     deep_route_order();
     persistent_category();
     route_limit();
+    open_owner_rewind();
     submenu_followup();
     interruptions();
     owner_refusal();
