@@ -43,9 +43,9 @@ SharedHooks=0
 
 **Experimenteller generischer Modus.** Mit `GenericMode=1` kannst du in Legend of Ahssûn 1.2.0 DE ein Rezept mehrmals hintereinander ausführen. Wähle ein Rezept im Originaldialog. Die erste Herstellung zählt bereits zur gewählten Menge. Das Plugin prüft nach jeder Herstellung das Inventar. Mit Esc stoppst du nach der laufenden Herstellung. Fängt ein anderes Plugin Esc ab, kann Gothic das Hauptmenü öffnen.
 
-Geprüft sind Kürbissuppe am Kochtopf, gebratenes Fleisch am Herd, Schwerter am Amboss, Heilessenz am Alchemietisch, Wolfsfelle am Gerbbaum, Pfeile an der Werkbank, Lichtrunen am Runentisch und leichte Bauernkleidung an der Schneiderbank im Kloster. Für die Werkbank brauchst du beim Einstieg ein zusätzliches Holzscheit. Wählst du beim Rezept für 100 Pfeile die Menge 2, erhältst du 200 Pfeile.
+Geprüft sind Kürbissuppe, Fleisch (ein oder zehn Stück), Schwerter, Sichelpaare, Heilessenz, Manatrunk, Wolfsfelle, Licht- und Feuerregen-Runen, leichte Bauernkleidung im Kloster und leichte Lederrüstung in der Stadt. Nimm für die Werkbank ein zusätzliches Holzscheit mit. Menge 2 ergibt 200 normale Pfeile oder 100 Feuerpfeile.
 
-Am Schreibpult brauchst du eine Lichtschriftrolle als Vorlage und pro neuer Rolle ein Blatt Papier und ein Goldstück. Beim Hinsetzen erhältst du vorübergehend ein zusätzliches Blatt. Das Pult nimmt es beim Aufstehen wieder zurück. Die Mengenwahl zählt dieses Blatt nicht mit.
+Nimm leeres Pergament zum Schreibpult mit. Für Licht brauchst du eine Lichtschriftrolle als Vorlage und pro Kopie ein Blatt und ein Goldstück. Für Feuerball brauchst du eine Feuerball-Schriftrolle, Pergament für Kreis 2 und Pech. Für Feuerregen brauchst du die Rune, Pergament für Kreis 6, Pech und Schwefelsäure. Die Vorlage bleibt erhalten. Das vorübergehend zusätzliche Blatt erhöht die Höchstmenge nicht.
 
 Kann das Plugin die benutzten Gegenstände oder den nächsten Stationseinstieg nicht sicher prüfen, bleibt der Originaldialog aktiv oder die Serie endet. Prüfe vor einem neuen Auftrag dein Inventar. Andere Rezepte und Mods können sich anders verhalten. Bekannte Kampagnenprofile behalten ihre gewohnten Menüs. Mit `GenericMode=0` oder durch Entfernen des Schlüssels stellst du den Standard wieder her.
 

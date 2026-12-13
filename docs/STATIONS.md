@@ -181,4 +181,17 @@ The bow bench supports 20 upgrades. “parts for” is the material limit. The m
 
 In-game tests covered all 98 profiles in the [station table](#coverage). At the alchemy table, the tests confirmed the German recipe text and the reasons shown for blocked recipes. Crafting two portions of swamp tobacco consumed two apple tobaccos and two laboratory flasks. Physical controller input at stations still needs testing.
 
+**Legend of Ahssûn 1.2.0 DE** with `GenericMode=1`. Each batch repeats the original recipe. Choosing 2 gives the following results for the tested recipes.
+
+| Station | Output for 2 orders |
+| --- | --- |
+| Writing desk | 2 Light, Fireball (circle 2) or Rain of Fire (circle 6) scrolls. Keep a matching scroll as a template for Light or Fireball, and a rune for Rain of Fire. |
+| Rune table | 2 Light or Rain of Fire runes. For Rain of Fire, have sulphur on hand. It stays in your inventory. |
+| Alchemy table | 2 healing essences or 2 pure mana potions. The mana recipe uses 6 mana essences, 2 meadow knotweeds and 2 flasks. |
+| Workbench | 200 arrows or 100 fire arrows. Both batches need 11 logs including the one used to start. |
+| Anvil | 2 basic swords or 4 sickles |
+| Stove and cauldron | 2 or 20 pieces of roast meat at the stove, or 2 bowls of pumpkin soup at the cauldron |
+| Tanning rack | 2 pieces of thin leather from 2 wolf skins and 2 portions of molerat fat |
+| Tailoring bench | 2 sets of light peasant clothing at the monastery or 2 suits of light leather armour in town (bring scissors) |
+
 [In-game test details](../TESTED-WITH.md) · [Changes by version](../CHANGELOG.md#english) · [Project overview](../README.md)
