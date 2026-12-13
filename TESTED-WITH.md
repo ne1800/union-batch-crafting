@@ -8,6 +8,18 @@ Gothic II: Night of the Raven / Die Nacht des Raben, Windows x86, 2.6 fix, Union
 
 ### Development build · Entwicklungsstand
 
+**L’Hiver Edition 1.3 DE and EN** · Player DLL `8bdc687b1249084c18c51037ffab8905a9b490164a7f8e7f63a1acc5b3ba9c05`
+
+- At the German bow bench, cancelling with Esc left the inventory unchanged. Two bundles of 50 yielded 100 arrows for eight pieces of wood and four steel bars. Max used the remaining six pieces of wood and three bars for 75 arrows. In English, two bundles of 25 yielded 50 arrows for four pieces of wood and two bars.
+- At the German enchanting table, six amber fragments became two pieces of amber, then two units of dust. The first circle of magic and learned skills stayed unchanged. At the forge, four pieces of iron ore yielded two steel bars. All seven cases matched the full inventory and ended with empty hands.
+- Six Marcello L’Hiver and four Night of the Raven in-game checks passed with the same DLL. Russian scripts were checked offline. No physical controller was tested.
+
+**L’Hiver Edition 1.3 DE und EN** · dieselbe Spieler-DLL
+
+- An der deutschen Bogenbank blieb das Inventar beim Abbruch mit Esc unverändert. Zwei 50er-Bündel ergaben 100 Pfeile für acht Stück Holz und vier Stahlbarren. Max verbrauchte die übrigen sechs Stück Holz und drei Barren für 75 Pfeile. Auf Englisch ergaben zwei 25er-Bündel 50 Pfeile für vier Stück Holz und zwei Barren.
+- Am deutschen Verzauberungstisch wurden sechs Bernsteinsplitter zu zwei Bernsteinen und diese zu zwei Portionen Staub. Der erste Magiekreis und die erlernten Fähigkeiten blieben erhalten. An der Esse ergaben vier Stück Eisenerz zwei Stahlbarren. In allen sieben Fällen stimmte das vollständige Inventar und beide Hände waren anschließend frei.
+- Mit derselben DLL bestanden sechs Fälle in Marcello L’Hiver und vier in Die Nacht des Raben. Die russischen Skripte wurden offline geprüft. Es gab keinen Test mit einem physischen Controller.
+
 **Legend of Ahssûn 1.2.0 DE** with `GenericMode=1`
 
 - Player DLL `516c1309190e39d910e154cb0b5a12beae6d9fc810642f071c974d47b9fd67fa` made two light runes from two blanks, two light scrolls and two gold coins. Two workbench orders yielded 200 arrows from ten logs, two pieces of raw steel and two feather packs. Entering the workbench used one additional log. At the monastery tailoring bench, two pieces of cloth produced two sets of light peasant clothing. All three orders matched the full inventory and ended with empty hands.

@@ -4,7 +4,7 @@
 
 [English](STATIONS.md) · [Deutsch](STATIONEN.md)
 
-This guide covers the five supported stations in German Night of the Raven 2.6, the 98 recipe profiles across nine stations in Marcello L’Hiver DE 2.0.4 and the 27 recipe profiles across eight stations in L’Hiver Edition 1.3 (German, English and Russian). At recipe stations you can check your materials, stock and output before you confirm.
+This guide covers the five supported stations in German Night of the Raven 2.6, the 98 recipe profiles across nine stations in Marcello L’Hiver DE 2.0.4 and the 44 recipe profiles across ten stations in L’Hiver Edition 1.3 (German, English and Russian). At recipe stations you can check your materials, stock and output before you confirm.
 
 <a id="install"></a>
 
@@ -119,7 +119,7 @@ The campfire also offers the original 1/5/10/all choices for ordinary meat. Choo
 
 ## L’Hiver Edition 1.3
 
-L’Hiver Edition 1.3 (Steam Workshop 2807488408) in German (`Lhiver_de.ini`), English (`Lhiver_en.ini`) and Russian (`Lhiver.ini`) offers quantity selection for 27 recipe profiles across eight stations:
+L’Hiver Edition 1.3 (Steam Workshop 2807488408) in German (`Lhiver_de.ini`), English (`Lhiver_en.ini`) and Russian (`Lhiver.ini`) offers quantity selection for 44 recipe profiles across ten stations:
 
 - **Alchemy table (12)** – all six healing and mana potion tiers, swampweed reefer, Green Novice and four flavoured tobaccos (honey, swampweed, mushroom and double apple).
 - **Saw (1)** – cutting wooden logs into wood.
@@ -127,12 +127,18 @@ L’Hiver Edition 1.3 (Steam Workshop 2807488408) in German (`Lhiver_de.ini`), E
 - **Leather bench (10)** – making leather from hides and skins (sheep, wolf, hound, ice wolf, boar, warg, swampshark, shadowbeast, troll and black troll).
 - **Cauldron (1)** – Snaf’s meatbug ragout after learning the recipe.
 - **Forge (2)** – steel bars and magic ore bars.
+- **Bow bench (3)** – bundles of 25, 50 or 100 arrows.
+- **Enchanting table (14)** – combine fragments or grind a gem into dust. Both recipes work for amber, amethyst, topaz, ruby, emerald, sapphire and diamond.
+
+**At the bow bench**, choose arrows in the original dialogue. Select a bundle size you have learned, then set the number of bundles. Each bundle of 25 takes two pieces of wood and one steel bar. Bundles of 50 and 100 arrows cost twice and four times as much. Two bundles of 50 give you 100 arrows for eight pieces of wood and four steel bars.
+
+**At the enchanting table**, you need at least the first circle of magic. Choose the category in the original dialogue. Three matching fragments make one gem. Grinding one gem yields one unit of dust. Max uses the available materials for the selected recipe. Press Esc or B once to return to the recipe list and again to return to the original dialogue at either station.
 
 **At Carl’s forge**, choose “Melting Steel Ingots” or “Melting magic bars” in the original dialogue to open the quantity menu. Each bar takes two pieces of iron ore. A magic ore bar also takes one piece of magic ore. With six pieces of iron ore and two pieces of magic ore, you can make up to three steel bars or two magic ore bars.
 
 Press Esc or B to go from the amount to the list. Press it again to return to the original choices of 1, 5 and 10. Select Back before End to leave the category. If you have an unfinished blade, the forge keeps its original dialogue. You still work on one blade at a time at the anvil, cooling trough and assembly bench. The grindstone keeps its original dialogue too.
 
-Packed ingredients are unpacked automatically when entering a supported station. In English and Russian, the quantity menu uses English text by default. The Polish Edition (`Lhiver_pl.ini`) is not supported and keeps its original dialogue. Other Edition recipes, including the bow bench and additional specialty or quest potions, remain available through the original dialogue.
+Packed ingredients are unpacked automatically when entering a supported station. In English and Russian, the quantity menu uses English text by default. The Polish Edition (`Lhiver_pl.ini`) is not supported and keeps its original dialogue. Other Edition recipes, including bows, armour, runes, jewellery and additional specialty or quest potions, remain available through the original dialogue.
 
 <a id="tobacco"></a>
 
