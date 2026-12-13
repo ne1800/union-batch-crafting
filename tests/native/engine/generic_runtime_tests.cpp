@@ -36,6 +36,7 @@ void tick() {
 void setup() {
   generic_leave();
   generic_host::station_ok = true;
+  generic_host::station_rewind = 0;
   generic_host::closes_station = false;
   generic_host::linked = generic_host::place_ready = true;
   generic_host::interrupted = false;
@@ -704,6 +705,57 @@ void ownership_and_depth() {
   tick();
   check(rt::stage == rt::Stage::choosing, "next outer frame can measure the settled exit");
 }
+void rewind_reentry() {
+  for (const int initial : {-1, 0, 1, 2}) {
+    setup();
+    generic_host::closes_station = true;
+    generic_host::station_rewind = initial;
+    check(generic_event(reinterpret_cast<void*>(0x6004), 28) == -1,
+          "manual click remains original for every rewind value");
+    if (initial < 0 || initial > 1) {
+      check(rt::stage == rt::Stage::idle && !ui.opened() && !generic_host::reentries,
+            "unknown rewind flag leaves the recipe to the original dialogue");
+      continue;
+    }
+    check(generic_effect(30), "closing callback with a boolean rewind flag");
+    station_exit(9, 1);
+    generic_host::station_rewind = 1 - initial;
+    choose(2);
+    tick();
+    check(rt::stage == rt::Stage::idle && !generic_host::reentries,
+          "a changed rewind flag blocks the next entry");
+  }
+  for (int path = 0; path < 3; ++path) {
+    setup();
+    generic_host::closes_station = true;
+    generic_host::station_rewind = 1;
+    generic_event(reinterpret_cast<void*>(0x6004), 28);
+    generic_effect(30);
+    station_exit(9, 1);
+    generic_host::place_ready = path != 1;
+    choose(2);
+    tick();
+    if (path == 1) {
+      check(reason("reentry_rejected") && !generic_host::reentries,
+            "rewind never overrides a busy or unreachable place");
+      continue;
+    }
+    check(generic_host::reentries == 1, "settled rewind station posts once");
+    const auto clicks = generic_host::dispatches;
+    if (path == 2)
+      generic_host::station_rewind = -1;
+    station_enter();
+    if (path == 2) {
+      check(rt::stage == rt::Stage::idle && generic_host::dispatches == clicks,
+            "lost rewind evidence after the post prevents recipe dispatch");
+      continue;
+    }
+    check(generic_effect(30), "repeat the original recipe on the same station");
+    station_exit(8, 2);
+    check(reason("maximum") && reason("\"completed\":2") && generic_host::reentries == 1,
+          "two complete balances on a rewind station");
+  }
+}
 void rejected_reentry() {
   first_closing();
   choose(3);
@@ -1097,6 +1149,7 @@ int main(int argc, char** argv) {
     closing_cancel_preserves_engine_exit();
     reentry_witness();
     ownership_and_depth();
+    rewind_reentry();
     rejected_reentry();
     info_category_reentry();
     deep_route_reentry();
@@ -1127,6 +1180,7 @@ int main(int argc, char** argv) {
     escape_filter();
     reentry_witness();
     ownership_and_depth();
+    rewind_reentry();
     rejected_reentry();
     info_category_reentry();
     deep_route_reentry();

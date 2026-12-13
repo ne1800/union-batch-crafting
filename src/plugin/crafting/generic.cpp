@@ -70,6 +70,7 @@ bool navigation_valid = false;
 bool trail_invalid = false, click_pending = false;
 std::array<bool, route_capacity> trail_unchanged{}, route_unchanged{};
 char bound_scheme[128]{}, bound_state[128]{};
+int bound_rewind = -1;
 bool end_seen = false;
 bool cancel_pending = false, exit_requested = false;
 bool drain_escape = false;
@@ -664,6 +665,13 @@ int generic_event(void* callback, int input) noexcept {
   }
   route_step = 0;
   bound = c;
+  // Rewind is a station setting. Both values can reach an idle position
+  // after the witnessed EndInteraction and a complete outside balance.
+  if (closing()) {
+    bound_rewind = integer(c.station, 0x200);
+    if (bound_rewind != 0 && bound_rewind != 1)
+      return -1;
+  }
   if (!ga::text(memory, c.station + 0x1b8, bound_scheme) ||
       !ga::text(memory, c.station + 0x1e0, bound_state))
     return -1;
@@ -882,7 +890,8 @@ void generic_frame() noexcept {
       char scheme[128]{}, state[128]{};
       bool known = false;
       const bool held = ui.buttons_held(&known) || generic_reentry_action_held();
-      if (!field(c.hero, 0x9ac, focus) || !generic_reentry_place(c.hero, bound.station, c.world) ||
+      if (!field(c.hero, 0x9ac, focus) || integer(bound.station, 0x200) != bound_rewind ||
+          !generic_reentry_place(c.hero, bound.station, c.world) ||
           !ga::text(memory, bound.station + 0x1b8, scheme) ||
           !ga::text(memory, bound.station + 0x1e0, state) || std::strcmp(scheme, bound_scheme) ||
           std::strcmp(state, bound_state) || !known) {
@@ -927,6 +936,10 @@ void generic_frame() noexcept {
       }
       if (!same(bound, c) || !quiet(c) || rows.generation <= collection)
         return;
+      if (integer(c.station, 0x200) != bound_rewind) {
+        stop("context_changed");
+        return;
+      }
       if (!ubc::NativeSelectionUi::callback_is_top(c.dialog.view + a::view_callback)) {
         stop("input_context");
         return;

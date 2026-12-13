@@ -10,8 +10,8 @@ bool generic_reentry_place(std::uint32_t hero, std::uint32_t mob, std::uint32_t 
   if (!field(hero, 0xb8, actor_world) || actor_world != world || !field(mob, 0xb8, mob_world) ||
       mob_world != world || !read(0x8d1e40, menus) || menus != 0 ||
       !field(hero, s::npc_interact_mob, linked) || linked || !field(mob, 0x18c, node) ||
-      !field(hero, 0x3c, actor) || integer(mob, 0x1f8) != 1 || integer(mob, 0x200) != 0 ||
-      integer(mob, 0x1f4) != 0 || integer(mob, 0x1fc) != 0)
+      !field(hero, 0x3c, actor) || integer(mob, 0x1f8) != 1 || integer(mob, 0x1f4) != 0 ||
+      integer(mob, 0x1fc) != 0)
     return false;
   // Unlike the forge-specific path, allow more than one usable position.
   for (unsigned i = 0; node && i < 32; ++i) {
