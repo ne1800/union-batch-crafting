@@ -45,7 +45,9 @@ SharedHooks=0
 
 Geprüft sind Kürbissuppe am Kochtopf, gebratenes Fleisch am Herd, Schwerter am Amboss, Heilessenz am Alchemietisch, Wolfsfelle am Gerbbaum, Pfeile an der Werkbank, Lichtrunen am Runentisch und leichte Bauernkleidung an der Schneiderbank im Kloster. Für die Werkbank brauchst du beim Einstieg ein zusätzliches Holzscheit. Wählst du beim Rezept für 100 Pfeile die Menge 2, erhältst du 200 Pfeile.
 
-Am Schreibpult stellst du Lichtschriftrollen einzeln im Originaldialog her. Kann das Plugin die benutzten Gegenstände oder den nächsten Stationseinstieg nicht sicher prüfen, bleibt der Originaldialog aktiv oder die Serie endet. Prüfe vor einem neuen Auftrag dein Inventar. Andere Rezepte und Mods können sich anders verhalten. Bekannte Kampagnenprofile behalten ihre gewohnten Menüs. Mit `GenericMode=0` oder durch Entfernen des Schlüssels stellst du den Standard wieder her.
+Am Schreibpult brauchst du eine Lichtschriftrolle als Vorlage und pro neuer Rolle ein Blatt Papier und ein Goldstück. Beim Hinsetzen erhältst du vorübergehend ein zusätzliches Blatt. Das Pult nimmt es beim Aufstehen wieder zurück. Die Mengenwahl zählt dieses Blatt nicht mit.
+
+Kann das Plugin die benutzten Gegenstände oder den nächsten Stationseinstieg nicht sicher prüfen, bleibt der Originaldialog aktiv oder die Serie endet. Prüfe vor einem neuen Auftrag dein Inventar. Andere Rezepte und Mods können sich anders verhalten. Bekannte Kampagnenprofile behalten ihre gewohnten Menüs. Mit `GenericMode=0` oder durch Entfernen des Schlüssels stellst du den Standard wieder her.
 
 **Andere Union-Plugins.** Das Herstellungsmenü öffnet ein eigenes Fenster. Mit `StrictEngineCode=0` (Standard) akzeptiert es bekannte Weiterleitungen anderer Plugins und prüft vor der Eingabeübernahme, ob ihm das Fenster gehört. Belegt ein anderes Plugin bereits eine benötigte Eingriffsstelle, bleibt der Originaldialog zugänglich. Mit `StrictEngineCode=1` müssen die bisher geprüften Funktionsfassungen vorliegen. Für Inventarzugriffe gelten eigene Prüfungen.
 
