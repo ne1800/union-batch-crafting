@@ -459,6 +459,8 @@ void* __cdecl execute_original_amount(void* raw) {
                                      request.key.station};
   if (recipe && recipe->bow)
     binding.inventory_balance = bow_order_balance;
+  if (recipe && recipe->work && recipe->station == cat::Station::forge)
+    binding.smith = smith_state();
   if (!recipe ||
       (!edition_active && recipe->station == cat::Station::saw && !saw_on_message_available()) ||
       !result_guard.begin(request, binding)) {

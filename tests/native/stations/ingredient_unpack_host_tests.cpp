@@ -1296,13 +1296,14 @@ struct WorldFixture {
       namespace cat = ubc::crafting_catalog;
       const bool at_anvil = station_kind == cat::Station::anvil;
       const bool at_grind = station_kind == cat::Station::grind;
-      const std::uint32_t prod_value = station_kind == cat::Station::cauldron  ? 19u
-                                       : station_kind == cat::Station::saw     ? 17u
-                                       : station_kind == cat::Station::stove   ? 14u
-                                       : station_kind == cat::Station::leather ? 12u
-                                       : at_grind                              ? 11u
-                                       : at_anvil                              ? 1u
-                                                                               : 4u;
+      const std::uint32_t prod_value = station_kind == cat::Station::forge      ? 10u
+                                       : station_kind == cat::Station::cauldron ? 19u
+                                       : station_kind == cat::Station::saw      ? 17u
+                                       : station_kind == cat::Station::stove    ? 14u
+                                       : station_kind == cat::Station::leather  ? 12u
+                                       : at_grind                               ? 11u
+                                       : at_anvil                               ? 1u
+                                                                                : 4u;
       image.put(DatImage::symbol_addr(prod_sym) + 0x18, prod_value);
       image.put(mob + 0x1f4, 1);
       image.put(mob + 0x1f8, 1);
@@ -1321,6 +1322,11 @@ struct WorldFixture {
         image.put(DatImage::symbol_addr(ubc::grind_recipe::talent_symbol) + 0x18, 1u);
         image.put(DatImage::symbol_addr(10502u) + 0x18, 1u); // FIRSTVALUESHARP != 0
         image.put(DatImage::symbol_addr(ubc::grind_recipe::skill_symbol) + 0x18, 0u);
+      } else if (station_kind == cat::Station::forge) {
+        put_zstring(mob + 0x1e0, 0x01041000, "ORESMELTING");
+        put_zstring(mob + 0x1b8, 0x01041100, "BSFIRE");
+        put_zstring(mob + 0x1a4, 0x01041200, "");
+        put_zstring(mob + 0x1cc, 0x01041300, "");
       } else if (station_kind == cat::Station::saw) {
         put_zstring(mob + 0x1e0, 0x01041000, "WOODSAW");
         put_zstring(mob + 0x1b8, 0x01041100, "BAUMSAEGE");
@@ -2760,7 +2766,7 @@ void test_edition_packed_and_mixed(const Files& files) {
           "Edition alchemy quantity menu opens with maximum 6");
   }
 
-  // 2. Edition Workshops (Saw, Stove, Leather, Cauldron): both purely packed and mixed.
+  // 2. Edition workshops (including both smelting submenus): both purely packed and mixed.
   struct WorkCase {
     cat::Station station;
     cat::RecipeId id;
@@ -2820,10 +2826,52 @@ void test_edition_packed_and_mixed(const Files& files) {
        8440,
        0,
        ubc::edition::ragout_knowledge},
+      {cat::Station::forge,
+       0x21004,
+       7435,
+       1,
+       "ITMI_IRONNUGGET_ADDON:9,ITMI_STEELBAR:2,RING:1E",
+       {{7435, 2, 1, ubc::mixed_hotsteel::item_multi | 1u}},
+       "ITMI_IRONNUGGET_ADDON:7,ITMI_STEELBAR:2,RING:1E",
+       4,
+       9102,
+       1,
+       13038},
+      {cat::Station::forge,
+       0x21005,
+       7435,
+       1,
+       "ITMI_IRONNUGGET_ADDON:9,ITMI_NUGGET:3,ITMI_MAGICBAR:2,RING:1E",
+       {{7435, 2, 1, ubc::mixed_hotsteel::item_multi | 1u}},
+       "ITMI_IRONNUGGET_ADDON:7,ITMI_NUGGET:3,ITMI_MAGICBAR:2,RING:1E",
+       3,
+       9102,
+       1,
+       13039},
   };
+  for (const auto* prop : {"ITMI_PLIERS_SMLT", "ITMI_PLIERS_SMLT_2"}) {
+    WorldFixture wf(files, false, edition_cfg, true, cat::Station::forge, true);
+    wf.image.put(DatImage::symbol_addr(13038) + 0x18, 1u);
+    wf.set_hand_item(0x01301000u, 9101, false);
+    wf.set_hand_item(0x01300000u, 9102, true);
+    wf.image.put(WorldFixture::left_slot + 0x18, 1u);
+    wf.image.put(WorldFixture::right_slot + 0x18, 1u);
+    const auto pack = std::string("ITMI_IRONNUGGET_ADDON:8,") + prop + ":1";
+    wf.set_inventory({}, pack.c_str());
+    wf.activate();
+    const auto c = ubc_native::context();
+    const auto before = ubc_native::capture(c);
+    CHECK(c.valid && !ubc::edition_has_offer(before.snapshot), "stored pliers block smelting");
+    ubc_native::prepare_ingredient_inventory(c, before.snapshot);
+    CHECK(host.calls.empty() && wf.current_pack() == pack, "stored pliers also block unpacking");
+  }
   for (const auto& wc : cases) {
     for (const bool mixed : {false, true}) {
       WorldFixture wf(files, false, edition_cfg, true, wc.station, true);
+      if (wc.station == cat::Station::forge) {
+        wf.set_hand_item(0x01301000u, 9101, false);
+        wf.image.put(WorldFixture::left_slot + 0x18, 1u);
+      }
       if (wc.knowledge_sym)
         wf.image.put(DatImage::symbol_addr(wc.knowledge_sym) + 0x18, 1u);
       if (wc.hand_sym >= 0) {
@@ -2839,6 +2887,18 @@ void test_edition_packed_and_mixed(const Files& files) {
       wf.activate();
       const auto c = ubc_native::context();
       CHECK(c.valid && c.kind == wc.station, "Edition workshop context valid");
+      if (wc.station == cat::Station::forge) {
+        CHECK(c.smelting == cat::find(wc.id)->work->owner, "original forge category");
+        auto set = [&](unsigned symbol, unsigned value) {
+          wf.image.put(DatImage::symbol_addr(symbol) + 0x18, value);
+        };
+        set(4066, 1);
+        CHECK(!ubc_native::context().valid, "unfinished blade keeps original");
+        set(4066, 0);
+        set(wc.knowledge_sym, 0);
+        CHECK(!ubc_native::context().valid, "forge root keeps original");
+        set(wc.knowledge_sym, 1);
+      }
       const auto before = ubc_native::capture(c);
       if (mixed)
         CHECK(!ubc::edition_has_offer(before.snapshot),

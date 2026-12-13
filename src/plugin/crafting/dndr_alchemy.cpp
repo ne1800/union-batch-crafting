@@ -195,7 +195,8 @@ static void capture_work(Capture& captured, const Context& c, bool boundary,
   captured.snapshot.hands = hands.before;
   for (std::size_t i = e::recipes.size(); i < cat::edition_recipes.size(); ++i) {
     const auto& d = cat::edition_recipes[i];
-    if (d.station != c.kind || d.targets[0].symbol != targets[first].symbol ||
+    if (d.station != c.kind || (c.smelting && d.work->owner != c.smelting) ||
+        d.targets[0].symbol != targets[first].symbol ||
         !ubc::crafting_detail::bound_hands(d, hands.before))
       continue;
     if (c.kind == cat::Station::stove &&
@@ -203,6 +204,16 @@ static void capture_work(Capture& captured, const Context& c, bool boundary,
                                 hands.before.hands.right.symbol, hands.before.hands.left.object,
                                 hands.before.hands.right.object))
       return;
+    // Reject stored pliers before publishing even a provisional row for unpacking.
+    if (c.smelting) {
+      for (std::size_t j = 0; j < count; ++j) {
+        if (stock.has_active_marker[j] || stock.duplicate_packed_target[j] ||
+            stock.listed_occurrences[j] > 1 ||
+            (cat::hand_amounts(d, targets[j].symbol).stored_absent &&
+             (stock.listed_occurrences[j] || stock.packed_occurrences[j])))
+          return;
+      }
+    }
     // The animation's item and the stored stack must be distinct objects.
     for (std::size_t j = 0; j < stock.listed_nodes; ++j) {
       const auto& record = workspace.records[j];
@@ -233,6 +244,12 @@ static void capture_work(Capture& captured, const Context& c, bool boundary,
 void capture_dndr(Capture& captured, const Context& c, bool boundary) noexcept {
   if (edition_active) {
     namespace e = ubc::edition;
+    if (c.kind == cat::Station::forge) {
+      const auto& r = c.smelting == &e::steel_owner ? e::steel_bar : e::magic_bar;
+      if (c.smelting == r.owner && smith_state().owner() == r.owner)
+        capture_work(captured, c, boundary, r.targets, r.target_count);
+      return;
+    }
     if (c.kind == cat::Station::cauldron) {
       capture_work(captured, c, boundary, e::ragout.targets, e::ragout.target_count);
       return;

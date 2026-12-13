@@ -36,6 +36,7 @@ struct Context {
   std::uint32_t game = 0, world = 0, hero = 0, station = 0;
   cat::Station kind = cat::Station::stove;
   ubc::SelectionDialog dialog{};
+  const basecat::Owner* smelting = nullptr;
 
   bool dialog_ready() const noexcept { return valid && dialog.waiting && dialog.open; }
 };
@@ -127,6 +128,7 @@ std::int32_t integer(std::uint32_t object, std::uint32_t offset,
 bool own_thread() noexcept;
 bool name_is(std::uint32_t object, std::uint32_t offset, const char* expected) noexcept;
 bool station_owns(std::uint32_t mob, std::uint32_t hero) noexcept;
+ubc::edition::SmithState smith_state() noexcept;
 Context context() noexcept;
 bool __cdecl read_ammo_context(void*, ap::Context& out);
 bool __cdecl read_ammo_scope(void*, ap::Scope& out);

@@ -582,8 +582,8 @@ class EditionRelocationTest(unittest.TestCase):
                 compile_tool("relocation_probe.cpp", work / "probe"),
             )
 
-            total = 25
-            callbacks = 16
+            total = 27
+            callbacks = 18
 
             def check(label, active):
                 result = campaign.relocate(campaign.dat, label, player=True)
@@ -603,6 +603,36 @@ class EditionRelocationTest(unittest.TestCase):
 
             check("reference", total)
             dat = campaign.dat
+            for language in ("EN", "RU"):
+                path = os.environ.get(f"UBC_LOCAL_EDITION_{language}_DAT")
+                if path:
+                    result = campaign.relocate(
+                        DatFile.load(path), language, player=True
+                    )
+                    self.assertTrue(
+                        result["player_ok"] and result["legacy_contracts"], result
+                    )
+                    self.assertEqual(
+                        (
+                            result["active"],
+                            result["checked"],
+                            result["callbacks"],
+                            result["total"],
+                        ),
+                        (total, total, callbacks, total),
+                    )
+            for name, offsets in (
+                ("PC_ORESMELTING_ADDON_INFO", (1, 37, 57)),
+                ("PC_MAGICORESMELTING_ADDON_INFO", (1, 22, 59, 79, 99)),
+            ):
+                start, _ = dat.extent(dat[name])
+                original = dat.code
+                for offset in offsets:
+                    changed = bytearray(original)
+                    changed[start + offset] += 1
+                    dat.code = bytes(changed)
+                    check(f"smelting-{name}-{offset}", total - 1)
+                dat.code = original
             start, end = dat.extent(dat["PC_MANA_START"])
             caption = next(
                 dat.symbols[i.operand]
@@ -615,6 +645,8 @@ class EditionRelocationTest(unittest.TestCase):
             # Display texts in Edition workshop/tobacco INFO functions (EN/RU localization)
             # must stay active while functional strings like WLD_STOPEFFECT remain bound.
             for fn_name in (
+                "PC_ORESMELTING_ADDON_INFO",
+                "PC_MAGICORESMELTING_ADDON_INFO",
                 "PC_WOODSAW_ADDON_INFO",
                 "PC_ITMI_TABAK_INFO",
                 "PC_FRYINGMEAT_ADDON_INFO",

@@ -277,10 +277,19 @@ ubc::CraftingPage page(const Context& c, ubc::BowMenuTrace* trace) noexcept {
   if (!c.valid)
     return {};
   if (edition_active && c.kind != cat::Station::alchemy) {
-    const auto& owner = c.kind == cat::Station::cauldron ? ubc::edition::cauldron_owner
-                        : c.kind == cat::Station::saw    ? ubc::edition::saw_owner
-                        : c.kind == cat::Station::stove  ? ubc::edition::fire_owner
-                                                         : ubc::edition::leather_owner;
+    const auto& owner = c.smelting                         ? *c.smelting
+                        : c.kind == cat::Station::cauldron ? ubc::edition::cauldron_owner
+                        : c.kind == cat::Station::saw      ? ubc::edition::saw_owner
+                        : c.kind == cat::Station::stove    ? ubc::edition::fire_owner
+                                                           : ubc::edition::leather_owner;
+    // A selected category alone does not prove that the single-bar INFO is available.
+    // Check before ingredient preparation, then use the regular handoff gate again.
+    if (c.smelting && c.dialog_ready()) {
+      const ubc::CraftingStep effect{ubc::CraftingStepKind::effect, basecat::Invocation::info,
+                                     owner.instance, static_cast<int>(owner.information->symbol)};
+      if (!resolve_offer(c, &effect).valid)
+        return {};
+    }
     return c.dialog.mode == 1 ? ubc::CraftingPage{ubc::CraftingPageKind::edition_work,
                                                   static_cast<unsigned>(owner.instance)}
                               : ubc::CraftingPage{};

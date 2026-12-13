@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "ubc/catalogs/edition_alchemy_profile.hpp"
+#include "ubc/catalogs/edition_station_smelting.hpp"
 
 namespace ubc::edition {
-enum class Workstation : unsigned { saw = 17, fire = 14, leather = 12, cauldron = 19 };
+enum class Workstation : unsigned { saw = 17, fire = 14, leather = 12, cauldron = 19, forge = 10 };
 
 inline constexpr std::array<lhiver::Function, 4> saw_functions{{
     {"WOODSAW_S1", 11993, 604189, 60,
@@ -99,8 +99,8 @@ inline constexpr recipe_catalog::Owner cauldron_owner{12668,
                                                       &cauldron_functions[3],
                                                       &cauldron_functions[4],
                                                       {}};
-inline constexpr std::array<const recipe_catalog::Owner*, 4> work_owners{
-    {&saw_owner, &fire_owner, &leather_owner, &cauldron_owner}};
+inline constexpr std::array<const recipe_catalog::Owner*, 6> work_owners{
+    {&saw_owner, &fire_owner, &leather_owner, &cauldron_owner, &steel_owner, &magic_owner}};
 template <std::size_t N>
 constexpr auto workshop_profile(const std::array<lhiver::Function, N>& functions) {
   auto p = station_bindings;
@@ -188,7 +188,30 @@ inline constexpr WorkRecipe ragout{
     {{{1, 1, 1}, {22, 3, 3}, {43, 5, 5}, {91, 5, 5}, {111, 3, 3}, {131, 1, 1}, {197, 1, 1}}},
     3,
     7};
-inline constexpr std::array<WorkRecipe, 13> work_recipes{{
+// Only scale the guard, debit and credit in the original single-bar INFO.
+// The two animation objects are never stored ingredients.
+inline constexpr WorkRecipe steel_bar{0x21004,
+                                      Workstation::forge,
+                                      &steel_owner,
+                                      &steel_profile,
+                                      {{iron_ore, {"ITMI_STEELBAR", 7436}, pliers, pliers_anchor}},
+                                      4,
+                                      {{{7435, 2}}},
+                                      {{{7436, 1}}},
+                                      {{{1, 2, 2}, {37, 1, 1}, {57, 2, 2}}}};
+inline constexpr WorkRecipe magic_bar{
+    0x21005,
+    Workstation::forge,
+    &magic_owner,
+    &magic_profile,
+    {{iron_ore, {"ITMI_NUGGET", 8476}, {"ITMI_MAGICBAR", 7437}, pliers, pliers_anchor}},
+    5,
+    {{{7435, 2}, {8476, 1}}},
+    {{{7437, 1}}},
+    {{{1, 1, 1}, {22, 2, 2}, {59, 2, 2}, {79, 1, 1}, {99, 1, 1}}},
+    2,
+    5};
+inline constexpr std::array<WorkRecipe, 15> work_recipes{{
     work_recipe(0x21001, Workstation::saw, saw_owner, saw_profile, {"ITMI_WOODBAR_BIG", 8439},
                 {"ITMI_WOODBAR", 8438}, 2, 1, 37, 57, saw_tool),
     work_recipe(0x21002, Workstation::fire, fire_owner, fire_profile, raw_meat, roast_meat, 1, 1,
@@ -214,6 +237,8 @@ inline constexpr std::array<WorkRecipe, 13> work_recipes{{
     work_recipe(0x21109, Workstation::leather, leather_owner, leather_profile,
                 {"ITAT_TROLLBLACKFUR", 7787}, leather, 10, 1432, 1468, 1488, leather_tool),
     ragout,
+    steel_bar,
+    magic_bar,
 }};
 // The single leather INFO visits the first species in stock. A batch never
 // crosses into the next branch, even when several furs are present.
