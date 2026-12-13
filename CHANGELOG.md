@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.96** TODO: describe the change for players.
+
 - **0.0.95** In Legend of Ahssûn, you can now craft light scrolls in batches at the writing desk with experimental generic mode enabled (`GenericMode=1`). The temporary sheet of paper the desk provides does not count towards the maximum. The default remains `GenericMode=0`.
 
 - **0.0.94** With `Language=auto`, UBC now checks several game messages to detect the menu language more reliably in mods. In the German version of Legend of Ahssûn, the menu now appears in German. If the language is unclear, UBC uses English. The default remains `GenericMode=0`.
@@ -93,6 +95,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.96** TODO: die Änderung für Spieler beschreiben.
 
 - **0.0.95** Im experimentellen generischen Modus (`GenericMode=1`) kannst du in Legend of Ahssûn jetzt Lichtschriftrollen am Schreibpult in Serie herstellen. Das Blatt, das du beim Hinsetzen vorübergehend erhältst, zählt bei der Höchstmenge nicht mit. Die Voreinstellung bleibt `GenericMode=0`.
 
