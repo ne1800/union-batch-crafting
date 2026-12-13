@@ -689,8 +689,9 @@ bool matches_station_profile(std::uint32_t mob, cat::Station kind) noexcept {
 }
 bool common_bindings_verified() noexcept {
   if (edition_active)
-    return rt::verify_local_contract(memory, s::game_parser,
-                                     ubc::edition::runtime_profile(tolerant_scripts))
+    return rt::verify_local_contract(
+               memory, s::game_parser,
+               ubc::edition::runtime_profile(tolerant_scripts || edition_pl_active))
         .matches;
   if (dndr_active)
     return ubc::verify_dndr_contracts(memory).matches;

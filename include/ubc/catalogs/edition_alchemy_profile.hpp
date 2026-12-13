@@ -17,6 +17,12 @@ inline constexpr std::array<DatIdentity, 5> known_dats{{
     {8426299, digest_literal("1d4f73c393fecbda98a930e0f17a52d00e02b66d7c8355ad5aa6eda303215286")},
     {8424243, digest_literal("dd5bf0809a081a84772c1b31c13bccedcdbe4fa215599afb7d6d002bc6a0d845")},
 }};
+// Polish Edition 1.3, standard, OWW and WOA.
+inline constexpr std::array<DatIdentity, 3> polish_dats{{
+    {8517748, digest_literal("fefd53bc409b0b3dbde7043f9494da226a63f6992244721bbfd1eb1c8af5e5e5")},
+    {8513408, digest_literal("c6ef8d9992c08ade62d63a2eeff46a9e2ed5d0bdb39daabdf56e943f10763229")},
+    {8510931, digest_literal("caf27b277474859d5ee1388c3b2dbb12bcf83bede87732ebf11372b8e74b6c1c")},
+}};
 inline constexpr long dat_size = known_dats[0].size;
 inline constexpr auto dat_digest = known_dats[0].digest;
 inline constexpr unsigned hero = 1679, self = 1675, production = 2069, flask = 8434;

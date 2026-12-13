@@ -7,7 +7,8 @@ namespace pc = ubc::player_campaign;
 #error The player package must support Night of the Raven
 #endif
 int main() {
-  for (auto c : {pc::Campaign::marcello, pc::Campaign::dndr, pc::Campaign::edition_de}) {
+  for (auto c : {pc::Campaign::marcello, pc::Campaign::dndr, pc::Campaign::edition_de,
+                 pc::Campaign::edition_pl}) {
     if (pc::mode(c, true, true, true, false) != pc::Mode::crafting ||
         pc::mode(c, true, true, false, true) != pc::Mode::generic)
       return 10;
@@ -57,8 +58,12 @@ int main() {
       pc::selected_campaign(L"2807488408_Lhiver_ru.ini") != pc::Campaign::edition_de ||
       pc::selected_campaign(L"Lhiver_ru") != pc::Campaign::edition_de ||
       pc::selected_campaign(L"Other_Lhiver_de.ini") != pc::Campaign::unknown ||
-      pc::selected_campaign(L"Lhiver_pl.ini") != pc::Campaign::unknown ||
-      pc::selected_campaign(L"2807488408_Lhiver_pl.ini") != pc::Campaign::unknown ||
+      pc::selected_campaign(L"Lhiver_pl.ini") != pc::Campaign::edition_pl ||
+      pc::selected_campaign(L"System/2807488408_LHIVER_PL.INI") != pc::Campaign::edition_pl ||
+      pc::selected_campaign(L"Lhiver_pl") != pc::Campaign::edition_pl ||
+      pc::selected_campaign(L"Lhiver_pl.ini.old") != pc::Campaign::unknown ||
+      pc::selected_campaign(L"Other_Lhiver_pl.ini") != pc::Campaign::unknown ||
+      pc::mode(pc::Campaign::edition_pl, false, false) != pc::Mode::crafting ||
       pc::mode(pc::Campaign::edition_de, false, false) != pc::Mode::crafting)
     return 9;
   for (const auto& dat : ubc::edition::known_dats) {

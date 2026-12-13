@@ -4,6 +4,15 @@
 #include "ubc/catalogs/edition_station_submenus.hpp"
 
 namespace ubc::edition {
+// PL changes the failure branches after the quantity operands. Use the full
+// verified body for hashing, restoration and the trailing alchemy END call.
+// The reference hash remains the lookup key for the observed live digest.
+inline lhiver::Function polish_callback(lhiver::Function f) noexcept {
+  const auto* body = script_addresses::body(f.byte_offset);
+  f.byte_length = body && *body->original == f.body_sha256 ? body->length : 0;
+  return f;
+}
+
 enum class Workstation : unsigned {
   saw = 17,
   fire = 14,

@@ -10,7 +10,7 @@
 namespace ubc::player_campaign {
 enum class Mode { idle, notice, crafting, tolerant, generic };
 
-enum class Campaign { unknown, marcello, dndr, edition_de, unavailable };
+enum class Campaign { unknown, marcello, dndr, edition_de, edition_pl, unavailable };
 
 inline const char* mode_name(Mode mode) noexcept {
   switch (mode) {
@@ -88,6 +88,8 @@ inline Campaign selected_campaign(std::wstring_view ini) noexcept {
   auto name = basename(ini);
   if (name.size() >= 4 && equal_name(name.substr(name.size() - 4), L".ini"))
     name.remove_suffix(4);
+  if (equal_name(name, L"Lhiver_pl") || equal_name(name, L"2807488408_Lhiver_pl"))
+    return Campaign::edition_pl;
   if (equal_name(name, L"Lhiver_de") || equal_name(name, L"2807488408_Lhiver_de") ||
       equal_name(name, L"Lhiver_en") || equal_name(name, L"2807488408_Lhiver_en") ||
       equal_name(name, L"Lhiver_ru") || equal_name(name, L"2807488408_Lhiver_ru") ||
@@ -101,7 +103,7 @@ inline Mode mode(Campaign campaign, bool supported_ini, bool tolerant_scripts, b
   if (campaign != Campaign::unavailable && force_generic)
     return Mode::generic;
   if (campaign == Campaign::marcello || campaign == Campaign::dndr ||
-      campaign == Campaign::edition_de)
+      campaign == Campaign::edition_de || campaign == Campaign::edition_pl)
     return Mode::crafting;
   if (supported_ini && tolerant_scripts && campaign == Campaign::unknown)
     return Mode::tolerant;
@@ -174,6 +176,9 @@ template <class Read> Campaign identify(long size, Read read) noexcept {
   for (const auto& dat : edition::known_dats)
     if (size == dat.size && matches(size, read, dat.size, dat.digest))
       return Campaign::edition_de;
+  for (const auto& dat : edition::polish_dats)
+    if (size == dat.size && matches(size, read, dat.size, dat.digest))
+      return Campaign::edition_pl;
   return Campaign::unknown;
 }
 } // namespace ubc::player_campaign

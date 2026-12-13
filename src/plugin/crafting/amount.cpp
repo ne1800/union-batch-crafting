@@ -71,7 +71,9 @@ bool __cdecl batch_signature(const bc::Call& call) noexcept {
     rt::detail::Layout layout{};
     return rt::detail::read_layout(memory, s::game_parser, ubc::dndr::profile, layout) ==
                rt::Issue::none &&
-           rt::detail::check_function(memory, layout, *function) == rt::Issue::none;
+           rt::detail::check_function(memory, layout,
+                                      edition_pl_active ? ubc::edition::polish_callback(*function)
+                                                        : *function) == rt::Issue::none;
   }
   const auto* entry = amount_callback(call.symbol);
   const ubc::lhiver::Function* registered = call.symbol == 20401 ? tobacco::owner.information
@@ -192,10 +194,11 @@ bool late_gate(ubc::GrindCheck* diagnostic, tobacco::Checks* trace) noexcept {
   const auto current = observation(c, false);
   if (formula_campaign()) {
     const bool script =
-        rt::verify_local_contract(memory, s::game_parser,
-                                  edition_active ? ubc::edition::runtime_profile(tolerant_scripts)
-                                  : c.kind == cat::Station::anvil ? ubc::dndr::anvil::profile
-                                                                  : ubc::dndr::profile)
+        rt::verify_local_contract(
+            memory, s::game_parser,
+            edition_active ? ubc::edition::runtime_profile(tolerant_scripts || edition_pl_active)
+            : c.kind == cat::Station::anvil ? ubc::dndr::anvil::profile
+                                            : ubc::dndr::profile)
             .matches;
 #ifdef UBC_PLAYER_RELEASE
     if (!verify_player_group(handoff.request().id))
@@ -792,6 +795,11 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
       : recipe && recipe->spirit ? recipe->spirit->callback
       : entry                    ? entry->function
                                  : nullptr;
+  ubc::lhiver::Function polish{};
+  if (edition_pl_active && function) {
+    polish = ubc::edition::polish_callback(*function);
+    function = polish.byte_length ? &polish : nullptr;
+  }
   const bool matching =
       function && function->symbol == static_cast<std::uint32_t>(scope.call.symbol);
   if (inspect) {
@@ -908,6 +916,12 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
     outcome.entered = result_guard.cool_witness().valid &&
                       result_guard.state() == ubc::CraftingResultState::waiting;
     outcome.issue = amount_patch.issue();
+  } else if (edition_pl_active && dndr_recipe && !dndr_recipe->choice) {
+    auto formula = *dndr_recipe;
+    auto owner = *formula.effect;
+    owner.information = ctx.function;
+    formula.effect = &owner;
+    result = run_dndr_amount(scope, writable, ctx, formula, outcome);
   } else if (dndr_recipe) {
     result = run_dndr_amount(scope, writable, ctx, *dndr_recipe, outcome);
   } else if (cool_job)
@@ -922,12 +936,15 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
         ubc::script_addresses::address(ctx.layout.code, ctx.function->byte_offset),
         grind_prepared.amount.body(), request.quantity, execute_original_amount, &scope,
         scope.restore_verified, outcome);
-  else
+  else {
+    auto body = recipe->work ? recipe->work->amount() : entry->amount;
+    if (edition_pl_active)
+      body.length = ctx.function->byte_length;
     result = ubc::run_amount_call(
         amount_patch, writable,
-        ubc::script_addresses::address(ctx.layout.code, ctx.function->byte_offset),
-        recipe->work ? recipe->work->amount() : entry->amount, request.quantity,
-        execute_original_amount, &scope, scope.restore_verified, outcome);
+        ubc::script_addresses::address(ctx.layout.code, ctx.function->byte_offset), body,
+        request.quantity, execute_original_amount, &scope, scope.restore_verified, outcome);
+  }
   const auto saved = GetLastError();
   if (!predebit) {
     amount_diagnostic.entered = effect_executed;

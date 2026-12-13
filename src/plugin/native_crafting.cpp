@@ -132,7 +132,10 @@ static void install(bool execute) noexcept {
   }
 #ifdef UBC_PLAYER_RELEASE
   dndr_active = scripts == ubc::player_campaign::Campaign::dndr;
-  edition_active = scripts == ubc::player_campaign::Campaign::edition_de ||
+  edition_pl_active = scripts == ubc::player_campaign::Campaign::edition_pl ||
+                      (campaign == ubc::player_campaign::Mode::tolerant &&
+                       ini_campaign == ubc::player_campaign::Campaign::edition_pl);
+  edition_active = edition_pl_active || scripts == ubc::player_campaign::Campaign::edition_de ||
                    (campaign == ubc::player_campaign::Mode::tolerant &&
                     ini_campaign == ubc::player_campaign::Campaign::edition_de);
   const auto notice = [] {
@@ -144,7 +147,7 @@ static void install(bool execute) noexcept {
       event("hooks_rejected");
   };
   if (generic_active) {
-    dndr_active = edition_active = false;
+    dndr_active = edition_active = edition_pl_active = false;
     install_crafting_hooks();
     return;
   }

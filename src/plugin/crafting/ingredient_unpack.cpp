@@ -35,7 +35,7 @@ bool recipe_uses(const Context& c, const ubc::CraftingSnapshot& snapshot,
         !player_group_active(row.id) || !ubc::crafting_detail::bound_hands(*recipe, hands))
       continue;
     if (edition_active) {
-      if (!ubc::verify_edition_recipe(memory, *recipe, tolerant_scripts))
+      if (!ubc::verify_edition_recipe(memory, *recipe, tolerant_scripts || edition_pl_active))
         continue;
 #ifdef UBC_PLAYER_RELEASE
       if (!verify_player_group(row.id))
@@ -63,9 +63,10 @@ std::uint32_t bind_ingredient(const Context& c, Recipe recipe,
       event("ingredient_unpack_route_rejected", stage, target.symbol);
     return 0u;
   };
-  const auto campaign = edition_active ? stock::Campaign::edition
-                        : dndr_active  ? stock::Campaign::dndr
-                                       : stock::Campaign::lhiver;
+  const auto campaign = edition_pl_active ? stock::Campaign::edition_pl
+                        : edition_active  ? stock::Campaign::edition
+                        : dndr_active     ? stock::Campaign::dndr
+                                          : stock::Campaign::lhiver;
   const auto* item = stock::constructor(campaign, target.symbol);
   if (!item || (!category && flags) ||
       (category && (category != item->category || (flags & ~category) != item->flags)))

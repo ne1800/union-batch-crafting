@@ -717,5 +717,74 @@ class EditionRelocationTest(unittest.TestCase):
             check("different-guard-ingredient", total - 1)
 
 
+@unittest.skipUnless(
+    os.environ.get("UBC_LOCAL_EDITION_PL_DAT"), "set UBC_LOCAL_EDITION_PL_DAT"
+)
+class PolishEditionTest(unittest.TestCase):
+    def test_polish_variants_and_rejections(self):
+        with tempfile.TemporaryDirectory(prefix="ubc-edition-pl-") as directory:
+            work = Path(directory)
+            probe = compile_tool("relocation_probe.cpp", work / "probe")
+            image = work / "pl.img"
+
+            def check(dat, rejected=(), constructors=71):
+                parser_image.write(image, parser_image.build(dat))
+                result = json.loads(
+                    subprocess.check_output([probe, "edition-pl", image, "1", "player"])
+                )
+                self.assertTrue(
+                    result["player_ok"] and result["legacy_contracts"], result
+                )
+                self.assertFalse(result["identity"])
+                self.assertEqual(result["total"], 33)
+                self.assertEqual(result["constructors"], constructors)
+                self.assertEqual(
+                    {r["recipe"] for r in result["rejected"]}, set(rejected)
+                )
+                for key in ("active", "checked", "callbacks"):
+                    self.assertEqual(result[key], 33 - len(rejected), result)
+
+            for suffix in ("", "_OWW", "_WOA"):
+                path = os.environ.get(f"UBC_LOCAL_EDITION_PL{suffix}_DAT")
+                if not path:
+                    continue
+                with self.subTest(variant=suffix):
+                    data = Path(path).read_bytes()
+                    dat = DatFile.parse(data)
+                    pins = (
+                        ROOT / "include/ubc/catalogs/edition_alchemy_profile.hpp"
+                    ).read_text()
+                    self.assertIn(
+                        f'{len(data)}, digest_literal("{hashlib.sha256(data).hexdigest()}")',
+                        pins,
+                    )
+                    check(dat)
+            dat = DatFile.load(os.environ["UBC_LOCAL_EDITION_PL_DAT"])
+            original = dat.code
+            for name, offset, rejected in (
+                ("PC_ITPO_MANA_01_INFO", 1, [0x20004]),
+                ("PC_ITPO_MANA_01_INFO", 117, [0x20004]),
+                ("PC_COOKING_01_INFO", 1, [0x21003]),
+                ("PC_ORESMELTING_ADDON_INFO", 37, [0x21004]),
+                ("PC_MAGICORESMELTING_ADDON_INFO", 200, [0x21005]),
+                ("PC_MAKEBOWS_ARROWS_X25_INFO", 59, [0x21200]),
+                ("PC_ENCHANTING_CREATEAMBER_INFO", 37, [0x2120A]),
+                ("B_USEENCHANTTABLE", 0, range(0x21203, 0x21211)),
+            ):
+                with self.subTest(function=name, offset=offset):
+                    code = bytearray(original)
+                    code[dat[name].address + offset] ^= 1
+                    dat.code = bytes(code)
+                    check(dat, rejected)
+            dat.code = original
+            code = bytearray(original)
+            code[dat["ITPL_MANA_HERB_01"].address + 67] ^= 1
+            dat.code = bytes(code)
+            check(dat, constructors=70)
+            dat.code = original
+            dat["PLAYER_TALENT_BOWMAKE"].elements -= 1
+            check(dat, range(0x21200, 0x21203))
+
+
 if __name__ == "__main__":
     unittest.main()
