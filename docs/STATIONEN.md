@@ -4,7 +4,7 @@
 
 [English](STATIONS.md) · [Deutsch](STATIONEN.md)
 
-Diese Anleitung beschreibt die fünf unterstützten Stationen der deutschen Nacht des Raben 2.6, die 98 Rezeptprofile an neun Stationen in Marcello L’Hiver DE 2.0.4 sowie die 44 Rezeptprofile an zehn Stationen in der L’Hiver Edition 1.3 (Deutsch, Englisch und Russisch). An Stationen mit Rezeptauswahl kannst du vor dem Bestätigen Materialbedarf, Vorrat und Ertrag prüfen.
+Diese Anleitung beschreibt die fünf unterstützten Stationen der deutschen Nacht des Raben 2.6, die 98 Rezeptprofile an neun Stationen in Marcello L’Hiver DE 2.0.4 sowie die 44 Rezeptprofile an zehn Stationen in der L’Hiver Edition 1.3 (Deutsch, Englisch und Russisch). Die polnische Fassung unterstützt 33 Profile an sechs Stationen. An Stationen mit Rezeptauswahl kannst du vor dem Bestätigen Materialbedarf, Vorrat und Ertrag prüfen.
 
 <a id="install"></a>
 
@@ -130,6 +130,8 @@ In der L’Hiver Edition 1.3 (Steam Workshop 2807488408) auf Deutsch (`Lhiver_de
 - **Bogenbank (3)** – Bündel zu 25, 50 oder 100 Pfeilen.
 - **Verzauberungstisch (14)** – Splitter verbinden oder Edelsteine zu Staub zerlegen. Beides geht mit Bernstein, Amethyst, Topas, Rubin, Smaragd, Saphir und Diamant.
 
+**Polnische Edition (`Lhiver_pl.ini`).** Die Mengenwahl funktioniert in der Standardfassung (`GOTHIC.DAT`), OWW (`GOTHIC_OWW.DAT`) und WOA (`GOTHIC_WOA.DAT`) für 33 der oben genannten Profile. Dazu gehören Alchemietisch (12), Säge (1), Kochkessel (1), Esse (2), Bogenbank (3) und Verzauberungstisch (14). Beim Braten von Fleisch und an der Lederbank verwendest du die eigene Mengenwahl der polnischen Fassung. Wähle an der Bogenbank „Wytwarzanie strzał“ für Pfeile. An der Esse kommst du mit „WRÓĆ“ zurück zur Kategorieauswahl und mit „KONIEC“ aus dem Dialog.
+
 **An der Bogenbank** wählst du im Originaldialog „Pfeile herstellen“. Wähle eine erlernte Bündelgröße und stelle dann die Anzahl der Bündel ein. Für 25 Pfeile brauchst du zwei Stück Holz und einen Stahlbarren. Für 50 und 100 Pfeile brauchst du die doppelte bzw. vierfache Menge. Zwei 50er-Bündel ergeben also 100 Pfeile für acht Stück Holz und vier Stahlbarren.
 
 **Am Verzauberungstisch** brauchst du mindestens den ersten Magiekreis. Wähle die Kategorie im Originaldialog. Drei gleiche Splitter ergeben einen Edelstein. Aus einem Edelstein erhältst du eine Portion Staub. Max richtet sich nach dem Material für das gewählte Rezept. An beiden Stationen kommst du mit Esc oder B zurück zur Rezeptliste und mit einem zweiten Druck zum Originaldialog.
@@ -138,7 +140,7 @@ In der L’Hiver Edition 1.3 (Steam Workshop 2807488408) auf Deutsch (`Lhiver_de
 
 Mit Esc oder B kommst du von der Menge zur Liste und mit einem zweiten Druck zum Originaldialog mit den Mengen 1, 5 und 10. Wähle dort „Zurück“ vor „Ende“, um die Kategorie zu verlassen. Solange eine Klinge unfertig ist, bleibt die Esse im Originaldialog. Am Amboss, im Kühlbecken und an der Montagebank bearbeitest du weiter eine Klinge nach der anderen. Auch der Schleifstein behält seinen Originaldialog.
 
-Gepackte Zutaten werden beim Betreten einer unterstützten Station automatisch entpackt. In der englischen und russischen Fassung verwendet das Mengenmenü standardmäßig englische Texte. Die polnische Ausgabe (`Lhiver_pl.ini`) wird nicht unterstützt und bleibt im Originaldialog. Andere Rezepte der Edition, darunter Bögen, Rüstungen, Runen, Schmuck und weitere Spezial- und Questtränke, bleiben über den Originaldialog erreichbar.
+Gepackte Zutaten werden beim Betreten einer unterstützten Station automatisch entpackt. In der englischen, russischen und polnischen Fassung verwendet das Mengenmenü standardmäßig englische Texte. Andere Rezepte der Edition, darunter Bögen, Rüstungen, Runen, Schmuck und weitere Spezial- und Questtränke, bleiben über den Originaldialog erreichbar.
 
 <a id="tobacco"></a>
 
