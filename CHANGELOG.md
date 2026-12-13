@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.97** TODO: describe the change for players.
+
 - **0.0.96** In Legend of Ahssûn, experimental generic mode (`GenericMode=1`) now lets you craft in batches at stations such as the town tailor’s bench. You can make several sets of light leather armour and keep your scissors. The [17 recipes tested so far](https://github.com/ne1800/union-batch-crafting/blob/main/docs/STATIONS.md#evidence) include higher-circle scrolls and runes, pure mana potions, fire arrows and sickles. The default remains `GenericMode=0`.
 
 - **0.0.95** In Legend of Ahssûn, you can now craft light scrolls in batches at the writing desk with experimental generic mode enabled (`GenericMode=1`). The temporary sheet of paper the desk provides does not count towards the maximum. The default remains `GenericMode=0`.
@@ -95,6 +97,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.97** TODO: die Änderung für Spieler beschreiben.
 
 - **0.0.96** Im experimentellen generischen Modus (`GenericMode=1`) kannst du in Legend of Ahssûn jetzt auch an Stationen wie der Stadtschneiderei in Serie fertigen. Du kannst mehrere leichte Lederrüstungen herstellen und behältst die Schere. Zu den [17 bisher geprüften Rezepten](https://github.com/ne1800/union-batch-crafting/blob/main/docs/STATIONEN.md#evidence) gehören Schriftrollen und Runen höherer Kreise, Manatränke, Feuerpfeile und Sicheln. Die Voreinstellung bleibt `GenericMode=0`.
 
