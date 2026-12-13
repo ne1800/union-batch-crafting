@@ -45,7 +45,9 @@ SharedHooks=0
 
 We tested pumpkin soup at the cauldron, roast meat at the stove, swords at the anvil, healing essence at the alchemy table, wolf skins at the tanning rack, arrows at the workbench, light runes at the rune table and light peasant clothing at the monastery tailoring bench. At the workbench, bring one extra log for entry. Choosing 2 on the 100-arrow recipe makes 200 arrows.
 
-At the writing desk, make light scrolls one at a time in the original dialogue. If the plugin cannot verify the items in use or the next interaction, it leaves the original dialogue in control or stops the batch. Check your inventory before starting again. Other recipes and mods may behave differently. Known campaign profiles keep their usual menus. Set `GenericMode=0` or remove the key to restore the default.
+At the writing desk, bring a light scroll as a template and one sheet of paper and one gold piece per new scroll. The desk adds a temporary sheet when you sit down and takes it back when you leave. The batch limit excludes that sheet.
+
+If the plugin cannot verify the items in use or the next interaction, it leaves the original dialogue in control or stops the batch. Check your inventory before starting again. Other recipes and mods may behave differently. Known campaign profiles keep their usual menus. Set `GenericMode=0` or remove the key to restore the default.
 
 **Other Union plugins.** The crafting menu uses its own window. With `StrictEngineCode=0` (default), it accepts recognized redirects from other plugins and checks that it owns the window before taking input. If another plugin occupies a required hook, the original dialogue stays available. Set `StrictEngineCode=1` to require the previously verified function versions. Inventory operations have their own checks.
 
