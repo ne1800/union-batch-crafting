@@ -134,6 +134,7 @@ bool NativeBatchUi::render(const BatchSession& session, OriginalRecipe recipe,
   if (!opened())
     return false;
   const auto& text = window_.texts();
+  const auto symbols = ui_text::menu_symbols(text);
   auto* view = window_.menu_view().get();
   constexpr ReadOnlyMemory code{nullptr, w::copy_engine_code};
   if (!view || crafting_ui::verify_strings(code) ||
@@ -160,18 +161,18 @@ bool NativeBatchUi::render(const BatchSession& session, OriginalRecipe recipe,
     std::size_t used = 0;
     for (unsigned i = 0; i < 4; ++i) {
       const bool enabled = BatchMenu::preset_enabled(i, session.maximum());
-      const int written =
-          std::snprintf(presets + used, sizeof(presets) - used, "%s%s%s%s    ",
-                        row == BatchMenuRow::presets && column == i ? "> " : "",
-                        enabled ? "[" : "(", labels[i], enabled ? "]" : text[L::disabled_preset]);
+      const int written = std::snprintf(presets + used, sizeof(presets) - used, "%s%s%s%s    ",
+                                        row == BatchMenuRow::presets && column == i ? "> " : "",
+                                        enabled ? symbols.left : "(", labels[i],
+                                        enabled ? symbols.right : text[L::disabled_preset]);
       if (written < 0 || static_cast<std::size_t>(written) >= sizeof(presets) - used)
         return;
       used += static_cast<std::size_t>(written);
     }
     print(view, 2150, presets);
-    std::snprintf(line, sizeof(line), "%s [-5]       %s [+5]",
-                  row == BatchMenuRow::steps && column == 0 ? ">" : " ",
-                  row == BatchMenuRow::steps && column == 1 ? ">" : " ");
+    std::snprintf(line, sizeof(line), "%s %s       %s %s",
+                  row == BatchMenuRow::steps && column == 0 ? ">" : " ", symbols.minus,
+                  row == BatchMenuRow::steps && column == 1 ? ">" : " ", symbols.plus);
     print(view, 2650, line);
     const auto& snapshot = session.preview().selection;
     SelectionStock stock;

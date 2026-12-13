@@ -1173,6 +1173,9 @@ int main(int argc, [[maybe_unused]] char** argv) {
         check(ui::compose(frame, session, menu, true, dimensions[0], dimensions[1], text, true),
               "Gothic menu composes every profile in all languages");
         bounded(frame);
+        if (language == &ubc::ui_text::pl::table)
+          check(!contains(frame, "[") && !contains(frame, "]") && contains(frame, "<+5>"),
+                "Polish buttons use visible punctuation");
         check(
             ui::compose(frame, session, menu, true, dimensions[0], dimensions[1], text, true, true),
             "gamepad hints fit in every locale");

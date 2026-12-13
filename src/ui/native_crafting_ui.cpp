@@ -172,6 +172,7 @@ bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, b
     return false;
   auto view = menu.viewport(session, page_size);
   const auto* selected = session.selected();
+  const auto symbols = ui_text::menu_symbols(text);
   const bool recipe_focus = menu.row() == CraftingMenuRow::recipe;
   // Keep the selected recipe on screen even when a translated hint needs another line.
   const auto header_lines = frame.count;
@@ -187,7 +188,7 @@ bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, b
           block_text(crafting_display_reason(crafting_block_reason(*entry), entry), text).hint;
       std::snprintf(line, sizeof(line), "%s%s%s", hint, *hint ? " " : "", text.recipe(entry->id));
       std::string_view rest(line);
-      const char* marker = entry == selected ? (recipe_focus ? ">" : "[x]") : nullptr;
+      const char* marker = entry == selected ? (recipe_focus ? ">" : symbols.selected) : nullptr;
       while (y + 220 <= footer_y) {
         auto count = rest.size();
         if (count > list_limit) {
@@ -248,12 +249,13 @@ bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, b
   for (unsigned i = 0; i < 4; ++i) {
     const int x = right + static_cast<int>(i) * cell_width;
     const bool enabled = CraftingMenu::preset_enabled(i, session.maximum());
-    std::snprintf(line, sizeof(line), enabled ? "[%s]" : "(%s)", names[i]);
+    std::snprintf(line, sizeof(line), "%s%s%s", enabled ? symbols.left : "(", names[i],
+                  enabled ? symbols.right : ")");
     if (!choice(frame, x, narrow ? 3370 : 1870, line, detail_limit,
                 mark(CraftingMenuRow::presets, i)))
       return false;
-    if (i < 2 && !choice(frame, x, narrow ? 3690 : 2290, i ? "[+5]" : "[-5]", detail_limit,
-                         mark(CraftingMenuRow::steps, i)))
+    if (i < 2 && !choice(frame, x, narrow ? 3690 : 2290, i ? symbols.plus : symbols.minus,
+                         detail_limit, mark(CraftingMenuRow::steps, i)))
       return false;
   }
   int y = compact_details ? 4060 : (narrow ? 4070 : 2850);
