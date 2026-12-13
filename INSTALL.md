@@ -1,6 +1,6 @@
 <a id="player"></a>
 
-# Union Batch Crafting 0.0.93 for players
+# Union Batch Crafting 0.0.94 for players
 
 [English](INSTALL.md) · [Deutsch](INSTALL.de.md) · [Tested with](TESTED-WITH.md)
 
@@ -13,7 +13,7 @@
 **Manual install.** Use these steps without the Workshop addon:
 
 1. Install **Union 1.0m** for Gothic II: Night of the Raven. Close the game and the Workshop launcher. In Steam, open the game's **Properties → Installed Files → Browse**. The right folder contains `system/Gothic2.exe`.
-2. Open `union-batch-crafting-player-0.0.93.zip`. Copy its `system/autorun/UnionBatchCraftingExtended.dll` into the matching folder in the game. Use the existing spelling of the autorun folder on Linux/Proton. The final path, relative to the game folder, is `system/autorun/UnionBatchCraftingExtended.dll`. If that DLL already exists, move it outside the game first and keep it for rollback. Keep the guides and licences wherever you like.
+2. Open `union-batch-crafting-player-0.0.94.zip`. Copy its `system/autorun/UnionBatchCraftingExtended.dll` into the matching folder in the game. Use the existing spelling of the autorun folder on Linux/Proton. The final path, relative to the game folder, is `system/autorun/UnionBatchCraftingExtended.dll`. If that DLL already exists, move it outside the game first and keep it for rollback. Keep the guides and licences wherever you like.
 3. Start Gothic as usual, select the original game, Marcello L’Hiver DE 2.0.4 or L’Hiver Edition 1.3 (German, English, Russian or Polish), and start or load a game. At a supported station with a learned recipe, choose the recipe and quantity and confirm Craft. The DLL stays enabled on subsequent starts. Union loads it from the autorun directory.
 
 For a first check, take two pieces of raw meat to a stove and select quantity 2. In the Polish Edition, try a learned potion recipe at the alchemy table instead.
@@ -37,7 +37,7 @@ SharedHooks=0
 
 `MenuStyle=gothic` is the default. The recipe menu uses the game's inventory frames and gold selection. The product shows the yield (+) and the ingredients show the cost (−) for the selected quantity. Small layouts give the product priority. The text balance stays available when a model is missing. Set `MenuStyle=classic` for the previous appearance. Unrecognized values are logged and use `gothic`.
 
-`Enabled=0` turns the plugin off. Removing the key or setting it to 1 enables it. With `Language=auto`, UBC detects German, Polish and Russian game text and falls back to English. Set `Language=de`, `Language=pl`, `Language=ru` or `Language=en` in `Gothic.INI` to choose the menu language yourself. The Polish and Russian menu texts are machine translations. Corrections are welcome.
+`Enabled=0` turns the plugin off. Removing the key or setting it to 1 enables it. With `Language=auto`, UBC checks several game messages for German, Polish or Russian. If the language is unclear, the menu appears in English. Set `Language=de`, `Language=pl`, `Language=ru` or `Language=en` in `Gothic.INI` to choose the menu language yourself. The Polish and Russian menu texts are machine translations. Corrections are welcome.
 
 **Campaign scripts.** With `TolerantScripts=1` (default), selecting Marcello L’Hiver checks an unfamiliar script set recipe by recipe. If any recipes match, a notice gives their number. Quantity selection requires matching recipe and station functions, including their script text. The other recipes keep the original dialogue. If the script set cannot be read, every recipe uses the original dialogue. Station objects and animations must also match. Set `TolerantScripts=0` to require the exact tested script file.
 

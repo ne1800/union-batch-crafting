@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.94** TODO: describe the change for players.
+
 - **0.0.93** UBC menus are now available in Polish and Russian. With `Language=auto`, UBC detects German, Polish and Russian game text and falls back to English. To choose the menu language yourself, set `Language=de`, `Language=en`, `Language=pl` or `Language=ru` in `Gothic.INI`. The Polish and Russian menu texts are machine translations. Please send us corrections. The default remains `GenericMode=0`.
 
 - **0.0.92** In the Polish version of L’Hiver Edition 1.3, you can now choose quantities for 33 recipe profiles. UBC menus default to English. Frying meat and working hides keep the original Polish quantity choices. The default remains `GenericMode=0`.
@@ -89,6 +91,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.94** TODO: die Änderung für Spieler beschreiben.
 
 - **0.0.93** Die UBC-Menüs gibt es jetzt auch auf Polnisch und Russisch. Mit `Language=auto` erkennt UBC deutsche, polnische und russische Spieltexte. Sonst erscheinen die Menüs auf Englisch. Mit `Language=de`, `Language=en`, `Language=pl` oder `Language=ru` in der `Gothic.INI` wählst du die Menüsprache selbst. Die polnischen und russischen Texte wurden maschinell übersetzt. Bitte schick uns Korrekturen. Die Voreinstellung bleibt `GenericMode=0`.
 

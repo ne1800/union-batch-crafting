@@ -1,6 +1,6 @@
 <a id="player"></a>
 
-# Union Batch Crafting 0.0.93 für Spieler
+# Union Batch Crafting 0.0.94 für Spieler
 
 [English](INSTALL.md) · [Deutsch](INSTALL.de.md) · [Getestet mit](TESTED-WITH.md)
 
@@ -13,7 +13,7 @@
 **Manuell.** Ohne das Workshop-Addon gehst du so vor:
 
 1. Installiere **Union 1.0m** für Gothic II: Die Nacht des Raben. Beende Gothic und den Workshop-Launcher. Öffne in Steam die **Eigenschaften → Installierte Dateien → Durchsuchen**. Im richtigen Spielverzeichnis findest du `system/Gothic2.exe`.
-2. Öffne `union-batch-crafting-player-0.0.93.zip`. Kopiere daraus `system/autorun/UnionBatchCraftingExtended.dll` in den entsprechenden Ordner im Spiel. Unter Linux/Proton übernimmst du die Schreibweise des vorhandenen autorun-Ordners. Vom Spielverzeichnis aus lautet der fertige Pfad `system/autorun/UnionBatchCraftingExtended.dll`. Liegt dort schon eine gleichnamige DLL, verschiebe sie vorher zur Sicherung aus dem Spielverzeichnis. Anleitungen und Lizenzen kannst du separat aufbewahren.
+2. Öffne `union-batch-crafting-player-0.0.94.zip`. Kopiere daraus `system/autorun/UnionBatchCraftingExtended.dll` in den entsprechenden Ordner im Spiel. Unter Linux/Proton übernimmst du die Schreibweise des vorhandenen autorun-Ordners. Vom Spielverzeichnis aus lautet der fertige Pfad `system/autorun/UnionBatchCraftingExtended.dll`. Liegt dort schon eine gleichnamige DLL, verschiebe sie vorher zur Sicherung aus dem Spielverzeichnis. Anleitungen und Lizenzen kannst du separat aufbewahren.
 3. Starte Gothic wie gewohnt, wähle das Originalspiel, Marcello L’Hiver DE 2.0.4 oder die L’Hiver Edition 1.3 (Deutsch, Englisch, Russisch oder Polnisch) und starte oder lade ein Spiel. Wähle an einer unterstützten Station ein gelerntes Rezept, stelle die Menge ein und bestätige die Herstellung. Union lädt die DLL bei jedem Start aus dem autorun-Ordner.
 
 Zum Ausprobieren nimm zwei Stück rohes Fleisch an einen Herd mit und stelle die Menge auf 2. In der polnischen Edition kannst du die Mengenwahl mit einem erlernten Trankrezept am Alchemietisch ausprobieren.
@@ -37,7 +37,7 @@ SharedHooks=0
 
 `MenuStyle=gothic` ist der Standard. Das Rezeptmenü verwendet die Inventarrahmen und die goldene Auswahl des Spiels. Am Produkt steht der Ertrag (+), an den Zutaten der Verbrauch (−) für die gewählte Menge. Auf kleinen Flächen hat das Produkt Vorrang. Fehlt ein Modell, bleibt die Textbilanz lesbar. Mit `MenuStyle=classic` erhältst du die bisherige Darstellung. Unbekannte Werte werden protokolliert und verwenden `gothic`.
 
-`Enabled=0` schaltet das Plugin ab. Fehlt der Schlüssel oder steht er auf 1, ist es aktiv. Mit `Language=auto` erkennt UBC deutsche, polnische und russische Spieltexte. Sonst erscheint das Menü auf Englisch. Mit `Language=de`, `Language=pl`, `Language=ru` oder `Language=en` in der `Gothic.INI` legst du die Menüsprache selbst fest. Die polnischen und russischen Menütexte wurden maschinell erstellt. Korrekturen sind willkommen.
+`Enabled=0` schaltet das Plugin ab. Fehlt der Schlüssel oder steht er auf 1, ist es aktiv. Mit `Language=auto` erkennt UBC Deutsch, Polnisch und Russisch anhand mehrerer Spieltexte. Bei Unsicherheit erscheint das Menü auf Englisch. Mit `Language=de`, `Language=pl`, `Language=ru` oder `Language=en` in der `Gothic.INI` legst du die Menüsprache selbst fest. Die polnischen und russischen Menütexte wurden maschinell erstellt. Korrekturen sind willkommen.
 
 **Kampagnenskripte.** Mit `TolerantScripts=1` (Standard) prüft das Plugin bei ausgewähltem Marcello L’Hiver eine unbekannte Skriptfassung Rezept für Rezept. Gibt es Treffer, nennt ein Hinweis ihre Anzahl. Die Mengenwahl erfordert passende Rezept- und Stationsfunktionen einschließlich ihrer Skripttexte. Die übrigen Rezepte bleiben im Originaldialog. Lässt sich die Skriptfassung nicht lesen, gilt das für alle Rezepte. Stationsobjekte und Animationen müssen ebenfalls passen. Mit `TolerantScripts=0` muss die Skriptdatei exakt der geprüften Fassung entsprechen.
 
