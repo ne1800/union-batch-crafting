@@ -8,6 +8,18 @@ Gothic II: Night of the Raven / Die Nacht des Raben, Windows x86, 2.6 fix, Union
 
 ### Development build · Entwicklungsstand
 
+**L’Hiver Edition 1.3 PL** · Player DLL `7032fa4e846961684272f2dc257bacbecfe4e385b52ba29f225ba1ce93dad9f7`
+
+- Standard and OWW each enabled 33 profiles and used English menus. Both produced two mana essences from four mana plants and two laboratory flasks. OWW unpacked the stored ingredients. WOA passed the same offline script checks and has no in-game result.
+- In the standard edition, two logs yielded four pieces of wood and four pieces of iron ore yielded two steel bars. At the bow bench, Esc left the inventory unchanged. Two bundles of 50 yielded 100 arrows. Max made three bundles of 25 with the remaining materials. All seven Polish cases matched the full inventory and ended with empty hands.
+- Four German Edition cases, six Marcello L’Hiver cases and packed alchemy in Night of the Raven passed. In Night of the Raven the recipe list timed out at the anvil before a second order. The anvil, forge and frying pan remain unverified on this build. No physical controller was tested.
+
+**L’Hiver Edition 1.3 PL** · dieselbe Spieler-DLL
+
+- Standard und OWW erkannten jeweils 33 Profile und zeigten das englische Menü. In beiden Fassungen ergaben vier Manapflanzen und zwei Laborwasserflaschen zwei Manaessenzen. OWW entpackte die gelagerten Zutaten. WOA bestand dieselben Offline-Prüfungen der Skripte und wurde im Spiel nicht getestet.
+- In der Standardfassung ergaben zwei Stämme vier Stück Holz und vier Stück Eisenerz zwei Stahlbarren. An der Bogenbank blieb das Inventar bei Esc unverändert. Zwei 50er-Bündel ergaben 100 Pfeile. Max verarbeitete den Rest zu drei 25er-Bündeln. In allen sieben polnischen Fällen stimmte das vollständige Inventar und beide Hände waren anschließend frei.
+- Vier Fälle der deutschen Edition, sechs in Marcello L’Hiver und gepackte Alchemie in Die Nacht des Raben bestanden. In Die Nacht des Raben lief am Amboss die Wartezeit auf die Rezeptliste vor dem zweiten Auftrag ab. Amboss, Esse und Pfanne bleiben mit dieser DLL ungeprüft. Es gab keinen Test mit einem physischen Controller.
+
 **L’Hiver Edition 1.3 DE and EN** · Player DLL `8bdc687b1249084c18c51037ffab8905a9b490164a7f8e7f63a1acc5b3ba9c05`
 
 - At the German bow bench, cancelling with Esc left the inventory unchanged. Two bundles of 50 yielded 100 arrows for eight pieces of wood and four steel bars. Max used the remaining six pieces of wood and three bars for 75 arrows. In English, two bundles of 25 yielded 50 arrows for four pieces of wood and two bars.
