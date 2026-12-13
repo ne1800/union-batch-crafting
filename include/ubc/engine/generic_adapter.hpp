@@ -22,6 +22,32 @@ bool text(const ReadOnlyMemory& memory, std::uint32_t object, char (&out)[N]) no
                      !out[length] && !std::memchr(out, 0, length));
 }
 
+inline bool in_reach(const ReadOnlyMemory& memory, std::uint32_t mob, bool single,
+                     const std::array<float, 16>& actor,
+                     const std::array<float, 16>& place) noexcept {
+  float distance = 0;
+  for (unsigned axis : {3u, 7u, 11u}) {
+    const auto d = place[axis] - actor[axis];
+    distance += d * d;
+  }
+  if (distance <= 150.0f * 150.0f)
+    return true;
+  // The rune table can leave the hero on the opposite side of the model.
+  // Accept only that small exit area at the original interaction height.
+  std::array<float, 16> origin{};
+  char scheme[128]{}, state[128]{}, item[128]{};
+  if (!single || !(distance <= 250.0f * 250.0f) || !rs::range(mob, 0x1e0 + 16) ||
+      !text(memory, mob + 0x1b8, scheme) || std::strcmp(scheme, "RMAKER") ||
+      !text(memory, mob + 0x1e0, state) || std::strcmp(state, "MAKERUNE") ||
+      !text(memory, mob + 0x1a4, item) || std::strcmp(item, "ITMI_RUNEBLANK") ||
+      !memory.copy(mob + 0x3c, origin.data(), sizeof(origin)))
+    return false;
+  const float dx = (actor[3] - origin[3]) + (place[3] - origin[3]);
+  const float dy = actor[7] - place[7];
+  const float dz = (actor[11] - origin[11]) + (place[11] - origin[11]);
+  return dx * dx + dy * dy + dz * dz <= 60.0f * 60.0f;
+}
+
 // FNV-1a narrows the search only. A hash is never a symbol identity.
 constexpr std::uint32_t name_hash(std::string_view name) noexcept {
   std::uint32_t hash = 2166136261u;

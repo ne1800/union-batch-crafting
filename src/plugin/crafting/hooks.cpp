@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "runtime.hpp"
+#include "ubc/engine/generic_adapter.hpp"
 
 namespace ubc_native {
 bool generic_reentry_place(std::uint32_t hero, std::uint32_t mob, std::uint32_t world) noexcept {
@@ -19,12 +20,7 @@ bool generic_reentry_place(std::uint32_t hero, std::uint32_t mob, std::uint32_t 
     if (!read(node, position) || !field(node, 4, next) || !field(position, 0x44, occupant) ||
         !field(position, 0, place))
       return false;
-    float distance = 0;
-    for (unsigned axis : {3u, 7u, 11u}) {
-      const auto d = place[axis] - actor[axis];
-      distance += d * d;
-    }
-    if (!occupant && distance <= 150.0f * 150.0f)
+    if (!occupant && ubc::generic_adapter::in_reach(memory, mob, i == 0 && !next, actor, place))
       return true;
     node = next;
   }
