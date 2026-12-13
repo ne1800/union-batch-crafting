@@ -41,7 +41,7 @@ SharedHooks=0
 
 **Campaign scripts.** With `TolerantScripts=1` (default), selecting Marcello L’Hiver checks an unfamiliar script set recipe by recipe. If any recipes match, a notice gives their number. Quantity selection requires matching recipe and station functions, including their script text. The other recipes keep the original dialogue. If the script set cannot be read, every recipe uses the original dialogue. Station objects and animations must also match. Set `TolerantScripts=0` to require the exact tested script file.
 
-**Experimental generic mode.** Set `GenericMode=1` to try batch crafting in Legend of Ahssûn 1.2.0 DE. Select a recipe in the original dialogue. The first craft already counts towards the amount you choose. The plugin checks the inventory after each craft. Press Esc to stop after the current craft. If another plugin intercepts Esc, Gothic may open the main menu.
+**Experimental generic mode.** Set `GenericMode=1` to try batch crafting in Legend of Ahssûn 1.2.0 DE. Select a recipe in the original dialogue. The first craft already counts towards the amount you choose. The plugin checks the inventory after each craft. Press Esc to stop after the current craft. If another plugin intercepts Esc, Gothic may open the main menu. When a recipe closes the dialogue, the plugin waits up to 30 seconds for the original craft and exit animation to finish.
 
 We tested pumpkin soup, roast meat (one or ten pieces), swords, pairs of sickles, healing essence, pure mana potions, wolf skins, Light and Rain of Fire runes, light peasant clothing at the monastery and light leather armour in town. At the workbench, bring one extra log. Choosing 2 makes 200 ordinary arrows or 100 fire arrows.
 
