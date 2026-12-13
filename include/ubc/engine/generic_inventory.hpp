@@ -44,7 +44,22 @@ inline bool known_hands(const StationRecipeHands& hands) noexcept {
          (!hands.interact_item || hands.interact_item == left.object ||
           hands.interact_item == right.object);
 }
-inline bool same_hands(StationRecipeHands a, StationRecipeHands b) noexcept {
+// An animation may respawn its generated prop during an original click.
+// Never normalize a reserved tool, the interaction anchor, a slot swap or
+// a change between clicks. Capture has already excluded inventory aliases.
+inline void match_prop(const HandObjectSnapshot& old, HandObjectSnapshot& current,
+                       std::int32_t level, std::uint32_t anchor, std::uint32_t opposite) noexcept {
+  if ((level == 1 || level == 2) && old.object && current.object && old.object != anchor &&
+      current.object != opposite)
+    current.object = old.object;
+}
+
+inline bool same_hands(StationRecipeHands a, StationRecipeHands b, bool after_click) noexcept {
+  if (after_click && a.interact_item == b.interact_item) {
+    match_prop(a.hands.left, b.hands.left, a.left_tmp_level, a.interact_item, a.hands.right.object);
+    match_prop(a.hands.right, b.hands.right, a.right_tmp_level, a.interact_item,
+               a.hands.left.object);
+  }
   // Empty slots can retain an old tmpLevel or be absent altogether.
   // Only an occupied hand has a meaningful lifetime to compare.
   if (!a.hands.left.object && !b.hands.left.object)
@@ -225,11 +240,12 @@ template <std::size_t Capacity> struct Difference {
 
 template <std::size_t Capacity>
 inline Difference<Capacity> difference(const Snapshot<Capacity>& before,
-                                       const Snapshot<Capacity>& after) noexcept {
+                                       const Snapshot<Capacity>& after,
+                                       bool after_click = false) noexcept {
   Difference<Capacity> out;
   if (!well_formed(before) || !well_formed(after))
     return out;
-  out.hands_changed = !detail::same_hands(before.hands, after.hands);
+  out.hands_changed = !detail::same_hands(before.hands, after.hands, after_click);
   std::size_t b = 0, a = 0;
   while (b < before.count || a < after.count) {
     const auto bs = b < before.count ? before.items[b].symbol : INT32_MAX;
