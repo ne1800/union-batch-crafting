@@ -4,7 +4,7 @@
 
 ## English
 
-- **0.0.92** TODO: describe the change for players.
+- **0.0.92** In the Polish version of L’Hiver Edition 1.3, you can now choose quantities for 33 recipe profiles. UBC menus default to English. Frying meat and working hides keep the original Polish quantity choices. The default remains `GenericMode=0`.
 
 - **0.0.91** In L’Hiver Edition 1.3, the bow bench now lets you make multiple bundles of 25, 50 or 100 arrows. At the enchanting table, 14 recipes let you combine fragments into gems or grind gems into dust from the first circle of magic. Choose the category in the original dialogue, then select the recipe and quantity. Bows, jewellery, the armour bench and the rune table keep their original dialogues. The default remains `GenericMode=0`.
 
@@ -88,7 +88,7 @@
 
 ## Deutsch
 
-- **0.0.92** TODO: die Änderung für Spieler beschreiben.
+- **0.0.92** In der polnischen L’Hiver Edition 1.3 kannst du jetzt für 33 Rezeptprofile die Menge wählen. UBC zeigt die Menüs standardmäßig auf Englisch an. Beim Braten von Fleisch und an der Lederbank bleibt die polnische Mengenauswahl erhalten. Die Voreinstellung bleibt `GenericMode=0`.
 
 - **0.0.91** In der L’Hiver Edition 1.3 kannst du an der Bogenbank mehrere Bündel zu je 25, 50 oder 100 Pfeilen herstellen. Am Verzauberungstisch stehen dir ab dem ersten Magiekreis 14 Rezepte zur Verfügung, um Splitter zu Edelsteinen zu verbinden oder Edelsteine zu Staub zu zermahlen. Wähle zuerst die Kategorie im Originaldialog, dann das Rezept und die Menge. Bögen, Schmuck, Rüstungsbank und Runentisch bleiben im Originaldialog. Standard bleibt `GenericMode=0`.
 
