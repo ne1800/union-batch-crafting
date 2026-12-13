@@ -121,7 +121,57 @@ void collision_and_lifetime() {
   check(parser.find(m, "NEW_ITEM") == -1 && !parser.bind(m, Image::parser),
         "null name pointer rejected even by a permissive reader");
 }
+void reentry_distance() {
+  Image image;
+  auto m = image.memory();
+  constexpr std::uint32_t mob = 0x8000;
+  std::array<float, 16> actor{}, origin{}, place{};
+  const auto reach = [&](bool single = true) {
+    std::memcpy(image.bytes.data() + mob + 0x3c, origin.data(), sizeof(origin));
+    return ga::in_reach(m, mob, single, actor, place);
+  };
+  place[3] = 150;
+  check(reach(false), "ordinary free position at range boundary");
+  place[3] = 151;
+  check(!reach(), "ordinary station beyond range");
+  // LoA rune table after making a light rune, with the original exit animation.
+  actor[3] = 9692.41f;
+  actor[7] = -1635.19f;
+  actor[11] = 30330.76f;
+  place[3] = 9719.0f;
+  place[7] = -1637.54f;
+  place[11] = 30558.71f;
+  origin[3] = 9731.29f;
+  origin[7] = -1735.26f;
+  origin[11] = 30441.73f;
+  image.string(mob + 0x1b8, 0x9000, "RMAKER");
+  image.string(mob + 0x1e0, 0x9100, "MAKERUNE");
+  image.string(mob + 0x1a4, 0x9200, "ITMI_RUNEBLANK");
+  check(reach(), "rune table exit opposite its only interaction position");
+  check(!reach(false), "no alternate side for multiple positions");
+  actor[3] -= 50;
+  check(!reach(), "lateral offset outside the exit area");
+  actor[3] += 50;
+  actor[7] += 60;
+  check(!reach(), "different elevation");
+  actor[7] -= 60;
+  actor[11] -= 25;
+  check(!reach(), "hard range cap even near the opposite point");
+  actor[11] += 25;
+  image.denied = mob + 0x3c;
+  check(!reach(), "unreadable station origin");
+  image.denied = 0;
+  image.string(mob + 0x1a4, 0x9200, "OTHER");
+  check(!reach(), "different interaction item");
+  image.string(mob + 0x1a4, 0x9200, "ITMI_RUNEBLANK");
+  image.string(mob + 0x1e0, 0x9100, "OTHER");
+  check(!reach(), "different state function");
+  image.string(mob + 0x1e0, 0x9100, "MAKERUNE");
+  image.string(mob + 0x1b8, 0x9000, "OTHER");
+  check(!reach(), "different scheme");
+}
 int main() {
+  reentry_distance();
   collision_and_lifetime();
   Image image;
   auto m = image.memory();
