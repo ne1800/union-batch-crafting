@@ -875,11 +875,15 @@ void generic_frame() noexcept {
   if (frame <= dispatched_frame)
     return;
   // A static alternative alone never authorizes another click. Require a
-  // regenerated, idle dialogue with the same hero, station, view and row.
+  // regenerated, idle dialogue with the same hero, station and view.
   // Otherwise the original still owns the exit until a witnessed end.
+  bool row_missing = false;
   if (entry.verdict.may_stay_open && (stage == Stage::first || stage == Stage::repeating) &&
       callback_seen && !end_seen && same(bound, c) && quiet(c) && rows.generation > collection) {
-    if (locate(c, entry) < 0 ||
+    // Spending the last full batch can remove its row while smaller batches
+    // remain. A complete INFO list can settle that click, never admit another.
+    row_missing = locate(c, entry) < 0;
+    if ((row_missing && (entry.mode != 1 || c.dialog.mode != 1 || !rows.complete(c.dialog))) ||
         !ubc::NativeSelectionUi::callback_is_top(c.dialog.view + a::view_callback) ||
         integer(c.station, 0x200) != bound_rewind) {
       stop("context_changed");
@@ -1189,6 +1193,10 @@ void generic_frame() noexcept {
           return;
         }
       }
+      if (row_missing) {
+        stop("missing_material");
+        return;
+      }
       quantity.open(workspace->guard.maximum());
       if (!ui.open()) {
         stop("ui_open_failed");
@@ -1206,6 +1214,10 @@ void generic_frame() noexcept {
       workspace->after = current;
       if (workspace->guard.stop() != gr::Stop::none) {
         stop(stop_name(workspace->guard.stop()));
+        return;
+      }
+      if (row_missing) {
+        stop(cancel_pending ? "interrupted" : "missing_material");
         return;
       }
       if (open_branch || workspace->visit.active())

@@ -565,6 +565,25 @@ void mixed_orders() {
 }
 
 void mixed_drift() {
+  for (bool final : {false, true}) {
+    mixed_begin(false);
+    mixed_result(1, false, 0x9000);
+    generic_after_effect();
+    tick();
+    choose(final ? 2 : 3);
+    tick();
+    check(generic_effect(30), "the second mixed piece uses the last available batch");
+    mixed_result(2, false, 0x9000);
+    generic_after_effect();
+    // The smaller batch stays visible, but this recipe has left the list.
+    rows.rows[0] = rows.rows[1];
+    host_dialog.count = 1;
+    tick();
+    check(rt::stage == rt::Stage::idle && generic_host::dispatches == 1 &&
+              !generic_host::reentries && reason("\"completed\":2") &&
+              reason(final ? "maximum" : "missing_material"),
+          "settle the full result without selecting another row");
+  }
   for (int bad = 0; bad < 4; ++bad) {
     mixed_begin(false);
     mixed_result(1, false, 0x9000);
