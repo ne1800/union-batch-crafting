@@ -452,6 +452,66 @@ void reentry_cycles(bool submenu) {
   check(rt::stage == rt::Stage::idle && reason("maximum"), "three total cycles end normally");
   check(generic_host::reentries == 2, "first manual click counts towards total three");
 }
+void long_closing_recipes() {
+  closing_entry();
+  check(generic_effect(30), "manual recipe starts its original wait");
+  host_ticks += 15000;
+  tick();
+  check(rt::stage == rt::Stage::first && !ui.opened() && !generic_host::reentries,
+        "long first recipe still needs EndInteraction and a full balance");
+  station_exit(9, 1);
+  check(rt::stage == rt::Stage::choosing, "a late first exit can offer quantity");
+
+  for (int path = 0; path < 4; ++path) {
+    first_closing();
+    choose(3);
+    tick();
+    station_enter();
+    check(generic_effect(30), "second closing recipe callback accepted");
+    host_ticks += 18000;
+    tick();
+    check(rt::stage == rt::Stage::repeating && generic_host::reentries == 1,
+          "long original animation cannot cause an early stop or another post");
+    if (path == 0) {
+      station_exit(8, 2);
+      tick();
+      check(rt::stage == rt::Stage::entering && generic_host::reentries == 2,
+            "matching late balance admits one next cycle");
+      continue;
+    }
+    if (path == 1) {
+      station_exit(7, 2);
+      check(reason("delta_changed"), "a late exit still needs the exact delta");
+    } else if (path == 2) {
+      host_ticks += 12001;
+      tick();
+      check(reason("timeout") && !generic_host::exits, "stalled recipe times out without input");
+    } else {
+      check(generic_consume_escape(), "Esc remains available during a long wait");
+      station_exit(8, 2);
+      check(reason("interrupted") && reason("\"completed\":2"), "Esc waits for the late balance");
+    }
+    check(rt::stage == rt::Stage::idle && generic_host::reentries == 1,
+          "no more entries on mismatch, timeout or Esc");
+  }
+  closing_entry();
+  host_ticks += 12001;
+  tick();
+  check(reason("timeout"), "no extension without a recipe callback");
+  closing_entry();
+  host_ticks += 12001;
+  generic_effect(30);
+  tick();
+  check(reason("timeout"), "a delayed callback cannot revive an expired order");
+  first_closing(true);
+  choose(2);
+  tick();
+  station_enter();
+  check(rt::stage == rt::Stage::owner && generic_effect(20), "category callback accepted");
+  host_ticks += 12001;
+  tick();
+  check(reason("timeout"), "navigation cannot extend the reentry deadline");
+}
 void reentry_stops() {
   for (int path = 0; path < 9; ++path) {
     first_closing();
@@ -655,7 +715,7 @@ void closing_escape_timeout() {
     generic_host::owns_station = path != 2;
     if (path == 3)
       generic_station_end(0x4000, 0x3000);
-    host_ticks += 12001;
+    host_ticks += 30001;
     tick();
     const bool recover = path == 0 || path == 4;
     check(generic_host::exits == (recover ? 1u : 0u), "only one verified original exit");
@@ -1191,6 +1251,7 @@ int main(int argc, char** argv) {
     closing_entry();
     reentry_cycles(false);
     reentry_cycles(true);
+    long_closing_recipes();
     reentry_stops();
     closing_escape();
     closing_escape_timeout();
@@ -1224,6 +1285,7 @@ int main(int argc, char** argv) {
     closing_entry();
     reentry_cycles(false);
     reentry_cycles(true);
+    long_closing_recipes();
     reentry_stops();
     closing_escape();
     closing_escape_timeout();

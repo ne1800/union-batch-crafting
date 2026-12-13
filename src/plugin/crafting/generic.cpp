@@ -545,6 +545,13 @@ bool generic_effect(std::int32_t function) noexcept {
   }
   callback_seen = true;
   click_pending = false;
+  // Scripted waits can take 15 seconds before the exit animation even starts.
+  // Only an accepted recipe gets this time, never an entry request or menu step.
+  if (closing() && (stage == Stage::first || stage == Stage::repeating)) {
+    const auto now = GetTickCount64();
+    if (now <= deadline)
+      deadline = now + 30000;
+  }
   event("generic_original_click", function, stage == Stage::owner ? 0 : 1);
   return true;
 }
