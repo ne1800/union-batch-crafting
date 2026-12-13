@@ -154,6 +154,49 @@ void early_return() {
   check(broken.classify(bad).kind == ge::Kind::unreadable, "a jump out of the code fails");
 }
 
+void conditional_exit() {
+  Code c;
+  const auto exit = c.function({stop});
+  const auto mixed = c.here();
+  c.external(create);
+  const auto branch = c.here();
+  c.op(ge::op_jump_if_false, 0);
+  c.op(ge::op_call, exit);
+  c.patch(branch, c.here());
+  c.op(ge::op_return);
+  auto v = c.classify(mixed);
+  check(v.closes_station && v.may_stay_open, "product with a conditional exit helper");
+  const auto helper = c.here();
+  const auto skip = c.here();
+  c.op(ge::op_jump_if_false, 0);
+  c.external(create);
+  const auto jump = c.here();
+  c.op(ge::op_jump, 0);
+  c.patch(skip, c.here());
+  c.external(stop);
+  c.patch(jump, c.here());
+  c.op(ge::op_return);
+  const auto outer = c.here();
+  c.op(ge::op_call, helper);
+  c.op(ge::op_return);
+  v = c.classify(outer);
+  check(v.closes_station && v.may_stay_open, "success skips the helper's failure exit");
+  const auto always = c.here();
+  c.op(ge::op_call, helper);
+  c.op(ge::op_call, exit);
+  c.op(ge::op_return);
+  v = c.classify(always);
+  check(v.closes_station && !v.may_stay_open, "unconditional exit after the merge");
+  const auto failure = c.here();
+  c.op(ge::op_jump_if_false, failure + 6);
+  c.op(ge::op_return);
+  c.external(create);
+  c.external(stop);
+  c.op(ge::op_return);
+  v = c.classify(failure);
+  check(v.closes_station && !v.may_stay_open, "open failure alone cannot switch paths");
+}
+
 void limits() {
   Code code;
   const auto start = code.function({print, print, create});
@@ -236,6 +279,7 @@ void names() {
 int main() {
   classification();
   early_return();
+  conditional_exit();
   limits();
   names();
   static_assert(ge::instruction_size(60) == 1 && ge::instruction_size(61) == 5 &&

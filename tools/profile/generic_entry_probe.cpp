@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Runs ubc::generic_entry::classify on a code image for the local parity test.
 //
-//   generic_entry_probe CODE ROLES QUERIES
+//   generic_entry_probe CODE ROLES QUERIES [--branches]
 //
 // CODE holds the raw parser code, ROLES lines "symbol role" with the numbers
 // of ubc::generic_entry::External, QUERIES lines "start end_text". Prints one
-// line "kind creates removes closes_station" per query.
+// line "kind creates removes closes_station" per query, optionally followed
+// by may_stay_open.
 #include "ubc/engine/generic_entry.hpp"
 #include <cstdint>
 #include <cstdio>
@@ -18,8 +19,9 @@
 namespace ge = ubc::generic_entry;
 
 int main(int argc, char** argv) {
-  if (argc != 4) {
-    std::fprintf(stderr, "usage: %s CODE ROLES QUERIES\n", argv[0]);
+  const bool branches = argc == 5 && !std::strcmp(argv[4], "--branches");
+  if (argc != 4 && !branches) {
+    std::fprintf(stderr, "usage: %s CODE ROLES QUERIES [--branches]\n", argv[0]);
     return 2;
   }
   std::ifstream code_file(argv[1], std::ios::binary);
@@ -48,8 +50,9 @@ int main(int argc, char** argv) {
           const auto found = roles.find(index);
           return found == roles.end() ? ge::External::other : found->second;
         });
-    std::printf("%s %d %d %d\n", kinds[static_cast<int>(verdict.kind)], verdict.creates ? 1 : 0,
-                verdict.removes ? 1 : 0, verdict.closes_station ? 1 : 0);
+    std::printf("%s %d %d %d%s\n", kinds[static_cast<int>(verdict.kind)], verdict.creates ? 1 : 0,
+                verdict.removes ? 1 : 0, verdict.closes_station ? 1 : 0,
+                branches ? (verdict.may_stay_open ? " 1" : " 0") : "");
   }
   return 0;
 }

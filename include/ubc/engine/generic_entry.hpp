@@ -34,9 +34,10 @@ struct Verdict {
   Kind kind = Kind::unreadable;
   bool creates = false;
   bool removes = false;
-  // AI_StopProcessInfos in the entry or a direct callee: the dialogue closes
-  // after each piece, so a repeat has to enter the station again.
+  // AI_StopProcessInfos in the entry or a direct callee. Only a proven
+  // alternative path can also settle at a fresh dialogue after creation.
   bool closes_station = false;
+  bool may_stay_open = false;
 };
 
 struct Limits {
@@ -113,6 +114,8 @@ struct Facts {
   bool creates = false;
   bool removes = false;
   bool stops = false;
+  bool returns_open = false;
+  bool creates_open = false;
 };
 
 // Reads one function from start to the first return behind every forward
@@ -122,6 +125,16 @@ struct Facts {
 template <class Read, class Role, class OnCall>
 bool scan(std::uint32_t start, std::uint32_t limit, Read& read, Role& role, Facts& facts,
           OnCall&& on_call) noexcept {
+  // Follow only paths that have not called StopProcessInfos. At a join,
+  // keep existence of a path and of a path with creation separately.
+  // Back edges and excessive branching retain the old exit-only policy.
+  struct Path {
+    std::uint32_t target;
+    bool created;
+  };
+  std::array<Path, 64> pending{};
+  std::size_t count = 0;
+  bool reachable = true, created = false, forward = true;
   std::uint32_t used = 0, furthest = start;
   while (used < limit) {
     if (start > 0xffffffffu - used)
@@ -136,11 +149,31 @@ bool scan(std::uint32_t start, std::uint32_t limit, Read& read, Role& role, Fact
     if (size > 1 && !read(position + 1, bytes.data() + 1, static_cast<std::size_t>(size - 1)))
       return false;
     const auto operand = size > 1 ? u32(bytes.data() + 1) : 0u;
+    for (std::size_t i = 0; i < count;) {
+      if (pending[i].target != position) {
+        ++i;
+        continue;
+      }
+      reachable = true;
+      created |= pending[i].created;
+      pending[i] = pending[--count];
+    }
     switch (bytes[0]) {
+    case op_return:
+      facts.returns_open |= reachable;
+      facts.creates_open |= created;
+      reachable = created = false;
+      break;
     case op_jump:
     case op_jump_if_false:
       if (operand > furthest)
         furthest = operand;
+      if (operand <= position || count == pending.size())
+        forward = false;
+      else if (reachable)
+        pending[count++] = {operand, created};
+      if (bytes[0] == op_jump)
+        reachable = created = false;
       break;
     case op_call_external:
       switch (role(operand)) {
@@ -149,27 +182,40 @@ bool scan(std::uint32_t start, std::uint32_t limit, Read& read, Role& role, Fact
         break;
       case External::create_item:
         facts.creates = true;
+        created |= reachable;
         break;
       case External::remove_item:
         facts.removes = true;
         break;
       case External::stop_dialogue:
         facts.stops = true;
+        reachable = created = false;
         break;
       case External::other:
         break;
       }
       break;
-    case op_call:
-      if (!on_call(operand))
+    case op_call: {
+      Facts helper;
+      if (!on_call(operand, helper))
         return false;
+      facts.add_choice |= helper.add_choice;
+      facts.creates |= helper.creates;
+      facts.removes |= helper.removes;
+      facts.stops |= helper.stops;
+      reachable &= helper.returns_open;
+      created = reachable && (created || helper.creates_open);
       break;
+    }
     default:
       break;
     }
     used += size;
-    if (bytes[0] == op_return && position + size > furthest)
+    if (bytes[0] == op_return && position + size > furthest) {
+      if (!forward || count)
+        facts.returns_open = facts.creates_open = false;
       return true;
+    }
   }
   return false;
 }
@@ -219,27 +265,34 @@ Verdict classify(std::uint32_t start, bool end_text, Read read, Role role,
   std::array<std::uint32_t, 64> callees{};
   const std::size_t capacity = limits.callees < callees.size() ? limits.callees : callees.size();
   std::size_t count = 0;
-  detail::Facts own, called;
-  const bool readable = detail::scan(start, limits.function_bytes, read, role, own,
-                                     [&](std::uint32_t target) noexcept {
-                                       for (std::size_t i = 0; i < count; ++i)
-                                         if (callees[i] == target)
-                                           return true;
-                                       if (count == capacity)
-                                         return false;
-                                       callees[count++] = target;
-                                       return true;
-                                     });
-  if (!readable)
+  detail::Facts own;
+  std::array<detail::Facts, 64> summaries{};
+  const auto direct = [&](std::uint32_t target, detail::Facts& result) noexcept {
+    std::size_t i = 0;
+    while (i < count && callees[i] != target)
+      ++i;
+    if (i == count) {
+      if (count == capacity)
+        return false;
+      callees[count++] = target;
+      // As in the original classification, only inspect direct callees.
+      if (!detail::scan(target, limits.function_bytes, read, role, summaries[i],
+                        [](std::uint32_t, detail::Facts& nested) noexcept {
+                          nested.returns_open = true;
+                          return true;
+                        }))
+        return false;
+    }
+    result = summaries[i];
+    return true;
+  };
+  if (!detail::scan(start, limits.function_bytes, read, role, own, direct))
     return verdict;
-  for (std::size_t i = 0; i < count; ++i)
-    if (!detail::scan(callees[i], limits.function_bytes, read, role, called,
-                      [](std::uint32_t) noexcept { return true; }))
-      return verdict;
-  verdict.creates = own.creates || called.creates;
-  verdict.removes = own.removes || called.removes;
-  verdict.closes_station = own.stops || called.stops;
-  if (own.add_choice || called.add_choice)
+  verdict.creates = own.creates;
+  verdict.removes = own.removes;
+  verdict.closes_station = own.stops;
+  verdict.may_stay_open = own.stops && own.creates_open;
+  if (own.add_choice)
     verdict.kind = Kind::navigation;
   else if (verdict.creates || verdict.removes)
     verdict.kind = Kind::crafting;

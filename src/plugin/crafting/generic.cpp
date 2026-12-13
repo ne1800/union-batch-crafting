@@ -38,6 +38,7 @@ struct Visit {
 struct Workspace {
   ga::Parser<> parser;
   Stock before{}, after{}, navigation_stock{}, owner_stock{}, step_stock{};
+  ubc::StationRecipeHands entry_hands{};
   Visit visit;
   gr::RepeatGuard<capacity> guard;
   ubc::PackedInventoryWorkspace inventory;
@@ -72,6 +73,7 @@ std::array<bool, route_capacity> trail_unchanged{}, route_unchanged{};
 char bound_scheme[128]{}, bound_state[128]{};
 int bound_rewind = -1;
 bool end_seen = false;
+bool open_branch = false;
 bool cancel_pending = false, exit_requested = false;
 bool drain_escape = false;
 ULONGLONG ready_since = 0;
@@ -79,6 +81,7 @@ std::uint64_t end_frame = 0;
 ubc::dndr::forge::ReturnFocus return_focus;
 
 bool closing() noexcept { return entry.verdict.closes_station; }
+bool outside_path() noexcept { return closing() && !open_branch; }
 ULONGLONG cycle_timeout() noexcept { return closing() ? 12000 : 8000; }
 
 Context live() noexcept {
@@ -159,6 +162,32 @@ bool unchanged(const Stock& a, const Stock& b) noexcept {
   const auto delta = gi::difference(a, b);
   return delta.valid && !delta.hands_changed && !delta.count;
 }
+// A mixed order compares every piece in the same units as a full visit.
+// Check the physical hands separately, then undo only the witnessed entry
+// debit/credit in a local copy. Permanent hand items already count in totals.
+bool visit_totals(Stock& stock) noexcept {
+  if (!gi::well_formed(stock))
+    return false;
+  const auto use = stock.station;
+  if (use.amount < 0 && gi::detail::add(stock, use.symbol, 1) != gi::Issue::none)
+    return false;
+  if (use.amount > 0) {
+    std::size_t i = 0;
+    while (i < stock.count && stock.items[i].symbol != use.symbol)
+      ++i;
+    if (i == stock.count)
+      return false;
+    if (!--stock.items[i].amount) {
+      --stock.count;
+      for (; i < stock.count; ++i)
+        stock.items[i] = stock.items[i + 1];
+    }
+  }
+  stock.station = {};
+  stock.hands.hands.left = stock.hands.hands.right = {0, -1, -1, 0};
+  stock.hands.interact_item = 0;
+  return true;
+}
 // A detached anchor needs evidence from both sides of the entry. No
 // inventory adjustment is performed. Keep the two physical counts separate.
 bool station_balance(const Stock& world, const Stock& dialog, int change) noexcept {
@@ -167,6 +196,20 @@ bool station_balance(const Stock& world, const Stock& dialog, int change) noexce
   const auto delta = gi::difference(world, dialog);
   return delta.valid && delta.count == 1 && delta.items[0].symbol == dialog.station.symbol &&
          delta.items[0].amount == change;
+}
+// A fresh visit can allocate new objects, but the tool, lifetime, slot
+// and binding to the interaction item must still match.
+bool same_reentry_hands(ubc::StationRecipeHands old, const ubc::StationRecipeHands& now) noexcept {
+  if (bool(old.interact_item) != bool(now.interact_item) ||
+      (old.interact_item && ((old.interact_item == old.hands.left.object) !=
+                                 (now.interact_item == now.hands.left.object) ||
+                             (old.interact_item == old.hands.right.object) !=
+                                 (now.interact_item == now.hands.right.object))))
+    return false;
+  old.interact_item = now.interact_item;
+  old.hands.left.object = now.hands.left.object;
+  old.hands.right.object = now.hands.right.object;
+  return gi::detail::same_hands(old, now, false);
 }
 bool bind_visit(const Context& c, const Stock& world, bool reentry) noexcept {
   auto& v = workspace->visit;
@@ -188,18 +231,9 @@ bool bind_visit(const Context& c, const Stock& world, bool reentry) noexcept {
     return false;
   }
   current.station.amount = net;
-  if (reentry) {
-    // A new interaction can allocate new objects, but not change the
-    // animation slot, lifetime, tool identity, use item or entry balance.
-    auto old = v.inside.hands;
-    if (v.inside.station.symbol != use || v.inside.station.amount != net)
-      return false;
-    old.interact_item = h.interact_item;
-    old.hands.left.object = h.hands.left.object;
-    old.hands.right.object = h.hands.right.object;
-    if (!gi::detail::same_hands(old, h, false))
-      return false;
-  }
+  if (reentry && (v.inside.station.symbol != use || v.inside.station.amount != net ||
+                  !same_reentry_hands(v.inside.hands, h)))
+    return false;
   v.inside = current;
   v.target = c;
   v.ended = v.callback_stock = false;
@@ -318,7 +352,7 @@ void restore_dialog() noexcept {
     ui.close();
   // Closing callbacks own their dialog shutdown and station exit. Reopening
   // that view during an in-flight cancellation can interrupt EndInteraction.
-  if (closing())
+  if (outside_path() || (open_branch && end_seen))
     return;
   std::uint32_t game = 0, world = 0, hero = 0;
   const auto dialog = ubc::read_selection_dialog(live_memory, s::information_manager);
@@ -352,7 +386,7 @@ void stop(const char* reason) noexcept {
     trail_count = 1;
   }
   workspace->guard.abort();
-  if (closing() && workspace->visit.ended)
+  if (outside_path() && workspace->visit.ended)
     workspace->visit.clear();
   click_pending = false;
   stage = Stage::idle;
@@ -418,6 +452,24 @@ void dispatch(const Context& c, int index, Stage next) noexcept {
   click_pending = true;
   if (closing() && next == Stage::owner)
     workspace->step_stock = capture_stock(c);
+  if (entry.verdict.may_stay_open && next == Stage::repeating) {
+    // The next original can take the opposite branch. Recheck even after
+    // station reentry and navigation, before posting the recipe.
+    const auto physical = capture_stock(c);
+    if (open_branch ? !unchanged(workspace->step_stock, physical)
+                    : !same_reentry_hands(workspace->entry_hands, physical.hands)) {
+      stop("hands_changed");
+      return;
+    }
+    auto totals = physical;
+    if (!visit_totals(totals) || !unchanged(workspace->after, totals)) {
+      stop("context_changed");
+      return;
+    }
+    workspace->step_stock = physical;
+    workspace->visit.callback_stock = false;
+    open_branch = false;
+  }
   stage = next;
   synthetic = true;
 #ifdef _WIN32
@@ -542,6 +594,15 @@ bool generic_effect(std::int32_t function) noexcept {
       stop("context_changed");
       return manual;
     }
+  } else if (entry.verdict.may_stay_open && stage != Stage::owner) {
+    const auto c = live();
+    const auto current =
+        read_inside(c, at_station(bound, c) && station_owns(c.station, c.hero), -1);
+    if (!unchanged(workspace->step_stock, current)) {
+      const bool manual = stage == Stage::first;
+      stop("context_changed");
+      return manual;
+    }
   }
   callback_seen = true;
   click_pending = false;
@@ -597,9 +658,10 @@ int generic_event(void* callback, int input) noexcept {
   }
   const auto selected = row(c, c.dialog.selected);
   char fields[96]{};
-  std::snprintf(fields, sizeof(fields), R"(,"kind":%u,"closes_station":%s)",
+  std::snprintf(fields, sizeof(fields), R"(,"kind":%u,"closes_station":%s,"may_stay_open":%s)",
                 static_cast<unsigned>(selected.verdict.kind),
-                selected.verdict.closes_station ? "true" : "false");
+                selected.verdict.closes_station ? "true" : "false",
+                selected.verdict.may_stay_open ? "true" : "false");
   event("generic_classification", selected.function, selected.owner, fields);
   if (!selected.valid) {
     invalidate();
@@ -646,6 +708,11 @@ int generic_event(void* callback, int input) noexcept {
   }
   workspace->guard.reset();
   entry = selected;
+  open_branch = false;
+  if (entry.verdict.may_stay_open) {
+    workspace->step_stock = current;
+    workspace->entry_hands = current.hands;
+  }
   owner_entry = {};
   workspace->before = current;
   const bool info_category = closing() && selected.mode == 1 && navigation_valid &&
@@ -760,8 +827,9 @@ void generic_frame() noexcept {
   }
   const bool identity = c.game == bound.game && c.world == bound.world && c.hero == bound.hero &&
                         (!c.station || c.station == bound.station);
-  if ((!closing() && !same(bound, c)) || (closing() && !identity) ||
-      !workspace->parser.stable(memory) || integer(c.hero, 0x1b8) < health ||
+  if ((!outside_path() && !same(bound, c)) || (closing() && !identity) ||
+      (open_branch && end_seen) || !workspace->parser.stable(memory) ||
+      integer(c.hero, 0x1b8) < health ||
       (closing() && !end_seen && stage != Stage::entering && c.station == bound.station &&
        !station_owns(c.station, c.hero)) ||
       (c.dialog.valid && !c.dialog.done && (c.dialog.npc != c.hero || c.dialog.player != c.hero))) {
@@ -806,7 +874,20 @@ void generic_frame() noexcept {
   }
   if (frame <= dispatched_frame)
     return;
-  if (closing() && stage != Stage::choosing) {
+  // A static alternative alone never authorizes another click. Require a
+  // regenerated, idle dialogue with the same hero, station, view and row.
+  // Otherwise the original still owns the exit until a witnessed end.
+  if (entry.verdict.may_stay_open && (stage == Stage::first || stage == Stage::repeating) &&
+      callback_seen && !end_seen && same(bound, c) && quiet(c) && rows.generation > collection) {
+    if (locate(c, entry) < 0 ||
+        !ubc::NativeSelectionUi::callback_is_top(c.dialog.view + a::view_callback) ||
+        integer(c.station, 0x200) != bound_rewind) {
+      stop("context_changed");
+      return;
+    }
+    open_branch = true;
+  }
+  if (outside_path() && stage != Stage::choosing) {
     if (generic_reentry_interrupted()) {
       stop("interrupted");
       return;
@@ -913,6 +994,11 @@ void generic_frame() noexcept {
                                                  : focus == bound.station ? f::Focus::forge
                                                                           : f::Focus::other);
       if (result == f::NeutralResult::rejected) {
+        event("generic_focus_rejected",
+              !focus                   ? 0
+              : focus == bound.station ? 1
+                                       : 2,
+              static_cast<int>(GetTickCount64() - ready_since));
         stop("focus_lost");
         return;
       }
@@ -993,7 +1079,7 @@ void generic_frame() noexcept {
       return;
     }
   }
-  if (closing() ? !outside(c) : !quiet(c, stage == Stage::choosing))
+  if (outside_path() ? !outside(c) : !quiet(c, stage == Stage::choosing))
     return;
   if (stage == Stage::choosing) {
     bool known = false;
@@ -1034,7 +1120,7 @@ void generic_frame() noexcept {
   if (stage == Stage::first || stage == Stage::repeating || stage == Stage::owner) {
     if (!callback_seen || rows.generation <= collection)
       return;
-    const auto current = capture_stock(c);
+    auto current = capture_stock(c);
     if (workspace->visit.active() && stage != Stage::owner) {
       if (!current.valid) {
         workspace->visit.inside.valid = false;
@@ -1042,6 +1128,31 @@ void generic_frame() noexcept {
         return;
       }
       workspace->visit.inside = current;
+    }
+    if (open_branch) {
+      const auto delta = gi::difference(workspace->step_stock, current, true);
+      if (!delta.valid || delta.hands_changed) {
+        stop("hands_changed");
+        return;
+      }
+      if (stage == Stage::first) {
+        if (!unchanged(workspace->before, workspace->step_stock)) {
+          stop("incomplete_baseline");
+          return;
+        }
+        workspace->before =
+            workspace->visit.active() ? workspace->visit.outside : workspace->step_stock;
+        if (!visit_totals(workspace->before)) {
+          stop("unreadable");
+          return;
+        }
+      }
+      workspace->step_stock = current;
+      if (!visit_totals(current)) {
+        stop("unreadable");
+        return;
+      }
+      event("generic_open_branch", entry.function);
     }
     if (stage == Stage::owner) {
       const auto choices = ubc::read_selection_choices(memory, c.dialog);
@@ -1053,7 +1164,8 @@ void generic_frame() noexcept {
       stage = Stage::ready;
     } else if (stage == Stage::first) {
       workspace->after = current;
-      workspace->guard.observe_first(workspace->before, workspace->after, 100, true);
+      workspace->guard.observe_first(workspace->before, workspace->after, 100, true, {},
+                                     open_branch ? workspace->visit.inside.station : gi::Stock{});
       log_delta(workspace->before, workspace->after, 1);
       if (cancel_pending && workspace->guard.stop() == gr::Stop::none) {
         stop("interrupted");
@@ -1096,7 +1208,7 @@ void generic_frame() noexcept {
         stop(stop_name(workspace->guard.stop()));
         return;
       }
-      if (workspace->visit.active())
+      if (open_branch || workspace->visit.active())
         ready();
       else
         stage = Stage::ready;
@@ -1104,7 +1216,7 @@ void generic_frame() noexcept {
   }
   if (stage != Stage::ready)
     return;
-  if (workspace->visit.active()) {
+  if (open_branch || workspace->visit.active()) {
     if (cancel_pending) {
       stop("interrupted");
       return;
@@ -1116,7 +1228,11 @@ void generic_frame() noexcept {
     stop("input_context");
     return;
   }
-  const auto current = capture_stock(c);
+  auto current = capture_stock(c);
+  if (open_branch && (!unchanged(workspace->step_stock, current) || !visit_totals(current))) {
+    stop("context_changed");
+    return;
+  }
   if (!unchanged(workspace->after, current)) {
     stop("context_changed");
     return;
