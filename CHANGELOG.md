@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.91** TODO: describe the change for players.
+
 - **0.0.90** At Carl’s forge in L’Hiver Edition 1.3, choose steel or magic ore bars in the original dialogue, then set the quantity. The anvil, cooling trough, assembly bench and grindstone still work as before. We expanded the optional experimental mode and tested recipes at the cauldron, anvil, alchemy table, tanning rack, rune table, workbench and monastery tailoring bench in Legend of Ahssûn 1.2.0 DE. The writing desk keeps its original dialogue. Set `GenericMode=1` to try it. Esc stops the order after the current item. The default is `GenericMode=0`. Other recipes and mods may behave differently.
 
 - **0.0.89** Added an optional, experimental generic mode. Set `GenericMode=1` under `[UNIONBATCHCRAFTING]` in `system/Gothic.INI` to repeat recognized recipes one item at a time. Esc stops the order after the current item. We tested pumpkin soup in the cooking dialogue and roast meat at the stove in Legend of Ahssûn 1.2.0 DE. During development we also forced this mode at the Marcello L’Hiver anvil and the alchemy tables in Night of the Raven and L’Hiver Edition 1.3 DE. Other mods and recipes may behave differently. The default `GenericMode=0` keeps existing behaviour unchanged.
@@ -83,6 +85,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.91** TODO: die Änderung für Spieler beschreiben.
 
 - **0.0.90** An Carls Esse in der L’Hiver Edition 1.3 wählst du zuerst Stahl- oder Erzbarren im Originaldialog und dann die Menge. Amboss, Kühlbecken, Montagebank und Schleifstein funktionieren wie bisher. Wir haben den optionalen experimentellen Modus erweitert und in Legend of Ahssûn 1.2.0 DE Rezepte am Kochtopf, am Amboss, am Alchemietisch, beim Gerben, am Runentisch, an der Werkbank und in der Klosterschneiderei geprüft. Das Schreibpult bleibt im Originaldialog. Mit `GenericMode=1` aktivierst du den Modus. Esc stoppt den Auftrag nach dem laufenden Stück. Standard ist `GenericMode=0`. Andere Rezepte und Mods können sich anders verhalten.
 
