@@ -31,6 +31,35 @@ bool name_is(std::uint32_t object, std::uint32_t offset, const char* expected) n
 bool station_owns(std::uint32_t mob, std::uint32_t hero) noexcept {
   return ubc::alchemy_flask_runtime::detail::station_owns(memory, mob, hero);
 }
+static const basecat::Owner* smelting_submenu() noexcept {
+  namespace e = ubc::edition;
+  const auto flag = [](unsigned i) {
+    const auto value =
+        rt::symbol_int(memory, s::game_parser, e::smith_bindings[i].symbol, e::layout_profile);
+    return value.valid ? value.value : -1;
+  };
+  return e::smelting_owner(flag(0), flag(1), flag(2));
+}
+ubc::edition::SmithState smith_state() noexcept {
+  namespace e = ubc::edition;
+  e::SmithState out;
+  for (std::size_t i = 0; i < out.flags.size(); ++i) {
+    const auto v =
+        rt::symbol_int(memory, s::game_parser, e::smith_bindings[i].symbol, e::layout_profile);
+    if (!v.valid)
+      return {};
+    out.flags[i] = v.value;
+  }
+  for (unsigned i = 0; i < out.talents.size(); ++i) {
+    const auto v = rt::symbol_int_element(memory, s::game_parser, e::smith_bindings.back().symbol,
+                                          i, e::layout_profile);
+    if (!v.valid)
+      return {};
+    out.talents[i] = v.value;
+  }
+  out.known = true;
+  return out;
+}
 Context context() noexcept {
   Context c;
   if (!read(a::game_pointer, c.game, ubc::ReadSite::here("game.pointer")) || !c.game ||
@@ -68,8 +97,16 @@ Context context() noexcept {
              production.value == static_cast<int>(ubc::edition::Workstation::cauldron) &&
              matches_station_profile(c.station, cat::Station::cauldron))
       c.kind = cat::Station::cauldron;
-    else if (edition_active && production.value == 17 &&
-             matches_station_profile(c.station, cat::Station::saw))
+    else if (edition_active &&
+             production.value == static_cast<int>(ubc::edition::Workstation::forge) &&
+             matches_station_profile(c.station, cat::Station::forge)) {
+      // Keep the category page and every ambiguous state in the original dialogue.
+      c.smelting = smelting_submenu();
+      if (!c.smelting)
+        return c;
+      c.kind = cat::Station::forge;
+    } else if (edition_active && production.value == 17 &&
+               matches_station_profile(c.station, cat::Station::saw))
       c.kind = cat::Station::saw;
     else if (edition_active && production.value == 14 &&
              matches_station_profile(c.station, cat::Station::stove))
@@ -185,7 +222,8 @@ bool same_owner(const Context& left, const Context& right) noexcept {
 }
 bool same_context(const Context& left, const Context& right) noexcept {
   return left.valid && right.valid && same_owner(left, right) && left.kind == right.kind &&
-         left.dialog.mode == right.dialog.mode && left.dialog.info == right.dialog.info;
+         left.smelting == right.smelting && left.dialog.mode == right.dialog.mode &&
+         left.dialog.info == right.dialog.info;
 }
 bool foreign_dialog(const Context& c) noexcept {
   return c.identity_known && c.hero && c.dialog.valid &&

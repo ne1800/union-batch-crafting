@@ -209,6 +209,18 @@ inline constexpr Constructor dndr_constructors[] = {
          "9ec08cd164b5d7341fb951d91bdb8cbda0da1d28223439d32465f7024aaf7b14")}, // ITPL_SPEED_HERB_01
 };
 inline constexpr Constructor edition_constructors[] = {
+    {7435, 113, 1,
+     lhiver::digest_literal(
+         "04f5cd25a8e098a274ffdf2a8aa3f020582f35769dc781d3955e93cf5d3a2217")}, // ITMI_IRONNUGGET_ADDON
+    {7436, 113, 1,
+     lhiver::digest_literal(
+         "11996a3f08c0f4f4b16543dbc9e42ba45fc074dda2c1c991eced002225f5677b")}, // ITMI_STEELBAR
+    {7437, 113, 1,
+     lhiver::digest_literal(
+         "cba19ccd2f904f024e3a65a889e81970d0af7155bd168bc06731b9d5f7735fd9")}, // ITMI_MAGICBAR
+    {8476, 113, 1,
+     lhiver::digest_literal(
+         "168f709ff88868120f7b16741b21f6c7b71f85e02af464fc2f85b2158337f849")}, // ITMI_NUGGET
     {7459, 135, 1,
      lhiver::digest_literal(
          "31d8d8150cb0cbcb332f223f4eb84a3409cea33ccb20fe84acac1ea74a70c83b")}, // ITMI_ADDON_JOINT_01

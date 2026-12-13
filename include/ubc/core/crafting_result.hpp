@@ -28,6 +28,7 @@ struct CraftingResultBinding {
   std::uint64_t generation = 0, start_frame = 0, collection = 0, end_sequence = 0;
   std::uint32_t world = 0, hero = 0, station = 0;
   inventory_balance::Snapshot inventory_balance{};
+  edition::SmithState smith{};
 };
 struct CraftingResultEndWitness {
   // Only a matching EndInteraction-AFTER after a normal exit. A callback
@@ -99,6 +100,7 @@ struct CraftingResultObservation {
   CraftingGrindValues grind{};
   // Recipe ingredients, output, their packed amounts and hands.
   inventory_balance::Snapshot inventory_balance{};
+  edition::SmithState smith{};
 };
 struct CraftingResultProduced {
   std::int32_t symbol = -1, amount = -1;
@@ -424,6 +426,8 @@ private:
         crafting_quantity_block_reason(s, request.quantity) != CraftingBlockReason::none ||
         (d->cool &&
          crafting_cool_plan(s, request.quantity).requires_extra_debit != (prepared != nullptr)) ||
+        (d->work && d->station == crafting_catalog::Station::forge &&
+         binding.smith.owner() != d->work->owner) ||
         !crafting_detail::bound_hands(*d, request.hands) ||
         binding.generation != request.key.generation || binding.generation <= binding_.generation ||
         binding.start_frame < last_frame_ || binding.world != request.key.world ||
@@ -792,6 +796,10 @@ private:
     } else
       return fail(CraftingResultIssue::contract);
     if (verified) {
+      if (route_ == crafting_catalog::Route::edition_work &&
+          request_.key.kind == crafting_catalog::Station::forge &&
+          !binding_.smith.matches(value.smith))
+        return fail(CraftingResultIssue::skill);
       // Without restore the inner watcher also stays waiting. The
       // same or a later intake is fully re-checked after the restore.
       // Positive contradictions were still evaluated uncovered before.

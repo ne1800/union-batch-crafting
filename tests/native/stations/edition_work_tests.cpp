@@ -57,6 +57,15 @@ void session_and_result(const cat::Descriptor& d, FireAnimation animation = Fire
   }
   if (d.station == cat::Station::leather)
     hands.right_tmp_level = 1;
+  if (d.station == cat::Station::forge) {
+    hands.hands.left = {1, 9101, 1, 0x180};
+    hands.hands.right = {1, 9102, 1, 0x190};
+    hands.left_tmp_level = hands.right_tmp_level = 1;
+    hands.interact_item = 0x190;
+    auto wrong = hands;
+    wrong.interact_item = 0x180;
+    check(!crafting_detail::bound_hands(d, wrong), "wrong pliers anchor rejected");
+  }
   if (d.station == cat::Station::stove) {
     auto reserved = hands;
     reserved.hands.right = {1, 9103, 1, 0x200};
@@ -158,10 +167,20 @@ void session_and_result(const cat::Descriptor& d, FireAnimation animation = Fire
           "order uses the original single INFO");
     CraftingRequest request{d.id, quantity, snapshot.key, state, hands};
     CraftingResult result;
-    const CraftingResultBinding binding{1, 10, 4, 0, 3, 4, 5};
+    CraftingResultBinding binding{1, 10, 4, 0, 3, 4, 5};
+    if (d.station == cat::Station::forge) {
+      binding.smith.known = true;
+      binding.smith.flags[d.id == 0x21005] = 1;
+      binding.smith.talents[13] = 1;
+      auto locked = binding;
+      locked.smith.flags[2] = 1;
+      CraftingResult rejected;
+      check(!rejected.begin(request, locked), "incomplete blade stays in original dialogue");
+    }
     check(result.begin(request, binding), "result watcher accepts the order");
     result.restored(true);
     CraftingResultObservation v;
+    v.smith = binding.smith;
     v.generation = 1;
     v.frame = 13;
     v.world = 3;
@@ -191,8 +210,71 @@ void session_and_result(const cat::Descriptor& d, FireAnimation animation = Fire
       v.collection_known = true;
       v.collection = 5;
     }
+    if (d.station == cat::Station::forge) {
+      for (int i = 0; i < 5; ++i) {
+        auto wrong = v;
+        if (i == 0)
+          wrong.smith.flags[0] ^= 1;
+        if (i == 1)
+          wrong.smith.flags[2] = 1;
+        if (i == 2)
+          wrong.smith.talents[13] = 0;
+        if (i == 3)
+          wrong.smith.known = false;
+        if (i == 4)
+          ++stock[0].total;
+        auto rejected = result;
+        check(rejected.observe(wrong) == CraftingResultState::failed,
+              "balance or smith state drift rejected");
+        if (i == 4)
+          --stock[0].total;
+      }
+    }
     check(result.observe(v) == CraftingResultState::verified,
           "quantity, output, tool and completion agree");
+  }
+}
+void smelting_limits() {
+  check(!edition::smelting_owner(0, 0, 0) && !edition::smelting_owner(1, 1, 0) &&
+            !edition::smelting_owner(-1, 1, 0) && !edition::smelting_owner(0, 1, 1),
+        "root, mixed, unreadable and locked flags never select an INFO");
+  for (const auto id : {0x21004u, 0x21005u}) {
+    const auto* d = cat::find(id);
+    const bool magic = id == 0x21005;
+    check(d && d->work && d->station == cat::Station::forge &&
+              d->work->owner->instance == (magic ? 13062 : 13053) &&
+              cat::units(d->costs, 7435) == 2 && cat::units(d->costs, 8476) == unsigned(magic) &&
+              cat::units(d->outputs, magic ? 7437 : 7436) == 1,
+          "original smelting INFO and units");
+    if (!d || !d->work)
+      continue;
+    auto row = make_crafting_state(id);
+    PackedInventorySnapshotT<5> stock{};
+    stock.target_count = d->targets.count;
+    stock.total = {11, 0, 0};
+    stock.packed.fill(0);
+    if (magic)
+      stock.total[1] = 3;
+    auto project = [&] { return edition::project_work_stock(row, *d, d->work->targets, stock); };
+    check(project() && row.maximum == (magic ? 3u : 5u), "whole bars limited by both ores");
+    stock.total[d->costs.count] = INT32_MAX - 1;
+    check(project() && row.maximum == 1, "bar headroom");
+    stock.total[0] = 1;
+    check(project() && !row.maximum, "not enough ore");
+    stock.total[0] = 10;
+    stock.has_active_marker[0] = true;
+    check(!project(), "active stock rejected");
+    stock.has_active_marker[0] = false;
+    stock.duplicate_packed_target[0] = true;
+    check(!project(), "ambiguous packed stock rejected");
+    const auto page = [](unsigned instance) {
+      return CraftingPage{CraftingPageKind::edition_work, instance};
+    };
+    check(!make_crafting_plan(page(magic ? 13053 : 13062), id, 1).valid() &&
+              !make_crafting_plan(page(static_cast<unsigned>(d->work->owner->instance)), id,
+                                  INT32_MAX / 2u + 1)
+                   .valid(),
+          "wrong submenu and overflow cannot submit");
   }
 }
 void ragout_limits(const cat::Descriptor& d) {
@@ -230,6 +312,7 @@ void ragout_limits(const cat::Descriptor& d) {
 } // namespace
 
 int main() {
+  smelting_limits();
   const auto* ragout = cat::find(0x21003);
   check(ragout && ragout->work && cat::units(ragout->costs, 8589) == 5 &&
             cat::units(ragout->costs, 7762) == 3 && cat::units(ragout->costs, 8037) == 1 &&

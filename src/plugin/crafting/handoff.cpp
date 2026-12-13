@@ -586,6 +586,8 @@ void observe_result(const Context& c) noexcept {
       if (branch.valid && branch.value != request.material_snapshot.branch_value)
         result_guard.fail(ubc::CraftingResultIssue::context);
     }
+    if (recipe->work && recipe->station == cat::Station::forge)
+      value.smith = smith_state();
     if (recipe->grind)
       value.grind = read_grind_result_values(request);
     const auto fresh = context();

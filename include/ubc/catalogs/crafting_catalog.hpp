@@ -295,7 +295,8 @@ inline constexpr auto edition_recipes = [] {
     entries[i] = formula_descriptor(edition::recipes[i]);
   for (std::size_t i = 0; i < edition::work_recipes.size(); ++i) {
     const auto& r = edition::work_recipes[i];
-    const auto station = r.station == edition::Workstation::saw        ? Station::saw
+    const auto station = r.station == edition::Workstation::forge      ? Station::forge
+                         : r.station == edition::Workstation::saw      ? Station::saw
                          : r.station == edition::Workstation::cauldron ? Station::cauldron
                          : r.station == edition::Workstation::fire     ? Station::stove
                                                                        : Station::leather;
@@ -386,7 +387,9 @@ inline HandAmounts hand_amounts(const Descriptor& d, std::int32_t symbol) noexce
   if (d.work) {
     result.tool = (d.station == Station::saw || d.station == Station::cauldron) &&
                   symbol == d.work->tool_symbol();
-    result.generated = d.station == Station::leather && symbol == edition::leather_tool.symbol;
+    result.generated = (d.station == Station::leather && symbol == edition::leather_tool.symbol) ||
+                       (d.station == Station::forge && (symbol == edition::pliers.symbol ||
+                                                        symbol == edition::pliers_anchor.symbol));
     result.stored_absent = result.generated != 0;
     return result;
   }
@@ -662,6 +665,15 @@ inline bool bound_hands(const crafting_catalog::Descriptor& d,
     const auto& right = hands.hands.right;
     if (!hands.left_slot_known || !hands.right_slot_known || !hands.interact_item_known)
       return false;
+    if (d.station == crafting_catalog::Station::forge) {
+      const auto generated = [](const HandObjectSnapshot& slot, int level, int symbol) {
+        return slot.state == 1 && slot.object && slot.symbol == symbol && slot.amount == 1 &&
+               (level == 1 || level == 2);
+      };
+      return generated(left, hands.left_tmp_level, edition::pliers.symbol) &&
+             generated(right, hands.right_tmp_level, edition::pliers_anchor.symbol) &&
+             left.object != right.object && hands.interact_item == right.object;
+    }
     const bool left_empty = !left.state && !left.object;
     if (d.station == crafting_catalog::Station::stove) {
       // The standalone pan animates one temporary meat prop in the left hand.

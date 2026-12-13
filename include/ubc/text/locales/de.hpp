@@ -192,6 +192,9 @@ inline constexpr SourceRow<Label> messages[] = {
 };
 
 inline constexpr SourceRow<std::uint32_t> items[] = {
+    {7435, U"Eisenerz"},
+    {7436, U"Stahlbarren"},
+    {7437, U"Erzbarren"},
     {7762, U"Fleischwanzenfleisch"},
     {7766, U"Eiswolffell"},
     {7767, U"Hundefell"},
@@ -199,7 +202,10 @@ inline constexpr SourceRow<std::uint32_t> items[] = {
     {8022, U"Fleischwanzenragout"},
     {8439, U"Holzstamm"},
     {8440, U"Schöpfkelle"},
+    {8476, U"Magisches Erz"},
     {8527, U"Doppelapfeltabak"},
+    {9101, U"Schmelzzange"},
+    {9102, U"Schmelzzange"},
     {15673, U"Rum"},
     {15678, U"Lou's Hammer"},
     {15680, U"Doppelter Hammer"},
@@ -476,6 +482,8 @@ inline constexpr SourceRow<std::uint32_t> recipes[] = {
     {0xb002, U"Sumpftabak"},
     {0xb003, U"Pilztabak"},
     {0x21001, U"Holz sägen"},
+    {0x21004, U"Stahlbarren gießen"},
+    {0x21005, U"Erzbarren gießen"},
     {0x21102, U"Leder aus Hundefell"},
     {0x21103, U"Leder aus Eiswolffell"},
 };
