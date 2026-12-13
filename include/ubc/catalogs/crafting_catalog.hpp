@@ -16,7 +16,20 @@ namespace ubc::crafting_catalog {
 using RecipeId = std::uint32_t;
 using recipe_catalog::ItemAmount;
 using recipe_catalog::View;
-enum class Station { stove, alchemy, leather, saw, forge, anvil, bow, cool, grind, cauldron };
+enum class Station {
+  stove,
+  alchemy,
+  leather,
+  saw,
+  forge,
+  anvil,
+  bow,
+  cool,
+  grind,
+  cauldron,
+  arrows,
+  enchanting
+};
 enum class Route {
   base,
   station,
@@ -295,11 +308,13 @@ inline constexpr auto edition_recipes = [] {
     entries[i] = formula_descriptor(edition::recipes[i]);
   for (std::size_t i = 0; i < edition::work_recipes.size(); ++i) {
     const auto& r = edition::work_recipes[i];
-    const auto station = r.station == edition::Workstation::forge      ? Station::forge
-                         : r.station == edition::Workstation::saw      ? Station::saw
-                         : r.station == edition::Workstation::cauldron ? Station::cauldron
-                         : r.station == edition::Workstation::fire     ? Station::stove
-                                                                       : Station::leather;
+    const auto station = r.station == edition::Workstation::arrows       ? Station::arrows
+                         : r.station == edition::Workstation::enchanting ? Station::enchanting
+                         : r.station == edition::Workstation::forge      ? Station::forge
+                         : r.station == edition::Workstation::saw        ? Station::saw
+                         : r.station == edition::Workstation::cauldron   ? Station::cauldron
+                         : r.station == edition::Workstation::fire       ? Station::stove
+                                                                         : Station::leather;
     auto& d = entries[edition::recipes.size() + i];
     d = {r.id,
          r.targets[0].name,
@@ -309,7 +324,7 @@ inline constexpr auto edition_recipes = [] {
          {r.costs.data(), r.cost_count},
          recipe_catalog::view(r.outputs),
          "Durchgaenge",
-         (station == Station::saw || station == Station::cauldron)
+         (r.submenu() || station == Station::saw || station == Station::cauldron)
              ? Completion::end_production
              : Completion::ready_same_station};
     d.work = &r;
@@ -644,7 +659,8 @@ inline bool valid_key(const CraftingKey& key) noexcept {
          (key.kind == Station::stove || key.kind == Station::alchemy ||
           key.kind == Station::leather || key.kind == Station::saw || key.kind == Station::forge ||
           key.kind == Station::anvil || key.kind == Station::bow || key.kind == Station::cool ||
-          key.kind == Station::grind || key.kind == Station::cauldron);
+          key.kind == Station::grind || key.kind == Station::cauldron ||
+          key.kind == Station::arrows || key.kind == Station::enchanting);
 }
 inline const CraftingMaterialValue* material(const CraftingState& state,
                                              std::int32_t symbol) noexcept {
@@ -675,6 +691,8 @@ inline bool bound_hands(const crafting_catalog::Descriptor& d,
              left.object != right.object && hands.interact_item == right.object;
     }
     const bool left_empty = !left.state && !left.object;
+    if (d.work->submenu())
+      return left_empty && !right.state && !right.object && !hands.interact_item;
     if (d.station == crafting_catalog::Station::stove) {
       // The standalone pan animates one temporary meat prop in the left hand.
       if (left.state == 1 && left.object && left.symbol == edition::pan_meat.symbol)

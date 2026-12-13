@@ -157,8 +157,7 @@ void session_and_result(const cat::Descriptor& d, FireAnimation animation = Fire
   check(menu.back() && menu.phase() == SelectionPhase::original && !menu.take(snapshot, true) &&
             same_crafting_state(before, *menu.selected()),
         "cancel returns to original without a job or debit");
-  const auto page =
-      CraftingPage{CraftingPageKind::edition_work, static_cast<unsigned>(d.work->owner->instance)};
+  const auto page = CraftingPage{CraftingPageKind::edition_work, d.work->page()};
   for (const auto quantity : {1u, 2u, 3u}) {
     const auto plan = make_crafting_plan(page, d.id, quantity);
     check(plan.valid() && plan.count == 1 && plan.effect() &&
@@ -176,6 +175,39 @@ void session_and_result(const cat::Descriptor& d, FireAnimation animation = Fire
       locked.smith.flags[2] = 1;
       CraftingResult rejected;
       check(!rejected.begin(request, locked), "incomplete blade stays in original dialogue");
+    }
+    if (d.work->submenu()) {
+      auto& w = binding.workshop;
+      w.known = true;
+      const auto i = d.id - edition::workshop_first;
+      w.flags[i < 3 ? 0 : i < 10 ? 2 : 3] = 1;
+      if (i < 3)
+        w.talents[i] = 1;
+      else
+        w.circle = 1;
+      auto& balance = binding.inventory_balance;
+      balance.valid = true;
+      balance.target_count = d.targets.count;
+      balance.hands = hands;
+      for (std::size_t j = 0; j < state.target_count; ++j) {
+        const auto n = state.materials[j].stored;
+        balance.targets[j] = {d.targets[j].symbol, n, 0, n};
+      }
+      for (int k = 0; k < 4; ++k) {
+        auto wrong = binding;
+        if (k == 0) {
+          wrong.workshop.talents.fill(0);
+          wrong.workshop.circle = 0;
+        } else if (k == 1)
+          wrong.workshop.flags[1] = 1;
+        else if (k == 2)
+          wrong.workshop.flags.fill(0);
+        else
+          wrong.inventory_balance.valid = false;
+        CraftingResult blocked;
+        check(!blocked.begin(request, wrong),
+              "unknown skill, mixed flags, root or missing receipt");
+      }
     }
     check(result.begin(request, binding), "result watcher accepts the order");
     result.restored(true);
@@ -230,8 +262,68 @@ void session_and_result(const cat::Descriptor& d, FireAnimation animation = Fire
           --stock[0].total;
       }
     }
+    if (d.work->submenu()) {
+      v.workshop = binding.workshop;
+      v.workshop.flags.fill(0);
+      v.inventory_balance = binding.inventory_balance;
+      v.inventory_balance.hands = v.hands;
+      for (std::size_t j = 0; j < state.target_count; ++j) {
+        auto& t = v.inventory_balance.targets[j];
+        t.listed = t.total = static_cast<int>(stock[j].total);
+      }
+      for (int k = 0; k < 6; ++k) {
+        auto wrong = v;
+        if (k == 0)
+          wrong.workshop.flags[1] = 1;
+        if (k == 1)
+          wrong.workshop.talents[0] ^= 1;
+        if (k == 2)
+          wrong.workshop.circle++;
+        if (k == 3)
+          wrong.workshop.known = false;
+        if (k == 4)
+          ++wrong.inventory_balance.targets[0].total;
+        if (k == 5)
+          wrong.inventory_balance.hands.interact_item = 1;
+        auto rejected = result;
+        check(rejected.observe(wrong) == CraftingResultState::failed,
+              "category, skill, hands or stock drift");
+      }
+    }
     check(result.observe(v) == CraftingResultState::verified,
           "quantity, output, tool and completion agree");
+  }
+}
+void workshop_limits() {
+  for (unsigned i = 0; i < 17; ++i) {
+    const auto* d = cat::find(0x21200u + i);
+    check(d && d->work && d->completion == cat::Completion::end_production,
+          "arrow bundle or gem recipe with original exit");
+    if (!d || !d->work)
+      continue;
+    const auto owner = i < 3 ? 12934 + i * 3 : i < 10 ? 12245 + (i - 3) * 3 : 12269 + (i - 10) * 3;
+    check(static_cast<unsigned>(d->work->owner->instance) == owner, "original INFO identity");
+    auto row = make_crafting_state(d->id);
+    PackedInventorySnapshotT<5> stock{};
+    stock.target_count = d->targets.count;
+    stock.total.fill(0);
+    stock.packed.fill(0);
+    stock.total[0] = 17;
+    if (i < 3)
+      stock.total[1] = 7;
+    const auto project = [&] {
+      return edition::project_work_stock(row, *d, d->work->targets, stock);
+    };
+    check(project() && row.maximum == (i < 3    ? 7u >> i
+                                       : i < 10 ? 17u
+                                                : 5u),
+          "whole bundles and gems only");
+    stock.total[d->costs.count] = INT32_MAX - static_cast<int>(i < 3 ? 25u << i : 1u);
+    check(project() && row.maximum == 1, "product stack room");
+    stock.total[0] = 0;
+    check(project() && !row.maximum, "missing material");
+    check(!make_crafting_plan({CraftingPageKind::edition_work, 13053}, d->id, 1).valid(),
+          "unrelated submenu cannot dispatch");
   }
 }
 void smelting_limits() {
@@ -304,14 +396,14 @@ void ragout_limits(const cat::Descriptor& d) {
   check(project() && state.maximum == 3, "room for all five nodes admits the order");
   stock.total[4] = INT32_MAX;
   check(!project(), "scoop return cannot overflow");
-  const auto page =
-      CraftingPage{CraftingPageKind::edition_work, static_cast<unsigned>(d.work->owner->instance)};
+  const auto page = CraftingPage{CraftingPageKind::edition_work, d.work->page()};
   check(!make_crafting_plan(page, d.id, INT32_MAX / 5u + 1).valid(),
         "ingredient multiplier cannot overflow");
 }
 } // namespace
 
 int main() {
+  workshop_limits();
   smelting_limits();
   const auto* ragout = cat::find(0x21003);
   check(ragout && ragout->work && cat::units(ragout->costs, 8589) == 5 &&

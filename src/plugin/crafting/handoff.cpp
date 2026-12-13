@@ -119,39 +119,6 @@ ubc::CraftingHandoffObservation enter_observation(const Context& c) noexcept {
   const auto current = context();
   return same_context(c, current) ? observation(current, false) : ubc::CraftingHandoffObservation{};
 }
-ubc::CraftingHandoffOffer resolve_offer(const Context& c, const ubc::CraftingStep* step) noexcept {
-  if (!step || !complete_collection(c))
-    return {};
-  ubc::CraftingHandoffOffer offer;
-  if (step->invocation == basecat::Invocation::info && c.dialog.mode == 1) {
-    for (std::size_t i = 0; i < rows.count; ++i) {
-      const auto& row = rows.rows[i];
-      if (linked_step_info(row, step) && row.instance == step->owner_instance &&
-          row.function == step->function_symbol) {
-        if (offer.valid)
-          return {};
-        offer = {true,         basecat::Invocation::info,    row.instance,
-                 row.function, static_cast<std::int32_t>(i), rows.generation};
-      }
-    }
-  } else if (step->invocation == basecat::Invocation::choice && c.dialog.mode == 2) {
-    ubc::SelectionChoices choices;
-    if (!complete_collection(c, &choices) || choices.owner.instance != step->owner_instance)
-      return {};
-    for (std::size_t i = 0; i < choices.count; ++i)
-      if (choices.functions[i] == step->function_symbol) {
-        if (offer.valid)
-          return {};
-        offer = {true,
-                 basecat::Invocation::choice,
-                 choices.owner.instance,
-                 choices.functions[i],
-                 static_cast<std::int32_t>(i),
-                 rows.generation};
-      }
-  }
-  return offer;
-}
 void restore_view(const Context& c) noexcept {
   if (!borrowed_view)
     return;
@@ -575,7 +542,10 @@ void observe_result(const Context& c) noexcept {
           inventory, result_workspace, request.hands.hands.left.symbol,
           request.hands.hands.right.symbol, value.hands.hands.left.object,
           value.hands.hands.right.object);
-    if ((recipe->bow || recipe->tobacco) && value.stock_known && value.hands_known)
+    const bool workshop = recipe->work && recipe->work->submenu();
+    if (workshop)
+      value.workshop = workshop_state(recipe->station, c.hero);
+    if ((workshop || recipe->bow || recipe->tobacco) && value.stock_known && value.hands_known)
       value.inventory_balance = ubc::inventory_balance::capture(inventory, recipe->targets.data,
                                                                 recipe->targets.count, value.hands);
     if (recipe->dndr_recipe && recipe->dndr_recipe->branched()) {

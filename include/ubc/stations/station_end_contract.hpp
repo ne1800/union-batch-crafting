@@ -285,6 +285,8 @@ inline StationEndVerification verify_station_end(const CraftingKey& key,
   if (!key.generation || !key.thread || !key.world || !key.hero || !key.station || !key.manager)
     return {false, Issue::binding};
   switch (key.kind) {
+  case crafting_catalog::Station::arrows:
+  case crafting_catalog::Station::enchanting:
   case crafting_catalog::Station::cauldron:
   case crafting_catalog::Station::stove:
   case crafting_catalog::Station::alchemy:

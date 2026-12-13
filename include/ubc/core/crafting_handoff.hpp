@@ -101,7 +101,9 @@ inline bool valid_crafting_page(CraftingPage page) noexcept {
     return anvil_recipe_navigation::supported_page(
         static_cast<anvil_recipe_navigation::Page>(page.value));
   if (page.kind == CraftingPageKind::edition_work)
-    return edition::work_owner(static_cast<int>(page.value)) != nullptr;
+    return page.value == edition::arrows || page.value == edition::dust ||
+           page.value == edition::fragments ||
+           edition::work_owner(static_cast<int>(page.value)) != nullptr;
   if (page.kind == CraftingPageKind::edition_alchemy)
     return !page.value || edition::category(page.value);
   if (page.kind == CraftingPageKind::dndr_anvil)
@@ -180,9 +182,8 @@ inline CraftingPlan make_crafting_plan(CraftingPage source, crafting_catalog::Re
   const bool dndr_choice = recipe->tobacco && &recipe->tobacco->profile == &tobacco::dndr_profile;
   if (recipe->work) {
     const auto& owner = *recipe->work->owner;
-    if (source.kind != CraftingPageKind::edition_work ||
-        static_cast<int>(source.value) != owner.instance || !quantity ||
-        quantity > INT32_MAX / recipe->outputs[0].units)
+    if (source.kind != CraftingPageKind::edition_work || source.value != recipe->work->page() ||
+        !quantity || quantity > INT32_MAX / recipe->outputs[0].units)
       return out;
     for (const auto& cost : recipe->costs)
       if (quantity > INT32_MAX / cost.units)

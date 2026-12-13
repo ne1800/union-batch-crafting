@@ -37,6 +37,7 @@ struct Context {
   cat::Station kind = cat::Station::stove;
   ubc::SelectionDialog dialog{};
   const basecat::Owner* smelting = nullptr;
+  unsigned workshop_page = 0;
 
   bool dialog_ready() const noexcept { return valid && dialog.waiting && dialog.open; }
 };
@@ -129,6 +130,7 @@ bool own_thread() noexcept;
 bool name_is(std::uint32_t object, std::uint32_t offset, const char* expected) noexcept;
 bool station_owns(std::uint32_t mob, std::uint32_t hero) noexcept;
 ubc::edition::SmithState smith_state() noexcept;
+ubc::edition::WorkshopState workshop_state(cat::Station kind, std::uint32_t hero) noexcept;
 Context context() noexcept;
 bool __cdecl read_ammo_context(void*, ap::Context& out);
 bool __cdecl read_ammo_scope(void*, ap::Scope& out);

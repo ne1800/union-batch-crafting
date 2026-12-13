@@ -582,8 +582,8 @@ class EditionRelocationTest(unittest.TestCase):
                 compile_tool("relocation_probe.cpp", work / "probe"),
             )
 
-            total = 27
-            callbacks = 18
+            total = 44
+            callbacks = 35
 
             def check(label, active):
                 result = campaign.relocate(campaign.dat, label, player=True)
@@ -622,6 +622,10 @@ class EditionRelocationTest(unittest.TestCase):
                         (total, total, callbacks, total),
                     )
             for name, offsets in (
+                ("PC_MAKEBOWS_ARROWS_X25_INFO", (1, 22, 59, 79, 99)),
+                ("PC_MAKEBOWS_ARROWS_X100_INFO", (59,)),
+                ("PC_ENCHANTING_DESTROYAMBER_INFO", (1, 37, 57)),
+                ("PC_ENCHANTING_CREATEDIAMOND_INFO", (1, 37, 57)),
                 ("PC_ORESMELTING_ADDON_INFO", (1, 37, 57)),
                 ("PC_MAGICORESMELTING_ADDON_INFO", (1, 22, 59, 79, 99)),
             ):
@@ -631,7 +635,7 @@ class EditionRelocationTest(unittest.TestCase):
                     changed = bytearray(original)
                     changed[start + offset] += 1
                     dat.code = bytes(changed)
-                    check(f"smelting-{name}-{offset}", total - 1)
+                    check(f"work-{name}-{offset}", total - 1)
                 dat.code = original
             start, end = dat.extent(dat["PC_MANA_START"])
             caption = next(
@@ -645,6 +649,9 @@ class EditionRelocationTest(unittest.TestCase):
             # Display texts in Edition workshop/tobacco INFO functions (EN/RU localization)
             # must stay active while functional strings like WLD_STOPEFFECT remain bound.
             for fn_name in (
+                "PC_MAKEBOWS_ARROWS_X50_INFO",
+                "PC_ENCHANTING_CREATEAMBER_INFO",
+                "PC_ENCHANTING_DESTROYDIAMOND_INFO",
                 "PC_ORESMELTING_ADDON_INFO",
                 "PC_MAGICORESMELTING_ADDON_INFO",
                 "PC_WOODSAW_ADDON_INFO",

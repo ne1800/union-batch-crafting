@@ -78,6 +78,8 @@ STATIONS = (
     "cool",
     "grind",
     "cauldron",
+    "arrows",
+    "enchanting",
 )
 ROUTES = (
     "base",

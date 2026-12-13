@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "ubc/catalogs/edition_station_smelting.hpp"
+#include "ubc/catalogs/edition_station_submenus.hpp"
 
 namespace ubc::edition {
-enum class Workstation : unsigned { saw = 17, fire = 14, leather = 12, cauldron = 19, forge = 10 };
+enum class Workstation : unsigned {
+  saw = 17,
+  fire = 14,
+  leather = 12,
+  cauldron = 19,
+  forge = 10,
+  arrows = 16,
+  enchanting = 18
+};
 
 inline constexpr std::array<lhiver::Function, 4> saw_functions{{
     {"WOODSAW_S1", 11993, 604189, 60,
@@ -99,8 +108,13 @@ inline constexpr recipe_catalog::Owner cauldron_owner{12668,
                                                       &cauldron_functions[3],
                                                       &cauldron_functions[4],
                                                       {}};
-inline constexpr std::array<const recipe_catalog::Owner*, 6> work_owners{
-    {&saw_owner, &fire_owner, &leather_owner, &cauldron_owner, &steel_owner, &magic_owner}};
+inline constexpr auto work_owners = [] {
+  std::array<const recipe_catalog::Owner*, 6 + workshop_owners.size()> out{
+      {&saw_owner, &fire_owner, &leather_owner, &cauldron_owner, &steel_owner, &magic_owner}};
+  for (std::size_t i = 0; i < workshop_owners.size(); ++i)
+    out[6 + i] = &workshop_owners[i];
+  return out;
+}();
 template <std::size_t N>
 constexpr auto workshop_profile(const std::array<lhiver::Function, N>& functions) {
   auto p = station_bindings;
@@ -123,6 +137,12 @@ struct WorkRecipe {
   std::array<recipe_catalog::ItemAmount, 1> outputs;
   std::array<AmountOperand, 7> operands;
   unsigned cost_count = 1, operand_count = 3;
+  constexpr bool submenu() const noexcept {
+    return station == Workstation::arrows || station == Workstation::enchanting;
+  }
+  constexpr unsigned page() const noexcept {
+    return submenu() ? work_page(id - workshop_first) : static_cast<unsigned>(owner->instance);
+  }
   constexpr int tool_symbol() const noexcept {
     return target_count == cost_count + 2 ? targets[target_count - 1].symbol : -1;
   }
@@ -211,7 +231,7 @@ inline constexpr WorkRecipe magic_bar{
     {{{1, 1, 1}, {22, 2, 2}, {59, 2, 2}, {79, 1, 1}, {99, 1, 1}}},
     2,
     5};
-inline constexpr std::array<WorkRecipe, 15> work_recipes{{
+inline constexpr std::array<WorkRecipe, 15> basic_work_recipes{{
     work_recipe(0x21001, Workstation::saw, saw_owner, saw_profile, {"ITMI_WOODBAR_BIG", 8439},
                 {"ITMI_WOODBAR", 8438}, 2, 1, 37, 57, saw_tool),
     work_recipe(0x21002, Workstation::fire, fire_owner, fire_profile, raw_meat, roast_meat, 1, 1,
@@ -240,6 +260,52 @@ inline constexpr std::array<WorkRecipe, 15> work_recipes{{
     steel_bar,
     magic_bar,
 }};
+// All three bundle sizes use the same guard, credit, steel and wood operands.
+// The original wait and automatic exit remain untouched.
+constexpr WorkRecipe submenu_recipe(unsigned i) noexcept {
+  const auto* owner = &workshop_owners[i];
+  const auto* profile = &workshop_profiles[i];
+  if (i < 3) {
+    const int steel = 1 << i, wood = 2 * steel, count = 25 * steel;
+    return {workshop_first + i,
+            Workstation::arrows,
+            owner,
+            profile,
+            {{{"ITMI_WOODBAR", 8438}, {"ITMI_STEELBAR", 7436}, {"ITRW_ARROW", 8671}}},
+            3,
+            {{{8438, unsigned(wood)}, {7436, unsigned(steel)}}},
+            {{{8671, unsigned(count)}}},
+            {{{1, wood, unsigned(wood)},
+              {22, steel, unsigned(steel)},
+              {59, count, unsigned(count)},
+              {79, steel, unsigned(steel)},
+              {99, wood, unsigned(wood)}}},
+            2,
+            5};
+  }
+  // Each mineral has three consecutive instances: gem, fragments, dust.
+  const unsigned base = 18 - 3 * ((i - 3) % 7);
+  const auto input = gem_items[base + (i < 10 ? 0 : 1)];
+  const auto output = gem_items[base + (i < 10 ? 2 : 0)];
+  const int cost = i < 10 ? 1 : 3;
+  return {workshop_first + i,
+          Workstation::enchanting,
+          owner,
+          profile,
+          {{input, output}},
+          2,
+          {{{input.symbol, unsigned(cost)}}},
+          {{{output.symbol, 1}}},
+          {{{1, cost, unsigned(cost)}, {37, 1, 1}, {57, cost, unsigned(cost)}}}};
+}
+inline constexpr auto work_recipes = [] {
+  std::array<WorkRecipe, basic_work_recipes.size() + workshop_entries.size()> out{};
+  for (unsigned i = 0; i < basic_work_recipes.size(); ++i)
+    out[i] = basic_work_recipes[i];
+  for (unsigned i = 0; i < workshop_entries.size(); ++i)
+    out[basic_work_recipes.size() + i] = submenu_recipe(i);
+  return out;
+}();
 // The single leather INFO visits the first species in stock. A batch never
 // crosses into the next branch, even when several furs are present.
 inline constexpr auto fur_targets = [] {

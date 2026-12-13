@@ -1296,14 +1296,16 @@ struct WorldFixture {
       namespace cat = ubc::crafting_catalog;
       const bool at_anvil = station_kind == cat::Station::anvil;
       const bool at_grind = station_kind == cat::Station::grind;
-      const std::uint32_t prod_value = station_kind == cat::Station::forge      ? 10u
-                                       : station_kind == cat::Station::cauldron ? 19u
-                                       : station_kind == cat::Station::saw      ? 17u
-                                       : station_kind == cat::Station::stove    ? 14u
-                                       : station_kind == cat::Station::leather  ? 12u
-                                       : at_grind                               ? 11u
-                                       : at_anvil                               ? 1u
-                                                                                : 4u;
+      const std::uint32_t prod_value = station_kind == cat::Station::arrows       ? 16u
+                                       : station_kind == cat::Station::enchanting ? 18u
+                                       : station_kind == cat::Station::forge      ? 10u
+                                       : station_kind == cat::Station::cauldron   ? 19u
+                                       : station_kind == cat::Station::saw        ? 17u
+                                       : station_kind == cat::Station::stove      ? 14u
+                                       : station_kind == cat::Station::leather    ? 12u
+                                       : at_grind                                 ? 11u
+                                       : at_anvil                                 ? 1u
+                                                                                  : 4u;
       image.put(DatImage::symbol_addr(prod_sym) + 0x18, prod_value);
       image.put(mob + 0x1f4, 1);
       image.put(mob + 0x1f8, 1);
@@ -1322,6 +1324,12 @@ struct WorldFixture {
         image.put(DatImage::symbol_addr(ubc::grind_recipe::talent_symbol) + 0x18, 1u);
         image.put(DatImage::symbol_addr(10502u) + 0x18, 1u); // FIRSTVALUESHARP != 0
         image.put(DatImage::symbol_addr(ubc::grind_recipe::skill_symbol) + 0x18, 0u);
+      } else if (station_kind == cat::Station::arrows || station_kind == cat::Station::enchanting) {
+        const bool arrow = station_kind == cat::Station::arrows;
+        put_zstring(mob + 0x1e0, 0x01041000, arrow ? "MAKEBOWS" : "ENCHANTING");
+        put_zstring(mob + 0x1b8, 0x01041100, arrow ? "BOWSDW" : "ENCHANT");
+        put_zstring(mob + 0x1a4, 0x01041200, "");
+        put_zstring(mob + 0x1cc, 0x01041300, arrow ? "" : "B_USEENCHANTTABLE");
       } else if (station_kind == cat::Station::forge) {
         put_zstring(mob + 0x1e0, 0x01041000, "ORESMELTING");
         put_zstring(mob + 0x1b8, 0x01041100, "BSFIRE");
@@ -2716,12 +2724,77 @@ void test_edition_packed_and_mixed(const Files& files) {
   const auto set_talent_array = [](WorldFixture& wf, std::uint32_t sym, std::uint32_t element,
                                    std::uint32_t value) {
     constexpr std::uint32_t array_addr = 0x01450000u;
-    if (!wf.image.at(array_addr, 68))
-      wf.image.block(array_addr, 68);
+    if (!wf.image.at(array_addr, 80))
+      wf.image.block(array_addr, 80);
     wf.image.put(DatImage::symbol_addr(sym) + 0x18, array_addr);
     wf.image.put(array_addr + element * 4u, value);
   };
 
+  for (const bool arrows : {false, true}) {
+    WorldFixture wf(files, false, edition_cfg, true,
+                    arrows ? cat::Station::arrows : cat::Station::enchanting, true);
+    auto& rows = ubc_native::rows;
+    rows = {};
+    rows.valid = true;
+    rows.generation = 1;
+    rows.view = WorldFixture::dialog_view;
+    const auto base = arrows ? 0u : 3u;
+    for (unsigned i : {2u, 1u, 0u}) {
+      const auto& owner = ubc::edition::workshop_owners[base + i];
+      rows.rows[rows.count++] = {true,
+                                 owner.npc,
+                                 owner.number,
+                                 0,
+                                 static_cast<int>(owner.condition->symbol),
+                                 static_cast<int>(owner.information->symbol),
+                                 0,
+                                 1,
+                                 owner.instance};
+    }
+    wf.image.put(rows.view + ubc::selection_abi::view_count, 3u);
+    wf.image.put(rows.view + ubc::selection_abi::view_selected, 0u);
+    wf.image.put(DatImage::symbol_addr(arrows ? 12908 : 12026) + 0x18, 1u);
+    constexpr auto multi = ubc::mixed_hotsteel::item_multi | 1u;
+    if (arrows) {
+      for (unsigned i = 0; i < 3; ++i)
+        set_talent_array(wf, 1484, i, 1);
+      wf.set_inventory({{8438, 16, 1, multi}, {7436, 11, 1, multi}, {8671, 25, 8, 0x280008u}}, "");
+    } else {
+      constexpr unsigned table = 0x01451000, mage = 0x01451100;
+      wf.image.block(table, 128);
+      wf.image.block(mage, 0x30);
+      wf.image.put(WorldFixture::hero + 0x568, table);
+      wf.image.put(WorldFixture::hero + 0x56c, 20u);
+      wf.image.put(WorldFixture::hero + 0x570, 20u);
+      wf.image.put(table + 28, mage);
+      wf.image.put(mage + 0x24, 7u);
+      wf.image.put(mage + 0x28, 1u);
+      set_talent_array(wf, 1406, 0, 0);
+      wf.set_inventory(
+          {{8522, 4, 1, multi}, {8519, 3, 1, multi | 0x40000000u}, {8516, 2, 1, multi}}, "");
+    }
+    wf.activate();
+    auto sample = [&] { return ubc_native::capture(ubc_native::context()).snapshot; };
+    const auto first = sample();
+    auto offered = [&](const auto& snap, unsigned i) {
+      const auto* row = find_row(snap, ubc::edition::workshop_first + base + i);
+      return row && row->material_verified && row->maximum;
+    };
+    CHECK(offered(first, 0) && offered(first, 1) == arrows && offered(first, 2),
+          "reversed INFO order, invalid middle stack isolated");
+    --rows.count;
+    wf.image.put(rows.view + ubc::selection_abi::view_count, 2u);
+    const auto missing = sample();
+    CHECK(!offered(missing, 0) && offered(missing, 2), "missing INFO leaves other owner available");
+    if (arrows) {
+      wf.image.put(WorldFixture::item_addr(2) + 0x158, 0x80008u);
+      CHECK(!ubc::edition_has_offer(sample()), "non-stackable product blocks the order");
+    } else {
+      wf.image.put(0x01451128, 0u);
+      CHECK(!ubc_native::context().valid, "unlearned magic circle stays in original dialogue");
+    }
+    rows = {};
+  }
   // 1. Edition Alchemy (purely packed after fresh load, AND mixed):
   //    Mana essence (0x20004), Green Novice (0x2400c with ITPL_TEMP_HERB), Honey tobacco (0x2b001).
   for (const bool mixed : {false, true}) {

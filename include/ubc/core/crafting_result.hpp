@@ -29,6 +29,7 @@ struct CraftingResultBinding {
   std::uint32_t world = 0, hero = 0, station = 0;
   inventory_balance::Snapshot inventory_balance{};
   edition::SmithState smith{};
+  edition::WorkshopState workshop{};
 };
 struct CraftingResultEndWitness {
   // Only a matching EndInteraction-AFTER after a normal exit. A callback
@@ -101,6 +102,7 @@ struct CraftingResultObservation {
   // Recipe ingredients, output, their packed amounts and hands.
   inventory_balance::Snapshot inventory_balance{};
   edition::SmithState smith{};
+  edition::WorkshopState workshop{};
 };
 struct CraftingResultProduced {
   std::int32_t symbol = -1, amount = -1;
@@ -426,6 +428,9 @@ private:
         crafting_quantity_block_reason(s, request.quantity) != CraftingBlockReason::none ||
         (d->cool &&
          crafting_cool_plan(s, request.quantity).requires_extra_debit != (prepared != nullptr)) ||
+        (d->work && d->work->submenu() &&
+         (!binding.workshop.allows(d->id) || !binding.inventory_balance.valid ||
+          !inventory_balance::same_hands(binding.inventory_balance.hands, request.hands))) ||
         (d->work && d->station == crafting_catalog::Station::forge &&
          binding.smith.owner() != d->work->owner) ||
         !crafting_detail::bound_hands(*d, request.hands) ||
@@ -796,6 +801,11 @@ private:
     } else
       return fail(CraftingResultIssue::contract);
     if (verified) {
+      if (route_ == crafting_catalog::Route::edition_work &&
+          (request_.key.kind == crafting_catalog::Station::arrows ||
+           request_.key.kind == crafting_catalog::Station::enchanting) &&
+          !binding_.workshop.finished(request_.id, value.workshop))
+        return fail(CraftingResultIssue::skill);
       if (route_ == crafting_catalog::Route::edition_work &&
           request_.key.kind == crafting_catalog::Station::forge &&
           !binding_.smith.matches(value.smith))

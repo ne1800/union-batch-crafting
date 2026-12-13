@@ -109,7 +109,11 @@ def constructor(dat, item, *, ignore_localized_text: bool = False):
                 digest.update(text)
         else:
             return None
-    if category not in (1, 8, 32, 128) or (flags & ~0x1000) != 0x200000 or not visual:
+    # The Edition arrow stack also carries ITEM_BOW.
+    arrow = category == 8 and flags == 0x280000 and item.name == "ITRW_ARROW"
+    if not visual or category not in (1, 8, 32, 128):
+        return None
+    if not arrow and (flags & ~0x1000) != 0x200000:
         return None
     return len(body), category, flags, digest.hexdigest()
 

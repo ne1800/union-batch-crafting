@@ -703,7 +703,7 @@ void test_translations() {
       check(std::string_view(en.recipe(recipe.id)) != en[L::select_recipe] &&
                 std::string_view(de.recipe(recipe.id)) != de[L::select_recipe],
             "both languages name every Edition workshop recipe");
-  check(en.recipes.count == c::recipes.size() + 5,
+  check(en.recipes.count == c::recipes.size() + 5 + ubc::edition::workshop_entries.size(),
         "complete recipe inventory matches the current catalogue");
   for (const auto& recipe : c::recipes) {
     check(catalogue_spelling(de.recipe(recipe.id)) == recipe.name &&

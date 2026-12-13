@@ -356,5 +356,71 @@ inline constexpr Constructor edition_constructors[] = {
     {8648, 160, 128,
      lhiver::digest_literal(
          "b330578cda7760c80567315fc8f7962e2d01ea9a941aeff9e1e4d265c5d4748b")}, // ITPO_HEALTH_03
+    {8504, 135, 1,
+     lhiver::digest_literal(
+         "1d101e6889118d64a02a8fa27dfc4fb1534dc1c64a4eacd0a5dd9e23b25c901d")}, // ITMI_DIAMOND
+    {8505, 135, 1,
+     lhiver::digest_literal(
+         "12b21912553fbdedc996d8e5f3d88540288f3db394cb7d2347049f6a73a2ce7e")}, // ITMI_DMNDFRAGMENTS_01
+    {8506, 135, 1,
+     lhiver::digest_literal(
+         "32dc4b8e8d5587ce8ac7f76cc9f8c85db49976d514e381d2e6e16e00151f1548")}, // ITMI_DMNDDUST_01
+    {8507, 135, 1,
+     lhiver::digest_literal(
+         "758e54a3856dc1112ac8a2519aef8c915b9334fb1850bb2cc723344c670c0153")}, // ITMI_SAPPHIRE
+    {8508, 135, 1,
+     lhiver::digest_literal(
+         "0416bf6693d9750ae27ccfb7f90c36b5716a4d3defc132cebcfd1af3f6eea125")}, // ITMI_SPPHRFRAGMENTS_01
+    {8509, 135, 1,
+     lhiver::digest_literal(
+         "cf9d20ce03584d647aec37dceb0d7aea960e5f6426d0e60c6248dc8f93652a8e")}, // ITMI_SPPHRDUST_01
+    {8510, 135, 1,
+     lhiver::digest_literal(
+         "26d5c9f02326e9f3c76c8eaa54bef4c129365c0db204800f3a29ca4460a91d0b")}, // ITMI_EMERALD
+    {8511, 135, 1,
+     lhiver::digest_literal(
+         "cda1ef1dfef52f19afbe78be38afc395a3d8764d0220f88695e416e79656c3a6")}, // ITMI_EMRLDFRAGMENTS_01
+    {8512, 135, 1,
+     lhiver::digest_literal(
+         "4fb0ffefdcd9f9afa002368dcfdf2ba9141edb427ad6679cb4e015262c347911")}, // ITMI_EMRLDDUST_01
+    {8513, 135, 1,
+     lhiver::digest_literal(
+         "52c7b05f22efb58e82e7ade70f792ebbcc147908ca639d6d66c2d3da09891a06")}, // ITMI_RUBY
+    {8514, 135, 1,
+     lhiver::digest_literal(
+         "15cacf05775d9304abfd83b50d228b24af4d1a02123e9d9951849d6a42338446")}, // ITMI_RUBFRAGMENTS_01
+    {8515, 135, 1,
+     lhiver::digest_literal(
+         "4228bf4ecbf6951e17789f1ea33151bf76b90c101cbbb68044c0189260f61d89")}, // ITMI_RUBDUST_01
+    {8516, 135, 1,
+     lhiver::digest_literal(
+         "4388ee779759c6f6412871dcfb44bbb96bde7aa9657919811ebafd0e68bca390")}, // ITMI_TOPAZ
+    {8517, 135, 1,
+     lhiver::digest_literal(
+         "71c965a87abbc5367a3aa9bdab1831cb807f2c71b068fdf667c098ede75bf90c")}, // ITMI_TPZFRAGMENTS_01
+    {8518, 135, 1,
+     lhiver::digest_literal(
+         "0a9e293692858ebea28ee5cb72a22cfeae465a0413d9963a4c015c1094c8a624")}, // ITMI_TPZDUST_01
+    {8519, 135, 1,
+     lhiver::digest_literal(
+         "3d58aa70c805b5d5560d526b50695b5f0e83a276fb5a5ccb0d3f8bdc0735e48f")}, // ITMI_AMETHYST
+    {8520, 135, 1,
+     lhiver::digest_literal(
+         "8dd02648e4c74816dea13cfcf3893be9127b6b053a062f71446c110187ec0a24")}, // ITMI_AMTHSTFRAGMENTS_01
+    {8521, 135, 1,
+     lhiver::digest_literal(
+         "4225d7f1f3a4420da37493bf5e2474335e467b4a770fe8a8952475138e7e9a50")}, // ITMI_AMTHSTDUST_01
+    {8522, 135, 1,
+     lhiver::digest_literal(
+         "197bf0288ae0331d009f8c6d16d145ff471ae9eab1f0609d9753eee74f996039")}, // ITMI_AMBER
+    {8523, 135, 1,
+     lhiver::digest_literal(
+         "e6988332375f4a933824942a8434c3af56f2e21ee8e5e01915efb2673db678d7")}, // ITMI_AMBRFRAGMENTS_01
+    {8524, 135, 1,
+     lhiver::digest_literal(
+         "e43d1b259c6363954635e971b9fe73ae835b2fbb7f63b72a05bea4db54d3dae1")}, // ITMI_AMBRDUST_01
+    {8671, 108, 8,
+     lhiver::digest_literal("a1900b62e6c5acf69751da0f49609559e88b4d93c33f8ce0aadf27353fb0a3c5"),
+     0x280000u}, // ITRW_ARROW
 };
 } // namespace ubc::ingredient_unpack

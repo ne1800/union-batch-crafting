@@ -164,6 +164,7 @@ static void capture_work(Capture& captured, const Context& c, bool boundary,
     return;
   captured.snapshot.key = key(c);
   const bool leather = c.kind == cat::Station::leather;
+  const auto workshop = c.workshop_page ? workshop_state(c.kind, c.hero) : e::WorkshopState{};
   const auto talent = [&] {
     // Both Edition INFO conditions compare their learned flag to TRUE (1).
     if (leather)
@@ -196,9 +197,18 @@ static void capture_work(Capture& captured, const Context& c, bool boundary,
   for (std::size_t i = e::recipes.size(); i < cat::edition_recipes.size(); ++i) {
     const auto& d = cat::edition_recipes[i];
     if (d.station != c.kind || (c.smelting && d.work->owner != c.smelting) ||
-        d.targets[0].symbol != targets[first].symbol ||
+        (!c.workshop_page && d.targets[0].symbol != targets[first].symbol) ||
         !ubc::crafting_detail::bound_hands(d, hands.before))
       continue;
+    if (c.workshop_page) {
+      if (!d.work->submenu() || d.work->page() != c.workshop_page || !workshop.allows(d.id))
+        continue;
+      const auto& owner = *d.work->owner;
+      const ubc::CraftingStep effect{ubc::CraftingStepKind::effect, basecat::Invocation::info,
+                                     owner.instance, static_cast<int>(owner.information->symbol)};
+      if (!resolve_offer(c, &effect).valid)
+        continue;
+    }
     if (c.kind == cat::Station::stove &&
         !e::fire_props_separate(stock, workspace, hands.before.hands.left.symbol,
                                 hands.before.hands.right.symbol, hands.before.hands.left.object,
@@ -215,35 +225,53 @@ static void capture_work(Capture& captured, const Context& c, bool boundary,
       }
     }
     // The animation's item and the stored stack must be distinct objects.
+    bool usable = true;
     for (std::size_t j = 0; j < stock.listed_nodes; ++j) {
       const auto& record = workspace.records[j];
       const auto object = rt::detail::u32(record.node.data() + 4);
       if (object == hands.before.interact_item || object == hands.before.hands.left.object)
         return;
-      if (!cat::units(d.costs, record.symbol()))
+      if (!cat::units(d.costs, record.symbol()) &&
+          !(c.workshop_page && cat::units(d.outputs, record.symbol())))
         continue;
       std::uint32_t type = 0, flags = 0;
       if (!field(object, 0, type) || type != ubc::hand_detail::item_vtable ||
-          !field(object, 0x158, flags) || !(flags & 0x00200000u) || (flags & 0x40000000u))
+          !field(object, 0x158, flags)) {
+        captured.snapshot.issue = ubc::CraftingProjectionIssue::source;
         return;
+      }
+      if (!(flags & 0x00200000u) || (flags & 0x40000000u))
+        usable = false;
       for (std::size_t slot = 0; slot < hands.count; ++slot)
         if (rt::detail::u32(hands.records[slot].fields.data() + 0x30) == object)
-          return;
+          usable = false;
     }
+    if (!usable)
+      continue;
     auto& row = captured.snapshot.recipes[i];
     row = ubc::make_crafting_state(d.id);
     row.generation = generation;
     row.evaluated = row.knowledge_read_valid = row.known = true;
     if (!e::project_work_stock(row, d, targets, stock))
-      return;
+      continue;
     row.contract = row.material_verified = row.material_known = row.hand_known = true;
     row.actor_known = row.actor_matches = row.context_known = row.context_matches = true;
-    return;
+    if (!c.workshop_page)
+      return;
   }
 }
 void capture_dndr(Capture& captured, const Context& c, bool boundary) noexcept {
   if (edition_active) {
     namespace e = ubc::edition;
+    if (c.workshop_page) {
+      if (c.kind == cat::Station::arrows) {
+        const auto& arrows = e::work_recipes[e::basic_work_recipes.size()];
+        capture_work(captured, c, boundary, arrows.targets, arrows.target_count);
+      } else {
+        capture_work(captured, c, boundary, e::gem_items, e::gem_items.size());
+      }
+      return;
+    }
     if (c.kind == cat::Station::forge) {
       const auto& r = c.smelting == &e::steel_owner ? e::steel_bar : e::magic_bar;
       if (c.smelting == r.owner && smith_state().owner() == r.owner)

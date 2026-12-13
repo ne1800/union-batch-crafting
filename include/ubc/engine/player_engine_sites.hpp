@@ -3,8 +3,8 @@
 #pragma once
 
 namespace ubc::player_engine {
-enum StationMask : unsigned { stove=1, alchemy=2, leather=4, saw=8, forge=16, anvil=32, bow=64, cool=128, grind=256, cauldron=512,
-  work_tools=leather | cauldron, all=(cauldron << 1) - 1, ending=alchemy | work_tools | forge | anvil | bow | cool | grind };
+enum StationMask : unsigned { stove=1, alchemy=2, leather=4, saw=8, forge=16, anvil=32, bow=64, cool=128, grind=256, cauldron=512, arrows=1024, enchanting=2048,
+  work_tools=leather | cauldron | arrows | enchanting, all=(enchanting << 1) - 1, ending=alchemy | work_tools | forge | anvil | bow | cool | grind };
 struct Site { unsigned offset, length, stations; const char* hex; };
 // Raw PE32 file offsets. The header contract pins the section mapping.
 inline constexpr Site sites[]{
