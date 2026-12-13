@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.95** TODO: describe the change for players.
+
 - **0.0.94** With `Language=auto`, UBC now checks several game messages to detect the menu language more reliably in mods. In the German version of Legend of Ahssûn, the menu now appears in German. If the language is unclear, UBC uses English. The default remains `GenericMode=0`.
 
 - **0.0.93** UBC menus are now available in Polish and Russian. With `Language=auto`, UBC detects German, Polish and Russian game text and falls back to English. To choose the menu language yourself, set `Language=de`, `Language=en`, `Language=pl` or `Language=ru` in `Gothic.INI`. The Polish and Russian menu texts are machine translations. Please send us corrections. The default remains `GenericMode=0`.
@@ -91,6 +93,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.95** TODO: die Änderung für Spieler beschreiben.
 
 - **0.0.94** Mit `Language=auto` prüft UBC jetzt mehrere Spieltexte und erkennt so die Menüsprache in Mods zuverlässiger. In der deutschen Fassung von Legend of Ahssûn erscheint das Menü jetzt auf Deutsch. Bei Unsicherheit verwendet UBC Englisch. Die Voreinstellung bleibt `GenericMode=0`.
 
