@@ -38,6 +38,7 @@ void setup() {
   generic_host::station_ok = true;
   generic_host::station_rewind = 0;
   generic_host::closes_station = false;
+  generic_host::mixed = false;
   generic_host::linked = generic_host::place_ready = true;
   generic_host::interrupted = false;
   generic_host::focus = 0x4000;
@@ -452,6 +453,168 @@ void reentry_cycles(bool submenu) {
   check(rt::stage == rt::Stage::idle && reason("maximum"), "three total cycles end normally");
   check(generic_host::reentries == 2, "first manual click counts towards total three");
 }
+void mixed_begin(bool reserved) {
+  if (reserved)
+    visit(10, -1, true);
+  else {
+    setup();
+    generic_host::closes_station = true;
+    generic_host::stock.hands.hands.right = {1, 12, 1, 0x9000};
+    generic_host::stock.hands.right_tmp_level = 1;
+  }
+  generic_host::mixed = true;
+  check(generic_event(reinterpret_cast<void*>(0x6004), 28) == -1 && generic_effect(30),
+        "mixed first click stays manual");
+}
+
+void mixed_result(int piece, bool reserved, unsigned object) {
+  if (reserved)
+    tool(9 - piece, 1 + piece, object);
+  else {
+    stock(10 - piece, piece);
+    auto& h = generic_host::stock.hands;
+    h.hands.right = {1, 12, 1, object};
+    h.right_tmp_level = 1;
+  }
+}
+
+void mixed_orders() {
+  for (bool reserved : {false, true}) {
+    // Bits mark exits after clicks 1, 2 and 3. Include both directions
+    // across a new visit and a third click after either kind of boundary.
+    for (unsigned exits : {0u, 1u, 2u, 5u, 6u, 7u}) {
+      mixed_begin(reserved);
+      unsigned posts = 0, object = 0x9000;
+      for (int i = 1; i <= 3; ++i) {
+        mixed_result(i, reserved, object);
+        generic_after_effect();
+        const bool closed = (exits >> (i - 1)) & 1;
+        if (closed)
+          station_exit(10 - i, i + reserved);
+        else
+          tick();
+        check(rt::workspace->guard.completed() == static_cast<unsigned>(i),
+              "settle exactly one full mixed balance");
+        if (i == 3)
+          break;
+        if (i == 1) {
+          check(rt::stage == rt::Stage::choosing && ui.opened(), "mixed quantity after click one");
+          if (!ui.opened())
+            break;
+          choose(3);
+        }
+        tick();
+        if (closed) {
+          ++posts;
+          object += 0x1000;
+          mixed_result(i, reserved, object);
+          station_enter();
+        }
+        check(generic_host::reentries == posts && rt::stage == rt::Stage::repeating &&
+                  generic_effect(30),
+              "repeat exactly once at the observed boundary");
+      }
+      check(reason("maximum") && reason("\"completed\":3") && generic_host::dispatches == 2 &&
+                generic_host::reentries == posts,
+            "mixed order completes all three original clicks");
+    }
+  }
+  for (bool closed : {false, true}) {
+    mixed_begin(false);
+    mixed_result(1, false, 0x9000);
+    generic_after_effect();
+    tick();
+    if (ui.opened()) {
+      choose(3);
+      tick();
+      check(generic_effect(30) && generic_consume_escape(), "Esc held until mixed balance");
+      mixed_result(2, false, 0x9000);
+      generic_after_effect();
+      if (closed)
+        station_exit(8, 2);
+      else
+        tick();
+    }
+    check(reason("interrupted") && reason("\"completed\":2") && generic_host::dispatches == 1 &&
+              !generic_host::reentries,
+          "Esc settles either outcome without a third click");
+  }
+  for (int bad = 0; bad < 6; ++bad) {
+    mixed_begin(false);
+    mixed_result(1, false, 0x9000);
+    if (bad == 0)
+      host_dialog.npc++;
+    if (bad == 1)
+      generic_host::stock.hands.hands.right.symbol++;
+    if (bad == 2)
+      rows.rows[0].instance++;
+    if (bad == 3)
+      host_dialog.waiting = false;
+    if (bad == 4)
+      --rows.generation;
+    if (bad == 5)
+      generic_host::stock.items[0].amount = 10;
+    generic_after_effect();
+    tick();
+    check(!ui.opened(), "no quantity on ambiguous or unsafe return");
+    host_ticks += 30001;
+    tick();
+    check(rt::stage == rt::Stage::idle && !generic_host::dispatches && !generic_host::reentries,
+          "unconfirmed branch never repeats");
+  }
+}
+
+void mixed_drift() {
+  for (int bad = 0; bad < 4; ++bad) {
+    mixed_begin(false);
+    mixed_result(1, false, 0x9000);
+    generic_after_effect();
+    if (bad == 0)
+      station_exit(9, 1);
+    else
+      tick();
+    if (bad == 1)
+      generic_host::stock.items[0].amount++;
+    choose(3);
+    tick();
+    if (bad == 0) {
+      mixed_result(1, false, 0xa000);
+      generic_host::stock.hands.hands.right.symbol++;
+      station_enter();
+    }
+    if (bad < 2) {
+      check(rt::stage == rt::Stage::idle && !generic_host::dispatches,
+            "reentry tool change or panel drift blocks dispatch");
+      continue;
+    }
+    check(generic_effect(30), "second mixed callback accepted");
+    mixed_result(2, false, 0x9000);
+    ++generic_host::stock.items[1].amount;
+    generic_after_effect();
+    if (bad == 2)
+      station_exit(8, 3);
+    else
+      tick();
+    check(reason("delta_changed") && generic_host::dispatches == 1 && !generic_host::reentries,
+          "changed output at either boundary prevents a third click");
+  }
+  visit(3, 1, true);
+  generic_host::mixed = true;
+  generic_event(reinterpret_cast<void*>(0x6004), 28);
+  generic_effect(30);
+  tool(3, 2);
+  generic_after_effect();
+  tick();
+  check(rt::workspace->guard.maximum() == 3, "station credit never funds the mixed series");
+  choose(2);
+  tick();
+  check(generic_effect(30), "mixed repeat with station credit");
+  tool(2, 3);
+  generic_after_effect();
+  station_exit(1, 3);
+  check(returned(1) && reason("maximum"), "station credit clears on the closing branch");
+}
+
 void long_closing_recipes() {
   closing_entry();
   check(generic_effect(30), "manual recipe starts its original wait");
@@ -1231,7 +1394,9 @@ void review_regressions() {
 }
 int main(int argc, char** argv) {
   const std::string test = argc > 1 ? argv[1] : "all";
-  if (test == "station") {
+  if (test == "mixed") {
+    mixed_orders();
+  } else if (test == "station") {
     reserved_station();
   } else if (test == "escape") {
     closing_escape();
@@ -1279,6 +1444,8 @@ int main(int argc, char** argv) {
     review_regressions();
     route_limit();
   } else {
+    mixed_orders();
+    mixed_drift();
     reserved_station();
     trail_reset();
     review_regressions();

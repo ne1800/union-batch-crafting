@@ -18,6 +18,7 @@ using Stock = ubc::generic_inventory::Snapshot<4096>;
 inline Stock stock;
 inline bool station_ok = true;
 inline bool closes_station = false;
+inline bool mixed = false;
 inline bool linked = true, place_ready = true, interrupted = false;
 inline std::uint32_t focus = 0x4000;
 inline bool buttons_down = false;
@@ -59,6 +60,8 @@ template <std::size_t = 131072> struct Parser {
                                                                 : generic_entry::Kind::navigation)
                               : generic_entry::Kind::crafting;
     v.closes_station = generic_host::closes_station && function != 20 && function != 25;
+    v.may_stay_open = v.closes_station && generic_host::mixed;
+    v.removes = v.may_stay_open;
     return v;
   }
 };
