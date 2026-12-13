@@ -240,7 +240,7 @@ void animation_props() {
   for (int level : {1, 2}) {
     const auto piece = [level](int n) {
       auto s = snapshot({{10, 4 - n}, {11, n}});
-      s.hands.hands.right = {1, 12, 1, item(n)};
+      s.hands.hands.right = {1, 12, 1, item(static_cast<unsigned>(n))};
       s.hands.right_tmp_level = level;
       return s;
     };

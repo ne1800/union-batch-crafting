@@ -825,6 +825,19 @@ void generic_frame() noexcept {
         return;
       }
 
+      // In an open dialogue a failure branch can hand back a flask without
+      // consuming ingredients. Replaying that branch would multiply refunds.
+      // Keep genuine creation-only callbacks eligible.
+      if (entry.verdict.removes) {
+        const auto& delta = workspace->guard.reference();
+        bool consumed = false;
+        for (std::size_t i = 0; i < delta.count; ++i)
+          consumed |= delta.items[i].amount < 0;
+        if (!consumed) {
+          stop("ambiguous_return");
+          return;
+        }
+      }
       quantity.open(workspace->guard.maximum());
       if (!ui.open()) {
         stop("ui_open_failed");

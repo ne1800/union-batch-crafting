@@ -229,6 +229,22 @@ void free_product() {
   setup();
   first_order(10, 1);
   check(rt::quantity.maximum() <= 100, "production without inventory cost has bounded maximum");
+  setup();
+  generic_event(reinterpret_cast<void*>(0x6004), 28);
+  rt::entry.verdict.removes = true;
+  check(generic_effect(30), "the first manual attempt runs normally");
+  stock(10, 1);
+  tick();
+  check(rt::stage == rt::Stage::idle && reason("ambiguous_return") && !ui.opened() &&
+            !generic_host::dispatches,
+        "an open recipe with a withdrawal path may just have returned a flask");
+  setup();
+  generic_event(reinterpret_cast<void*>(0x6004), 28);
+  rt::entry.verdict.removes = true;
+  check(generic_effect(30), "positive control accepts the same callback");
+  stock(9, 1);
+  tick();
+  check(rt::stage == rt::Stage::choosing && ui.opened(), "actual ingredient debit allows quantity");
 }
 void closing_entry() {
   setup();
