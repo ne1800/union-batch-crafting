@@ -218,4 +218,17 @@ zwei Drachenjägerarmbrüste mindestens 24 Rohstahl im Vorrat, verbrauchen aber
 
 Im Spiel wurden alle 98 Profile aus der [Stationstabelle](#coverage) geprüft. Am Alchemietisch bestätigten die Tests die deutschen Rezepttexte und die angezeigten Sperrgründe. Zwei Portionen Sumpftabak verbrauchten zwei Apfeltabake und zwei Laborflaschen. Die physische Controllerbedienung an Stationen steht noch aus.
 
+**Legend of Ahssûn 1.2.0 DE** mit `GenericMode=1`. Die Menge zählt Durchgänge des Originalrezepts. Bei den geprüften Rezepten ergibt Menge 2 folgende Ausbeute.
+
+| Station | Ergebnis bei Menge 2 |
+| --- | --- |
+| Schreibpult | 2 Licht-, Feuerball- (Kreis 2) oder Feuerregen-Schriftrollen (Kreis 6). Als Vorlage bleibt für Licht und Feuerball die passende Rolle erhalten, für Feuerregen die Rune. |
+| Runentisch | 2 Licht- oder Feuerregen-Runen. Für Feuerregen brauchst du Schwefel. Er bleibt im Inventar. |
+| Alchemietisch | 2 Heilessenzen oder 2 Tränke „Reines Mana“. Das Rezept „Manatrunk“ verbraucht dafür 6 Manaessenzen, 2 Feldknöteriche und 2 Laborwasserflaschen. |
+| Werkbank | 200 Pfeile oder 100 Feuerpfeile. Beide Aufträge brauchen je 11 Holzscheite einschließlich des Scheits beim Einstieg. |
+| Amboss | 2 einfache Schwerter oder 4 Sicheln |
+| Herd und Kochtopf | 2 oder 20 Stück gebratenes Fleisch am Herd bzw. 2 Kürbissuppen am Kochtopf |
+| Gerbbaum | 2 Stück dünnes Leder aus 2 Wolfsfellen und 2 Moleratfetten |
+| Schneiderbank | 2 × leichte Bauernkleidung im Kloster oder 2 leichte Lederrüstungen in der Stadt (Schere mitbringen) |
+
 [Spielnachweise](../TESTED-WITH.md) · [Änderungen je Version](../CHANGELOG.md#deutsch) · [Projektübersicht](../README.de.md)

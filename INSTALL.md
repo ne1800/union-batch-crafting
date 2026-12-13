@@ -43,9 +43,9 @@ SharedHooks=0
 
 **Experimental generic mode.** Set `GenericMode=1` to try batch crafting in Legend of Ahssûn 1.2.0 DE. Select a recipe in the original dialogue. The first craft already counts towards the amount you choose. The plugin checks the inventory after each craft. Press Esc to stop after the current craft. If another plugin intercepts Esc, Gothic may open the main menu.
 
-We tested pumpkin soup at the cauldron, roast meat at the stove, swords at the anvil, healing essence at the alchemy table, wolf skins at the tanning rack, arrows at the workbench, light runes at the rune table and light peasant clothing at the monastery tailoring bench. At the workbench, bring one extra log for entry. Choosing 2 on the 100-arrow recipe makes 200 arrows.
+We tested pumpkin soup, roast meat (one or ten pieces), swords, pairs of sickles, healing essence, pure mana potions, wolf skins, Light and Rain of Fire runes, light peasant clothing at the monastery and light leather armour in town. At the workbench, bring one extra log. Choosing 2 makes 200 ordinary arrows or 100 fire arrows.
 
-At the writing desk, bring a light scroll as a template and one sheet of paper and one gold piece per new scroll. The desk adds a temporary sheet when you sit down and takes it back when you leave. The batch limit excludes that sheet.
+At the writing desk, bring blank parchment. For Light, use a Light scroll as the template and spend one sheet and one gold piece per copy. For Fireball, bring a Fireball scroll, circle 2 parchment and pitch. Rain of Fire uses a matching rune, circle 6 parchment, pitch and sulphuric acid. You keep the template. The temporary sheet the desk lends you does not increase your limit.
 
 If the plugin cannot verify the items in use or the next interaction, it leaves the original dialogue in control or stops the batch. Check your inventory before starting again. Other recipes and mods may behave differently. Known campaign profiles keep their usual menus. Set `GenericMode=0` or remove the key to restore the default.
 
