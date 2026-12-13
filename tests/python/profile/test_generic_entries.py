@@ -74,7 +74,7 @@ def station_script(
     }
     hero = s.symbol("PC_HERO", INSTANCE, content=None)
     production = s.symbol("PLAYER_MOBSI_PRODUCTION", INT)
-    station = s.symbol("MOBSI_SMITHWEAPON", INT)
+    station = s.symbol("MOBSI_SMITHWEAPON", INT, [1], flags=1)
     s.symbol("DIALOG_ENDE", STRING, [b"ENDE"])
     s.symbol("DIALOG_BACK", STRING, [b"ZUR\xdcCK"])
     text = s.symbol("\xff10000", STRING, [entry_text])
@@ -147,6 +147,7 @@ class GenericEntries(unittest.TestCase):
         )
         summary = ge.summary(dat, list(rows.values()))
         self.assertEqual(summary["crafting_outside_blacklist"], 1)
+        self.assertEqual(summary["stations"]["MOBSI_SMITHWEAPON"]["production"], 1)
 
     def test_end_text(self) -> None:
         dat, _ = station_script(b"ENDE")

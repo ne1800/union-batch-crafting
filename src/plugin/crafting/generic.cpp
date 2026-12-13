@@ -300,7 +300,7 @@ void dispatch(const Context& c, int index, Stage next) noexcept {
 #endif
 }
 void log_delta(const Stock& first, const Stock& last, unsigned completed) noexcept {
-  const auto delta = gi::difference(first, last);
+  const auto delta = gi::difference(first, last, true);
   event("generic_balance", static_cast<int>(completed), delta.valid && !delta.hands_changed);
   for (std::size_t i = 0; i < delta.count; ++i)
     event("generic_delta", delta.items[i].symbol, delta.items[i].amount);

@@ -79,7 +79,7 @@ public:
     stop_ = Stop::none;
     completed_ = maximum_ = 1;
     last_ = after;
-    reference_ = inv::difference(before, after);
+    reference_ = inv::difference(before, after, true);
     if (!reference_.valid) {
       stop_ = Stop::unreadable;
       return;
@@ -161,7 +161,7 @@ public:
     }
     in_flight_ = false;
     ++completed_;
-    const auto delta = inv::difference(last_, after);
+    const auto delta = inv::difference(last_, after, true);
     last_ = after;
     if (stop_ != Stop::none)
       return;

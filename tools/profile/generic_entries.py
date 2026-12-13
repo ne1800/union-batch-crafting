@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from datfile import (  # noqa: E402
     FUNC,
     INSTANCE,
+    INT,
     OP_CALL,
     OP_CALL_EXTERNAL,
     OP_JUMP,
@@ -306,6 +307,13 @@ def evaluate(dat: DatFile) -> list[dict[str, object]]:
     return rows
 
 
+def production_value(dat: DatFile, station: str) -> int | None:
+    symbol = dat.by_name.get(station)
+    if not symbol or symbol.type != INT or not symbol.const or symbol.elements != 1:
+        return None
+    return symbol.content[0]
+
+
 def summary(dat: DatFile, rows: list[dict[str, object]]) -> dict[str, object]:
     stations: dict[str, Counter] = {}
     for row in rows:
@@ -321,7 +329,11 @@ def summary(dat: DatFile, rows: list[dict[str, object]]) -> dict[str, object]:
         crafting_outside_blacklist=totals["crafting"],
         totals_outside_blacklist=dict(sorted(totals.items())),
         stations={
-            name: dict(blacklisted=blacklisted_station(name), **dict(sorted(c.items())))
+            name: dict(
+                production=production_value(dat, name),
+                blacklisted=blacklisted_station(name),
+                **dict(sorted(c.items())),
+            )
             for name, c in sorted(stations.items())
         },
     )

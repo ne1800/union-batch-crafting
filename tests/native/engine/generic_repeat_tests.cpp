@@ -209,6 +209,75 @@ void empty_hand_levels() {
   check(gi::difference(held, changed).hands_changed, "occupied right hand still compares tmpLevel");
 }
 
+void station_orders() {
+  // Woodworking, scrolls, potions, smithing, rune choices, tanning and tailoring.
+  // Include a separate unexpected item to prove that no station narrows the balance.
+  for (const auto& recipe :
+       {snapshot({{1, 5}, {2, 1}, {3, 1}, {30, 100}}), snapshot({{1, 1}, {2, 1}, {30, 1}}),
+        snapshot({{1, 2}, {2, 1}, {3, 1}, {30, 1}}), snapshot({{1, 1}, {30, 1}}),
+        snapshot({{1, 1}, {2, 1}, {3, 1}, {30, 1}}), snapshot({{1, 1}, {2, 1}, {30, 1}}),
+        snapshot({{1, 1}, {30, 1}})}) {
+    const auto step = [&](int n) {
+      auto s = snapshot({});
+      for (std::size_t i = 0; i < recipe.count; ++i) {
+        const auto item = recipe.items[i];
+        gi::detail::add(s, item.symbol, item.amount * (item.symbol == 30 ? n : 3 - n));
+      }
+      return s;
+    };
+    Guard guard;
+    guard.observe_first(step(0), step(1), 100, true);
+    check(guard.maximum() == 3 && guard.admit(step(1)), "full recipe cost bounds repeated orders");
+    auto drift = step(2);
+    gi::detail::add(drift, 50, 1);
+    guard.complete(drift);
+    check(guard.stop() == gr::Stop::delta_changed && !guard.admit(drift),
+          "unexpected secondary product stops the order");
+  }
+}
+
+void animation_props() {
+  for (int level : {1, 2}) {
+    const auto piece = [level](int n) {
+      auto s = snapshot({{10, 4 - n}, {11, n}});
+      s.hands.hands.right = {1, 12, 1, item(n)};
+      s.hands.right_tmp_level = level;
+      return s;
+    };
+    Guard guard;
+    guard.observe_first(piece(0), piece(1), 100, true);
+    check(guard.maximum() == 4 && guard.admit(piece(1)), "renewed temporary animation object");
+    guard.complete(piece(2));
+    check(guard.completed() == 2 && guard.stop() == gr::Stop::none, "same prop on next click");
+    auto drift = piece(2);
+    drift.hands.hands.right.object = item(3);
+    check(!guard.admit(drift) && guard.stop() == gr::Stop::hands_changed,
+          "replacement outside a click remains unexpected");
+    for (int fault = 0; fault < 6; ++fault) {
+      auto before = piece(0), after = piece(1);
+      if (fault == 0)
+        after.hands.hands.right.symbol++;
+      if (fault == 1)
+        after.hands.hands.right.amount++;
+      if (fault == 2)
+        after.hands.right_tmp_level = 3 - level;
+      if (fault == 3)
+        before.hands.right_tmp_level = after.hands.right_tmp_level = 0;
+      if (fault == 4) {
+        before.hands.interact_item = item(0);
+        after.hands.interact_item = item(1);
+      }
+      if (fault == 5) {
+        before.hands.hands.left = {1, 12, 1, item(1)};
+        after.hands.hands.left = {1, 12, 1, item(0)};
+        before.hands.left_tmp_level = after.hands.left_tmp_level = level;
+      }
+      guard.observe_first(before, after, 3, true);
+      check(guard.stop() == gr::Stop::hands_changed, "ambiguous hand replacement stops");
+    }
+  }
+}
+
 void capture_rejections() {
   Image image;
   image.packed("ORE:1");
@@ -551,6 +620,8 @@ void session_cache() {
 int main() {
   full_inventory();
   empty_hand_levels();
+  station_orders();
+  animation_props();
   capture_rejections();
   profiled_inventory();
   packed_repeat_pipeline();
