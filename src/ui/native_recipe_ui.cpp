@@ -206,6 +206,7 @@ bool NativeRecipeUi::render(const RecipeSession& session, bool execution_enabled
   if (!opened())
     return false;
   const auto& text = window_.texts();
+  const auto symbols = ui_text::menu_symbols(text);
   auto* view = window_.menu_view().get();
   constexpr ReadOnlyMemory code{nullptr, w::copy_engine_code};
   if (!view || crafting_ui::verify_strings(code) ||
@@ -231,10 +232,10 @@ bool NativeRecipeUi::render(const RecipeSession& session, bool execution_enabled
       const auto* desc = recipe_catalog::find(entry->id);
       if (!desc)
         return;
-      std::snprintf(line, sizeof(line), "%s %s%s",
-                    selected && selected->id == entry->id ? ">" : " ",
-                    text.recipe(static_cast<std::uint32_t>(desc->id)),
-                    recipe_block_reason(*entry) == RecipeBlockReason::none ? "" : " *");
+      std::snprintf(
+          line, sizeof(line), "%s %s%s", selected && selected->id == entry->id ? ">" : " ",
+          text.recipe(static_cast<std::uint32_t>(desc->id)),
+          recipe_block_reason(*entry) == RecipeBlockReason::none ? "" : symbols.unavailable);
       print(view, 1250 + static_cast<int>(i) * 410, line);
     }
     if (!session.visible_count())
@@ -250,17 +251,18 @@ bool NativeRecipeUi::render(const RecipeSession& session, bool execution_enabled
     std::size_t used = 0;
     for (unsigned i = 0; i < 4; ++i) {
       const bool enabled = RecipeMenu::preset_enabled(i, session.maximum());
-      const int n = std::snprintf(presets + used, sizeof(presets) - used, "%s%s%s%s  ",
-                                  row == RecipeMenuRow::presets && column == i ? ">" : "",
-                                  enabled ? "[" : "(", labels[i], enabled ? "]" : ")");
+      const int n =
+          std::snprintf(presets + used, sizeof(presets) - used, "%s%s%s%s  ",
+                        row == RecipeMenuRow::presets && column == i ? ">" : "",
+                        enabled ? symbols.left : "(", labels[i], enabled ? symbols.right : ")");
       if (n < 0 || static_cast<std::size_t>(n) >= sizeof(presets) - used)
         return;
       used += static_cast<std::size_t>(n);
     }
     print(view, 1800, presets, right);
-    std::snprintf(line, sizeof(line), "%s [-5]        %s [+5]",
-                  row == RecipeMenuRow::steps && column == 0 ? ">" : " ",
-                  row == RecipeMenuRow::steps && column == 1 ? ">" : " ");
+    std::snprintf(line, sizeof(line), "%s %s        %s %s",
+                  row == RecipeMenuRow::steps && column == 0 ? ">" : " ", symbols.minus,
+                  row == RecipeMenuRow::steps && column == 1 ? ">" : " ", symbols.plus);
     print(view, 2250, line, right);
     int y = 2950;
     if (selected)

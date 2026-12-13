@@ -484,7 +484,8 @@ void* prepare(void* parent, const crafting_ui::Frame& frame) noexcept {
   for (std::size_t i = 0; i < frame.count; ++i) {
     const auto& line = frame.lines[i];
     if (line.x == 300 && line.y >= (narrow ? 1000 : 1250) && line.y < (narrow ? 2200 : 7400) &&
-        (std::strcmp(line.text.data(), "[x]") == 0 || std::strcmp(line.text.data(), ">") == 0))
+        (std::strcmp(line.text.data(), "[x]") == 0 || std::strcmp(line.text.data(), "<x>") == 0 ||
+         std::strcmp(line.text.data(), ">") == 0))
       scene.selected_y = line.y;
     if (std::strcmp(line.text.data(), ">") == 0)
       scene.focus_y = line.y;

@@ -17,6 +17,17 @@ constexpr const char* menu_font(const Table& text, bool highlight = false) noexc
   return highlight ? "FONT_OLD_10_WHITE_HI.TGA" : "FONT_OLD_10_WHITE.TGA";
 }
 
+// The Polish old font has zero-width glyphs for square brackets and the asterisk.
+struct MenuSymbols {
+  const char *left, *right, *selected, *minus, *plus, *unavailable;
+};
+
+constexpr MenuSymbols menu_symbols(const Table& text) noexcept {
+  if (&text == &pl::table)
+    return {"<", ">", "<x>", "<-5>", "<+5>", " -"};
+  return {"[", "]", "[x]", "[-5]", "[+5]", " *"};
+}
+
 namespace detection {
 template <unsigned Page, std::size_t N> constexpr auto marker(const char32_t (&literal)[N]) {
   std::array<char, N> bytes{};
