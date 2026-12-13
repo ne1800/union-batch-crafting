@@ -127,9 +127,9 @@ inline constexpr ubc::lhiver::Profile layout_profile{ubc::lhiver::game_parser,
                                                      nullptr,
                                                      0};
 #ifdef UBC_ENABLE_DNDR
-inline bool dndr_active = false, edition_active = false;
+inline bool dndr_active = false, edition_active = false, edition_pl_active = false;
 #else
-inline constexpr bool dndr_active = false, edition_active = false;
+inline constexpr bool dndr_active = false, edition_active = false, edition_pl_active = false;
 #endif
 #ifdef UBC_PLAYER_RELEASE
 inline bool tolerant_scripts = true;

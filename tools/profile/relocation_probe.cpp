@@ -2,13 +2,15 @@
 // Local, read-only check of a generated script profile against a parser
 // image (tools/profile/parser_image.py). Runs relocate() and prints the
 // active recipes, the rejected ones with reason and the scan time as JSON.
-// Usage: relocation_probe <marcello|dndr|edition-de> <image> [repeat]
+// Usage: relocation_probe <marcello|dndr|edition-de|edition-pl> <image> [repeat]
 #include "ubc/catalogs/generated/dndr_26_fingerprints.hpp"
-#include "ubc/catalogs/generated/edition_de_fingerprints.hpp"
+#include "ubc/catalogs/generated/edition_pl_fingerprints.hpp"
 #include "ubc/catalogs/generated/marcello_204_fingerprints.hpp"
 #include "ubc/catalogs/player_callbacks.hpp"
 #include "ubc/engine/player_script_groups.hpp"
 #include "ubc/stations/player_recipe_contract.hpp"
+#include "ubc/stations/ingredient_constructor.hpp"
+#include "ubc/stations/alchemy/dndr_alchemy.hpp"
 #include "ubc/stations/tobacco/tobacco_transaction.hpp"
 #include <algorithm>
 #include <chrono>
@@ -66,6 +68,62 @@ struct Callbacks {
   std::size_t symbol_count = 0;
 };
 
+// Exercise the exact PL callbacks and quantity operands without installing
+// a patch. The parser image is read-only throughout.
+bool polish_body(const ubc::ReadOnlyMemory& memory, const ubc::crafting_catalog::Descriptor& r) {
+  namespace rt = ubc::runtime_script;
+  namespace addr = ubc::script_addresses;
+  const auto f = ubc::edition::polish_callback(r.work ? *r.work->owner->information
+                                                      : r.dndr_recipe->callback());
+  rt::detail::Layout layout{};
+  if (!f.byte_length ||
+      rt::detail::read_layout(memory, ubc::lhiver::game_parser, ubc::edition::layout_profile,
+                              layout) != rt::Issue::none ||
+      rt::detail::check_function(memory, layout, f) != rt::Issue::none)
+    return false;
+  const auto start = addr::address(layout.code, f.byte_offset);
+  if (r.work) {
+    const auto body = r.work->amount();
+    for (std::size_t i = 0; i < body.count; ++i) {
+      const auto& op = body.operands[i];
+      std::array<std::uint8_t, 5> b{};
+      if (!op.offset || op.offset + 4 > f.byte_length ||
+          !memory.copy(start + op.offset - 1, b.data(), b.size()) || b[0] != 64 ||
+          rt::detail::u32(b.data() + 1) != static_cast<unsigned>(op.original))
+        return false;
+    }
+    return true;
+  }
+  auto formula = *r.dndr_recipe;
+  if (formula.choice)
+    return f.byte_length == 76;
+  auto owner = *formula.effect;
+  owner.information = &f;
+  formula.effect = &owner;
+  ubc::dndr::AlchemyBody body;
+  body.length = f.byte_length;
+  return body.length <= body.original.size() &&
+         memory.copy(start, body.original.data(), body.length) &&
+         ubc::dndr::prepare_batch(body, formula, 2);
+}
+
+unsigned polish_constructors(const ubc::ReadOnlyMemory& memory) {
+  namespace items = ubc::ingredient_unpack;
+  unsigned checked = 0;
+  for (const auto& row : items::edition_pl_constructors) {
+    for (const auto& name : ubc::script_profiles::edition_de::names) {
+      if (name.reference_index != static_cast<unsigned>(row.symbol))
+        continue;
+      const auto* item = items::constructor(items::Campaign::edition_pl, row.symbol);
+      if (item && items::verified_constructor(memory, ubc::edition::layout_profile, *item, 1580,
+                                              name.text, true))
+        ++checked;
+      break;
+    }
+  }
+  return checked;
+}
+
 // Exercise the player adapters directly on the serialized game parser.
 template <std::size_t Symbols, std::size_t Functions>
 bool check_player(const ubc::ReadOnlyMemory& memory, ubc::player_scripts::Groups groups, bool dndr,
@@ -84,12 +142,15 @@ bool check_player(const ubc::ReadOnlyMemory& memory, ubc::player_scripts::Groups
               : (!dndr || ubc::verify_dndr_contracts(memory).matches);
   std::printf("\"legacy_contracts\":%s,", legacy ? "true" : "false");
   bool valid = true;
+  const bool polish = groups.profile == &ubc::script_profiles::edition_pl::profile;
+  if (polish)
+    std::printf("\"constructors\":%u,", polish_constructors(memory));
   unsigned checked = 0;
   const auto verify = [&](const auto& recipes) {
     for (const auto& recipe : recipes) {
       if (!groups.active(recipe.id))
         continue;
-      if (!groups.verify(memory, recipe.id) ||
+      if (!groups.verify(memory, recipe.id) || (polish && !polish_body(memory, recipe)) ||
           (!dndr && !edition && recipe.route != cat::Route::tobacco &&
            !ubc::verify_marcello_recipe(memory, recipe))) {
         std::fprintf(stderr, "player verifier rejected recipe %x\n", recipe.id);
@@ -209,7 +270,8 @@ int run(const sr::ReferenceProfile& profile, int repeat, bool player, bool dndr,
 
 int main(int argc, char** argv) {
   if (argc < 3 || !load(argv[2])) {
-    std::fprintf(stderr, "usage: relocation_probe <marcello|dndr|edition-de> <image> [repeat]\n");
+    std::fprintf(
+        stderr, "usage: relocation_probe <marcello|dndr|edition-de|edition-pl> <image> [repeat]\n");
     return 2;
   }
   const int repeat = argc > 3 ? std::max(1, std::atoi(argv[3])) : 1;
@@ -219,6 +281,11 @@ int main(int argc, char** argv) {
     namespace p = ubc::script_profiles::marcello_204;
     return run<p::names.size(), p::functions.size(), p::data.size(), p::groups.size()>(
         p::profile, repeat, player, false);
+  }
+  if (campaign == "edition-pl") {
+    namespace p = ubc::script_profiles::edition_pl;
+    return run<p::de::names.size(), p::functions.size(), p::de::data.size(), p::groups.size()>(
+        p::profile, repeat, player, false, true);
   }
   if (campaign == "edition-de") {
     namespace p = ubc::script_profiles::edition_de;

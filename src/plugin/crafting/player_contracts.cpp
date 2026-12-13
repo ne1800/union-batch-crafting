@@ -2,7 +2,7 @@
 #include "runtime.hpp"
 #ifdef UBC_PLAYER_RELEASE
 #include "ubc/catalogs/generated/dndr_26_fingerprints.hpp"
-#include "ubc/catalogs/generated/edition_de_fingerprints.hpp"
+#include "ubc/catalogs/generated/edition_pl_fingerprints.hpp"
 #include "ubc/catalogs/generated/marcello_204_fingerprints.hpp"
 #include "ubc/engine/player_script_groups.hpp"
 #include "ubc/stations/player_recipe_contract.hpp"
@@ -31,15 +31,20 @@ bool install_script_groups(bool exact) noexcept {
   static ubc::player_scripts::AddressStorage<
       marcello::names.size() + marcello::anonymous_texts.size(), marcello::functions.size()>
       addresses;
-  const auto& profile = edition_active ? ubc::script_profiles::edition_de::profile
-                        : dndr_active  ? dndr::profile
-                                       : marcello::profile;
+  const auto& profile = edition_pl_active ? ubc::script_profiles::edition_pl::profile
+                        : edition_active  ? ubc::script_profiles::edition_de::profile
+                        : dndr_active     ? dndr::profile
+                                          : marcello::profile;
   groups.profile = &profile;
   groups.workspace = storage.workspace();
   const auto started = GetTickCount();
-  groups.result = sr::relocate(memory, s::game_parser, profile, groups.workspace, exact);
-  const bool ready = groups.bind_for_install(memory, addresses,
-                                             exact || (edition_active && groups.result.identity));
+  // Strict mode already required the pinned PL DAT. Its verified live groups
+  // still need translation into the common Edition catalog coordinates.
+  const bool fixed_addresses = exact && !edition_pl_active;
+  groups.result = sr::relocate(memory, s::game_parser, profile, groups.workspace, fixed_addresses);
+  const bool ready = groups.bind_for_install(
+      memory, addresses,
+      fixed_addresses || (edition_active && !edition_pl_active && groups.result.identity));
   if (!groups.result.valid) {
     event("script_relocation_failed", static_cast<int>(groups.result.issue));
     return false;

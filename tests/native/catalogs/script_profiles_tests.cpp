@@ -5,7 +5,7 @@
 // has a record with the same reference index, start, length and raw digest.
 #include "ubc/catalogs/crafting_catalog.hpp"
 #include "ubc/catalogs/generated/dndr_26_fingerprints.hpp"
-#include "ubc/catalogs/generated/edition_de_fingerprints.hpp"
+#include "ubc/catalogs/generated/edition_pl_fingerprints.hpp"
 #include "ubc/catalogs/generated/marcello_204_fingerprints.hpp"
 #include "ubc/catalogs/lhiver_recipe_profile.hpp"
 #include "ubc/core/recipe_navigation.hpp"
@@ -133,6 +133,20 @@ int main() {
   check_profile("edition", e::profile, cat::edition_recipes, e::dat_size, ubc::edition::dat_size);
   require(e::dat_sha256 == ubc::edition::dat_digest, "Edition profile names the German script");
   check_functions("Edition alchemy functions have records", e::profile, ubc::edition::functions);
+  namespace pl = ubc::script_profiles::edition_pl;
+  require(sr::detail::valid_profile(pl::profile), "valid Polish relocation profile");
+  require(pl::profile.group_count == 33, "Polish station coverage");
+  for (const auto& recipe : cat::edition_recipes) {
+    const bool native =
+        recipe.station == cat::Station::stove || recipe.station == cat::Station::leather;
+    const auto count = std::count_if(pl::groups.begin(), pl::groups.end(),
+                                     [&](auto& g) { return g.recipe == recipe.id; });
+    require(count == (native ? 0 : 1),
+            "native Polish quantity menus stay in the original dialogue");
+  }
+  require(ubc::edition::polish_callback(ubc::edition::functions[13]).byte_length == 0,
+          "no PL callback without confirmed relocation");
+  check_lookup(pl::profile);
   check_lookup(e::profile);
   check_lookup(m::profile);
   check_lookup(d::profile);

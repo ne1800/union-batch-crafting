@@ -4,7 +4,7 @@
 #include "ubc/stations/ingredient_constructors.hpp"
 
 namespace ubc::ingredient_unpack {
-enum class Campaign { lhiver, dndr, edition };
+enum class Campaign { lhiver, dndr, edition, edition_pl };
 
 inline const Constructor* constructor(Campaign campaign, int symbol) noexcept {
   const auto find = [symbol](const auto& rows) -> const Constructor* {
@@ -20,6 +20,8 @@ inline const Constructor* constructor(Campaign campaign, int symbol) noexcept {
     return find(dndr_constructors);
   case Campaign::edition:
     return find(edition_constructors);
+  case Campaign::edition_pl:
+    return find(edition_pl_constructors);
   }
   return nullptr;
 }
