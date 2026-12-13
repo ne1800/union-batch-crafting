@@ -177,6 +177,14 @@ public:
     }
     return -1;
   }
+  bool item(const ReadOnlyMemory& memory, std::int32_t key) const noexcept {
+    rs::Symbol value{};
+    char name[128]{};
+    return key >= 0 &&
+           symbol(memory, script_addresses::observed_live(static_cast<std::uint32_t>(key)),
+                  value) &&
+           read_name(memory, value, name) && resolve(memory, name) == key;
+  }
   bool constant(const ReadOnlyMemory& memory, const char* name, char (&out)[256]) const noexcept {
     const auto index = find(memory, name);
     rs::Symbol s{};

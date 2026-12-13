@@ -7,6 +7,7 @@ void generic_frame() noexcept;
 int generic_event(void* callback, int input) noexcept;
 int generic_menu_input(void* menu, int input) noexcept;
 bool generic_effect(std::int32_t function) noexcept;
+void generic_after_effect() noexcept;
 void generic_leave() noexcept;
 void generic_station_end(std::uint32_t mob, std::uint32_t hero) noexcept;
 bool generic_reentry_place(std::uint32_t hero, std::uint32_t mob, std::uint32_t world) noexcept;

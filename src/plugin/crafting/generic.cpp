@@ -21,10 +21,24 @@ constexpr std::size_t capacity = 4096;
 using Stock = gi::Snapshot<capacity>;
 enum class Stage { idle, first, choosing, ready, entering, owner, repeating };
 Stage stage = Stage::idle;
+struct Visit {
+  Context target{};
+  std::uint32_t blocked_station = 0;
+  ULONGLONG sampled = 0;
+  Stock outside{}, inside{};
+  bool ended = false, callback_stock = false;
+  bool active() const noexcept { return inside.station.symbol >= 0; }
+  void clear() noexcept {
+    target = {};
+    outside.valid = inside.valid = ended = callback_stock = false;
+    inside.station = {};
+  }
+};
 // Keep the large index and stock buffers out of the default profile paths.
 struct Workspace {
   ga::Parser<> parser;
   Stock before{}, after{}, navigation_stock{}, owner_stock{}, step_stock{};
+  Visit visit;
   gr::RepeatGuard<capacity> guard;
   ubc::PackedInventoryWorkspace inventory;
   ubc::station_recipe_snapshot_detail::HandWorkspace hands;
@@ -112,16 +126,134 @@ Stock capture_outside(const Context& c) noexcept {
       workspace->inventory, workspace->hands);
   return workspace->parser.stable(memory) ? stock : Stock{};
 }
-Stock capture_stock(const Context& c, bool hidden = false) noexcept {
+std::int32_t use_symbol(std::uint32_t station) noexcept {
+  char name[128]{};
+  return ga::text(memory, station + 0x1a4, name) && *name ? workspace->parser.resolve(memory, name)
+                                                          : -1;
+}
+Stock read_inside(const Context& c, bool boundary, std::int32_t use) noexcept {
   const auto sample = gi::capture<capacity>(
-      memory, c.hero, quiet(c, hidden) && workspace->parser.stable(memory),
+      memory, c.hero, boundary && workspace->parser.stable(memory),
       [](std::string_view name) { return workspace->parser.resolve(memory, name); },
-      workspace->inventory, workspace->hands);
+      workspace->inventory, workspace->hands, use);
   return workspace->parser.stable(memory) ? sample : Stock{};
+}
+bool at_station(const Context& a, const Context& b) noexcept {
+  return a.game == b.game && a.world == b.world && a.hero == b.hero && a.station == b.station;
+}
+Stock capture_stock(const Context& c, bool hidden = false) noexcept {
+  const auto& visit = workspace->visit;
+  const auto& initial = visit.inside;
+  auto current = read_inside(c, quiet(c, hidden), initial.station.symbol);
+  if (visit.active()) {
+    current.station.amount = initial.station.amount;
+    if (!at_station(visit.target, c) || !initial.valid || visit.ended ||
+        use_symbol(c.station) != initial.station.symbol ||
+        !gi::detail::same_hands(initial.hands, current.hands, false))
+      current.valid = false;
+  }
+  return current;
 }
 bool unchanged(const Stock& a, const Stock& b) noexcept {
   const auto delta = gi::difference(a, b);
   return delta.valid && !delta.hands_changed && !delta.count;
+}
+// A detached anchor needs evidence from both sides of the entry. No
+// inventory adjustment is performed. Keep the two physical counts separate.
+bool station_balance(const Stock& world, const Stock& dialog, int change) noexcept {
+  if (!free_hands(world) || dialog.station.symbol < 0)
+    return false;
+  const auto delta = gi::difference(world, dialog);
+  return delta.valid && delta.count == 1 && delta.items[0].symbol == dialog.station.symbol &&
+         delta.items[0].amount == change;
+}
+bool bind_visit(const Context& c, const Stock& world, bool reentry) noexcept {
+  auto& v = workspace->visit;
+  const auto use = use_symbol(c.station);
+  if (c.station == v.blocked_station || use < 0 || !free_hands(world) || !world.amount(use))
+    return false;
+  auto current = read_inside(c, quiet(c), use);
+  if (!current.valid || current.station.symbol != use) {
+    if (!current.valid)
+      event("generic_station_unreadable", use, static_cast<int>(current.issue));
+    return false;
+  }
+  const auto& h = current.hands;
+  const auto& prop = h.hands.left.object ? h.hands.left : h.hands.right;
+  const auto net = current.amount(use) - world.amount(use);
+  if ((net != 1 && net != -1) || !station_balance(world, current, net) ||
+      !workspace->parser.item(memory, prop.symbol)) {
+    event("generic_station_unbalanced", use, net);
+    return false;
+  }
+  current.station.amount = net;
+  if (reentry) {
+    // A new interaction can allocate new objects, but not change the
+    // animation slot, lifetime, tool identity, use item or entry balance.
+    auto old = v.inside.hands;
+    if (v.inside.station.symbol != use || v.inside.station.amount != net)
+      return false;
+    old.interact_item = h.interact_item;
+    old.hands.left.object = h.hands.left.object;
+    old.hands.right.object = h.hands.right.object;
+    if (!gi::detail::same_hands(old, h, false))
+      return false;
+  }
+  v.inside = current;
+  v.target = c;
+  v.ended = v.callback_stock = false;
+  event("generic_station_entry", use, net);
+  event("generic_station_tool", prop.symbol, prop.amount);
+  return true;
+}
+
+// Observe only a focused idle station with a declared use item. Avoid
+// scanning the player's inventory on every frame or for arbitrary NPCs.
+std::uint32_t candidate(const Context& c) noexcept {
+  std::uint32_t focus = 0;
+  char item[128]{};
+  return c.hero && c.world && !c.station && field(c.hero, 0x9ac, focus) && focus &&
+                 integer(focus, 0x1f8) == 1 && integer(focus, 0x1f4) == 0 &&
+                 ga::text(memory, focus + 0x1a4, item) && *item && outside(c)
+             ? focus
+             : 0;
+}
+void observe_visit(const Context& c, std::uint32_t focus) noexcept {
+  auto& v = workspace->visit;
+  if (v.active()) {
+    if (at_station(v.target, c))
+      return;
+    if (v.target.hero == c.hero && v.target.world == c.world && !c.station && v.ended) {
+      if (!outside(c))
+        return;
+      const auto final = capture_outside(c);
+      if (final.valid && !free_hands(final))
+        return;
+      const auto ok = station_balance(final, v.inside, v.inside.station.amount);
+      if (!ok)
+        v.blocked_station = v.target.station;
+      event("generic_station_return", v.inside.station.symbol, ok);
+    } else {
+      event("generic_station_return", v.inside.station.symbol, 0);
+    }
+    v.clear();
+  }
+  if (focus) {
+    const auto now = GetTickCount64();
+    if (focus == v.target.station && c.world == v.target.world && c.hero == v.target.hero &&
+        now - v.sampled < 250)
+      return;
+    v.target = c;
+    v.target.station = focus;
+    v.sampled = now;
+    v.outside = capture_outside(c);
+  } else if (v.outside.valid && c.station) {
+    if (!at_station(c, v.target))
+      v.clear();
+    else if (quiet(c) && !bind_visit(c, v.outside, false))
+      v.outside.valid = false;
+  } else if (!c.station && GetTickCount64() - v.sampled > 1500)
+    v.clear();
 }
 const char* stop_name(gr::Stop reason) noexcept {
   switch (reason) {
@@ -147,7 +279,8 @@ const char* stop_name(gr::Stop reason) noexcept {
   return "unknown";
 }
 bool handles_escape() noexcept {
-  return stage != Stage::idle && stage != Stage::choosing && closing();
+  return stage != Stage::idle && stage != Stage::choosing &&
+         (closing() || workspace->visit.active());
 }
 const char* phase_name() noexcept {
   switch (stage) {
@@ -218,6 +351,8 @@ void stop(const char* reason) noexcept {
     trail_count = 1;
   }
   workspace->guard.abort();
+  if (closing() && workspace->visit.ended)
+    workspace->visit.clear();
   click_pending = false;
   stage = Stage::idle;
   restore_dialog();
@@ -329,10 +464,35 @@ bool generic_consume_escape() noexcept {
 
 void generic_station_end(std::uint32_t mob, std::uint32_t hero) noexcept {
   using namespace generic_runtime;
+  if (workspace && workspace->visit.active() && mob == workspace->visit.target.station &&
+      hero == workspace->visit.target.hero)
+    workspace->visit.ended = true;
   if (stage != Stage::idle && closing() && mob == bound.station && hero == bound.hero) {
     end_seen = true;
     end_frame = frame;
     event("generic_end", entry.function);
+  }
+}
+
+// Closing recipes can clear their hands before the next quiet frame. Record
+// the synchronous result as a witness only. Admission still requires a later
+// flag-zero end, free hands and a matching full inventory outside.
+void generic_after_effect() noexcept {
+  using namespace generic_runtime;
+  if (!workspace || !workspace->visit.active() || !closing() || !callback_seen ||
+      (stage != Stage::first && stage != Stage::repeating))
+    return;
+  auto& v = workspace->visit;
+  const auto c = live();
+  if (v.ended || !at_station(v.target, c) || !station_owns(c.station, c.hero) ||
+      use_symbol(c.station) != v.inside.station.symbol)
+    return;
+  auto current = read_inside(c, true, v.inside.station.symbol);
+  current.station.amount = v.inside.station.amount;
+  const auto delta = gi::difference(v.inside, current);
+  if (delta.valid && !delta.hands_changed) {
+    v.inside = current;
+    v.callback_stock = true;
   }
 }
 
@@ -366,6 +526,21 @@ bool generic_effect(std::int32_t function) noexcept {
   if (function != expected || callback_seen) {
     stop("callback_changed");
     return false;
+  }
+  if (workspace->visit.active()) {
+    const auto& v = workspace->visit;
+    const auto c = live();
+    auto current =
+        read_inside(c,
+                    at_station(v.target, c) && !v.ended && station_owns(c.station, c.hero) &&
+                        use_symbol(c.station) == v.inside.station.symbol,
+                    v.inside.station.symbol);
+    current.station.amount = v.inside.station.amount;
+    if (!unchanged(v.inside, current)) {
+      const bool manual = stage == Stage::first;
+      stop("context_changed");
+      return manual;
+    }
   }
   callback_seen = true;
   click_pending = false;
@@ -423,6 +598,12 @@ int generic_event(void* callback, int input) noexcept {
     return -1;
   }
   const auto current = capture_stock(c);
+  if (workspace->visit.active() && !unchanged(workspace->visit.inside, current)) {
+    workspace->visit.inside.valid = false;
+    invalidate();
+    event("generic_stop", selected.function, 0, R"(,"reason":"context_changed")");
+    return -1;
+  }
   if (navigation_valid && trail_count && same(c, navigation_context))
     trail_unchanged[trail_count - 1] = unchanged(workspace->step_stock, current);
   if (selected.mode == 1 &&
@@ -470,7 +651,7 @@ int generic_event(void* callback, int input) noexcept {
   if (complete && (selected.mode == 2 || info_category) && closing())
     workspace->before = workspace->navigation_stock;
   navigation_valid = false;
-  if (!workspace->before.valid || !complete) {
+  if (!workspace->before.valid || !current.valid || !complete) {
     event("generic_stop", selected.function, 0, R"(,"reason":"incomplete_baseline")");
     return -1;
   }
@@ -525,8 +706,9 @@ void generic_frame() noexcept {
     return;
   }
   const auto c = live();
+  const auto focus_item = stage == Stage::idle ? candidate(c) : 0u;
   if (!workspace) {
-    if (!c.valid)
+    if (!c.valid && !focus_item)
       return;
     workspace.reset(new (std::nothrow) Workspace);
     if (!workspace) {
@@ -550,13 +732,15 @@ void generic_frame() noexcept {
       navigation_valid = false;
       trail_count = 0;
     }
-    if (c.valid && (!parser_attempted || parser_world != c.world)) {
+    if ((c.valid || focus_item) && (!parser_attempted || parser_world != c.world)) {
 
       parser_attempted = true;
       parser_bound = workspace->parser.bind(memory, s::game_parser);
       parser_world = c.world;
       event("generic_parser", parser_bound);
     }
+    if (parser_bound && parser_world == c.world)
+      observe_visit(c, focus_item);
     return;
   }
   const bool identity = c.game == bound.game && c.world == bound.world && c.hero == bound.hero &&
@@ -587,7 +771,7 @@ void generic_frame() noexcept {
   if (stage != Stage::choosing && GetTickCount64() > deadline) {
     // A flag-one request starts the original exit animation. Never force
     // StopInteraction or count the request as an actual flag-zero end.
-    if (handles_escape() && cancel_pending && !exit_requested && callback_seen && !end_seen &&
+    if (closing() && cancel_pending && !exit_requested && callback_seen && !end_seen &&
         (stage == Stage::first || stage == Stage::repeating) && c.station == bound.station &&
         station_owns(c.station, c.hero) && integer(s::information_manager, 0x2c) == 1 &&
         ga::quiet(memory, c.hero)) {
@@ -622,6 +806,21 @@ void generic_frame() noexcept {
       }
       if (!free_hands(current))
         return;
+      auto& visit = workspace->visit;
+      if (visit.active()) {
+        const auto settled = visit.ended && visit.callback_stock &&
+                             station_balance(current, visit.inside, visit.inside.station.amount);
+        event("generic_station_return", visit.inside.station.symbol, settled);
+        if (!settled) {
+          visit.blocked_station = visit.target.station;
+          visit.clear();
+          stop("station_return_changed");
+          return;
+        }
+        if (stage == Stage::first)
+          workspace->before = visit.outside;
+        visit.callback_stock = false;
+      }
       if (stage == Stage::first) {
         workspace->after = current;
         if (!gi::well_formed(workspace->before)) {
@@ -631,7 +830,8 @@ void generic_frame() noexcept {
         // Totals already include permanent hand items. EndInteraction is
         // expected to clear slots; compare totals, not those transient slots.
         workspace->before.hands = current.hands;
-        workspace->guard.observe_first(workspace->before, current, 100, true);
+        workspace->guard.observe_first(workspace->before, current, 100, true, {},
+                                       visit.inside.station);
         log_delta(workspace->before, current, 1);
         if (workspace->guard.stop() != gr::Stop::none) {
           stop(stop_name(workspace->guard.stop()));
@@ -735,6 +935,12 @@ void generic_frame() noexcept {
         stop("navigation_changed");
         return;
       }
+      if (workspace->visit.active() &&
+          (stage == Stage::entering ? !bind_visit(c, workspace->after, true)
+                                    : !unchanged(workspace->visit.inside, capture_stock(c)))) {
+        stop("station_entry_changed");
+        return;
+      }
       if (stage == Stage::owner && route_step && route_unchanged[route_step - 1] &&
           !unchanged(workspace->step_stock, capture_stock(c))) {
         stop("navigation_changed");
@@ -790,13 +996,14 @@ void generic_frame() noexcept {
     }
     // Amount is the total number of original executions, including click one.
     workspace->guard.observe_first(workspace->before, workspace->after,
-                                   static_cast<unsigned>(quantity.decision()), true);
+                                   static_cast<unsigned>(quantity.decision()), true, {},
+                                   closing() ? workspace->visit.inside.station : gi::Stock{});
     restore_dialog();
     if (workspace->guard.stop() != gr::Stop::none) {
       stop(stop_name(workspace->guard.stop()));
       return;
     }
-    if (closing())
+    if (closing() || workspace->visit.active())
       ready();
     else {
       stage = Stage::ready;
@@ -808,6 +1015,14 @@ void generic_frame() noexcept {
     if (!callback_seen || rows.generation <= collection)
       return;
     const auto current = capture_stock(c);
+    if (workspace->visit.active() && stage != Stage::owner) {
+      if (!current.valid) {
+        workspace->visit.inside.valid = false;
+        stop("hands_changed");
+        return;
+      }
+      workspace->visit.inside = current;
+    }
     if (stage == Stage::owner) {
       const auto choices = ubc::read_selection_choices(memory, c.dialog);
       if (c.dialog.mode != 2 || !choices.valid || choices.owner.instance != entry.owner ||
@@ -820,6 +1035,10 @@ void generic_frame() noexcept {
       workspace->after = current;
       workspace->guard.observe_first(workspace->before, workspace->after, 100, true);
       log_delta(workspace->before, workspace->after, 1);
+      if (cancel_pending && workspace->guard.stop() == gr::Stop::none) {
+        stop("interrupted");
+        return;
+      }
       if (workspace->guard.stop() != gr::Stop::none) {
         stop(stop_name(workspace->guard.stop()));
         return;
@@ -857,11 +1076,22 @@ void generic_frame() noexcept {
         stop(stop_name(workspace->guard.stop()));
         return;
       }
-      stage = Stage::ready;
+      if (workspace->visit.active())
+        ready();
+      else
+        stage = Stage::ready;
     }
   }
   if (stage != Stage::ready)
     return;
+  if (workspace->visit.active()) {
+    if (cancel_pending) {
+      stop("interrupted");
+      return;
+    }
+    if (GetTickCount64() - ready_since < 200)
+      return;
+  }
   if (!ubc::NativeSelectionUi::callback_is_top(c.dialog.view + a::view_callback)) {
     stop("input_context");
     return;

@@ -21,6 +21,9 @@ template <std::size_t Capacity> struct Snapshot {
   std::array<Stock, Capacity> items{};
   std::size_t count = 0;
   StationRecipeHands hands{};
+  // Signed change on entry, excluded from recipe deltas. Only populated for
+  // a verified useWithItem held separately from the animation prop.
+  Stock station{};
 
   std::int32_t amount(std::int32_t symbol) const noexcept {
     for (std::size_t i = 0; i < count && i < Capacity; ++i)
@@ -35,14 +38,23 @@ inline bool known_hand(const HandObjectSnapshot& h, std::int32_t level) noexcept
   return (h.state == 0 && !h.object) ||
          (h.state == 1 && h.object && h.symbol >= 0 && h.amount > 0 && level >= 0 && level <= 2);
 }
-inline bool known_hands(const StationRecipeHands& hands) noexcept {
+inline bool detached(const StationRecipeHands& h) noexcept {
+  return h.interact_item && h.interact_item != h.hands.left.object &&
+         h.interact_item != h.hands.right.object;
+}
+inline bool known_hands(const StationRecipeHands& hands, std::int32_t station = -1) noexcept {
   const auto& left = hands.hands.left;
   const auto& right = hands.hands.right;
-  return hands.left_slot_known && hands.right_slot_known && hands.interact_item_known &&
-         known_hand(left, hands.left_tmp_level) && known_hand(right, hands.right_tmp_level) &&
-         (!left.object || left.object != right.object) &&
-         (!hands.interact_item || hands.interact_item == left.object ||
-          hands.interact_item == right.object);
+  if (!hands.left_slot_known || !hands.right_slot_known || !hands.interact_item_known ||
+      !known_hand(left, hands.left_tmp_level) || !known_hand(right, hands.right_tmp_level) ||
+      (left.object && left.object == right.object))
+    return false;
+  if (!detached(hands))
+    return station < 0;
+  const auto& tool = left.object ? left : right;
+  const auto level = left.object ? hands.left_tmp_level : hands.right_tmp_level;
+  return station >= 0 && !(left.object && right.object) && tool.object && level > 0 &&
+         tool.amount == 1 && tool.symbol != station;
 }
 // An animation may respawn its generated prop during an original click.
 // Never normalize a reserved tool, the interaction anchor, a slot swap or
@@ -55,7 +67,7 @@ inline void match_prop(const HandObjectSnapshot& old, HandObjectSnapshot& curren
 }
 
 inline bool same_hands(StationRecipeHands a, StationRecipeHands b, bool after_click) noexcept {
-  if (after_click && a.interact_item == b.interact_item) {
+  if (after_click && !detached(a) && !detached(b) && a.interact_item == b.interact_item) {
     match_prop(a.hands.left, b.hands.left, a.left_tmp_level, a.interact_item, a.hands.right.object);
     match_prop(a.hands.right, b.hands.right, a.right_tmp_level, a.interact_item,
                a.hands.left.object);
@@ -72,7 +84,10 @@ inline bool same_hands(StationRecipeHands a, StationRecipeHands b, bool after_cl
 
 template <std::size_t Capacity> inline bool well_formed(const Snapshot<Capacity>& s) noexcept {
   if (!s.valid || s.issue != Issue::none || s.inventory_issue != PackedInventoryIssue::none ||
-      s.count > Capacity || !detail::known_hands(s.hands))
+      s.count > Capacity || !detail::known_hands(s.hands, s.station.symbol) ||
+      s.station.amount < -1 || s.station.amount > 1 || (s.station.amount && s.station.symbol < 0) ||
+      (s.station.amount > 0 && !s.amount(s.station.symbol)) ||
+      (s.station.amount < 0 && s.amount(s.station.symbol) == INT32_MAX))
     return false;
   for (std::size_t i = 0; i < s.count; ++i)
     if (s.items[i].symbol < 0 || s.items[i].amount <= 0 ||
@@ -121,10 +136,10 @@ inline Issue add(Snapshot<Capacity>& s, std::int32_t symbol, std::int32_t amount
 // hand reader. Invoke only at an independently verified quiescent game-thread
 // boundary. Two matching reads cannot prove atomicity against foreign writers.
 template <std::size_t Capacity, class Resolve>
-inline Snapshot<Capacity> capture(const ReadOnlyMemory& memory, std::uint32_t hero,
-                                  bool stable_boundary_verified, Resolve resolve,
-                                  PackedInventoryWorkspace& stock,
-                                  station_recipe_snapshot_detail::HandWorkspace& hand) noexcept {
+inline Snapshot<Capacity>
+capture(const ReadOnlyMemory& memory, std::uint32_t hero, bool stable_boundary_verified,
+        Resolve resolve, PackedInventoryWorkspace& stock,
+        station_recipe_snapshot_detail::HandWorkspace& hand, std::int32_t use_item = -1) noexcept {
   namespace pd = packed_detail;
   namespace hd = station_recipe_snapshot_detail;
   Snapshot<Capacity> out;
@@ -141,8 +156,26 @@ inline Snapshot<Capacity> capture(const ReadOnlyMemory& memory, std::uint32_t he
   out.hands = hand.before;
   // The fully readable slot loop also proves that an absent named slot is empty.
   out.hands.left_slot_known = out.hands.right_slot_known = true;
-  if (!detail::known_hands(out.hands))
+  const auto anchor = out.hands.interact_item;
+  if (detail::detached(out.hands))
+    out.station.symbol = use_item;
+  if (!detail::known_hands(out.hands, out.station.symbol))
     return fail(Issue::hands);
+  HandObjectSnapshot reserved{};
+  if (out.station.symbol >= 0) {
+    reserved = hand_detail::read_object(memory, anchor);
+    if (reserved.state != 1 || reserved.symbol != use_item || reserved.amount != 1)
+      return fail(Issue::hands);
+    for (std::size_t i = 0; i < hand.count; ++i) {
+      const auto* fields = hand.records[i].fields.data();
+      const auto object = hand_detail::u32(fields + 0x30);
+      if (object == anchor ||
+          (object &&
+           (object == out.hands.hands.left.object || object == out.hands.hands.right.object) &&
+           hand_detail::i32(fields + 0x14)))
+        return fail(Issue::hands);
+    }
+  }
   pd::Header header{};
   if (!pd::at_offset(memory, hero, pd::header_offset, header.data(), header.size()))
     return fail(Issue::inventory, PackedInventoryIssue::header_unreadable);
@@ -163,6 +196,8 @@ inline Snapshot<Capacity> capture(const ReadOnlyMemory& memory, std::uint32_t he
     return fail(Issue::inventory, PackedInventoryIssue::pack_disabled_nonempty);
   for (std::size_t i = 0; i < listed.count; ++i) {
     const auto& record = stock.records[i];
+    if (reserved.object && pd::little_u32(record.node.data() + 4) == anchor)
+      return fail(Issue::hands);
     const auto issue = detail::add(out, record.symbol(), pd::little_i32(record.item_fields.data()));
     if (issue != Issue::none)
       return fail(issue);
@@ -216,7 +251,8 @@ inline Snapshot<Capacity> capture(const ReadOnlyMemory& memory, std::uint32_t he
     return fail(Issue::inventory, PackedInventoryIssue::verification_unreadable);
   if (header != after)
     return fail(Issue::inventory, PackedInventoryIssue::changed_during_read);
-  if (!hd::verify_hands(memory, hand))
+  if (!hd::verify_hands(memory, hand) ||
+      (reserved.object && !hd::same_object(reserved, hand_detail::read_object(memory, anchor))))
     return fail(Issue::hands);
   out.valid = true;
   return out;
@@ -245,7 +281,9 @@ inline Difference<Capacity> difference(const Snapshot<Capacity>& before,
   Difference<Capacity> out;
   if (!well_formed(before) || !well_formed(after))
     return out;
-  out.hands_changed = !detail::same_hands(before.hands, after.hands, after_click);
+  out.hands_changed = before.station.symbol != after.station.symbol ||
+                      before.station.amount != after.station.amount ||
+                      !detail::same_hands(before.hands, after.hands, after_click);
   std::size_t b = 0, a = 0;
   while (b < before.count || a < after.count) {
     const auto bs = b < before.count ? before.items[b].symbol : INT32_MAX;
