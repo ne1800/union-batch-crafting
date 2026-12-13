@@ -64,6 +64,14 @@ Mit dieser Spieler-DLL gelangen an der freistehenden Pfanne der deutschen L’Hi
 
 ### Released versions · Veröffentlichte Versionen
 
+**0.0.90** passed 27 in-game checks with the player DLL from the Workshop VDF. In L’Hiver Edition 1.3 DE we made two mana essences from packed ingredients, tested steel and magic ore bars at Carl’s forge and completed the original smithing sequence through sharpening. The English Edition made two steel bars. The Russian Edition showed the English menu at the alchemy table and saw. Marcello L’Hiver DE 2.0.4 passed six daytime checks including the anvil. German Night of the Raven 2.6 passed alchemy, anvil, forge and frying pan. None of these 24 checks produced generic events with `GenericMode=0`.
+
+With `GenericMode=1` in Legend of Ahssûn 1.2.0 DE, the cauldron yielded three pumpkin soups, the anvil two swords and the workbench 200 arrows. The workbench used one log on entry and ten more for the two bundles. All 27 checks ended with the expected inventory and both hands free.
+
+**0.0.90** bestand 27 Prüfungen im Spiel mit der Spieler-DLL aus der Workshop-VDF. In der L’Hiver Edition 1.3 DE stellten wir zwei Manaessenzen aus gepackten Zutaten her, prüften Stahl- und Erzbarren an Carls Esse und durchliefen die ursprüngliche Schmiedekette bis zum Schärfen. In der englischen Edition gelangen zwei Stahlbarren. Die russische Edition zeigte am Alchemietisch und an der Säge das englische Menü. Marcello L’Hiver DE 2.0.4 bestand sechs Tagesfälle einschließlich Amboss. In Die Nacht des Raben 2.6 DE gelangen Alchemie, Amboss, Esse und Pfanne. In diesen 24 Fällen mit `GenericMode=0` blieben generische Ereignisse aus.
+
+Mit `GenericMode=1` ergaben sich in Legend of Ahssûn 1.2.0 DE drei Kürbissuppen am Kochtopf, zwei Schwerter am Amboss und 200 Pfeile an der Werkbank. Die Werkbank verbrauchte ein Holzscheit beim Einstieg und zehn weitere für die beiden Bündel. In allen 27 Fällen stimmte die vollständige Inventarbilanz und beide Hände waren anschließend frei.
+
 **0.0.89** passed 27 in-game checks with the same player DLL from the Workshop VDF. With `GenericMode=0`, L’Hiver Edition 1.3 DE passed six station checks, including alchemy with packed ingredients, and the five original smithing steps. The English and Russian editions showed the English crafting menu in three and two checks respectively. Marcello L’Hiver DE 2.0.4 passed six daytime checks including the anvil. German Night of the Raven 2.6 passed alchemy, anvil, forge and frying pan. None of these 26 checks produced generic events. With `GenericMode=1` in Legend of Ahssûn 1.2.0 DE, six pumpkins yielded three soups in the cooking dialogue. The full inventory matched and both hands were empty afterwards.
 
 **0.0.89** bestand 27 Prüfungen im Spiel mit derselben Spieler-DLL aus der Workshop-VDF. Mit `GenericMode=0` gelangen in L’Hiver Edition 1.3 DE sechs Stationsprüfungen einschließlich Alchemie mit gepackten Zutaten sowie die fünf ursprünglichen Schmiedeschritte. Die englische und die russische Edition zeigten in drei bzw. zwei Fällen das englische Herstellungsmenü. Marcello L’Hiver DE 2.0.4 bestand sechs Tagesfälle einschließlich Amboss. In Die Nacht des Raben 2.6 DE gelangen Alchemie, Amboss, Esse und Pfanne. In allen 26 Fällen blieben generische Ereignisse aus. Mit `GenericMode=1` ergaben in Legend of Ahssûn 1.2.0 DE sechs Kürbisse im Kochdialog drei Suppen. Die vollständige Inventarbilanz stimmte und beide Hände waren anschließend leer.
@@ -196,6 +204,7 @@ Der längste Frame der neun gemessenen Menübesuche dauerte einschließlich Vorb
 
 | File / Datei | SHA-256 |
 | --- | --- |
+| Player DLL / Spieler-DLL (0.0.90) | `66c60d930c87ee77fd725ab7746a6ca21bc5344b96b19b66f5f0ca962a701dfe` |
 | Player DLL / Spieler-DLL (0.0.89) | `dfc7470a3c79a951c3cd63529b1b3ace6ea9207b93434ed2f13515ae045c5f64` |
 | Player DLL / Spieler-DLL (0.0.88) | `b7a5919520a622e7d4829d93a610ee5656e2418ecdaa332cdffadbace0c6b456` |
 | Player DLL / Spieler-DLL (0.0.87) | `996323d2b6e89bc54305c1e1a2da72650bf419cbe20a9501cc7e141805038311` |
