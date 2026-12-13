@@ -540,7 +540,7 @@ void __fastcall render_probe(void* self, void*) {
     return;
   }
   reinterpret_cast<abi::ObjectFunction>(abi::view_clear_printwin)(view);
-  NativeString font("FONT_OLD_10_WHITE.TGA");
+  NativeString font(ubc::ui_text::menu_font(*preview_language));
   reinterpret_cast<abi::ViewSetFont>(abi::view_set_font)(view, font.get());
   using L = ubc::ui_text::Label;
   const auto& text = ubc::ui_text::table(preview_language);

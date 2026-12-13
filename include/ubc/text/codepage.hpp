@@ -51,6 +51,11 @@ template <unsigned Page> constexpr char game_byte(char32_t character) {
   static_assert(Page == 1250 || Page == 1251 || Page == 1252, "Unsupported game codepage");
   if (character > 0 && character < 128)
     return static_cast<char>(character);
+  // The contiguous Russian alphabet dominates long tables. Avoid a linear
+  // scan per letter during constant evaluation. Ё and ё use the map below.
+  if constexpr (Page == 1251)
+    if (character >= U'А' && character <= U'я')
+      return static_cast<char>(0xc0 + (character - U'А'));
   const auto& mapping = Page == 1250 ? cp1250 : Page == 1251 ? cp1251 : cp1252;
   for (std::size_t i = 0; character && i < mapping.size(); ++i)
     if (mapping[i] == character)

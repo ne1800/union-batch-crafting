@@ -614,6 +614,10 @@ def main() -> None:
                 for option, game, expected in (
                     (None, "de", "de"),
                     ("auto", "en", "en"),
+                    ("auto", "pl", "pl"),
+                    ("auto", "ru", "ru"),
+                    ("pl", "ru", "pl"),
+                    ("ru", "de", "ru"),
                     ("en", "de", "en"),
                     ("de", "en", "de"),
                     ("other", "de", "en"),
