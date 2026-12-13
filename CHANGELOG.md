@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.90** TODO: describe the change for players.
+
 - **0.0.89** Added an optional, experimental generic mode. Set `GenericMode=1` under `[UNIONBATCHCRAFTING]` in `system/Gothic.INI` to repeat recognized recipes one item at a time. Esc stops the order after the current item. We tested pumpkin soup in the cooking dialogue and roast meat at the stove in Legend of Ahssûn 1.2.0 DE. During development we also forced this mode at the Marcello L’Hiver anvil and the alchemy tables in Night of the Raven and L’Hiver Edition 1.3 DE. Other mods and recipes may behave differently. The default `GenericMode=0` keeps existing behaviour unchanged.
 
 - **0.0.88** Added support for English and Russian L’Hiver Edition 1.3 (Steam Workshop) across the same 25 recipe profiles as the German Edition. The Polish Edition remains unsupported and keeps its original dialogue.
@@ -81,6 +83,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.90** TODO: die Änderung für Spieler beschreiben.
 
 - **0.0.89** Der neue generische Modus ist optional und experimentell. Mit `GenericMode=1` im Abschnitt `[UNIONBATCHCRAFTING]` der `system/Gothic.INI` wiederholt das Plugin erkannte Rezepte Stück für Stück. Esc stoppt den Auftrag nach dem laufenden Stück. In Legend of Ahssûn 1.2.0 DE haben wir Kürbissuppe im Kochdialog und gebratenes Fleisch am Herd geprüft. Während der Entwicklung haben wir den Modus auch am Amboss in Marcello L’Hiver und an den Alchemietischen in Die Nacht des Raben und L’Hiver Edition 1.3 DE erzwungen. Andere Mods und Rezepte können sich anders verhalten. Mit dem Standardwert `GenericMode=0` bleibt das bisherige Verhalten unverändert.
 
