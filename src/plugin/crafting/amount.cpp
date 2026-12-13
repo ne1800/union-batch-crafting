@@ -459,6 +459,18 @@ void* __cdecl execute_original_amount(void* raw) {
                                      request.key.station};
   if (recipe && recipe->bow)
     binding.inventory_balance = bow_order_balance;
+  if (recipe && recipe->work && recipe->work->submenu()) {
+    binding.workshop = workshop_state(recipe->station, request.key.hero);
+    const auto stock = ubc::read_packed_inventory<cat::target_capacity>(
+        memory, request.key.hero, recipe->targets.data, recipe->targets.count, true,
+        result_workspace);
+    if (stock.stable_boundary_verified &&
+        ubc::station_recipe_snapshot_detail::begin_hands(memory, request.key.hero, result_hands) ==
+            ubc::StationHandReadIssue::none &&
+        ubc::station_recipe_snapshot_detail::verify_hands(memory, result_hands))
+      binding.inventory_balance = ubc::inventory_balance::capture(
+          stock, recipe->targets.data, recipe->targets.count, result_hands.before);
+  }
   if (recipe && recipe->work && recipe->station == cat::Station::forge)
     binding.smith = smith_state();
   if (!recipe ||

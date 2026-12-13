@@ -60,6 +60,38 @@ ubc::edition::SmithState smith_state() noexcept {
   out.known = true;
   return out;
 }
+ubc::edition::WorkshopState workshop_state(cat::Station kind, std::uint32_t hero) noexcept {
+  namespace e = ubc::edition;
+  e::WorkshopState out;
+  const bool bowbench = kind == cat::Station::arrows;
+  const auto* symbols = bowbench ? e::arrow_bindings.data() : e::gem_bindings.data();
+  const auto count = (bowbench ? e::arrow_bindings.size() : e::gem_bindings.size()) - 1;
+  for (std::size_t i = 0; i < count; ++i) {
+    const auto flag = rt::symbol_int(memory, s::game_parser, symbols[i].symbol, e::layout_profile);
+    if (!flag.valid)
+      return {};
+    out.flags[i] = flag.value;
+  }
+  for (unsigned i = 0; i < symbols[count].elements; ++i) {
+    const auto talent =
+        rt::symbol_int_element(memory, s::game_parser, symbols[count].symbol, i, e::layout_profile);
+    if (!talent.valid)
+      return {};
+    out.talents[i] = talent.value;
+  }
+  if (!bowbench) {
+    // B_USEENCHANTTABLE checks the hero's NPC_TALENT_MAGE skill, independent of jewelry.
+    std::array<std::uint32_t, 3> table{};
+    std::uint32_t talent = 0;
+    constexpr int mage = 7;
+    if (!field(hero, 0x568, table) || table[2] <= mage || table[2] > table[1] || table[1] > 128 ||
+        !field(table[0], mage * 4, talent) || integer(talent, 0x24) != mage ||
+        !field(talent, 0x28, out.circle))
+      return {};
+  }
+  out.known = true;
+  return out;
+}
 Context context() noexcept {
   Context c;
   if (!read(a::game_pointer, c.game, ubc::ReadSite::here("game.pointer")) || !c.game ||
@@ -93,9 +125,16 @@ Context context() noexcept {
   if (formula_campaign()) {
     if (production.value == 4 && matches_station_profile(c.station, cat::Station::alchemy))
       c.kind = cat::Station::alchemy;
-    else if (edition_active &&
-             production.value == static_cast<int>(ubc::edition::Workstation::cauldron) &&
-             matches_station_profile(c.station, cat::Station::cauldron))
+    else if (edition_active && (production.value == 16 || production.value == 18)) {
+      c.kind = production.value == 16 ? cat::Station::arrows : cat::Station::enchanting;
+      if (!matches_station_profile(c.station, c.kind) || c.dialog.mode != 1)
+        return c;
+      c.workshop_page = workshop_state(c.kind, c.hero).page(c.kind == cat::Station::arrows);
+      if (!c.workshop_page)
+        return c;
+    } else if (edition_active &&
+               production.value == static_cast<int>(ubc::edition::Workstation::cauldron) &&
+               matches_station_profile(c.station, cat::Station::cauldron))
       c.kind = cat::Station::cauldron;
     else if (edition_active &&
              production.value == static_cast<int>(ubc::edition::Workstation::forge) &&
@@ -222,8 +261,8 @@ bool same_owner(const Context& left, const Context& right) noexcept {
 }
 bool same_context(const Context& left, const Context& right) noexcept {
   return left.valid && right.valid && same_owner(left, right) && left.kind == right.kind &&
-         left.smelting == right.smelting && left.dialog.mode == right.dialog.mode &&
-         left.dialog.info == right.dialog.info;
+         left.workshop_page == right.workshop_page && left.smelting == right.smelting &&
+         left.dialog.mode == right.dialog.mode && left.dialog.info == right.dialog.info;
 }
 bool foreign_dialog(const Context& c) noexcept {
   return c.identity_known && c.hero && c.dialog.valid &&
@@ -410,6 +449,39 @@ bool complete_collection(const Context& c, ubc::SelectionChoices* choice_out) no
   return true;
 }
 
+ubc::CraftingHandoffOffer resolve_offer(const Context& c, const ubc::CraftingStep* step) noexcept {
+  if (!step || !complete_collection(c))
+    return {};
+  ubc::CraftingHandoffOffer offer;
+  if (step->invocation == basecat::Invocation::info && c.dialog.mode == 1) {
+    for (std::size_t i = 0; i < rows.count; ++i) {
+      const auto& row = rows.rows[i];
+      if (linked_step_info(row, step) && row.instance == step->owner_instance &&
+          row.function == step->function_symbol) {
+        if (offer.valid)
+          return {};
+        offer = {true,         basecat::Invocation::info,    row.instance,
+                 row.function, static_cast<std::int32_t>(i), rows.generation};
+      }
+    }
+  } else if (step->invocation == basecat::Invocation::choice && c.dialog.mode == 2) {
+    ubc::SelectionChoices choices;
+    if (!complete_collection(c, &choices) || choices.owner.instance != step->owner_instance)
+      return {};
+    for (std::size_t i = 0; i < choices.count; ++i)
+      if (choices.functions[i] == step->function_symbol) {
+        if (offer.valid)
+          return {};
+        offer = {true,
+                 basecat::Invocation::choice,
+                 choices.owner.instance,
+                 choices.functions[i],
+                 static_cast<std::int32_t>(i),
+                 rows.generation};
+      }
+  }
+  return offer;
+}
 void log_foreign_trampoline(std::uint32_t address, std::uint32_t protect) noexcept {
   char fields[96]{};
   std::snprintf(fields, sizeof(fields), R"(,"address":"0x%08x","protect":"0x%x")", address,
@@ -565,6 +637,12 @@ bool dndr_item_modules(xdep::Modules& out) noexcept {
   return out.executable_target != nullptr;
 }
 bool matches_station_profile(std::uint32_t mob, cat::Station kind) noexcept {
+  if (edition_active && (kind == cat::Station::arrows || kind == cat::Station::enchanting)) {
+    const bool arrows = kind == cat::Station::arrows;
+    return name_is(mob, 0x1e0, arrows ? "MAKEBOWS" : "ENCHANTING") &&
+           name_is(mob, 0x1b8, arrows ? "BOWSDW" : "ENCHANT") && name_is(mob, 0x1a4, "") &&
+           name_is(mob, 0x1cc, arrows ? "" : "B_USEENCHANTTABLE") && integer(mob, 0x200) == 0;
+  }
   if (edition_active && kind == cat::Station::cauldron)
     return name_is(mob, 0x1e0, "COOKING") && name_is(mob, 0x1b8, "CAULDRON") &&
            name_is(mob, 0x1a4, "ITMI_SCOOP") && name_is(mob, 0x1cc, "") && integer(mob, 0x200) == 0;

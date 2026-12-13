@@ -9,7 +9,7 @@ namespace cat = crafting_catalog;
 // even when every learned recipe at the station needs a stock check.
 template <class Recipes>
 constexpr std::size_t largest_station_target_count(const Recipes& recipes, bool all_targets) {
-  std::array<std::size_t, static_cast<unsigned>(cat::Station::cauldron) + 1> counts{};
+  std::array<std::size_t, static_cast<unsigned>(cat::Station::enchanting) + 1> counts{};
   std::size_t largest = 0;
   for (const auto& recipe : recipes) {
     auto& count = counts[static_cast<unsigned>(recipe.station)];
