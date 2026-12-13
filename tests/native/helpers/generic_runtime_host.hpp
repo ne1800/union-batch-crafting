@@ -24,7 +24,7 @@ inline bool buttons_down = false;
 inline int choice_function = 30;
 inline unsigned reentries = 0, exits = 0, notices = 0;
 inline bool escape = false, exit_safe = true, other_menu = false;
-inline int health = 100;
+inline int health = 100, station_rewind = 0;
 inline bool owns_station = true;
 inline bool navigation_other = false;
 inline bool context_ok = true, focused = true, quiet = true, progress_failed = false;
@@ -177,6 +177,8 @@ inline bool read(std::uint32_t at, std::uint32_t& out) {
   return generic_host::context_ok;
 }
 inline int integer(std::uint32_t at, int offset) {
+  if (at == 0x4000 && offset == 0x200)
+    return generic_host::station_rewind;
   if (at == 0x4000 && offset == 0x1f4 && (!generic_host::station_ok || !generic_host::linked))
     return 0;
   return at == 0x1000 && !offset           ? a::game_vtable
