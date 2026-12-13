@@ -25,7 +25,7 @@ Ein Bündel ergibt 30 Pfeile. Mit fünf Bündeln steigt der Pfeilbestand von 881
 - Die Rezeptliste verwendet Gothics Inventarrahmen und markiert das gewählte Rezept in Gold. Am Produktbild steht der Ertrag (+n). Bei genügend Platz zeigen bis zu zwei Zutatenbilder den jeweiligen Verbrauch (−n). Die vollständige Rechnung steht im Text. Für die klassische Darstellung setze `MenuStyle=classic` in der `system/Gothic.INI`.
 - An Stationen mit Rezeptauswahl kannst du 1, 5, 10, das Maximum oder eine freie Menge bis zur Materialgrenze wählen. Bei gesperrten Rezepten steht der Grund dabei, etwa „[ausgerüstet]“ oder „[Zutaten fehlen]“.
 - Bediene das Menü mit der Tastatur oder der vorhandenen Controllerbelegung des Spiels. Du kannst zur Originalbedienung zurückkehren oder im Mengenmenü abbrechen, ohne Material zu verbrauchen.
-- Mit `Language=auto` erkennt UBC deutsche, polnische und russische Spieltexte. Sonst erscheint das Menü auf Englisch. Mit `Language=de`, `Language=pl`, `Language=ru` oder `Language=en` in der `Gothic.INI` legst du die Menüsprache selbst fest. Die polnischen und russischen Menütexte wurden maschinell erstellt. Korrekturen sind willkommen.
+- Mit `Language=auto` prüft UBC mehrere Spieltexte. So erkennt es Deutsch, Polnisch und Russisch auch dann, wenn eine Mod einzelne Meldungen ändert. Bei Unsicherheit erscheint das Menü auf Englisch. Mit `Language=de`, `Language=pl`, `Language=ru` oder `Language=en` in der `Gothic.INI` legst du die Menüsprache selbst fest. Die polnischen und russischen Menütexte wurden maschinell erstellt. Korrekturen sind willkommen.
 
 [Stationsanleitung](docs/STATIONEN.md) · [Bedienung](docs/STATIONEN.md#controls) · [Sprache ergänzen](docs/STATIONEN.md#adding-a-language)
 

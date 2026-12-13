@@ -25,7 +25,7 @@ Each bundle makes 30 arrows. Five bundles take the arrow count from 881 to 1,031
 - The recipe list uses Gothic’s inventory frames and highlights the selected recipe in gold. The product picture shows the yield (+n). When there is room, up to two ingredient pictures show their costs (−n). The text lists the full balance. For the classic layout, set `MenuStyle=classic` in `system/Gothic.INI`.
 - At recipe stations, choose 1, 5, 10, maximum or a custom amount up to the material limit. Blocked recipes give a reason, such as “[equipped]” or “[missing ingredients]”.
 - Use the keyboard or the game’s existing controller mapping. You can return to the original controls or cancel in the quantity menu without spending materials.
-- With `Language=auto`, UBC detects German, Polish and Russian game text and falls back to English. Set `Language=de`, `Language=pl`, `Language=ru` or `Language=en` in `Gothic.INI` to choose the menu language yourself. The Polish and Russian menu texts are machine translations. Corrections are welcome.
+- With `Language=auto`, UBC checks several game messages so it can detect German, Polish and Russian even when a mod changes individual messages. If the language is unclear, the menu appears in English. Set `Language=de`, `Language=pl`, `Language=ru` or `Language=en` in `Gothic.INI` to choose the menu language yourself. The Polish and Russian menu texts are machine translations. Corrections are welcome.
 
 [Station guide](docs/STATIONS.md) · [Controls](docs/STATIONS.md#controls) · [Add a language](docs/STATIONS.md#adding-a-language)
 
