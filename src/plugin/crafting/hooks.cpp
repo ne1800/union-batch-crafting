@@ -207,6 +207,8 @@ void __fastcall observe_info(void* info, void*) {
         if (own)
           --info_depth;
       }
+      if (own)
+        generic_after_effect();
     }
     return;
   }
@@ -365,6 +367,8 @@ void __fastcall observe_choice(void* manager, void* choice) {
         if (own)
           --choice_depth;
       }
+      if (own)
+        generic_after_effect();
     }
     return;
   }

@@ -106,7 +106,7 @@ struct Image {
     std::memcpy(out, image.bytes.data() + at, count);
     return true;
   }
-  template <std::size_t N = 16> gi::Snapshot<N> capture(bool boundary = true) {
+  template <std::size_t N = 16> gi::Snapshot<N> capture(bool boundary = true, int use = -1) {
     const auto resolve = [](std::string_view name) noexcept -> std::int32_t {
       if (name == "ORE")
         return ubc::script_addresses::reference(std::int32_t{10});
@@ -116,7 +116,8 @@ struct Image {
         return ubc::script_addresses::reference(std::int32_t{30});
       return -1;
     };
-    return gi::capture<N>({this, read}, hero, boundary, resolve, stock_workspace, hand_workspace);
+    return gi::capture<N>({this, read}, hero, boundary, resolve, stock_workspace, hand_workspace,
+                          use);
   }
 };
 
@@ -167,6 +168,44 @@ void full_inventory() {
   image.mutate = 0;
   image.put(hero + 0x9b8, 0);
   check(image.capture().valid, "verified absent hand slots mean empty hands");
+}
+void detached_anchor() {
+  Image m;
+  m.listed(0, 10, 4);
+  m.hand(0x9000, 30, 1, 1);
+  m.put(hero + 0x968, item(1));
+  m.put(item(1), ubc::hand_detail::item_vtable);
+  m.put(item(1) + 0x32c, 1);
+  m.put(item(1) + 0x330, 10);
+  check(!m.capture().valid && !m.capture(true, 20).valid, "detached item needs its station");
+  auto inside = m.capture(true, 10);
+  check(inside.valid && inside.amount(10) == 4 && !inside.amount(30),
+        "neither prop nor anchor added");
+  inside.station.amount = 1;
+  const auto debit = gi::difference(snapshot({{10, 2}}), snapshot({{10, 1}, {11, 1}}));
+  check(gr::remaining(inside, debit, 100) == 3, "entry credit is not an ingredient");
+  check(gr::remaining(snapshot({{10, 4}}), debit, 100, {10, -1}) == 3,
+        "reentry keeps one use item");
+  inside.station.amount = -1;
+  inside.items[0].amount = INT32_MAX - 2;
+  const auto gain = gi::difference(snapshot({}), snapshot({{10, 1}}));
+  check(gr::remaining(inside, gain, 100) == 1, "leave space for the returned item");
+  check(gr::remaining(snapshot({{10, INT32_MAX - 2}}), gain, 100, {10, 1}) == 1,
+        "reentry credit must fit");
+  m.put(0x6014, 1);
+  check(!m.capture(true, 10).valid, "inventory-backed prop rejected");
+  m.put(0x6014, 0);
+  m.put(0x6018, 0);
+  check(!m.capture(true, 10).valid, "foreign permanent tool rejected");
+  m.put(0x6018, 2);
+  m.put(item(1) + 0x32c, 2);
+  check(!m.capture(true, 10).valid, "unknown reservation quantity rejected");
+  m.put(item(1) + 0x32c, 1);
+  m.mutate = item(1) + 0x32c;
+  check(!m.capture(true, 10).valid, "anchor changed while reading");
+  m.mutate = 0;
+  m.listed(1, 10, 1);
+  check(!m.capture(true, 10).valid, "anchor listed as ingredient rejected");
 }
 
 void empty_hand_levels() {
@@ -619,6 +658,7 @@ void session_cache() {
 
 int main() {
   full_inventory();
+  detached_anchor();
   empty_hand_levels();
   station_orders();
   animation_props();

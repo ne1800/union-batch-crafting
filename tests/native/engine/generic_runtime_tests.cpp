@@ -270,6 +270,117 @@ void station_enter(bool submenu = false) {
   host_dialog.count = submenu ? 1 : 2;
   tick();
 }
+void tool(int material, int product, unsigned object = 0x9000) {
+  stock(material, product);
+  auto& h = generic_host::stock.hands;
+  h.hands.right = {1, 12, 1, object};
+  h.right_tmp_level = 1;
+  h.interact_item = object + 0x100;
+}
+void visit(int material, int net, bool closing = false) {
+  setup();
+  generic_host::closes_station = closing;
+  station_exit(material, 1, false);
+  tool(material + net, 1);
+  station_enter();
+}
+bool returned(int value) {
+  for (const auto& e : generic_host::events)
+    if (e.name == "generic_station_return" && e.detail == 10 && e.quantity == value)
+      return true;
+  return false;
+}
+void reserved_station() {
+  visit(2, 1);
+  check(rt::workspace->visit.active(), "station binds detached prop on entry");
+  check(generic_event(reinterpret_cast<void*>(0x6004), 28) == -1 && generic_effect(30),
+        "first click remains manual");
+  tool(2, 2);
+  tick();
+  check(rt::stage == rt::Stage::choosing && rt::workspace->guard.maximum() == 2,
+        "maximum excludes the credit due on exit");
+  choose(2);
+  host_ticks += 201;
+  tick();
+  check(rt::stage == rt::Stage::repeating && generic_effect(30), "one admitted original");
+  tool(1, 3);
+  tick();
+  check(reason("maximum") && generic_host::dispatches == 1, "stop at reservation");
+  station_exit(0, 3);
+  check(returned(1), "exit takes back one credit and releases the tool");
+  visit(4, 1);
+  generic_event(reinterpret_cast<void*>(0x6004), 28);
+  generic_effect(30);
+  tool(4, 2);
+  tick();
+  choose(3);
+  host_ticks += 201;
+  tick();
+  check(generic_effect(30) && generic_consume_escape(), "escape after dispatch stays pending");
+  tool(3, 3);
+  tick();
+  check(reason("interrupted") && rt::workspace->guard.completed() == 2 &&
+            generic_host::dispatches == 1,
+        "settle the admitted click before stopping");
+  station_exit(2, 3);
+  check(returned(1), "escape keeps the return witness");
+  for (int bad = 0; bad < 6; ++bad) {
+    visit(4, 1);
+    auto& h = generic_host::stock.hands;
+    if (bad == 0)
+      h.right_tmp_level = 0;
+    if (bad == 1)
+      h.hands.right.symbol = 77;
+    generic_event(reinterpret_cast<void*>(0x6004), 28);
+    generic_effect(30);
+    tool(4, 2);
+    if (bad == 2)
+      h.hands.right.object++;
+    if (bad == 3)
+      h.interact_item++;
+    if (bad == 4)
+      h.hands.right.symbol++;
+    if (bad == 5)
+      h.right_tmp_level = 2;
+    tick();
+    check(rt::stage == rt::Stage::idle && !ui.opened() && !generic_host::dispatches,
+          "foreign tool, replacement or anchor change cannot open quantity");
+  }
+  visit(4, 2);
+  generic_event(reinterpret_cast<void*>(0x6004), 28);
+  check(reason("incomplete_baseline"), "unexplained entry change rejected");
+  visit(4, -1);
+  station_exit(3, 1);
+  check(returned(0), "missing return cannot pass");
+  for (int bad = 0; bad < 3; ++bad) {
+    visit(4, -1, true);
+    generic_event(reinterpret_cast<void*>(0x6004), 28);
+    generic_effect(30);
+    tool(2, 2);
+    generic_after_effect();
+    station_exit(bad == 1 ? 2 : 3, 2);
+    if (bad == 1) {
+      check(reason("station_return_changed") && !ui.opened(), "no quantity without exact refund");
+      continue;
+    }
+    check(returned(1) && rt::workspace->guard.maximum() == 3, "full cycle excludes reserved item");
+    choose(2);
+    tick();
+    tool(2, 2, 0xa000);
+    if (bad == 2)
+      generic_host::stock.hands.hands.right.symbol = 13;
+    station_enter();
+    if (bad == 2) {
+      check(reason("station_entry_changed") && !generic_host::dispatches, "reentry tool changed");
+      continue;
+    }
+    check(rt::stage == rt::Stage::repeating && generic_effect(30), "fresh tool on new visit");
+    tool(1, 3, 0xa000);
+    generic_after_effect();
+    station_exit(2, 3);
+    check(reason("maximum") && generic_host::dispatches == 1, "closed visit refunds exactly once");
+  }
+}
 void top_list(int count) {
   generic_host::linked = true;
   host_dialog.done = false;
@@ -959,7 +1070,9 @@ void review_regressions() {
 }
 int main(int argc, char** argv) {
   const std::string test = argc > 1 ? argv[1] : "all";
-  if (test == "escape") {
+  if (test == "station") {
+    reserved_station();
+  } else if (test == "escape") {
     closing_escape();
     closing_escape_timeout();
     escape_filter();
@@ -1002,6 +1115,7 @@ int main(int argc, char** argv) {
     review_regressions();
     route_limit();
   } else {
+    reserved_station();
     trail_reset();
     review_regressions();
     closing_entry();

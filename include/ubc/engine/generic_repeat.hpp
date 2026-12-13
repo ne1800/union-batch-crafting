@@ -38,18 +38,32 @@ struct Environment {
 
 template <std::size_t Capacity>
 inline std::uint32_t remaining(const inv::Snapshot<Capacity>& stock,
-                               const inv::Difference<Capacity>& delta,
-                               std::uint32_t requested) noexcept {
+                               const inv::Difference<Capacity>& delta, std::uint32_t requested,
+                               inv::Stock reentry = {}) noexcept {
   if (!inv::well_formed(stock) || !delta.productive())
     return 0;
   auto maximum = requested;
+  // For a closing order the guard measures outside-to-outside. Each fresh
+  // entry still has to fit and may temporarily withhold one ingredient.
+  if (reentry.symbol >= 0 && (!stock.amount(reentry.symbol) ||
+                              (reentry.amount > 0 && stock.amount(reentry.symbol) == INT32_MAX)))
+    return 0;
   for (std::size_t i = 0; i < delta.count; ++i) {
     const auto& change = delta.items[i];
     const auto amount = stock.amount(change.symbol);
     if (!change.amount)
       return 0;
-    const auto limit = change.amount < 0 ? std::int64_t{amount} / -std::int64_t{change.amount}
-                                         : std::int64_t{INT32_MAX - amount} / change.amount;
+    // Both the in-dialog and the settled outside stock must fit. A credit
+    // belongs to the station; a debit needs room for its eventual return.
+    const auto entry = change.symbol == reentry.symbol         ? -reentry.amount
+                       : change.symbol == stock.station.symbol ? stock.station.amount
+                                                               : 0;
+    const auto available = amount - (entry > 0 ? entry : 0);
+    const auto room = INT32_MAX - amount + (entry < 0 ? entry : 0);
+    if (available < 0 || room < 0)
+      return 0;
+    const auto limit = change.amount < 0 ? available / -std::int64_t{change.amount}
+                                         : std::int64_t{room} / change.amount;
     if (limit < maximum)
       maximum = static_cast<std::uint32_t>(limit);
   }
@@ -70,7 +84,8 @@ public:
   // for station reentry, the whole StartInteraction -> EndInteraction interval.
   // Unknown coverage permits no repetition; cached deltas cannot override it.
   void observe_first(const Snapshot& before, const Snapshot& after, std::uint32_t requested,
-                     bool baseline_complete, const Environment& env = {}) noexcept {
+                     bool baseline_complete, const Environment& env = {},
+                     inv::Stock reentry = {}) noexcept {
     if (in_flight_) {
       stop_ = Stop::protocol;
       return;
@@ -104,7 +119,8 @@ public:
       stop_ = Stop::protocol;
       return;
     }
-    maximum_ = 1 + remaining(after, reference_, requested - 1);
+    reentry_ = reentry;
+    maximum_ = 1 + remaining(after, reference_, requested - 1, reentry_);
     if (!environment(env))
       return;
     if (completed_ >= maximum_)
@@ -139,7 +155,7 @@ public:
       stop_ = Stop::maximum;
       return false;
     }
-    if (!remaining(current, reference_, 1)) {
+    if (!remaining(current, reference_, 1, reentry_)) {
       stop_ = Stop::missing_material;
       return false;
     }
@@ -228,6 +244,7 @@ private:
     return stop_ == Stop::none;
   }
   Snapshot last_{};
+  inv::Stock reentry_{};
   Difference reference_{};
   Stop stop_ = Stop::protocol;
   std::uint32_t completed_ = 0, maximum_ = 0;

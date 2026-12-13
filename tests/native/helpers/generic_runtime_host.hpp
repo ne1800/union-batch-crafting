@@ -49,6 +49,7 @@ template <std::size_t = 131072> struct Parser {
   bool stable(const ReadOnlyMemory&) const { return true; }
   void clear() {}
   std::int32_t resolve(const ReadOnlyMemory&, std::string_view) const { return 10; }
+  bool item(const ReadOnlyMemory&, std::int32_t key) const { return key == 12; }
   Verdict classify(const ReadOnlyMemory&, std::int32_t function, std::string_view) const {
     Verdict v;
     v.kind = function == 40   ? generic_entry::Kind::ending
@@ -75,10 +76,14 @@ namespace ubc::generic_host_inventory {
 using namespace generic_inventory;
 template <std::size_t N, class Resolve>
 Snapshot<N> capture(const ReadOnlyMemory&, std::uint32_t, bool boundary, Resolve,
-                    PackedInventoryWorkspace&, station_recipe_snapshot_detail::HandWorkspace&) {
+                    PackedInventoryWorkspace&, station_recipe_snapshot_detail::HandWorkspace&,
+                    std::int32_t use = -1) {
   static_assert(N == 4096);
   auto value = generic_host::stock;
+  if (detail::detached(value.hands))
+    value.station.symbol = use;
   value.valid &= boundary;
+  value.valid &= well_formed(value);
   return value;
 }
 }
@@ -172,7 +177,7 @@ inline bool read(std::uint32_t at, std::uint32_t& out) {
   return generic_host::context_ok;
 }
 inline int integer(std::uint32_t at, int offset) {
-  if (at == 0x4000 && offset == 0x1f4 && !generic_host::station_ok)
+  if (at == 0x4000 && offset == 0x1f4 && (!generic_host::station_ok || !generic_host::linked))
     return 0;
   return at == 0x1000 && !offset           ? a::game_vtable
          : offset == 0x1b8 && at == 0x3000 ? generic_host::health
