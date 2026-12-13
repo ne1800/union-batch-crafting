@@ -785,14 +785,14 @@ bool NativeCraftingUi::submit([[maybe_unused]] bool design) noexcept {
       }
       bool highlighted = false;
 #endif
-      Text font("FONT_OLD_10_WHITE.TGA");
+      Text font(ui_text::menu_font(window_.texts()));
       reinterpret_cast<m::ViewSetFont>(m::view_set_font)(view, font.get());
       for (std::size_t i = 0; i < frame_.count; ++i) {
         const auto& line = frame_.lines[i];
 #ifdef UBC_GOTHIC_MENU
         const bool accent = design && menu_design::highlight(line);
         if (accent != highlighted) {
-          Text next_font(accent ? "FONT_OLD_10_WHITE_HI.TGA" : "FONT_OLD_10_WHITE.TGA");
+          Text next_font(ui_text::menu_font(window_.texts(), accent));
           reinterpret_cast<m::ViewSetFont>(m::view_set_font)(view, next_font.get());
           highlighted = accent;
         }

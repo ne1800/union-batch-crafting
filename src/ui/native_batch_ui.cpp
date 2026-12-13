@@ -117,7 +117,7 @@ bool NativeBatchUi::render_failure() noexcept {
   bool rendered = false;
   const bool ok = ui_code::attempt([&] {
     reinterpret_cast<m::ObjectFunction>(m::view_clear_printwin)(view);
-    Text font("FONT_OLD_10_WHITE.TGA");
+    Text font(ui_text::menu_font(text));
     reinterpret_cast<m::ViewSetFont>(m::view_set_font)(view, font.get());
     print(view, 800, text[L::failure_title]);
     print(view, 2000, text[L::uncertain_recipe]);
@@ -142,7 +142,7 @@ bool NativeBatchUi::render(const BatchSession& session, OriginalRecipe recipe,
   bool rendered = false;
   const bool ok = ui_code::attempt([&] {
     reinterpret_cast<m::ObjectFunction>(m::view_clear_printwin)(view);
-    Text font("FONT_OLD_10_WHITE.TGA");
+    Text font(ui_text::menu_font(text));
     reinterpret_cast<m::ViewSetFont>(m::view_set_font)(view, font.get());
     const auto row = menu_.row();
     const auto column = menu_.column();

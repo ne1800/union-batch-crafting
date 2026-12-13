@@ -445,7 +445,7 @@ bool NativeSelectionUi::render(const SelectionSession& session, OriginalRecipe r
   bool rendered = false;
   const bool returned = ui_code::attempt([&] {
     reinterpret_cast<m::ObjectFunction>(m::view_clear_printwin)(view);
-    Text font("FONT_OLD_10_WHITE.TGA");
+    Text font(ui_text::menu_font(text));
     reinterpret_cast<m::ViewSetFont>(m::view_set_font)(view, font.get());
     print(view, 450, text[L::title]);
     print(view, 1000, recipe == OriginalRecipe::meat ? text.recipe(0) : text.item(16775));

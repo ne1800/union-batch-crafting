@@ -640,26 +640,72 @@ void test_translations() {
   static_assert(static_cast<unsigned char>(t::game_byte<1251>(U'Я')) == 0xdf);
   static_assert(std::string_view(t::de::table[L::batches]) == "Durchg\xe4nge");
   static_assert(std::string_view(t::de::table[L::batches]).size() == 10);
-  for (bool german : {false, true}) {
-    for (auto automatic : {L"", L"auto", L" AUTO "}) {
-      check(t::choose(automatic, [=] { return german; }) ==
-                (german ? &t::de::table : &t::en::table),
+  for (std::size_t i = 0; i < t::cp1251.size(); ++i)
+    if (t::cp1251[i])
+      check(static_cast<unsigned char>(t::game_byte<1251>(t::cp1251[i])) == 128 + i,
+            "all assigned CP1251 bytes round-trip");
+  static_assert(t::pl::codepage == 1250 && t::ru::codepage == 1251);
+  static_assert(static_cast<unsigned char>(t::game_byte<1250>(U'ś')) == 0x9c);
+  static_assert(static_cast<unsigned char>(t::game_byte<1251>(U'ё')) == 0xb8);
+  static_assert(std::string_view(t::pl::table[L::quantity]) == "Ilo\x9c\xe6: %u / %u %s");
+  static_assert(std::string_view(t::ru::table.item(8636)) ==
+                "\xdd\xf1\xf1\xe5\xed\xf6\xe8\xff \xec\xe0\xed\xfb");
+  static_assert(std::string_view(t::menu_font(t::ru::table)) == "FONT_DEFAULT.TGA");
+  static_assert(std::string_view(t::menu_font(t::ru::table, true)) == "FONT_DEFAULT_HI.TGA");
+  static_assert(std::string_view(t::menu_font(t::pl::table)) == "FONT_OLD_10_WHITE.TGA");
+  struct Game {
+    const char* text;
+    t::Language expected;
+  };
+  // Edition 1.3, Night of the Raven DE and Marcello DE use the same named
+  // constant at different indices. Compare the actual Windows bytes.
+  const Game games[] = {
+      {"Zu wenig Gold.", &t::de::table},
+      {"Za ma\xb3o z\xb3ota.", &t::pl::table},
+      {"\xcd\xe5\xe4\xee\xf1\xf2\xe0\xf2\xee\xf7\xed\xee \xe7\xee\xeb\xee\xf2\xe0.", &t::ru::table},
+      {"Not enough gold.", &t::en::table},
+      {"Za malo zlota.", &t::en::table},
+      {"Za ma\xb3o z\xb3ota", &t::en::table},
+      {"Zu wenig Gold.?", &t::en::table},
+      {"", &t::en::table},
+  };
+  for (auto game : games) {
+    for (auto automatic : {L"", L"auto", L" AUTO ", L"\t "})
+      check(t::choose(automatic, [=] { return t::detection::game(game.text); }) == game.expected,
             "automatic selection uses the running game");
-    }
     unsigned calls = 0;
     const auto detect = [&] {
       ++calls;
-      return german;
+      return game.expected;
     };
     check(t::choose(L" De ", detect) == &t::de::table &&
               t::choose(L"EN", detect) == &t::en::table &&
+              t::choose(L"\tPL ", detect) == &t::pl::table &&
+              t::choose(L"rU", detect) == &t::ru::table &&
               t::choose(L"unknown", detect) == &t::en::table &&
               t::choose(L"de-extra", detect) == &t::en::table && calls == 0,
           "an explicit or unsupported INI value takes precedence");
   }
+  t::detection::Menu menu{};
+  menu.observe("Wczytaj");
+  check(menu.language() == &t::en::table, "one label is insufficient");
+  menu.observe("Zapisz");
+  check(menu.language() == &t::pl::table, "Polish menu pair");
+  menu.observe("Spiel laden");
+  menu.observe("Spiel speichern");
+  check(menu.language() == &t::en::table, "ambiguous labels fall back to English");
+  menu = {};
+  menu.observe("Spiel speichern");
+  menu.observe("Spiel laden");
+  check(menu.language() == &t::de::table, "German menu pair");
+  menu = {};
+  menu.observe("\xc7\xc0\xc3\xd0\xd3\xc7\xc8\xd2\xdc \xc8\xc3\xd0\xd3");
+  menu.observe("\xd1\xce\xd5\xd0\xc0\xcd\xc8\xd2\xdc \xc8\xc3\xd0\xd3");
+  check(menu.language() == &t::ru::table, "Russian menu pair");
   const auto& en = t::en::table;
   const auto& de = t::de::table;
-  for (const auto* text : {&en, &de}) {
+  for (const auto& loc : t::locales) {
+    const auto* text = loc.texts;
     for (unsigned active : {0u, 97u, 98u}) {
       ui::Frame frame{};
       char count[96]{};
@@ -672,7 +718,7 @@ void test_translations() {
     }
   }
   for (const auto& locale : t::locales) {
-    check(t::choose(locale.option, [] { return false; }) == locale.texts,
+    check(t::choose(locale.option, [] { return &t::en::table; }) == locale.texts,
           "INI selects every registered table");
     for (std::size_t i = 0; i < en.labels.size(); ++i) {
       const char* source = en.labels[i];
@@ -720,7 +766,8 @@ void test_translations() {
   check(std::string_view(en.item(-1)) == "Unknown item" &&
             std::string_view(de.item(-1)) == "Unbekannter Gegenstand",
         "unknown item IDs use the selected language");
-  for (const auto* text : {&en, &de}) {
+  for (const auto& loc : t::locales) {
+    const auto* text = loc.texts;
     ui::Frame frame;
     for (const auto width : {640u, 1280u, 1920u}) {
       check(ui::compose_failure(frame, width, 720, *text) && contains(frame, (*text)[L::failure]),
@@ -1071,8 +1118,12 @@ int main(int argc, [[maybe_unused]] char** argv) {
       return test_local_exe_code_guards(argv[2]);
 #ifdef _WIN32
     if (argc == 4 && std::string_view(argv[1]) == "--check-game-ini") {
-      const bool german_game = std::string_view(argv[2]) == "de";
-      const auto language = ubc::ui_text::configured_language([=] { return german_game; });
+      const auto language = ubc::ui_text::configured_language([&] {
+        for (const auto& locale : ubc::ui_text::locales)
+          if (std::string_view(argv[2]) == locale.code)
+            return locale.texts;
+        return &ubc::ui_text::en::table;
+      });
       const char* selected = "";
       for (const auto& locale : ubc::ui_text::locales)
         if (locale.texts == language)
@@ -1100,7 +1151,8 @@ int main(int argc, [[maybe_unused]] char** argv) {
   ui::Frame frame;
   std::set<std::int32_t> unknown_names;
   for (const auto& d : c::recipes) {
-    for (const auto* language : {&ubc::ui_text::en::table, &ubc::ui_text::de::table}) {
+    for (const auto& locale : ubc::ui_text::locales) {
+      const auto* language = locale.texts;
       const auto& text = *language;
       for (const auto dimensions : std::array<std::array<unsigned, 2>, 6>{{{{1280, 720}},
                                                                            {{1600, 899}},
@@ -1119,7 +1171,11 @@ int main(int argc, [[maybe_unused]] char** argv) {
           neutral(session, f);
         }
         check(ui::compose(frame, session, menu, true, dimensions[0], dimensions[1], text, true),
-              "Gothic menu composes every profile in both languages");
+              "Gothic menu composes every profile in all languages");
+        bounded(frame);
+        check(
+            ui::compose(frame, session, menu, true, dimensions[0], dimensions[1], text, true, true),
+            "gamepad hints fit in every locale");
         bounded(frame);
         const auto composed =
             ui::compose(frame, session, menu, true, dimensions[0], dimensions[1], text);
@@ -1128,14 +1184,15 @@ int main(int argc, [[maybe_unused]] char** argv) {
                        d.targets.count, dimensions[0], dimensions[1]);
         check(composed, "all canonical recipes compose at narrow and wide resolutions");
         bounded(frame);
-        if (d.grind)
-          check(contains(frame, language == &ubc::ui_text::de::table ? "Schleifkunst 98 auf 99"
-                                                                     : "Honing skill 98 to 99"),
-                "grinding labels the current and projected skill");
-        if (d.bow)
-          check(contains(frame, language == &ubc::ui_text::de::table ? "Menge: 1, Teile f\xfcr 7"
-                                                                     : "Amount: 1, parts for 7"),
-                "bow upgrades label the selected quantity and the material limit");
+        char progress[96]{};
+        if (d.grind) {
+          std::snprintf(progress, sizeof(progress), text[L::grind_progress], 98, 99);
+          check(contains(frame, progress), "grinding labels the current and projected skill");
+        }
+        if (d.bow) {
+          std::snprintf(progress, sizeof(progress), text[L::bow_quantity], 1u, 7u);
+          check(contains(frame, progress), "bow upgrades label the quantity and material limit");
+        }
         if (d.id == 0xb002 && language == &ubc::ui_text::de::table) {
           char expected[64];
           std::snprintf(expected, sizeof(expected), "Menge: %u / %u Durchg\xe4nge",
@@ -1231,10 +1288,9 @@ int main(int argc, [[maybe_unused]] char** argv) {
               "the detail column also fits recipes with unknown inventory and held counts");
         bounded(frame);
         if (d.tobacco) {
-          const bool de = language == &ubc::ui_text::de::table;
-          check(contains(frame, de ? "Vorrat und Menge in der Hand unbekannt."
-                                   : "Stock and amount in hand are unknown.") &&
-                    !contains(frame, de ? "Du brauchst 0." : "You need 0."),
+          char zero[96]{};
+          std::snprintf(zero, sizeof(zero), "%s 0.", text[L::required]);
+          check(contains(frame, text[L::stock_and_hand_unknown]) && !contains(frame, zero),
                 "an unreadable flask and a possession-only ingredient retain their requirements");
         }
         const auto notice = success(d);
