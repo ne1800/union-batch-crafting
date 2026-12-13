@@ -79,7 +79,7 @@ MenuStyle=gothic
 
 `MenuStyle=gothic` ist der Standard. Das Rezeptmenü verwendet die Inventarrahmen und die goldene Auswahl des Spiels. Am Produkt steht der Ertrag (+), an den Zutaten der Verbrauch (−) für die gewählte Menge. Auf kleinen Flächen hat das Produkt Vorrang. Fehlt ein Modell, bleibt die Textbilanz lesbar. Mit `MenuStyle=classic` erhältst du die bisherige Darstellung. Unbekannte Werte werden protokolliert und verwenden `gothic`. Texturpakete können `INV_BACK.TGA`, `INV_DESC.TGA`, `INV_SLOT.TGA`, `MENU_CHOICE_BACK.TGA`, `MENU_SLIDER_BACK.TGA` und `MENU_SLIDER_POS.TGA` ersetzen. Randbreite und Kontrast hängen vom Paket ab.
 
-Bei `auto`, einem leeren Wert oder einem fehlenden Eintrag erkennt das Plugin deutsche Spieltexte. Schlägt die Erkennung fehl, erscheint Englisch. Mit `de` erzwingst du Deutsch, mit `en` Englisch. Unbekannte Werte ergeben Englisch. Die Sprache der Originaldialoge bestimmt das Spiel.
+Mit `Language=auto` erkennt UBC deutsche, polnische und russische Spieltexte. Sonst erscheint das Menü auf Englisch. Mit `Language=de`, `Language=pl`, `Language=ru` oder `Language=en` in der `Gothic.INI` legst du die Menüsprache selbst fest. Ein leerer oder fehlender Eintrag entspricht `auto`. Unbekannte Werte ergeben Englisch. Die Originaldialoge bleiben in der Spielsprache. Verwende eine Spielschrift, die die gewählte Sprache unterstützt. Die polnischen und russischen Menütexte wurden maschinell erstellt. Korrekturen sind willkommen.
 
 <a id="adding-a-language"></a>
 
@@ -87,7 +87,8 @@ Bei `auto`, einem leeren Wert oder einem fehlenden Eintrag erkennt das Plugin de
 
 1. Kopiere im Quellrepository `include/ubc/text/locales/en.hpp` im selben Verzeichnis nach beispielsweise `fr.hpp`. Verwende einen zweibuchstabigen Kleinbuchstabencode und ändere in dieser Kopie den Namensraum zu `locale_fr`.
 2. Übersetze die Texte in `messages`, `items` und `recipes`. Behalte jeden Schlüssel, die numerisch sortierten IDs und die Reihenfolge und Typen der printf-Platzhalter bei. Speichere die Datei als UTF-8 und schreibe die Zeichen direkt in die Unicode-Literale. Setze `codepage` auf die Windows-Codepage des Spiels (1252 für Deutsch und Englisch, 1250 für Polnisch, 1251 für Russisch). Der Build erzeugt pro Zeichen ein Spielbyte und meldet nicht darstellbare Zeichen als Fehler.
-3. Führe `mise run test:report-WRITES -- --apply` aus. CMake registriert die Datei beim Konfigurieren. Die Tests vergleichen alle Tabellen mit den Referenzschlüsseln. Nach einem neuen Windows-Build und Paketbau wählt `Language=fr` die Übersetzung. Die automatische Erkennung gilt weiterhin für Deutsch mit englischem Rückfall.
+3. Führe `mise run test:report-WRITES -- --apply` aus. CMake registriert die Datei beim Konfigurieren. Die Tests vergleichen alle Tabellen mit den Referenzschlüsseln. Nach einem neuen Windows-Build und Paketbau wählt `Language=fr` die Übersetzung.
+4. Für die automatische Erkennung von Deutsch, Polnisch und Russisch vergleicht UBC die Spielbytes von `PRINT_NOTENOUGHGOLD`. Ergänze für eine neue Sprache einen eindeutigen Vergleich in `include/ubc/text/ui_language.hpp` und teste ihn mit der lokalen Spielfassung. Unklare Treffer müssen Englisch ergeben. Prüfe im Spiel die Schrift, lange Namen und die Hinweise für Tastatur und Gamepad.
 
 <a id="coverage"></a>
 
@@ -140,7 +141,7 @@ In der L’Hiver Edition 1.3 (Steam Workshop 2807488408) auf Deutsch (`Lhiver_de
 
 Mit Esc oder B kommst du von der Menge zur Liste und mit einem zweiten Druck zum Originaldialog mit den Mengen 1, 5 und 10. Wähle dort „Zurück“ vor „Ende“, um die Kategorie zu verlassen. Solange eine Klinge unfertig ist, bleibt die Esse im Originaldialog. Am Amboss, im Kühlbecken und an der Montagebank bearbeitest du weiter eine Klinge nach der anderen. Auch der Schleifstein behält seinen Originaldialog.
 
-Gepackte Zutaten werden beim Betreten einer unterstützten Station automatisch entpackt. In der englischen, russischen und polnischen Fassung verwendet das Mengenmenü standardmäßig englische Texte. Andere Rezepte der Edition, darunter Bögen, Rüstungen, Runen, Schmuck und weitere Spezial- und Questtränke, bleiben über den Originaldialog erreichbar.
+Gepackte Zutaten werden beim Betreten einer unterstützten Station automatisch entpackt. Andere Rezepte der Edition, darunter Bögen, Rüstungen, Runen, Schmuck und weitere Spezial- und Questtränke, bleiben über den Originaldialog erreichbar.
 
 <a id="tobacco"></a>
 
