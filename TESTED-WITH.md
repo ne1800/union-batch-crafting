@@ -8,6 +8,20 @@ Gothic II: Night of the Raven / Die Nacht des Raben, Windows x86, 2.6 fix, Union
 
 ### Development build · Entwicklungsstand
 
+**Legend of Ahssûn 1.2.0 DE** with `GenericMode=1`
+
+- Player DLL `516c1309190e39d910e154cb0b5a12beae6d9fc810642f071c974d47b9fd67fa` made two light runes from two blanks, two light scrolls and two gold coins. Two workbench orders yielded 200 arrows from ten logs, two pieces of raw steel and two feather packs. Entering the workbench used one additional log. At the monastery tailoring bench, two pieces of cloth produced two sets of light peasant clothing. All three orders matched the full inventory and ended with empty hands.
+- The writing desk kept the original dialogue. One manual light scroll cost one blank sheet and one gold coin. A separate visit without crafting left the inventory unchanged. Batch crafting at the desk remains unverified.
+- With `GenericMode=0`, this DLL passed six Marcello L’Hiver checks, four Night of the Raven checks and six L’Hiver Edition 1.3 DE checks. No physical controller was tested.
+- Earlier player DLL `d22bb1102376b57df50bf26da383544408a241e9f0dcd674ac263ad33cbfed1b` passed pumpkin soup (three), anvil swords (two, maximum three and Esc after two of three), healing essence (two) and wolf skins (two light leathers). At the rune table it stopped safely after the first rune.
+
+**Legend of Ahssûn 1.2.0 DE** mit `GenericMode=1`
+
+- Die neue Spieler-DLL erzeugte aus je zwei Rohlingen, Lichtschriftrollen und Goldmünzen zwei Lichtrunen. Zwei Aufträge an der Werkbank ergaben aus zehn Holzscheiten, zwei Rohstählen und zwei Federnpaketen 200 Pfeile. Der Einstieg verbrauchte ein zusätzliches Holzscheit. An der Schneiderbank im Kloster wurden aus zwei Stoffen zwei leichte Bauernkleidungen. Bei allen drei Aufträgen stimmte die vollständige Inventarbilanz und beide Hände waren anschließend frei.
+- Am Schreibpult blieb der Originaldialog aktiv. Eine manuell hergestellte Lichtschriftrolle kostete ein leeres Blatt und eine Goldmünze. Bei einem separaten Besuch ohne Fertigung blieb das Inventar unverändert. Eine Mengenfertigung am Pult ist nicht belegt.
+- Mit `GenericMode=0` bestand diese DLL sechs Fälle in Marcello L’Hiver, vier in Die Nacht des Raben und sechs in L’Hiver Edition 1.3 DE. Ein physischer Controller wurde nicht geprüft.
+- Mit der vorigen Spieler-DLL gelangen drei Kürbissuppen, die Schwertaufträge am Amboss (zwei, Maximum drei und Esc nach zwei von drei), zwei Heilessenzen und zwei leichte Leder aus Wolfsfellen. Am Runentisch stoppte sie nach der ersten Rune.
+
 Player DLL `f67ac11dd08d4158a3a2c2c1861fccc9d262dd21b96750838be76773eee30569` passed 22 in-game checks. In L’Hiver Edition 1.3 DE, cancelling with Esc used no ore. Orders for one, two and the remaining maximum of three steel bars used twelve iron ore in total. Two magic ore bars used four iron ore and two magic ore. The original five steps at Carl’s forge produced a sharpened two-handed sword, cleared the unfinished blade flag and left both hands empty. The English Edition produced two steel bars. Packed alchemy ingredients in the German Edition, six Marcello L’Hiver cases and four Night of the Raven cases also passed. We verified the Russian smelting scripts offline. We did not test a physical controller with this build.
 
 Diese Spieler-DLL bestand 22 Fälle im Spiel. In der L’Hiver Edition 1.3 DE verbrauchte der Abbruch mit Esc kein Erz. Für einen, zwei und die maximal noch möglichen drei Stahlbarren wurden insgesamt zwölf Stück Eisenerz verbraucht. Zwei Erzbarren kosteten vier Stück Eisenerz und zwei Stück magisches Erz. Nach den fünf Originalschritten in Carls Schmiede war der Zweihänder geschärft, die Sperre aufgehoben und beide Hände waren frei. In der englischen Edition entstanden zwei Stahlbarren. Die Alchemie mit gepackten Zutaten in der deutschen Edition, sechs Fälle in Marcello L’Hiver und vier in Die Nacht des Raben bestanden ebenfalls. Die russischen Schmelzrezepte haben wir offline geprüft. Einen physischen Controller haben wir mit diesem Stand nicht getestet.
