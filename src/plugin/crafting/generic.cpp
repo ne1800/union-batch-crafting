@@ -762,7 +762,7 @@ int generic_event(void* callback, int input) noexcept {
     return -1;
   }
   using ubc::player_campaign::Handler;
-  if (!quiet(c)) {
+  if (!quiet(c) || (!parser_bound && !routing.tolerant())) {
     if (c.station)
       log_handler(c.station, -1, -1, Handler::original, "context");
     invalidate();
@@ -773,7 +773,8 @@ int generic_event(void* callback, int input) noexcept {
     log_handler(c.station, selected.owner, selected.function, handler, reason);
   };
   if (routing.tolerant()) {
-    const bool claimed = selected.function >= 0 && profile_claims(selected.function);
+    const bool claimed =
+        selected.function >= 0 && profile_claims(static_cast<unsigned>(selected.function));
     const bool safe = parser_bound && workspace && parser_world == c.world && selected.valid &&
                       selected.owner >= 0 && selected.function >= 0 &&
                       locate(c, selected) == c.dialog.selected;
