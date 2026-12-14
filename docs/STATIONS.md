@@ -181,17 +181,19 @@ The bow bench supports 20 upgrades. “parts for” is the material limit. The m
 
 In-game tests covered all 98 profiles in the [station table](#coverage). At the alchemy table, the tests confirmed the German recipe text and the reasons shown for blocked recipes. Crafting two portions of swamp tobacco consumed two apple tobaccos and two laboratory flasks. Physical controller input at stations still needs testing.
 
-**Legend of Ahssûn 1.2.0 DE** with `GenericMode=1`. Each batch repeats the original recipe. Choosing 2 gives the following results for the tested recipes.
+**Legend of Ahssûn 1.2.0 DE** with `GenericMode=1`. We tested 25 recipes. Choosing 2 runs the original recipe twice. For bundles, that gives you two full bundles.
 
 | Station | Output for 2 orders |
 | --- | --- |
 | Writing desk | 2 Light, Fireball (circle 2) or Rain of Fire (circle 6) scrolls. Keep a matching scroll as a template for Light or Fireball, and a rune for Rain of Fire. |
-| Rune table | 2 Light or Rain of Fire runes. For Rain of Fire, have sulphur on hand. It stays in your inventory. |
+| Writing desk, no circle required | 4 Dragon Transformation scrolls or 2 Open Locks scrolls. Bring blank parchment. You keep the sheet. |
+| Rune table | 2 Light, Ice Block (circle 3) or Rain of Fire runes. Ice Block uses 2 rune blanks, 2 Ice Block scrolls, 2 glacier quartz and 2 aquamarines. Rain of Fire requires sulphur but leaves it in your inventory. |
 | Alchemy table | 2 healing essences or 2 pure mana potions. The mana recipe uses 6 mana essences, 2 meadow knotweeds and 2 flasks. |
-| Workbench | 200 arrows or 100 fire arrows. Both batches need 11 logs including the one used to start. |
+| Alchemy table, special potions and dyes | 2 Elixirs of Spirit or 2 portions of red dye. Each batch uses 2 flasks. If the special potions menu is still open, select “(zurück)” to reach the dye menu. |
+| Workbench | 200 arrows or 100 fire arrows for 11 logs each. The 400-bolt recipe yields 800 bolts for 41 logs, 8 raw steel and 8 packs of feathers. These totals include one log to start. |
 | Anvil | 2 basic swords or 4 sickles |
-| Stove and cauldron | 2 or 20 pieces of roast meat at the stove, or 2 bowls of pumpkin soup at the cauldron |
-| Tanning rack | 2 pieces of thin leather from 2 wolf skins and 2 portions of molerat fat |
+| Stove and cauldron | 2 or 20 pieces of roast meat at the stove. At the cauldron, 2 bowls of pumpkin soup or 2 hearty meat broths. The broth takes 20 pieces of roast meat, 4 Blauflieder and 2 salt. |
+| Tanning rack | 2 or 20 pieces of thin leather. Each piece takes one wolf skin and one portion of molerat fat. For 20 pieces, choose “10 Wolfsfelle gerben”. |
 | Tailoring bench | 2 sets of light peasant clothing at the monastery or 2 suits of light leather armour in town (bring scissors) |
 
 [In-game test details](../TESTED-WITH.md) · [Changes by version](../CHANGELOG.md#english) · [Project overview](../README.md)
