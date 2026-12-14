@@ -1,6 +1,6 @@
 <a id="player"></a>
 
-# Union Batch Crafting 0.0.98 für Spieler
+# Union Batch Crafting 0.0.99 für Spieler
 
 [English](INSTALL.md) · [Deutsch](INSTALL.de.md) · [Getestet mit](TESTED-WITH.md)
 
@@ -13,7 +13,7 @@
 **Manuell.** Ohne das Workshop-Addon gehst du so vor:
 
 1. Installiere **Union 1.0m** für Gothic II: Die Nacht des Raben. Beende Gothic und den Workshop-Launcher. Öffne in Steam die **Eigenschaften → Installierte Dateien → Durchsuchen**. Im richtigen Spielverzeichnis findest du `system/Gothic2.exe`.
-2. Öffne `union-batch-crafting-player-0.0.98.zip`. Kopiere daraus `system/autorun/UnionBatchCraftingExtended.dll` in den entsprechenden Ordner im Spiel. Unter Linux/Proton übernimmst du die Schreibweise des vorhandenen autorun-Ordners. Vom Spielverzeichnis aus lautet der fertige Pfad `system/autorun/UnionBatchCraftingExtended.dll`. Liegt dort schon eine gleichnamige DLL, verschiebe sie vorher zur Sicherung aus dem Spielverzeichnis. Anleitungen und Lizenzen kannst du separat aufbewahren.
+2. Öffne `union-batch-crafting-player-0.0.99.zip`. Kopiere daraus `system/autorun/UnionBatchCraftingExtended.dll` in den entsprechenden Ordner im Spiel. Unter Linux/Proton übernimmst du die Schreibweise des vorhandenen autorun-Ordners. Vom Spielverzeichnis aus lautet der fertige Pfad `system/autorun/UnionBatchCraftingExtended.dll`. Liegt dort schon eine gleichnamige DLL, verschiebe sie vorher zur Sicherung aus dem Spielverzeichnis. Anleitungen und Lizenzen kannst du separat aufbewahren.
 3. Starte Gothic wie gewohnt, wähle das Originalspiel, Marcello L’Hiver DE 2.0.4 oder die L’Hiver Edition 1.3 (Deutsch, Englisch, Russisch oder Polnisch) und starte oder lade ein Spiel. Wähle an einer unterstützten Station ein gelerntes Rezept, stelle die Menge ein und bestätige die Herstellung. Union lädt die DLL bei jedem Start aus dem autorun-Ordner.
 
 Zum Ausprobieren nimm zwei Stück rohes Fleisch an einen Herd mit und stelle die Menge auf 2. In der polnischen Edition kannst du die Mengenwahl mit einem erlernten Trankrezept am Alchemietisch ausprobieren.
@@ -44,7 +44,7 @@ SharedHooks=0
 
 Wähle ein Rezept im Originaldialog. Die erste Herstellung zählt bereits zur gewählten Menge. Das Plugin prüft nach jeder Herstellung das Inventar. Mit Esc stoppst du nach der laufenden Herstellung. Fängt ein anderes Plugin Esc ab, kann Gothic das Hauptmenü öffnen. Schließt das Rezept den Dialog, wartet das Plugin bis zu 30 Sekunden, bis die Herstellung und die Ausstiegsanimation abgeschlossen sind. Bleibt der Dialog bei demselben Rezept manchmal offen, kann das Plugin dort weitermachen oder nach dem Schließen wieder an die Station zurückkehren.
 
-Unter den 60 geprüften Rezepten sind Getränke, Hustensaft, Tabak, Gifttinktur und Apfelkuchen. Bring für Mönchsroben in der Stadt eine Schere mit. Nach zwei Aufwertungen um je 10 Mana oder 20 Leben ist die Robe abgelegt. Beim dritten vitalen Kern legt der Held sie wieder an. Die Werkbank braucht ein Holzscheit extra. Menge 2 ergibt 200 oder 800 Pfeile oder Bolzen bzw. 100 Feuer- oder Obsidianpfeile.
+Unter den 60 geprüften Rezepten sind Getränke, Hustensaft, Tabak, Gifttinktur und Apfelkuchen. Bring für Mönchsroben in der Stadt eine Schere mit. Nach zwei Aufwertungen um je 10 Mana oder 20 Leben ist die Robe abgelegt. Beim dritten vitalen Kern legt der Held sie wieder an. Die Serie läuft auch dann weiter, wenn der Lebensbonus der Robe wegfällt. Bei Schaden stoppt sie. Die Werkbank braucht ein Holzscheit extra. Menge 2 ergibt 200 oder 800 Pfeile oder Bolzen bzw. 100 Feuer- oder Obsidianpfeile.
 
 Nimm leeres Pergament zum Schreibpult mit. Menge 2 ergibt 4 Rollen „Verwandlung Drache“ oder 2 Rollen „Schlösser öffnen“. Bei beiden bleibt dein Blatt erhalten. Das vorübergehend zusätzliche Blatt erhöht die Höchstmenge nicht. Für Licht brauchst du eine Lichtschriftrolle als Vorlage und pro Kopie ein Blatt und ein Goldstück. Feuerball braucht die passende Rolle, Pergament für Kreis 2 und Pech. Feuerregen braucht die Rune, Pergament für Kreis 6, Pech und Schwefelsäure. Die Vorlage bleibt erhalten.
 

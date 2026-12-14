@@ -1,6 +1,6 @@
 <a id="player"></a>
 
-# Union Batch Crafting 0.0.98 for players
+# Union Batch Crafting 0.0.99 for players
 
 [English](INSTALL.md) · [Deutsch](INSTALL.de.md) · [Tested with](TESTED-WITH.md)
 
@@ -13,7 +13,7 @@
 **Manual install.** Use these steps without the Workshop addon:
 
 1. Install **Union 1.0m** for Gothic II: Night of the Raven. Close the game and the Workshop launcher. In Steam, open the game's **Properties → Installed Files → Browse**. The right folder contains `system/Gothic2.exe`.
-2. Open `union-batch-crafting-player-0.0.98.zip`. Copy its `system/autorun/UnionBatchCraftingExtended.dll` into the matching folder in the game. Use the existing spelling of the autorun folder on Linux/Proton. The final path, relative to the game folder, is `system/autorun/UnionBatchCraftingExtended.dll`. If that DLL already exists, move it outside the game first and keep it for rollback. Keep the guides and licences wherever you like.
+2. Open `union-batch-crafting-player-0.0.99.zip`. Copy its `system/autorun/UnionBatchCraftingExtended.dll` into the matching folder in the game. Use the existing spelling of the autorun folder on Linux/Proton. The final path, relative to the game folder, is `system/autorun/UnionBatchCraftingExtended.dll`. If that DLL already exists, move it outside the game first and keep it for rollback. Keep the guides and licences wherever you like.
 3. Start Gothic as usual, select the original game, Marcello L’Hiver DE 2.0.4 or L’Hiver Edition 1.3 (German, English, Russian or Polish), and start or load a game. At a supported station with a learned recipe, choose the recipe and quantity and confirm Craft. The DLL stays enabled on subsequent starts. Union loads it from the autorun directory.
 
 For a first check, take two pieces of raw meat to a stove and select quantity 2. In the Polish Edition, try a learned potion recipe at the alchemy table instead.
@@ -44,7 +44,7 @@ SharedHooks=0
 
 Select a recipe in the original dialogue. The first craft already counts towards the amount you choose. The plugin checks the inventory after each craft. Press Esc to stop after the current craft. If another plugin intercepts Esc, Gothic may open the main menu. When a recipe closes the dialogue, the plugin waits up to 30 seconds for the original craft and exit animation to finish. If the same recipe sometimes leaves the dialogue open, the plugin can continue there or return to the station after it closes.
 
-The 60 tested recipes include drinks, cough syrup, tobacco, poison tincture and apple pie. Bring scissors for monk’s robes in town. Two +10 mana or +20 health upgrades leave the robe unequipped. A third +20 health upgrade puts it back on. Bring one extra log to the workbench. Choosing 2 yields 200 or 800 arrows or bolts, or 100 fire or obsidian arrows.
+The 60 tested recipes include drinks, cough syrup, tobacco, poison tincture and apple pie. Bring scissors for monk’s robes in town. Two +10 mana or +20 health upgrades leave the robe unequipped. A third +20 health upgrade puts it back on. The batch continues when the robe’s bonus wears off. Taking damage stops it. Bring one extra log to the workbench. Choosing 2 yields 200 or 800 arrows or bolts, or 100 fire or obsidian arrows.
 
 Bring blank parchment to the writing desk. Choosing 2 makes 4 Dragon Transformation scrolls or 2 Open Locks scrolls. Both recipes leave your blank sheet intact. The temporary extra sheet does not raise your limit. For Light, use a Light scroll as the template and spend one sheet and one gold piece per copy. Fireball takes a matching scroll, circle 2 parchment and pitch. Rain of Fire takes a matching rune, circle 6 parchment, pitch and sulphuric acid. You keep the template.
 
