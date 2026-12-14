@@ -88,6 +88,18 @@ Mit dieser Spieler-DLL gelangen an der freistehenden Pfanne der deutschen L’Hi
 
 ### Released versions · Veröffentlichte Versionen
 
+**0.0.97** passed 22 in-game checks with the player DLL from the Workshop VDF and `Language=auto`. In a separate German L’Hiver Edition 1.3 test copy with generic mode forced on, the tanning dialogue stayed open for both hides, yielding 20 pieces of leather. At the frying pan, the dialogue stayed open after the first piece of meat and closed after the second. Both pieces were cooked.
+
+In Legend of Ahssûn 1.2.0 DE with `GenericMode=1`, we made two pumpkin soups, two light scrolls, two pure mana potions and two sets of light leather armour. We kept the scissors and left the writing desk without the quill. All four menus were in German.
+
+With `GenericMode=0`, L’Hiver Edition 1.3 showed Polish, Russian, German and English menus. Tests covered alchemy with packed ingredients, arrow bundles and cancellation. Marcello L’Hiver DE 2.0.4 passed six checks at night, including the anvil. In Night of the Raven 2.6 DE, we crafted two items each at the alchemy table, anvil, forge and frying pan. Both games showed German menus. No generic events occurred with the default settings. All 22 inventory checks matched and both hands were free afterwards. No physical controller was tested.
+
+**0.0.97** bestand 22 Prüfungen im Spiel mit der Spieler-DLL aus der Workshop-VDF und `Language=auto`. In einer separaten deutschen Testkopie der L’Hiver Edition 1.3 mit erzwungenem generischem Modus blieb der Dialog beim Gerben beider Felle offen. Es entstanden 20 Stück Leder. An der Pfanne blieb der Dialog nach dem ersten Stück Fleisch offen und schloss nach dem zweiten. Beide Stücke waren gebraten.
+
+In Legend of Ahssûn 1.2.0 DE entstanden mit `GenericMode=1` je zwei Kürbissuppen, Lichtschriftrollen, Manatränke und leichte Lederrüstungen. Die Schere blieb erhalten, die Feder verschwand beim Verlassen des Schreibpults. Alle vier Menüs waren deutsch.
+
+Mit `GenericMode=0` zeigte die L’Hiver Edition 1.3 polnische, russische, deutsche und englische Menüs. Geprüft wurden Alchemie mit gepackten Zutaten, Pfeilbündel und Abbruch. Marcello L’Hiver DE 2.0.4 bestand nachts sechs Prüfungen einschließlich Amboss. In Die Nacht des Raben 2.6 DE prüften wir Alchemie, Amboss, Esse und Pfanne mit je zwei Stück. Beide Fassungen zeigten deutsche Menüs. Mit den Standardeinstellungen traten keine generischen Ereignisse auf. In allen 22 Fällen stimmte die vollständige Inventarbilanz und beide Hände waren anschließend frei. Ein physischer Controller wurde nicht getestet.
+
 **0.0.96** passed 20 in-game checks with the player DLL from the Workshop VDF and `Language=auto`. In Legend of Ahssûn 1.2.0 DE with `GenericMode=1`, ten pieces of thin leather and two portions of molerat fat yielded two sets of light leather armour at the town tailor’s bench. We kept the scissors. The writing desk produced two light scrolls and the quill disappeared on leaving. We also made two pure mana potions and two pumpkin soups. All four menus were in German.
 
 With `GenericMode=0`, L’Hiver Edition 1.3 showed Polish, Russian, German and English menus matching the game language. We brewed two mana essences each in Polish, Russian and German, using packed ingredients in German. In Polish, Esc left the inventory unchanged. Two bundles yielded 100 arrows in Polish and 50 in English.
@@ -288,6 +300,7 @@ Der längste Frame der neun gemessenen Menübesuche dauerte einschließlich Vorb
 
 | File / Datei | SHA-256 |
 | --- | --- |
+| Player DLL / Spieler-DLL (0.0.97) | `7e010311a1650f5de67e6e28bfab62baf5f0f0b11c2bd113eb7829e005ee155d` |
 | Player DLL / Spieler-DLL (0.0.96) | `d79d32c3a273f8fa28b77923d0bcc502ed6e9e41cbe3d564fa23912999ea5a4b` |
 | Player DLL / Spieler-DLL (0.0.95) | `ce5cd2fb279968b4b98c488dd78da5ccb3e1012ff75f57276d83b241cff4dba8` |
 | Player DLL / Spieler-DLL (0.0.94) | `4a1ff02dd580d28714b5c09b02abef61f431aba46be1e7612f3513c03a85037f` |

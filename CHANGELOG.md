@@ -4,7 +4,7 @@
 
 ## English
 
-- **0.0.97** TODO: describe the change for players.
+- **0.0.97** In mods without a dedicated profile, experimental generic mode (`GenericMode=1`) now waits up to 30 seconds for long crafting animations to finish. If a recipe sometimes closes the dialogue, the batch can continue in the open dialogue or by returning to the station. The default remains `GenericMode=0`.
 
 - **0.0.96** In Legend of Ahssûn, experimental generic mode (`GenericMode=1`) now lets you craft in batches at stations such as the town tailor’s bench. You can make several sets of light leather armour and keep your scissors. The [17 recipes tested so far](https://github.com/ne1800/union-batch-crafting/blob/main/docs/STATIONS.md#evidence) include higher-circle scrolls and runes, pure mana potions, fire arrows and sickles. The default remains `GenericMode=0`.
 
@@ -98,7 +98,7 @@
 
 ## Deutsch
 
-- **0.0.97** TODO: die Änderung für Spieler beschreiben.
+- **0.0.97** In Mods ohne eigenes Profil wartet der experimentelle generische Modus (`GenericMode=1`) bei langen Herstellungsanimationen jetzt bis zu 30 Sekunden auf deren Ende. Schließt ein Rezept den Dialog nur manchmal, kann die Serie im offenen Dialog oder nach der Rückkehr zur Station weiterlaufen. Die Voreinstellung bleibt `GenericMode=0`.
 
 - **0.0.96** Im experimentellen generischen Modus (`GenericMode=1`) kannst du in Legend of Ahssûn jetzt auch an Stationen wie der Stadtschneiderei in Serie fertigen. Du kannst mehrere leichte Lederrüstungen herstellen und behältst die Schere. Zu den [17 bisher geprüften Rezepten](https://github.com/ne1800/union-batch-crafting/blob/main/docs/STATIONEN.md#evidence) gehören Schriftrollen und Runen höherer Kreise, Manatränke, Feuerpfeile und Sicheln. Die Voreinstellung bleibt `GenericMode=0`.
 
