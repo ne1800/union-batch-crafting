@@ -808,22 +808,33 @@ def main() -> None:
                 ini = payload / "Gothic.INI"
                 ini.unlink(missing_ok=True)
                 player_marker.write_bytes(activation)
-                player_log.write_text("old")
-                print(run([str(spoofed), windows_path(player_dll)]), flush=True)
-                if (
-                    json.loads(player_log.read_text())
-                    != {
-                        "event": "plugin_idle",
-                        "frame": 0,
-                        "detail": 0,
-                        "quantity": 0,
-                        "reason": "unsupported_scripts_without_marcello_lhiver",
-                    }
-                    or player_marker.read_bytes() != activation
+                # No readable game DAT in this host, even with an explicit override.
+                for option, source in (
+                    (None, "automatic"),
+                    ("GenericMode=0", "ini"),
+                    ("GenericMode=1", "ini"),
+                    ("ForceGenericMode=1", "ini"),
                 ):
-                    raise RuntimeError(
-                        "Unknown scripts without Marcello must leave the player idle"
-                    )
+                    if option:
+                        ini.write_text(f"[UNIONBATCHCRAFTING]\n{option}\n")
+                    player_log.write_text("old")
+                    print(run([str(spoofed), windows_path(player_dll)]), flush=True)
+                    if (
+                        json.loads(player_log.read_text())
+                        != {
+                            "event": "plugin_idle",
+                            "frame": 0,
+                            "detail": 0,
+                            "quantity": 0,
+                            "reason": "unsupported_scripts_without_marcello_lhiver",
+                            "generic_source": source,
+                        }
+                        or player_marker.read_bytes() != activation
+                    ):
+                        raise RuntimeError(
+                            f"Unavailable scripts must leave the player idle ({option})"
+                        )
+                ini.unlink()
                 print(
                     run(
                         [
