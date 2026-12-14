@@ -1,6 +1,6 @@
 <a id="player"></a>
 
-# Union Batch Crafting 0.0.99 for players
+# Union Batch Crafting 0.1.0 for players
 
 [English](INSTALL.md) · [Deutsch](INSTALL.de.md) · [Tested with](TESTED-WITH.md)
 
@@ -13,7 +13,7 @@
 **Manual install.** Use these steps without the Workshop addon:
 
 1. Install **Union 1.0m** for Gothic II: Night of the Raven. Close the game and the Workshop launcher. In Steam, open the game's **Properties → Installed Files → Browse**. The right folder contains `system/Gothic2.exe`.
-2. Open `union-batch-crafting-player-0.0.99.zip`. Copy its `system/autorun/UnionBatchCraftingExtended.dll` into the matching folder in the game. Use the existing spelling of the autorun folder on Linux/Proton. The final path, relative to the game folder, is `system/autorun/UnionBatchCraftingExtended.dll`. If that DLL already exists, move it outside the game first and keep it for rollback. Keep the guides and licences wherever you like.
+2. Open `union-batch-crafting-player-0.1.0.zip`. Copy its `system/autorun/UnionBatchCraftingExtended.dll` into the matching folder in the game. Use the existing spelling of the autorun folder on Linux/Proton. The final path, relative to the game folder, is `system/autorun/UnionBatchCraftingExtended.dll`. If that DLL already exists, move it outside the game first and keep it for rollback. Keep the guides and licences wherever you like.
 3. Start Gothic as usual, select the original game, Marcello L’Hiver DE 2.0.4 or L’Hiver Edition 1.3 (German, English, Russian or Polish), and start or load a game. At a supported station with a learned recipe, choose the recipe and quantity and confirm Craft. The DLL stays enabled on subsequent starts. Union loads it from the autorun directory.
 
 For a first check, take two pieces of raw meat to a stove and select quantity 2. In the Polish Edition, try a learned potion recipe at the alchemy table instead.
@@ -43,6 +43,8 @@ SharedHooks=0
 **Generic mode.** This is on by default in mods without a dedicated profile. We tested it in Legend of Ahssûn 1.2.0 DE. It is experimental in other mods. Set `GenericMode=0` to turn it off. Remove the key or set `GenericMode=1` to turn it back on. Please report problems with the mod version, station and recipe.
 
 Select a recipe in the original dialogue. The first craft already counts towards the amount you choose. The plugin checks the inventory after each craft. Press Esc to stop after the current craft. If another plugin intercepts Esc, Gothic may open the main menu. When a recipe closes the dialogue, the plugin waits up to 30 seconds for the original craft and exit animation to finish. If the same recipe sometimes leaves the dialogue open, the plugin can continue there or return to the station after it closes.
+
+In unfamiliar mods, the plugin skips recipes when it detects quest or journal effects, a pure money exchange or unclear costs or results. Changes to your character’s progress stop the batch. You can earn XP as long as each craft awards the same amount. A level increase still stops the batch. Completed crafts count even if the batch stops.
 
 Among the 72 tested recipes, 2 bottles of apple schnapps take 4 flasks. For 10 tinctures from weak poison, bring 9 flasks. You get one back. In town, bring scissors for monk’s robes or heavy studded armour. Two +10 mana or +20 health upgrades leave the robe unequipped. A third +20 health upgrade puts it back on. The batch continues when the robe’s bonus wears off. Taking damage stops it. Bring one extra log to the workbench. Choosing 2 yields 200 or 800 arrows or bolts, 100 fire or obsidian arrows, or 50 explosive arrows.
 

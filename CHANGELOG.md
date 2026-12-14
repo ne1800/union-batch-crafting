@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.1.0** TODO: describe the change for players.
+
 - **0.0.99** In Legend of Ahssûn 1.2.0 DE, the “Vitaler Kern” robe upgrade (+20 health) now works at any batch size. Previously, the batch stopped after the first robe because losing the health bonus counted as damage. Taking damage still stops the batch. See the [60 tested recipes and their batch sizes](https://github.com/ne1800/union-batch-crafting/blob/main/docs/STATIONS.md#evidence).
 
 - **0.0.98** In Legend of Ahssûn 1.2.0 DE, you can now craft in batches without editing `Gothic.INI`. Set `GenericMode=0` to turn it off. See the [33 tested recipes and their batch sizes](https://github.com/ne1800/union-batch-crafting/blob/main/docs/STATIONS.md#evidence). In other mods without a dedicated profile, generic mode remains optional (`GenericMode=1`).
@@ -101,6 +103,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.1.0** TODO: die Änderung für Spieler beschreiben.
 
 - **0.0.99** In Legend of Ahssûn 1.2.0 DE funktioniert die Robenaufwertung „Vitaler Kern“ (+20 Leben) jetzt für jede gewählte Menge. Bisher stoppte die Serie nach der ersten Robe, weil der Wegfall des Lebensbonus als Schaden zählte. Echter Schaden stoppt die Serie weiterhin. Die [Liste der 60 geprüften Rezepte](https://github.com/ne1800/union-batch-crafting/blob/main/docs/STATIONEN.md#evidence) zeigt auch die Mengen pro Serie.
 
