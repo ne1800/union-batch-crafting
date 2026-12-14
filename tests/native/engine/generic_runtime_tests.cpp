@@ -707,7 +707,8 @@ void temporary_health_bonus() {
       tick();
       check(generic_host::reentries == piece - 1 && rt::stage != rt::Stage::idle,
             "wait for the witnessed exit before another visit");
-      station_exit(10 - piece, piece);
+      const auto count = static_cast<int>(piece);
+      station_exit(10 - count, count);
       if (piece == 1)
         choose(total);
     }
