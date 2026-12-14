@@ -30,7 +30,6 @@ Enabled=1
 Language=auto
 MenuStyle=gothic
 TolerantScripts=1
-GenericMode=0
 StrictEngineCode=0
 SharedHooks=0
 ```
@@ -41,13 +40,15 @@ SharedHooks=0
 
 **Campaign scripts.** With `TolerantScripts=1` (default), selecting Marcello L’Hiver checks an unfamiliar script set recipe by recipe. If any recipes match, a notice gives their number. Quantity selection requires matching recipe and station functions, including their script text. The other recipes keep the original dialogue. If the script set cannot be read, every recipe uses the original dialogue. Station objects and animations must also match. Set `TolerantScripts=0` to require the exact tested script file.
 
-**Experimental generic mode.** Set `GenericMode=1` to try batch crafting in Legend of Ahssûn 1.2.0 DE. Select a recipe in the original dialogue. The first craft already counts towards the amount you choose. The plugin checks the inventory after each craft. Press Esc to stop after the current craft. If another plugin intercepts Esc, Gothic may open the main menu. When a recipe closes the dialogue, the plugin waits up to 30 seconds for the original craft and exit animation to finish. If the same recipe sometimes leaves the dialogue open, the plugin can continue there or return to the station after it closes.
+**Generic mode.** In Legend of Ahssûn 1.2.0 DE, batch crafting turns on automatically. Set `GenericMode=0` to turn it off. Remove the key to restore automatic detection. In other mods without a dedicated profile, generic mode remains experimental and requires `GenericMode=1`.
+
+Select a recipe in the original dialogue. The first craft already counts towards the amount you choose. The plugin checks the inventory after each craft. Press Esc to stop after the current craft. If another plugin intercepts Esc, Gothic may open the main menu. When a recipe closes the dialogue, the plugin waits up to 30 seconds for the original craft and exit animation to finish. If the same recipe sometimes leaves the dialogue open, the plugin can continue there or return to the station after it closes.
 
 The 33 tested recipes include Summon Golem runes and Heal Heavy Wounds scrolls. Bring scissors to sew monk’s robes in town. As with two separate clicks, the first +10 mana upgrade equips the robe and the second takes it off. Put it back on for protection. At the workbench, bring one extra log. Choosing 2 makes 200 arrows, 100 fire arrows or 800 bolts.
 
 Bring blank parchment to the writing desk. Choosing 2 makes 4 Dragon Transformation scrolls or 2 Open Locks scrolls. Both recipes leave your blank sheet intact. The temporary extra sheet does not raise your limit. For Light, use a Light scroll as the template and spend one sheet and one gold piece per copy. Fireball takes a matching scroll, circle 2 parchment and pitch. Rain of Fire takes a matching rune, circle 6 parchment, pitch and sulphuric acid. You keep the template.
 
-If the plugin cannot verify the items in use or the next interaction, it leaves the original dialogue in control or stops the batch. Check your inventory before starting again. Other recipes and mods may behave differently. Known campaign profiles keep their usual menus. Set `GenericMode=0` or remove the key to restore the default.
+If the plugin cannot verify the items in use or the next interaction, it leaves the original dialogue in control or stops the batch. Check your inventory before starting again. Other recipes and mods may behave differently. Known campaign profiles keep their usual menus.
 
 **Other Union plugins.** The crafting menu uses its own window. With `StrictEngineCode=0` (default), it accepts recognized redirects from other plugins and checks that it owns the window before taking input. If another plugin occupies a required hook, the original dialogue stays available. Set `StrictEngineCode=1` to require the previously verified function versions. Inventory operations have their own checks.
 

@@ -30,7 +30,6 @@ Enabled=1
 Language=auto
 MenuStyle=gothic
 TolerantScripts=1
-GenericMode=0
 StrictEngineCode=0
 SharedHooks=0
 ```
@@ -41,13 +40,15 @@ SharedHooks=0
 
 **Kampagnenskripte.** Mit `TolerantScripts=1` (Standard) prüft das Plugin bei ausgewähltem Marcello L’Hiver eine unbekannte Skriptfassung Rezept für Rezept. Gibt es Treffer, nennt ein Hinweis ihre Anzahl. Die Mengenwahl erfordert passende Rezept- und Stationsfunktionen einschließlich ihrer Skripttexte. Die übrigen Rezepte bleiben im Originaldialog. Lässt sich die Skriptfassung nicht lesen, gilt das für alle Rezepte. Stationsobjekte und Animationen müssen ebenfalls passen. Mit `TolerantScripts=0` muss die Skriptdatei exakt der geprüften Fassung entsprechen.
 
-**Experimenteller generischer Modus.** Mit `GenericMode=1` kannst du in Legend of Ahssûn 1.2.0 DE ein Rezept mehrmals hintereinander ausführen. Wähle ein Rezept im Originaldialog. Die erste Herstellung zählt bereits zur gewählten Menge. Das Plugin prüft nach jeder Herstellung das Inventar. Mit Esc stoppst du nach der laufenden Herstellung. Fängt ein anderes Plugin Esc ab, kann Gothic das Hauptmenü öffnen. Schließt das Rezept den Dialog, wartet das Plugin bis zu 30 Sekunden, bis die Herstellung und die Ausstiegsanimation abgeschlossen sind. Bleibt der Dialog bei demselben Rezept manchmal offen, kann das Plugin dort weitermachen oder nach dem Schließen wieder an die Station zurückkehren.
+**Generischer Modus.** In Legend of Ahssûn 1.2.0 DE ist die Serienherstellung automatisch aktiv. Mit `GenericMode=0` schaltest du sie aus. Entferne den Schlüssel, um die Automatik wiederherzustellen. In anderen Mods ohne eigenes Profil bleibt der Modus experimentell. Mit `GenericMode=1` kannst du ihn dort ausprobieren.
+
+Wähle ein Rezept im Originaldialog. Die erste Herstellung zählt bereits zur gewählten Menge. Das Plugin prüft nach jeder Herstellung das Inventar. Mit Esc stoppst du nach der laufenden Herstellung. Fängt ein anderes Plugin Esc ab, kann Gothic das Hauptmenü öffnen. Schließt das Rezept den Dialog, wartet das Plugin bis zu 30 Sekunden, bis die Herstellung und die Ausstiegsanimation abgeschlossen sind. Bleibt der Dialog bei demselben Rezept manchmal offen, kann das Plugin dort weitermachen oder nach dem Schließen wieder an die Station zurückkehren.
 
 Unter den 33 geprüften Rezepten sind die Rune „Golem erwecken“ und die Rolle „Schwere Wunden heilen“. Zum Nähen von Mönchsroben in der Stadt brauchst du eine Schere. Wie bei zwei Einzelklicks legt der Held die Robe beim ersten Aufwerten um 10 Mana an und beim zweiten wieder ab. Leg sie danach wieder an. An der Werkbank brauchst du ein Holzscheit extra. Menge 2 ergibt 200 Pfeile, 100 Feuerpfeile oder 800 Bolzen.
 
 Nimm leeres Pergament zum Schreibpult mit. Menge 2 ergibt 4 Rollen „Verwandlung Drache“ oder 2 Rollen „Schlösser öffnen“. Bei beiden bleibt dein Blatt erhalten. Das vorübergehend zusätzliche Blatt erhöht die Höchstmenge nicht. Für Licht brauchst du eine Lichtschriftrolle als Vorlage und pro Kopie ein Blatt und ein Goldstück. Feuerball braucht die passende Rolle, Pergament für Kreis 2 und Pech. Feuerregen braucht die Rune, Pergament für Kreis 6, Pech und Schwefelsäure. Die Vorlage bleibt erhalten.
 
-Kann das Plugin die benutzten Gegenstände oder den nächsten Stationseinstieg nicht sicher prüfen, bleibt der Originaldialog aktiv oder die Serie endet. Prüfe vor einem neuen Auftrag dein Inventar. Andere Rezepte und Mods können sich anders verhalten. Bekannte Kampagnenprofile behalten ihre gewohnten Menüs. Mit `GenericMode=0` oder durch Entfernen des Schlüssels stellst du den Standard wieder her.
+Kann das Plugin die benutzten Gegenstände oder den nächsten Stationseinstieg nicht sicher prüfen, bleibt der Originaldialog aktiv oder die Serie endet. Prüfe vor einem neuen Auftrag dein Inventar. Andere Rezepte und Mods können sich anders verhalten. Bekannte Kampagnenprofile behalten ihre gewohnten Menüs.
 
 **Andere Union-Plugins.** Das Herstellungsmenü öffnet ein eigenes Fenster. Mit `StrictEngineCode=0` (Standard) akzeptiert es bekannte Weiterleitungen anderer Plugins und prüft vor der Eingabeübernahme, ob ihm das Fenster gehört. Belegt ein anderes Plugin bereits eine benötigte Eingriffsstelle, bleibt der Originaldialog zugänglich. Mit `StrictEngineCode=1` müssen die bisher geprüften Funktionsfassungen vorliegen. Für Inventarzugriffe gelten eigene Prüfungen.
 
