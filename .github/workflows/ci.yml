@@ -18,21 +18,47 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Only an explicit positive decision can suppress builds. No token is
+  # persisted in Git and only the decision step needs Actions API access.
+  plan:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      docs: ${{ steps.diff.outputs.docs }}
+    steps:
+      - if: github.event_name == 'pull_request' && github.event.action == 'synchronize'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - id: diff
+        if: github.event_name == 'pull_request' && github.event.action == 'synchronize'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I tools/ci/docs_only.py
+
+  # Keep the existing check names, including when a job is skipped.
   checks:
     runs-on: ubuntu-26.04
-    timeout-minutes: ${{ matrix.check == 'sanitizers' && 60 || 40 }}
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        check: [lint, portable, sanitizers, windows, history]
-    steps:
+        check: [lint, history]
+    env:
+      CHECK: ${{ matrix.check }}
+    steps: &check_steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: ${{ matrix.check == 'history' && '0' || '1' }}
-          ref: ${{ matrix.check == 'history' && github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: ${{ env.CHECK == 'history' && '0' || '1' }}
+          ref: ${{ env.CHECK == 'history' && github.event.pull_request.head.sha || github.sha }}
       - name: Cache Windows SDK
-        if: matrix.check == 'windows'
+        if: env.CHECK == 'windows'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/ci-sdk.tar.gz
@@ -43,10 +69,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/pacman
-          key: pacman-${{ matrix.check }}-${{ hashFiles('tools/ci/bootstrap.sh') }}
+          key: pacman-${{ env.CHECK }}-${{ hashFiles('tools/ci/bootstrap.sh') }}
       - name: Run pinned build environment
         env:
-          CHECK: ${{ matrix.check }}
           EVENT: ${{ github.event_name }}
           EVENT_REF: ${{ github.ref }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -74,7 +99,7 @@ jobs:
                 windows) bash tools/ci/windows.sh ;;
               esac'
       - name: Save player package and hash report
-        if: matrix.check == 'windows'
+        if: env.CHECK == 'windows'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-x86
@@ -84,11 +109,41 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  portable:
+    name: checks (portable)
+    needs: plan
+    if: &build ${{ !cancelled() && needs.plan.outputs.docs != 'true' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    env:
+      CHECK: portable
+    steps: *check_steps
+
+  sanitizers:
+    name: checks (sanitizers)
+    needs: plan
+    if: *build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      CHECK: sanitizers
+    steps: *check_steps
+
+  windows:
+    name: checks (windows)
+    needs: plan
+    if: *build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    env:
+      CHECK: windows
+    steps: *check_steps
+
   # A merge that changes VERSION publishes that version: tag, player ZIP and
   # notes with the changelog and SHA-256 values. Every other push to main finds
   # the release of the current version and stops.
   release:
-    needs: checks
+    needs: [checks, portable, sanitizers, windows]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     timeout-minutes: 10

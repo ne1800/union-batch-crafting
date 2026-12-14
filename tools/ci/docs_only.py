@@ -1,0 +1,98 @@
+"""Skip builds only for a documentation-only extension of a tested PR head."""
+
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+
+
+HEAVY = {"checks (portable)", "checks (sanitizers)", "checks (windows)"}
+DOC = re.compile(
+    rb"[^/]+\.md|docs/(?:[^/]+/)*[^/]+\.md|docs/images/[^/]+\.webp"
+    rb"|packaging/workshop/[^/]+\.(?:md|txt|bbcode)"
+)
+
+
+def docs_diff(before, head):
+    if before == head or not all(
+        re.fullmatch("[0-9a-f]{40}", sha) for sha in (before, head)
+    ):
+        return False
+    subprocess.run(["git", "merge-base", "--is-ancestor", before, head], check=True)
+    # Deleting or renaming code into a docs path must still expose the old path.
+    raw = subprocess.check_output(
+        ["git", "diff", "--raw", "--no-renames", "-z", before, head, "--"]
+    )
+    fields = raw.split(b"\0")
+    if not raw or fields.pop() or len(fields) % 2:
+        return False
+    for meta, path in zip(fields[::2], fields[1::2]):
+        old, new, *_ = meta.split()
+        if old not in (b":100644", b":000000") or new not in (b"100644", b"000000"):
+            return False
+        if not DOC.fullmatch(path):
+            return False
+    return True
+
+
+def api(endpoint):
+    repo = os.environ["GITHUB_REPOSITORY"]
+    return json.loads(
+        subprocess.check_output(
+            ["gh", "api", f"repos/{repo}/actions/{endpoint}"], timeout=30
+        )
+    )
+
+
+def tested(before):
+    runs = api(f"workflows/ci.yml/runs?event=pull_request&head_sha={before}&per_page=1")
+    run = runs["workflow_runs"][0]
+    if (
+        run["head_sha"] != before
+        or run["event"] != "pull_request"
+        or run["conclusion"] != "success"
+    ):
+        return False
+    jobs = api(f"runs/{int(run['id'])}/jobs?filter=latest&per_page=100")
+    heavy = [job for job in jobs["jobs"] if job["name"] in HEAVY]
+    return (
+        len(heavy) == len(HEAVY)
+        and {job["name"] for job in heavy} == HEAVY
+        and all(
+            job["head_sha"] == before and job["conclusion"] == "success"
+            for job in heavy
+        )
+    )
+
+
+def skip(event_name, event):
+    try:
+        if event_name != "pull_request" or event["action"] != "synchronize":
+            return False
+        before = event["before"]
+        return docs_diff(before, event["pull_request"]["head"]["sha"]) and tested(
+            before
+        )
+    except (
+        OSError,
+        subprocess.SubprocessError,
+        KeyError,
+        IndexError,
+        TypeError,
+        ValueError,
+    ) as error:
+        print(
+            f"Cannot verify previous head ({type(error).__name__}), running all checks"
+        )
+        return False
+
+
+if __name__ == "__main__":
+    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+    docs = skip(os.environ["GITHUB_EVENT_NAME"], event)
+    print(
+        "Documentation only, previous builds passed" if docs else "Running all checks"
+    )
+    with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+        print(f"docs={str(docs).lower()}", file=output)
