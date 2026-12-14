@@ -66,7 +66,7 @@ std::uint64_t collection = 0, dispatched_frame = 0;
 std::uint64_t navigation_generation = 0;
 ULONGLONG deadline = 0;
 ULONGLONG entry_posted_at = 0;
-int health = -1;
+int health = -1, max_health = -1, starting_full_health = -1;
 bool navigation_valid = false;
 bool trail_invalid = false, click_pending = false;
 std::array<bool, route_capacity> trail_unchanged{}, route_unchanged{};
@@ -83,6 +83,24 @@ ubc::dndr::forge::ReturnFocus return_focus;
 bool closing() noexcept { return entry.verdict.closes_station; }
 bool outside_path() noexcept { return closing() && !open_branch; }
 ULONGLONG cycle_timeout() noexcept { return closing() ? 12000 : 8000; }
+
+bool observe_health(std::uint32_t hero) noexcept {
+  const auto current = integer(hero, 0x1b8);
+  const auto maximum = closing() ? integer(hero, 0x1bc) : -1;
+  if (current < health) {
+    // An original can equip a health bonus and then remove it on the last
+    // click. Only wait for that click's exit and balance. Never allow a
+    // further dispatch after a drop, even if it looks like a bonus return.
+    const auto& guard = workspace->guard;
+    if (!closing() || entry.verdict.may_stay_open || stage != Stage::repeating || !callback_seen ||
+        guard.completed() + 1 != guard.maximum() || health != max_health || current <= 0 ||
+        current != maximum || current != starting_full_health)
+      return false;
+  }
+  health = current;
+  max_health = maximum;
+  return true;
+}
 
 Context live() noexcept {
   Context c;
@@ -752,6 +770,8 @@ int generic_event(void* callback, int input) noexcept {
   health = integer(c.hero, 0x1b8);
   if (health <= 0)
     return -1;
+  max_health = closing() ? integer(c.hero, 0x1bc) : -1;
+  starting_full_health = health == max_health ? health : -1;
   collection = rows.generation;
   dispatched_frame = frame;
   deadline = GetTickCount64() + cycle_timeout();
@@ -828,16 +848,13 @@ void generic_frame() noexcept {
   const bool identity = c.game == bound.game && c.world == bound.world && c.hero == bound.hero &&
                         (!c.station || c.station == bound.station);
   if ((!outside_path() && !same(bound, c)) || (closing() && !identity) ||
-      (open_branch && end_seen) || !workspace->parser.stable(memory) ||
-      integer(c.hero, 0x1b8) < health ||
+      (open_branch && end_seen) || !workspace->parser.stable(memory) || !observe_health(c.hero) ||
       (closing() && !end_seen && stage != Stage::entering && c.station == bound.station &&
        !station_owns(c.station, c.hero)) ||
       (c.dialog.valid && !c.dialog.done && (c.dialog.npc != c.hero || c.dialog.player != c.hero))) {
     stop("context_changed");
     return;
   }
-  const auto current_health = integer(c.hero, 0x1b8);
-  health = current_health;
   if (!ubc::NativeCraftingUi::focused()) {
     stop("interrupted");
     return;

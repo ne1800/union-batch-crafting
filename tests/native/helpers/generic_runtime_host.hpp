@@ -25,7 +25,7 @@ inline bool buttons_down = false;
 inline int choice_function = 30;
 inline unsigned reentries = 0, exits = 0, notices = 0;
 inline bool escape = false, exit_safe = true, other_menu = false;
-inline int health = 100, station_rewind = 0;
+inline int health = 100, max_health = 100, station_rewind = 0;
 inline unsigned rewind_reads = 0;
 inline bool owns_station = true;
 inline bool navigation_other = false;
@@ -189,6 +189,7 @@ inline int integer(std::uint32_t at, int offset) {
     return 0;
   return at == 0x1000 && !offset           ? a::game_vtable
          : offset == 0x1b8 && at == 0x3000 ? generic_host::health
+         : offset == 0x1bc && at == 0x3000 ? generic_host::max_health
                                            : 1;
 }
 inline bool field(std::uint32_t, int offset, std::uint32_t& out) {
