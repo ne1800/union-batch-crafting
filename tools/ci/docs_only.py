@@ -7,7 +7,12 @@ import re
 import subprocess
 
 
-HEAVY = {"checks (portable)", "checks (sanitizers)", "checks (windows)"}
+REQUIRED = {
+    "checks (docs)",
+    "checks (portable)",
+    "checks (sanitizers)",
+    "checks (windows)",
+}
 DOC = re.compile(
     rb"[^/]+\.md|docs/(?:[^/]+/)*[^/]+\.md|docs/images/[^/]+\.webp"
     rb"|packaging/workshop/[^/]+\.(?:md|txt|bbcode)"
@@ -55,13 +60,13 @@ def tested(before):
     ):
         return False
     jobs = api(f"runs/{int(run['id'])}/jobs?filter=latest&per_page=100")
-    heavy = [job for job in jobs["jobs"] if job["name"] in HEAVY]
+    required = [job for job in jobs["jobs"] if job["name"] in REQUIRED]
     return (
-        len(heavy) == len(HEAVY)
-        and {job["name"] for job in heavy} == HEAVY
+        len(required) == len(REQUIRED)
+        and {job["name"] for job in required} == REQUIRED
         and all(
             job["head_sha"] == before and job["conclusion"] == "success"
-            for job in heavy
+            for job in required
         )
     )
 
