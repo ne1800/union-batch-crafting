@@ -45,6 +45,8 @@ def validate_dll(data, version=VERSION):
                 "test_generic_unprofiled",
                 "TestTolerantGroup",
                 "test_tolerant_group",
+                "script_group_mismatch",
+                "script_ikarus_bound",
             )
             for encoding in ("ascii", "utf-16le")
         )
