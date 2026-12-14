@@ -46,15 +46,16 @@ static bool check_callbacks() {
     const auto catalog = edition ? ubc::recipe_catalog::view(cat::edition_recipes)
                                  : ubc::recipe_catalog::view(cat::recipes);
     const auto all = [](unsigned) { return true; };
+    const auto symbol = [&](std::size_t i) { return static_cast<unsigned>(config.symbols[i]); };
     for (std::size_t i = 0; i < config.symbol_count; ++i)
-      if (!cat::claimed_effect(catalog, config.symbols[i], all))
+      if (config.symbols[i] < 0 || !cat::claimed_effect(catalog, symbol(i), all))
         return false;
     for (const auto& recipe : catalog) {
       bool found = false;
       for (std::size_t i = 0; i < config.symbol_count; ++i)
-        if (cat::owns_effect(recipe, config.symbols[i])) {
+        if (cat::owns_effect(recipe, symbol(i))) {
           found = true;
-          if (!cat::claimed_effect(catalog, config.symbols[i],
+          if (!cat::claimed_effect(catalog, symbol(i),
                                    [&](unsigned id) { return id == recipe.id; }))
             return false;
         }
