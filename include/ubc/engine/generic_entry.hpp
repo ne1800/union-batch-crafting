@@ -122,9 +122,9 @@ struct Facts {
 // jump, so an early return inside a condition does not end the scan. Each
 // direct script call goes to on_call. Fails on unreadable code, an opcode
 // outside the table or a body larger than limit.
-template <class Read, class Role, class OnCall>
+template <class Read, class Role, class OnCall, class OnWrite>
 bool scan(std::uint32_t start, std::uint32_t limit, Read& read, Role& role, Facts& facts,
-          OnCall&& on_call) noexcept {
+          OnCall&& on_call, OnWrite& on_write) noexcept {
   // Follow only paths that have not called StopProcessInfos. At a join,
   // keep existence of a path and of a path with creation separately.
   // Back edges and excessive branching retain the old exit-only policy.
@@ -136,6 +136,8 @@ bool scan(std::uint32_t start, std::uint32_t limit, Read& read, Role& role, Fact
   std::size_t count = 0;
   bool reachable = true, created = false, forward = true;
   std::uint32_t used = 0, furthest = start;
+  std::uint32_t variable = 0;
+  bool pushed_variable = false;
   while (used < limit) {
     if (start > 0xffffffffu - used)
       return false;
@@ -149,6 +151,12 @@ bool scan(std::uint32_t start, std::uint32_t limit, Read& read, Role& role, Fact
     if (size > 1 && !read(position + 1, bytes.data() + 1, static_cast<std::size_t>(size - 1)))
       return false;
     const auto operand = size > 1 ? u32(bytes.data() + 1) : 0u;
+    // Integer assignments pop the destination last pushed by PUSH_VAR
+    // or PUSH_ARRAY_VAR. Merely reading a quest flag is harmless.
+    if (pushed_variable && (bytes[0] == 9 || (bytes[0] >= 19 && bytes[0] <= 22)))
+      on_write(variable);
+    pushed_variable = bytes[0] == 65 || bytes[0] == 245;
+    variable = operand;
     for (std::size_t i = 0; i < count;) {
       if (pending[i].target != position) {
         ++i;
@@ -254,9 +262,13 @@ constexpr bool blacklisted_station(std::string_view name) noexcept {
 // call_external operand; end_text tells whether the entry text equals
 // DIALOG_ENDE or DIALOG_BACK. Anything the scan cannot read completely is
 // unreadable and stays in the original dialogue.
-template <class Read, class Role>
-Verdict classify(std::uint32_t start, bool end_text, Read read, Role role,
-                 Limits limits = {}) noexcept {
+struct IgnoreWrite {
+  void operator()(std::uint32_t) const noexcept {}
+};
+
+template <class Read, class Role, class OnWrite = IgnoreWrite>
+Verdict classify(std::uint32_t start, bool end_text, Read read, Role role, Limits limits = {},
+                 OnWrite on_write = {}) noexcept {
   Verdict verdict;
   if (end_text) {
     verdict.kind = Kind::ending;
@@ -276,17 +288,19 @@ Verdict classify(std::uint32_t start, bool end_text, Read read, Role role,
         return false;
       callees[count++] = target;
       // As in the original classification, only inspect direct callees.
-      if (!detail::scan(target, limits.function_bytes, read, role, summaries[i],
-                        [](std::uint32_t, detail::Facts& nested) noexcept {
-                          nested.returns_open = true;
-                          return true;
-                        }))
+      if (!detail::scan(
+              target, limits.function_bytes, read, role, summaries[i],
+              [](std::uint32_t, detail::Facts& nested) noexcept {
+                nested.returns_open = true;
+                return true;
+              },
+              on_write))
         return false;
     }
     result = summaries[i];
     return true;
   };
-  if (!detail::scan(start, limits.function_bytes, read, role, own, direct))
+  if (!detail::scan(start, limits.function_bytes, read, role, own, direct, on_write))
     return verdict;
   verdict.creates = own.creates;
   verdict.removes = own.removes;

@@ -170,7 +170,50 @@ void reentry_distance() {
   image.string(mob + 0x1b8, 0x9000, "OTHER");
   check(!reach(), "different scheme");
 }
+void progression_effects() {
+  Image image;
+  auto m = image.memory();
+  ga::Parser<16> parser;
+  // Follow the same direct helper that the recipe classification sees.
+  auto code = Image::code;
+  image.bytes[code + 5] = ge::op_call;
+  image.put(code + 6, 32);
+  image.bytes[code + 32] = ge::op_call_external;
+  image.put(code + 33, 9);
+  image.bytes[code + 37] = ge::op_return;
+  for (const auto* name : {"Log_AddEntry", "LOG_SETTOPICSTATUS", "log_createtopic", "Mis_SetStatus",
+                           "Npc_ChangeAttribute", "NPC_SETTALENTSKILL", "Npc_SetTalentValue"}) {
+    image.symbol(9, name, 5, 9, 0);
+    check(parser.bind(m, Image::parser) &&
+              parser.classify(m, 6, "Make", true).kind == ge::Kind::unreadable,
+          name);
+    check(parser.classify(m, 6, "Make").kind == ge::Kind::crafting,
+          "known campaigns keep their classification");
+  }
+  image.bytes[code + 32] = 65;
+  image.bytes[code + 37] = 9;
+  image.bytes[code + 38] = ge::op_return;
+  for (const auto* name : {"MIS_Order", "mission_status", "Quest_State", "LOG_Order", "count"}) {
+    image.symbol(9, name, 2, 0, 0, 1);
+    check(parser.bind(m, Image::parser), "bind assignment destination");
+    check((parser.classify(m, 6, "Make", true).kind == ge::Kind::crafting) ==
+              (std::string_view(name) == "count"),
+          name);
+  }
+  image.symbol(9, "MIS_Order", 2, 0, 0, 1);
+  image.bytes[code + 37] = ge::op_return;
+  check(parser.bind(m, Image::parser) &&
+            parser.classify(m, 6, "Make", true).kind == ge::Kind::crafting,
+        "reading a mission condition is allowed");
+  image.bytes[code + 32] = 245;
+  image.bytes[code + 37] = 0;
+  image.bytes[code + 38] = 19;
+  image.bytes[code + 39] = ge::op_return;
+  check(parser.classify(m, 6, "Make", true).kind == ge::Kind::unreadable,
+        "compound assignment to a mission array");
+}
 int main() {
+  progression_effects();
   reentry_distance();
   collision_and_lifetime();
   Image image;

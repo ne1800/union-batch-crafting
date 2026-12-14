@@ -34,9 +34,35 @@ struct Visit {
     inside.station = {};
   }
 };
+// Read-only Gothic II Addon oCNpc fields. Current HP has its own damage
+// guard. Passive HP and mana regeneration should not cancel an order.
+struct Progress {
+  std::array<std::uint32_t, 8> attributes{};
+  std::array<std::uint32_t, 7> guild_level_missions{};
+  std::array<std::uint32_t, 3> experience_learning{};
+
+  bool read_from(std::uint32_t hero) noexcept {
+    if (!generic_unprofiled)
+      return true;
+    if (!hero || hero > UINT32_MAX - 0x434 ||
+        !memory.copy(hero + 0x1b8, attributes.data(), sizeof(attributes)) ||
+        !memory.copy(hero + 0x230, guild_level_missions.data(), sizeof(guild_level_missions)) ||
+        !memory.copy(hero + 0x42c, experience_learning.data(), sizeof(experience_learning)))
+      return false;
+    attributes[0] = attributes[2] = 0;
+    return true;
+  }
+  bool unchanged(std::uint32_t hero) const noexcept {
+    Progress now;
+    return now.read_from(hero) && now.attributes == attributes &&
+           now.guild_level_missions == guild_level_missions &&
+           now.experience_learning == experience_learning;
+  }
+};
 // Keep the large index and stock buffers out of the default profile paths.
 struct Workspace {
   ga::Parser<> parser;
+  Progress progress;
   Stock before{}, after{}, navigation_stock{}, owner_stock{}, step_stock{};
   ubc::StationRecipeHands entry_hands{};
   Visit visit;
@@ -444,7 +470,7 @@ Entry row(const Context& c, int index) noexcept {
   out.mode = c.dialog.mode;
   if (!ga::text(memory, text, out.label))
     return {};
-  out.verdict = workspace->parser.classify(memory, out.function, out.label);
+  out.verdict = workspace->parser.classify(memory, out.function, out.label, generic_unprofiled);
   out.valid = out.verdict.kind != ge::Kind::unreadable;
   return out;
 }
@@ -506,6 +532,27 @@ void dispatch(const Context& c, int index, Stage next) noexcept {
       reinterpret_cast<void*>(c.dialog.view + a::view_callback), m::key_return);
   synthetic = false;
 #endif
+}
+// Scrolls can consume both gold and ingredients. Gold as the only cost
+// or a payout is indistinguishable from a purchase or sale.
+bool money_exchange() noexcept {
+  if (!generic_unprofiled)
+    return false;
+  const auto gold = workspace->parser.resolve(memory, "ITMI_GOLD");
+  if (gold < 0)
+    return false;
+  const auto& delta = workspace->guard.reference();
+  bool paid = false, material = false;
+  for (std::size_t i = 0; i < delta.count; ++i) {
+    const auto item = delta.items[i];
+    if (item.symbol == gold) {
+      if (item.amount > 0)
+        return true;
+      paid = true;
+    } else if (item.amount < 0)
+      material = true;
+  }
+  return paid && !material;
 }
 void log_delta(const Stock& first, const Stock& last, unsigned completed) noexcept {
   const auto delta = gi::difference(first, last, true);
@@ -600,6 +647,10 @@ bool generic_effect(std::int32_t function) noexcept {
     stop("callback_changed");
     return false;
   }
+  if (generic_unprofiled && stage != Stage::first && !workspace->progress.unchanged(bound.hero)) {
+    stop("progress_changed");
+    return false;
+  }
   if (workspace->visit.active()) {
     const auto& v = workspace->visit;
     const auto c = live();
@@ -684,6 +735,14 @@ int generic_event(void* callback, int input) noexcept {
                 selected.verdict.may_stay_open ? "true" : "false");
   event("generic_classification", selected.function, selected.owner, fields);
   if (!selected.valid) {
+    invalidate();
+    return -1;
+  }
+  // Include manual navigation in the baseline. A category can have
+  // side effects even when the recipe callback itself only moves items.
+  if (generic_unprofiled &&
+      (navigation_valid && same(c, navigation_context) ? !workspace->progress.unchanged(c.hero)
+                                                       : !workspace->progress.read_from(c.hero))) {
     invalidate();
     return -1;
   }
@@ -857,6 +916,10 @@ void generic_frame() noexcept {
     stop("context_changed");
     return;
   }
+  if (generic_unprofiled && !workspace->progress.unchanged(c.hero)) {
+    stop("progress_changed");
+    return;
+  }
   if (!ubc::NativeCraftingUi::focused()) {
     stop("interrupted");
     return;
@@ -959,6 +1022,10 @@ void generic_frame() noexcept {
         if (cancel_pending) {
           ready();
           stop("interrupted");
+          return;
+        }
+        if (money_exchange()) {
+          stop("money_exchange");
           return;
         }
         quantity.open(workspace->guard.maximum());
@@ -1212,8 +1279,15 @@ void generic_frame() noexcept {
           return;
         }
       }
-      if (row_missing) {
+      // For a submenu that returned to its parent, only the parent
+      // can be checked now. Its regenerated choices are checked later.
+      const auto& next = entry.mode == 2 && c.dialog.mode == 1 ? owner_entry : entry;
+      if (row_missing || (generic_unprofiled && locate(c, next) < 0)) {
         stop("missing_material");
+        return;
+      }
+      if (money_exchange()) {
+        stop("money_exchange");
         return;
       }
       quantity.open(workspace->guard.maximum());

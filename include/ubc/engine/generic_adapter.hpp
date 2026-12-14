@@ -192,7 +192,7 @@ public:
            s.flags == 1 && s.elements == 1 && !s.parent && text(memory, s.data, out);
   }
   generic_entry::Verdict classify(const ReadOnlyMemory& memory, std::int32_t function,
-                                  std::string_view label) const noexcept {
+                                  std::string_view label, bool unprofiled = false) const noexcept {
     char ending[256]{}, back[256]{};
     rs::Symbol s{};
     if (function < 0 || !constant(memory, "DIALOG_ENDE", ending) ||
@@ -201,7 +201,7 @@ public:
         s.type != 5 || s.flags != 1 || s.elements || s.offset || s.parent ||
         s.data >= layout_.code_length)
       return {};
-    bool roles_readable = true;
+    bool repeatable = true;
     const auto verdict = generic_entry::classify(
         s.data, label == ending || label == back,
         [&](std::uint32_t offset, void* out, std::size_t size) {
@@ -213,12 +213,33 @@ public:
           char name[128]{};
           if (!symbol(memory, index, external) || external.type != 5 || !(external.flags & 8u) ||
               !read_name(memory, external, name)) {
-            roles_readable = false;
+            repeatable = false;
             return generic_entry::External::other;
           }
+          if (unprofiled) {
+            for (const auto* effect :
+                 {"LOG_CREATETOPIC", "LOG_SETTOPICSTATUS", "LOG_ADDENTRY", "MIS_SETSTATUS",
+                  "NPC_CHANGEATTRIBUTE", "NPC_SETTALENTSKILL", "NPC_SETTALENTVALUE"})
+              if (generic_entry::detail::same(name, effect))
+                repeatable = false;
+          }
           return generic_entry::external_role(name);
+        },
+        {},
+        [&](std::uint32_t index) {
+          if (!unprofiled)
+            return;
+          rs::Symbol destination{};
+          char name[128]{};
+          if (!symbol(memory, index, destination) || !read_name(memory, destination, name)) {
+            repeatable = false;
+            return;
+          }
+          for (const auto* prefix : {"MIS_", "MISSION_", "QUEST_", "LOG_"})
+            if (generic_entry::detail::starts(name, prefix))
+              repeatable = false;
         });
-    return roles_readable && stable(memory) ? verdict : generic_entry::Verdict{};
+    return repeatable && stable(memory) ? verdict : generic_entry::Verdict{};
   }
 
 private:

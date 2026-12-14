@@ -59,6 +59,7 @@
 
 namespace ubc_native {
 inline bool generic_active = false;
+inline bool generic_unprofiled = false;
 inline bool generic_key_available = false;
 namespace a = ubc::selection_abi;
 namespace s = ubc::station_abi;
