@@ -212,11 +212,51 @@ void test_initialized_station() {
   require(verify() && binding.initialized && verify() &&
               !groups.verify(live.memory(), potion, &binding),
           "only the verified neighbor survives initialization and repeated checks");
-  for (std::size_t i = 0; i < data.size(); ++i) {
+
+  const auto stream = [&](std::uint32_t cursor, std::uint32_t length) {
+    live.image.put(word(0), cursor);
+    live.image.put(word(2), length);
+    return verify();
+  };
+  require(stream(0x510080, initialized[2]), "a later ASM cursor is valid after binding");
+  require(stream(initialized[0], 512), "a later ASM length is valid after binding");
+  require(stream(0, 0) && stream(0x510100, 128), "an idle stream can reopen after binding");
+  require(!stream(0, 128) && !stream(0x510100, 0) && !stream(64, 128),
+          "cursor and length must remain consistent");
+  live.image.deny(0x510100 - 1, 1);
+  require(!stream(0x510100, 128), "the new cursor must be readable");
+  live.image.denied.clear();
+  require(verify(), "the same stream passes once readable");
+  require(!groups.verify(live.memory(), potion, &binding),
+          "stream changes preserve the original recipe exclusion");
+
+  // Change a stream word between collection and the second symbol lookup.
+  struct Drift {
+    t::Memory& image;
+    std::uint32_t address;
+    static bool read(void* context, std::uint32_t at, void* out, std::size_t size) noexcept {
+      auto& self = *static_cast<Drift*>(context);
+      if (at == 0x791963)
+        self.image.put(self.address, self.image.get(self.address) + 4);
+      return t::Memory::read(&self.image, at, out, size);
+    }
+  };
+  for (const auto i : {0u, 2u}) {
+    require(stream(initialized[0], initialized[2]), "initial stream is valid before drift");
+    Drift drift{live.image, word(i)};
+    require(!groups.verify({&drift, &Drift::read}, apple, &binding),
+            "stream changes during a single check are rejected");
+  }
+  require(stream(initialized[0], initialized[2]), "restored stream accepted");
+  for (const auto i : {1u, 3u, 4u, 5u, 6u, 7u, 8u}) {
     live.image.put(word(i), initialized[i] + 4);
-    require(!verify(), "changed bound word rejected");
+    require(!verify(), "changed stack, module, cache, handler or export rejected");
     live.image.put(word(i), initialized[i]);
   }
+  live.image.put(0x791963, initialized[6] + 4);
+  require(!verify(), "changed handler target rejected after binding");
+  live.image.put(0x791963, initialized[6]);
+  require(verify(), "restored handler target accepted");
   live.image.put(word(0) + 8, 2u << 12u | 1u);
   require(!verify(), "changed signature rejected");
   live.image.put(word(0) + 8, (1u << 16u) | (2u << 12u) | 1u);

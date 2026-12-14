@@ -237,7 +237,7 @@ struct Groups {
           const auto slot = capture.collect(record, profile->names[record.name].reference_index,
                                             symbol.data, issue);
           if (slot != IkarusBinding::refs.size()) {
-            if (ikarus->initialized && symbol.data != ikarus->bound[slot])
+            if (!ikarus->matches_bound(slot, symbol.data))
               return fail("ikarus.bound", ikarus->bound[slot], symbol.data);
             continue;
           }

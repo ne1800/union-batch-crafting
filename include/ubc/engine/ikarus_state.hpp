@@ -20,6 +20,12 @@ struct IkarusBinding {
   Words bound{};
   bool initialized = false;
 
+  bool matches_bound(std::size_t slot, std::uint32_t value) const noexcept {
+    // ASM_OPEN and ASMINT_POPCONTEXT replace the cursor and stream length.
+    // validate() checks their consistency and stability on every observation.
+    return !initialized || slot == 0 || slot == 2 || value == bound[slot];
+  }
+
   struct Capture {
     Words words{}, names{};
     std::size_t seen = 0;
@@ -76,7 +82,7 @@ struct IkarusBinding {
       return fail(capture.names[6], "ikarus.target", call, target);
     if (!handler || !handler(memory, call, words[3], words[7]))
       return fail(capture.names[6], "ikarus.handler", 1, 0);
-    // Bind only after a stable second observation in the same parser.
+    // Even the stream words must stay stable within this check.
     for (std::size_t i = 0; i < refs.size(); ++i) {
       rs::Symbol symbol{};
       const auto issue = rs::lookup(memory, layout, refs[i], symbol);
