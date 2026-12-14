@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.0.98** TODO: describe the change for players.
+
 - **0.0.97** In mods without a dedicated profile, experimental generic mode (`GenericMode=1`) now waits up to 30 seconds for long crafting animations to finish. If a recipe sometimes closes the dialogue, the batch can continue in the open dialogue or by returning to the station. The default remains `GenericMode=0`.
 
 - **0.0.96** In Legend of Ahssûn, experimental generic mode (`GenericMode=1`) now lets you craft in batches at stations such as the town tailor’s bench. You can make several sets of light leather armour and keep your scissors. The [17 recipes tested so far](https://github.com/ne1800/union-batch-crafting/blob/main/docs/STATIONS.md#evidence) include higher-circle scrolls and runes, pure mana potions, fire arrows and sickles. The default remains `GenericMode=0`.
@@ -97,6 +99,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.0.98** TODO: die Änderung für Spieler beschreiben.
 
 - **0.0.97** In Mods ohne eigenes Profil wartet der experimentelle generische Modus (`GenericMode=1`) bei langen Herstellungsanimationen jetzt bis zu 30 Sekunden auf deren Ende. Schließt ein Rezept den Dialog nur manchmal, kann die Serie im offenen Dialog oder nach der Rückkehr zur Station weiterlaufen. Die Voreinstellung bleibt `GenericMode=0`.
 
