@@ -218,13 +218,13 @@ zwei Drachenjägerarmbrüste mindestens 24 Rohstahl im Vorrat, verbrauchen aber
 
 Im Spiel wurden alle 98 Profile aus der [Stationstabelle](#coverage) geprüft. Am Alchemietisch bestätigten die Tests die deutschen Rezepttexte und die angezeigten Sperrgründe. Zwei Portionen Sumpftabak verbrauchten zwei Apfeltabake und zwei Laborflaschen. Die physische Controllerbedienung an Stationen steht noch aus.
 
-**Legend of Ahssûn 1.2.0 DE** mit `GenericMode=1`. Wir haben 31 Rezepte geprüft. Menge 2 führt das Originalrezept zweimal aus. Bei Bündeln erhältst du also zwei ganze Bündel.
+**Legend of Ahssûn 1.2.0 DE** mit `GenericMode=1`. Wir haben 33 Rezepte geprüft. Menge 2 führt das Originalrezept zweimal aus. Bei Bündeln erhältst du also zwei ganze Bündel.
 
 | Station | Ergebnis bei Menge 2 |
 | --- | --- |
-| Schreibpult | 2 Licht-, Feuerball- (Kreis 2) oder Feuerregen-Schriftrollen (Kreis 6). Als Vorlage bleibt für Licht und Feuerball die passende Rolle erhalten, für Feuerregen die Rune. |
+| Schreibpult | Je 2 Rollen „Licht“, „Feuerball“ (Kreis 2), „Schwere Wunden heilen“ (Kreis 5) oder „Feuerregen“ (Kreis 6). Als Vorlage bleibt bei den ersten beiden die passende Rolle erhalten, bei den anderen die Rune. „Schwere Wunden heilen“ verbraucht 2 Pergamente des 5. Kreises und 2 Heilwurzeln. |
 | Schreibpult, kreisunabhängige Zauber | 4 Rollen „Verwandlung Drache“ oder 2 Rollen „Schlösser öffnen“. Bring leeres Pergament mit. Das Blatt bleibt erhalten. |
-| Runentisch | 2 Licht-, Eisblock- (Kreis 3) oder Feuerregen-Runen. Eisblock verbraucht je 2 Runensteine, Eisblock-Rollen, Gletscherquarze und Aquamarine. Für Feuerregen brauchst du Schwefel. Er bleibt im Inventar. |
+| Runentisch | Je 2 Runen „Licht“, „Eisblock“ (Kreis 3), „Golem erwecken“ (Kreis 4) oder „Feuerregen“. „Golem erwecken“ verbraucht je 2 Runensteine, passende Rollen und Steingolemherzen. Eisblock verbraucht je 2 Runensteine, Eisblock-Rollen, Gletscherquarze und Aquamarine. Für Feuerregen brauchst du Schwefel. Er bleibt im Inventar. |
 | Alchemietisch | 2 Heilessenzen, 2 Tränke „Reines Mana“ oder 2 Reisschnäpse. Für den Schnaps brauchst du je 2 Reisbeutel, Wasser und Laborwasserflaschen. Das Rezept „Manatrunk“ verbraucht dafür 6 Manaessenzen, 2 Feldknöteriche und 2 Laborwasserflaschen. |
 | Alchemietisch, spezielle Tränke und Farben | 2 Elixiere des Geistes oder 2 Portionen rote Farbe. Beide Aufträge verbrauchen je 2 Laborwasserflaschen. Ist das Trankmenü noch offen, wähle „(zurück)“ vor „Farbe mischen“. |
 | Werkbank | 200 Pfeile oder 100 Feuerpfeile für je 11 Holzscheite. Das 400er-Rezept ergibt 800 Bolzen für 41 Holzscheite, 8 Rohstahl und 8 Federnpakete. Das Scheit beim Einstieg ist jeweils mitgezählt. |
@@ -232,6 +232,6 @@ Im Spiel wurden alle 98 Profile aus der [Stationstabelle](#coverage) geprüft. A
 | Herd und Kochtopf | Am Herd 2 Stück gebratenes Gänsefleisch oder 2 bzw. 20 Stück gebratenes Fleisch. Am Kochtopf 2 Portionen Kürbissuppe, deftige Fleischkeulenbrühe oder extra scharfes Feuergeschnetzeltes. Die Brühe verbraucht 20 Stück gebratenes Fleisch, 4 Blauflieder und 2 Salz. |
 | Gerbbaum | 2 Trollfelle ergeben 2 Stück extravagantes Leder. Wolfsfelle ergeben 2 oder 20 Stück dünnes Leder. Pro Fell brauchst du eine Portion Moleratfett. Wähle für 20 Stück „10 Wolfsfelle gerben“. |
 | Schneiderbank | Im Kloster 2 × leichte Bauernkleidung. In der Stadt mit Schere 2 leichte Lederrüstungen oder 2 Mönchsroben. Für die Roben brauchst du 2 Stück dünnes Leder und 8 Stoff. |
-| Schneiderbank, magischer Kern (+10 Mana) | 2 Mönchsroben, 2 Stoff und 2 Magiekristalle ergeben 2 magische Mönchsroben. Beide landeten im Inventar, auch wenn der Held zuvor eine der Roben trug. Leg eine an, damit du wieder geschützt bist. |
+| Schneiderbank, magischer Kern (+10 Mana) | 2 Mönchsroben, 2 Stoff und 2 Magiekristalle ergeben 2 magische Mönchsroben. Mit und ohne angelegte Mönchsrobe war das Ergebnis wie bei zwei Einzelklicks. Der Held legte die magische Robe beim ersten Aufwerten an und beim zweiten wieder ab. Leg sie wieder an, damit du geschützt bist. |
 
 [Spielnachweise](../TESTED-WITH.md) · [Änderungen je Version](../CHANGELOG.md#deutsch) · [Projektübersicht](../README.de.md)
