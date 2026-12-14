@@ -32,39 +32,60 @@ static bool check_setting(const wchar_t* entry, Setting expected) {
   return valid && setting == expected;
 }
 
-static bool check_modes(Setting setting, bool force, bool selected, bool tolerant) {
+static bool check_modes() {
   using pc::Campaign;
   using pc::Mode;
-  const auto actual = [&](Campaign c) { return pc::mode(c, selected, tolerant, setting, force); };
-  for (auto c : {Campaign::marcello, Campaign::dndr, Campaign::edition_de, Campaign::edition_pl})
-    if (actual(c) != (force ? Mode::generic : Mode::crafting))
+  constexpr struct {
+    const wchar_t* entry;
+    Setting setting;
+  } keys[] = {{nullptr, Setting::automatic},
+              {L"0", Setting::disabled},
+              {L"1", Setting::enabled},
+              {L"", Setting::disabled}};
+  constexpr struct {
+    Campaign campaign;
+    Mode automatic, disabled, enabled, forced;
+  } cases[] = {
+      {Campaign::marcello, Mode::crafting, Mode::crafting, Mode::crafting, Mode::generic},
+      {Campaign::dndr, Mode::crafting, Mode::crafting, Mode::crafting, Mode::generic},
+      {Campaign::edition_de, Mode::crafting, Mode::crafting, Mode::crafting, Mode::generic},
+      {Campaign::edition_pl, Mode::crafting, Mode::crafting, Mode::crafting, Mode::generic},
+      {Campaign::ahssun, Mode::generic, Mode::idle, Mode::generic, Mode::generic},
+      {Campaign::unknown, Mode::generic, Mode::idle, Mode::generic, Mode::generic},
+      {Campaign::unavailable, Mode::idle, Mode::idle, Mode::idle, Mode::idle}};
+  for (const auto& key : keys) {
+    if (!check_setting(key.entry, key.setting))
       return false;
-  const auto fallback = selected ? Mode::notice : Mode::idle;
-  Mode unknown = fallback;
-  if (force)
-    unknown = Mode::generic;
-  else if (selected && tolerant)
-    unknown = Mode::tolerant;
-  else if (setting == Setting::enabled)
-    unknown = Mode::generic;
-  const auto ahssun = !force && setting == Setting::disabled ? Mode::idle : Mode::generic;
-  const auto source = !force && setting == Setting::automatic ? "automatic" : "ini";
-  return actual(Campaign::unknown) == unknown && actual(Campaign::unavailable) == fallback &&
-         actual(Campaign::ahssun) == ahssun &&
-         std::string_view(pc::generic_source(setting, force)) == source;
+    for (bool force : {false, true}) {
+      const auto source = force || key.entry ? "ini" : "automatic";
+      if (std::string_view(pc::generic_source(key.setting, force)) != source)
+        return false;
+      for (const auto& c : cases)
+        for (bool selected : {false, true})
+          for (bool tolerant : {false, true}) {
+            auto expected = key.setting == Setting::automatic  ? c.automatic
+                            : key.setting == Setting::disabled ? c.disabled
+                                                               : c.enabled;
+            if (selected && c.campaign == Campaign::unknown) {
+              if (tolerant)
+                expected = Mode::tolerant;
+              else if (key.setting == Setting::disabled)
+                expected = Mode::notice;
+            }
+            if (pc::mode(c.campaign, selected, tolerant, key.setting, force) !=
+                (force ? c.forced : expected))
+              return false;
+          }
+    }
+  }
+  return true;
 }
 
 int main() {
-  if (!check_setting(nullptr, Setting::automatic) || !check_setting(L"0", Setting::disabled) ||
-      !check_setting(L"1", Setting::enabled) || !check_setting(L"2", Setting::enabled) ||
-      !check_setting(L"", Setting::disabled) || !check_setting(L"bad", Setting::disabled))
+  if (!check_setting(L"2", Setting::enabled) || !check_setting(L"bad", Setting::disabled))
     return 10;
-  for (auto setting : {Setting::automatic, Setting::disabled, Setting::enabled})
-    for (bool force : {false, true})
-      for (bool selected : {false, true})
-        for (bool tolerant : {false, true})
-          if (!check_modes(setting, force, selected, tolerant))
-            return 11;
+  if (!check_modes())
+    return 11;
   if (pc::identify(pc::ahssun_size,
                    [](void* buffer, long size) {
                      std::memset(buffer, 0, static_cast<std::size_t>(size));
@@ -98,10 +119,10 @@ int main() {
     std::memset(buffer, 0, static_cast<std::size_t>(size));
     return size;
   });
-  if (wrong_dat != pc::Campaign::unknown || pc::mode(wrong_dat, false, true) != pc::Mode::idle ||
-      pc::mode(wrong_dat, true, false) != pc::Mode::notice ||
+  if (wrong_dat != pc::Campaign::unknown || pc::mode(wrong_dat, false, true) != pc::Mode::generic ||
+      pc::mode(wrong_dat, true, false) != pc::Mode::generic ||
       pc::mode(wrong_dat, true, true) != pc::Mode::tolerant ||
-      pc::mode(pc::Campaign::unavailable, true, true) != pc::Mode::notice ||
+      pc::mode(pc::Campaign::unavailable, true, true) != pc::Mode::idle ||
       pc::mode(pc::Campaign::marcello, true, true) != pc::Mode::crafting)
     return 8;
   if (pc::selected_campaign(L"System/2807488408_LHIVER_DE.INI") != pc::Campaign::edition_de ||
@@ -142,13 +163,13 @@ int main() {
     return pc::mode(match ? pc::Campaign::marcello : pc::Campaign::unknown, pc::marcello_ini(ini),
                     false);
   };
-  if (check("abd", L"GothicGame.ini") != pc::Mode::idle ||
-      check("abd", L"Other_Lhiver_marcello_de.ini") != pc::Mode::idle ||
-      check("abd", L"Lhiver_marcello_de.ini.old") != pc::Mode::idle)
+  if (check("abd", L"GothicGame.ini") != pc::Mode::generic ||
+      check("abd", L"Other_Lhiver_marcello_de.ini") != pc::Mode::generic ||
+      check("abd", L"Lhiver_marcello_de.ini.old") != pc::Mode::generic)
     return 1;
-  if (check("abd", L"2847787799_LHIVER_MARCELLO_DE.INI") != pc::Mode::notice ||
-      check("abd", L"Lhiver_marcello_de") != pc::Mode::notice ||
-      check("", L"System\\Lhiver_marcello_de.ini") != pc::Mode::notice)
+  if (check("abd", L"2847787799_LHIVER_MARCELLO_DE.INI") != pc::Mode::generic ||
+      check("abd", L"Lhiver_marcello_de") != pc::Mode::generic ||
+      check("", L"System\\Lhiver_marcello_de.ini") != pc::Mode::generic)
     return 2;
   if (check(dat, L"Lhiver_marcello_de.ini") != pc::Mode::crafting ||
       check(dat, L"GothicGame.ini") != pc::Mode::crafting)

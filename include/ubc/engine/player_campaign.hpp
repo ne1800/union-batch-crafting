@@ -14,7 +14,7 @@ enum class Campaign { unknown, marcello, dndr, edition_de, edition_pl, unavailab
 
 enum class GenericSetting { automatic, disabled, enabled };
 
-// Legend of Ahssun 1.2.0 DE. Only this exact script build opts in by default.
+// Legend of Ahssun 1.2.0 DE. Keep the tested script build distinct from unprofiled mods.
 inline constexpr long ahssun_size = 15943284;
 inline constexpr auto ahssun_digest =
     lhiver::digest_literal("b09e6df272f26e4d61a4b75c48a7873ecccee534aedcbbeae53d284534d7d060");
@@ -108,7 +108,9 @@ inline Campaign selected_campaign(std::wstring_view ini) noexcept {
 inline Mode mode(Campaign campaign, bool supported_ini, bool tolerant_scripts,
                  GenericSetting generic = GenericSetting::automatic,
                  bool force_generic = false) noexcept {
-  if (campaign != Campaign::unavailable && force_generic)
+  if (campaign == Campaign::unavailable)
+    return Mode::idle;
+  if (force_generic)
     return Mode::generic;
   if (campaign == Campaign::marcello || campaign == Campaign::dndr ||
       campaign == Campaign::edition_de || campaign == Campaign::edition_pl)
@@ -117,7 +119,7 @@ inline Mode mode(Campaign campaign, bool supported_ini, bool tolerant_scripts,
     return generic == GenericSetting::disabled ? Mode::idle : Mode::generic;
   if (supported_ini && tolerant_scripts && campaign == Campaign::unknown)
     return Mode::tolerant;
-  if (campaign == Campaign::unknown && generic == GenericSetting::enabled)
+  if (campaign == Campaign::unknown && generic != GenericSetting::disabled)
     return Mode::generic;
   return supported_ini ? Mode::notice : Mode::idle;
 }
