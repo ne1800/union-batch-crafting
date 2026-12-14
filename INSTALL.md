@@ -43,7 +43,7 @@ SharedHooks=0
 
 **Experimental generic mode.** Set `GenericMode=1` to try batch crafting in Legend of Ahssûn 1.2.0 DE. Select a recipe in the original dialogue. The first craft already counts towards the amount you choose. The plugin checks the inventory after each craft. Press Esc to stop after the current craft. If another plugin intercepts Esc, Gothic may open the main menu. When a recipe closes the dialogue, the plugin waits up to 30 seconds for the original craft and exit animation to finish. If the same recipe sometimes leaves the dialogue open, the plugin can continue there or return to the station after it closes.
 
-The 25 tested recipes include hearty meat broth, Ice Block runes, Elixir of Spirit and red dye. To tan ten wolf skins at a time, choose the fixed batch of ten. At the workbench, bring one extra log. Choosing 2 makes 200 arrows, 100 fire arrows or 800 bolts.
+The 31 tested recipes include roast goose, extra spicy fire stew, rice schnapps and tanning troll hides. Bring scissors to the tailor’s bench in town. You can sew monk’s robes and upgrade them with the +10 mana core. Equip a new robe afterwards, even if you wore the original. At the workbench, bring one extra log. Choosing 2 makes 200 arrows, 100 fire arrows or 800 bolts.
 
 Bring blank parchment to the writing desk. Choosing 2 makes 4 Dragon Transformation scrolls or 2 Open Locks scrolls. Both recipes leave your blank sheet intact. The temporary extra sheet does not raise your limit. For Light, use a Light scroll as the template and spend one sheet and one gold piece per copy. Fireball takes a matching scroll, circle 2 parchment and pitch. Rain of Fire takes a matching rune, circle 6 parchment, pitch and sulphuric acid. You keep the template.
 
