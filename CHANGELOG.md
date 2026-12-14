@@ -4,7 +4,7 @@
 
 ## English
 
-- **0.0.98** TODO: describe the change for players.
+- **0.0.98** In Legend of Ahssûn 1.2.0 DE, you can now craft in batches without editing `Gothic.INI`. Set `GenericMode=0` to turn it off. See the [33 tested recipes and their batch sizes](https://github.com/ne1800/union-batch-crafting/blob/main/docs/STATIONS.md#evidence). In other mods without a dedicated profile, generic mode remains optional (`GenericMode=1`).
 
 - **0.0.97** In mods without a dedicated profile, experimental generic mode (`GenericMode=1`) now waits up to 30 seconds for long crafting animations to finish. If a recipe sometimes closes the dialogue, the batch can continue in the open dialogue or by returning to the station. The default remains `GenericMode=0`.
 
@@ -100,7 +100,7 @@
 
 ## Deutsch
 
-- **0.0.98** TODO: die Änderung für Spieler beschreiben.
+- **0.0.98** In Legend of Ahssûn 1.2.0 DE kannst du jetzt ohne Änderung an der `Gothic.INI` in Serie fertigen. Mit `GenericMode=0` schaltest du die Serienherstellung aus. Die [Liste der 33 geprüften Rezepte](https://github.com/ne1800/union-batch-crafting/blob/main/docs/STATIONEN.md#evidence) zeigt auch die Mengen pro Serie. In anderen Mods ohne eigenes Profil bleibt der generische Modus optional (`GenericMode=1`).
 
 - **0.0.97** In Mods ohne eigenes Profil wartet der experimentelle generische Modus (`GenericMode=1`) bei langen Herstellungsanimationen jetzt bis zu 30 Sekunden auf deren Ende. Schließt ein Rezept den Dialog nur manchmal, kann die Serie im offenen Dialog oder nach der Rückkehr zur Station weiterlaufen. Die Voreinstellung bleibt `GenericMode=0`.
 
