@@ -69,6 +69,10 @@ class PlayerPackage(unittest.TestCase):
                 b"test_generic_unprofiled",
                 "TestTolerantGroup".encode("utf-16le"),
                 b"test_tolerant_group",
+                b"script_group_mismatch",
+                "script_group_mismatch".encode("utf-16le"),
+                b"script_ikarus_bound",
+                "script_ikarus_bound".encode("utf-16le"),
                 b"TestTolerantGroup",
                 "test_tolerant_group".encode("utf-16le"),
             ):

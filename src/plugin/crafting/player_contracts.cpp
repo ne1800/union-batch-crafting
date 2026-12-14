@@ -101,7 +101,51 @@ bool player_group_active(std::uint32_t id) noexcept {
   return !groups.profile || groups.active(id) != nullptr;
 }
 bool verify_player_group(std::uint32_t id) noexcept {
-  return !groups.profile || groups.verify(memory, id);
+  if (!groups.profile)
+    return true;
+  static ubc::player_scripts::IkarusBinding binding{[](const ubc::ReadOnlyMemory& source,
+                                                       std::uint32_t handler, std::uint32_t kernel,
+                                                       std::uint32_t protect) noexcept {
+    const auto module_handle = GetModuleHandleW(L"kernel32.dll");
+    return module_handle && reinterpret_cast<std::uintptr_t>(module_handle) == kernel &&
+           reinterpret_cast<std::uintptr_t>(GetProcAddress(module_handle, "VirtualProtect")) ==
+               protect &&
+           ubc::alchemy_extra_dependencies::detail::ikarus_handler(source, handler).valid;
+  }};
+  auto* state = routing.tolerant() && groups.profile == &marcello::profile ? &binding : nullptr;
+#ifdef UBC_GENERIC_DIAGNOSTIC
+  ubc::player_scripts::GroupFailure failure{};
+  const bool initialized = binding.initialized;
+  const bool valid = groups.verify(memory, id, state, &failure);
+  if (!initialized && binding.initialized) {
+    // Surface the first DAT-to-world transition even when verification succeeds.
+    const auto cursor = binding.bound[0];
+    char fields[224]{};
+    std::snprintf(
+        fields, sizeof(fields),
+        R"(,"group":%u,"station":1,"shared":true,"symbol":"%s","index":%u,"field":"data.value","soll":"0","ist":"%u")",
+        id, cursor ? "ASMINT_CURSOR" : "ASMINT_INTERNALSTACK", cursor ? 5605u : 5593u,
+        cursor ? cursor : binding.bound[1]);
+    event("script_ikarus_bound", static_cast<int>(id), 1, fields);
+  }
+  if (!valid) {
+    char fields[320]{};
+    std::snprintf(
+        fields, sizeof(fields),
+        R"(,"group":%u,"station":%u,"shared":%s,"symbol":"%s","index":%u,"field":"%s","soll":"%u","ist":"%u")",
+        id, failure.station, failure.shared ? "true" : "false",
+        failure.symbol ? failure.symbol->text : "",
+        failure.symbol ? failure.symbol->reference_index : sr::no_name, failure.field,
+        failure.expected, failure.actual);
+    static ubc::call_only::ChangeHistory<32, sizeof(fields)> recent;
+    if (recent.first(fields))
+      event("script_group_mismatch", static_cast<int>(id), static_cast<int>(failure.station),
+            fields);
+  }
+  return valid;
+#else
+  return groups.verify(memory, id, state);
+#endif
 }
 bool player_recipe_matches(const cat::Descriptor& recipe) noexcept {
   if (groups.profile)

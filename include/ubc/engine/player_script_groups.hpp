@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "ubc/engine/script_relocation.hpp"
+#include "ubc/engine/ikarus_state.hpp"
 
 namespace ubc::player_scripts {
 namespace sr = script_relocation;
@@ -90,6 +90,16 @@ template <std::size_t Symbols, std::size_t Functions> struct AddressStorage {
   }
 };
 
+struct GroupFailure {
+#ifdef UBC_GENERIC_DIAGNOSTIC
+  std::uint32_t station = sr::no_name;
+  bool shared = false;
+  const sr::Name* symbol = nullptr;
+  const char* field = nullptr;
+  std::uint32_t expected = 0, actual = 0;
+#endif
+};
+
 struct Groups {
   const sr::ReferenceProfile* profile = nullptr;
   sr::Workspace workspace{};
@@ -132,29 +142,71 @@ struct Groups {
         return workspace.recipes[i].active ? &profile->groups[i] : nullptr;
     return nullptr;
   }
-  bool verify(const ReadOnlyMemory& memory, std::uint32_t id) const noexcept {
-    const auto* group = active(id);
-    if (!group)
-      return false;
+  bool verify(const ReadOnlyMemory& memory, std::uint32_t id, IkarusBinding* ikarus = nullptr,
+              GroupFailure* failure = nullptr) const noexcept {
     namespace rt = runtime_script;
+    const auto* group = active(id);
+    const auto* owner = group;
+#ifdef UBC_GENERIC_DIAGNOSTIC
+    if (!owner && profile)
+      for (std::size_t i = 0; i < profile->group_count; ++i)
+        if (profile->groups[i].recipe == id)
+          owner = &profile->groups[i];
+#endif
+    const auto station = owner && owner->station != sr::no_name
+                             ? profile->stations[owner->station].station
+                             : sr::no_name;
+    bool shared = false;
+    std::uint32_t subject = sr::no_name;
+    const auto fail = [&](const char* field, std::uint32_t expected, std::uint32_t actual) {
+#ifdef UBC_GENERIC_DIAGNOSTIC
+      if (failure)
+        *failure = {station, shared,   subject == sr::no_name ? nullptr : &profile->names[subject],
+                    field,   expected, actual};
+#else
+      (void)failure;
+      (void)field;
+      (void)expected;
+      (void)actual;
+#endif
+      return false;
+    };
+    if (!result.valid)
+      return fail("relocation.valid", 1, 0);
+    if (!group)
+      return fail(addr::invalidated.load() ? "map.valid" : "group.active", 1, 0);
     const lhiver::Profile p{profile->parser_address, 0, 0, {}, nullptr, 0, nullptr, 0};
     rt::detail::Layout layout{};
-    if (rt::detail::read_layout(memory, p.parser_address, p, layout) != rt::Issue::none ||
-        layout.table != result.symbol_table || layout.count != result.symbol_count ||
-        layout.code != result.code_base || layout.code_length != result.code_length ||
-        layout.table_capacity != result.table_capacity ||
-        layout.code_capacity != result.code_capacity)
-      return false;
+    const auto read = rt::detail::read_layout(memory, p.parser_address, p, layout);
+    if (read != rt::Issue::none)
+      return fail("layout.read", 0, static_cast<unsigned>(read));
+    if (layout.table != result.symbol_table)
+      return fail("layout.table", result.symbol_table, layout.table);
+    if (layout.count != result.symbol_count)
+      return fail("layout.count", result.symbol_count, layout.count);
+    if (layout.code != result.code_base)
+      return fail("layout.code", result.code_base, layout.code);
+    if (layout.code_length != result.code_length)
+      return fail("layout.length", result.code_length, layout.code_length);
+    if (layout.table_capacity != result.table_capacity)
+      return fail("layout.table_capacity", result.table_capacity, layout.table_capacity);
+    if (layout.code_capacity != result.code_capacity)
+      return fail("layout.code_capacity", result.code_capacity, layout.code_capacity);
     const auto lookup = [&](std::uint32_t name, rt::detail::Symbol& value,
                             rt::detail::SymbolFields fields) {
+      subject = name;
       const auto& saved = workspace.names[name];
-      return rt::detail::lookup_live(memory, layout, saved.live_index, value, fields) ==
-                 rt::Issue::none &&
-             saved.symbol.address == value.address &&
-             rt::detail::name_matches(memory, value, profile->names[name].text) == rt::Issue::none;
+      const auto issue = rt::detail::lookup_live(memory, layout, saved.live_index, value, fields);
+      if (issue != rt::Issue::none)
+        return fail("symbol.lookup", 0, static_cast<unsigned>(issue));
+      if (saved.symbol.address != value.address)
+        return fail("symbol.address", saved.symbol.address, value.address);
+      const auto match = rt::detail::name_matches(memory, value, profile->names[name].text);
+      return match == rt::Issue::none || fail("symbol.name", 0, static_cast<unsigned>(match));
     };
     const sr::detail::Context context{&memory,    &layout,        profile,
                                       &workspace, result.indexed, result.entries};
+    IkarusBinding::Capture capture{};
     const auto matches = [&](const auto& share) {
       for (std::size_t i = 0; i < share.function_count; ++i) {
         const auto index = share.functions[i];
@@ -163,26 +215,61 @@ struct Groups {
         rt::detail::Symbol symbol{};
         sr::FunctionMatch current{};
         if (!lookup(record.name, symbol,
-                    rt::detail::contract_fields(memory, record.type, record.type == 5)) ||
-            sr::detail::check_function(memory, layout, context, record, symbol, current) !=
-                sr::Issue::none ||
-            current.live_start != match.live_start ||
-            current.live_raw_sha256 != match.live_raw_sha256)
+                    rt::detail::contract_fields(memory, record.type, record.type == 5)))
           return false;
+        const auto issue =
+            sr::detail::check_function(memory, layout, context, record, symbol, current);
+        if (issue != sr::Issue::none)
+          return fail("function.check", 0, static_cast<unsigned>(issue));
+        if (current.live_start != match.live_start)
+          return fail("function.start", match.live_start, current.live_start);
+        if (current.live_raw_sha256 != match.live_raw_sha256)
+          return fail("function.raw_match", 1, 0);
       }
       for (std::size_t i = 0; i < share.data_count; ++i) {
         const auto& record = profile->data[share.data[i]];
         rt::detail::Symbol symbol{};
         if (!lookup(record.name, symbol,
-                    rt::detail::contract_fields(memory, record.type, record.check_offset)) ||
-            sr::detail::check_data(memory, workspace, record, symbol) != sr::Issue::none)
+                    rt::detail::contract_fields(memory, record.type, record.check_offset)))
           return false;
+        const auto issue = sr::detail::check_data(memory, workspace, record, symbol);
+        if (ikarus && shared && station == 1) {
+          const auto slot = capture.collect(record, profile->names[record.name].reference_index,
+                                            symbol.data, issue);
+          if (slot != IkarusBinding::refs.size()) {
+            if (ikarus->initialized && symbol.data != ikarus->bound[slot])
+              return fail("ikarus.bound", ikarus->bound[slot], symbol.data);
+            continue;
+          }
+        }
+        if (issue == sr::Issue::symbol_value && record.check_value)
+          return fail("data.value", static_cast<std::uint32_t>(record.value), symbol.data);
+        if (issue != sr::Issue::none)
+          return fail("data.check", 0, static_cast<unsigned>(issue));
       }
       return true;
     };
-    return matches(*group) &&
-           (group->station == sr::no_name || matches(profile->stations[group->station])) &&
-           rt::detail::stable_layout(memory, p.parser_address, p, layout) == rt::Issue::none;
+    if (!matches(*group))
+      return false;
+    shared = true;
+    if (group->station != sr::no_name && !matches(profile->stations[group->station]))
+      return false;
+    const auto failed_state = [&](std::uint32_t name, const char* field, std::uint32_t expected,
+                                  std::uint32_t actual) {
+      subject = name;
+      return fail(field, expected, actual);
+    };
+    if (capture.first != sr::no_name && !ikarus->validate(memory, layout, capture, failed_state))
+      return false;
+    subject = sr::no_name;
+    const auto stable = rt::detail::stable_layout(memory, p.parser_address, p, layout);
+    if (stable != rt::Issue::none)
+      return fail("layout.stable", 0, static_cast<unsigned>(stable));
+    if (capture.first != sr::no_name && !ikarus->initialized) {
+      ikarus->bound = capture.words;
+      ikarus->initialized = true;
+    }
+    return true;
   }
   template <class Share> bool uses(const Share& share, std::uint32_t symbol) const noexcept {
     for (std::size_t i = 0; i < share.function_count; ++i)

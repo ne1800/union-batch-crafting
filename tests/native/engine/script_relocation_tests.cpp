@@ -152,6 +152,80 @@ struct World {
   t::Reference reference{reference_build, reference_script, recipes};
 };
 
+void test_initialized_station() {
+  namespace ps = ubc::player_scripts;
+  namespace addr = ubc::script_addresses;
+  using Binding = ps::IkarusBinding;
+  auto source = script();
+  std::array<std::uint32_t, Binding::refs.size()> data{};
+  const auto name = [](std::size_t i) { return "STATE_" + std::to_string(i); };
+  for (std::size_t i = 0; i < data.size(); ++i)
+    source.data(name(i), 2, 1);
+  auto original = t::build(source);
+  t::Reference reference{original, source, recipes};
+  auto profile = reference.profile();
+  for (std::size_t i = 0; i < data.size(); ++i) {
+    data[i] = reference.data_id(name(i));
+    reference.names()[profile.data[data[i]].name].reference_index = Binding::refs[i];
+  }
+  auto rows = std::vector<sr::RecipeGroup>(profile.groups, profile.groups + profile.group_count);
+  rows[0].station = rows[1].station = 0;
+  const sr::StationShare station{1, nullptr, 0, data.data(), data.size()};
+  profile.groups = rows.data();
+  profile.stations = &station;
+  profile.station_count = 1;
+
+  // Change only the potion callback. The other recipe shares its station.
+  auto changed = script(Options{2});
+  for (std::size_t i = 0; i < data.size(); ++i)
+    changed.data(name(i), 2, 1);
+  auto live = t::build(changed, shifted);
+  const auto word = [&](std::size_t i) {
+    return live.symbol_address(live.index.at(name(i))) + 0x18;
+  };
+  live.image.put(word(0), 1);
+  require(!relocate(live, profile).recipe(apple).active, "DAT initializers are still exact");
+  live.image.put(word(0), 0);
+  auto run = relocate(live, profile);
+  ps::Groups groups{&profile, run.storage.workspace(), run.result};
+  ps::AddressStorage<64, 16> addresses;
+  require(run.only_inactive(potion, Issue::fingerprint_mismatch) &&
+              groups.bind_for_install(live.memory(), addresses, false) &&
+              groups.verify(live.memory(), apple),
+          "changed callback leaves the verified neighbor active and mapped");
+  live.image.bytes.resize(0x792000);
+  constexpr Binding::Words initialized{0x510050, 0x500000, 256,      0x520000, 0x520020,
+                                       0x520040, 0x530000, 0x540000, 0x520060};
+  for (std::size_t i = 0; i < data.size(); ++i)
+    live.image.put(word(i), initialized[i]);
+  Binding binding{[](const ubc::ReadOnlyMemory&, std::uint32_t call, std::uint32_t kernel,
+                     std::uint32_t protect) noexcept {
+    return call == 0x530000 && kernel == 0x520000 && protect == 0x540000;
+  }};
+  const auto verify = [&] { return groups.verify(live.memory(), apple, &binding); };
+  require(!groups.verify(live.memory(), apple) && !verify() && !binding.initialized,
+          "late values require a separately verified handler");
+  live.image.put(0x791963, initialized[6]);
+  live.image.put(word(3), initialized[3] + 1);
+  require(!verify() && !binding.initialized, "wrong module cannot seed the binding");
+  live.image.put(word(3), initialized[3]);
+  require(verify() && binding.initialized && verify() &&
+              !groups.verify(live.memory(), potion, &binding),
+          "only the verified neighbor survives initialization and repeated checks");
+  for (std::size_t i = 0; i < data.size(); ++i) {
+    live.image.put(word(i), initialized[i] + 4);
+    require(!verify(), "changed bound word rejected");
+    live.image.put(word(i), initialized[i]);
+  }
+  live.image.put(word(0) + 8, 2u << 12u | 1u);
+  require(!verify(), "changed signature rejected");
+  live.image.put(word(0) + 8, (1u << 16u) | (2u << 12u) | 1u);
+  require(verify(), "restored signature matches");
+  live.image.put(live.symbol_address(live.index.at("UBC_AMOUNT")) + 0x18, 8);
+  require(!verify(), "ordinary recipe constant stays exact");
+  addr::active = nullptr;
+}
+
 void test_identity() {
   World w;
   const auto profile = w.reference.profile();
@@ -1147,6 +1221,7 @@ void test_float_constants() {
 
 int main() {
   test_identity();
+  test_initialized_station();
   test_installation();
   test_binding_failures();
   test_player_boundaries(false);

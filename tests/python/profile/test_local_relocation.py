@@ -19,6 +19,7 @@ from pathlib import Path
 import hashlib
 import json
 import os
+import struct
 import subprocess
 import sys
 import tempfile
@@ -46,12 +47,13 @@ FOREIGN_MATCHES = {"marcello": 11, "dndr": 44}
 CXX = os.environ.get("CXX", "c++")
 
 
-def compile_tool(source: str, output: Path) -> Path:
+def compile_tool(source: str, output: Path, *flags: str) -> Path:
     subprocess.run(
         [
             CXX,
             "-std=c++17",
             "-O2",
+            *flags,
             "-I",
             str(ROOT / "include"),
             str(TOOLS / source),
@@ -334,6 +336,183 @@ class Campaign:
     def _with_code(self, code: bytes) -> bytes:
         data = self.dat_bytes()
         return data[: len(data) - len(code)] + code
+
+
+def initialized_alchemy(dat, *, cursor=True, damage=None):
+    """Model the post-INIT_GLOBAL data in a disposable, non-executable image."""
+    image = dict(parser_image.build(dat))
+    symbols = bytearray(image[parser_image.SYMBOLS])
+
+    def slot(name):
+        return parser_image.STRIDE * dat[name].index + 0x18
+
+    def assign(name, value):
+        struct.pack_into("<I", symbols, slot(name), value)
+
+    def number(name):
+        return dat[name].content[0]
+
+    talent = struct.unpack_from("<I", symbols, slot("PLAYER_TALENT_ALCHEMY"))[0]
+    heap = bytearray(image[parser_image.HEAP])
+    struct.pack_into("<I", heap, talent - parser_image.HEAP + 3 * 4, 1)
+    image[parser_image.HEAP] = bytes(heap)
+    if "ASMINT_INTERNALSTACK" in dat.by_name:
+        base = 0x32000000
+        handler = base + 0x2000
+        # Derive the handler fixture from the local DAT. All targets refer
+        # to synthetic symbol objects in the image. No native calls.
+        data = bytearray(0x3000)
+
+        def address(name):
+            return parser_image.SYMBOLS + slot(name)
+
+        move = number("ASMINT_OP_MOVMEMTOEAX")
+        store = number("ASMINT_OP_MOVEAXTOMEM")
+        struct.pack_into(
+            "<BIHIHHIBIBHIBIBIB",
+            data,
+            handler - base,
+            move,
+            parser_image.PARSER + dat["ZCPARSER.STACK_STACKPTR"].offset,
+            store,
+            address("MEMINT_TOPPOPPOS"),
+            number("ASMINT_OP_MOVESPTOEAX"),
+            store,
+            address("MEMINT_EXCEPTIONHANDLERESP"),
+            move,
+            address("MEMINT_SETUPEXCEPTIONHANDLER.HANDLEROFFSET"),
+            number("ASMINT_OP_PUSHEAX"),
+            number("ASMINT_OP_MOVMEMTOECX"),
+            address("CONTENTPARSERADDRESS"),
+            number("ASMINT_OP_CALL"),
+            (number("MEMINT_SETUPEXCEPTIONHANDLER.ZCPARSER__DOSTACK_G2") - handler - 36)
+            & 0xFFFFFFFF,
+            number("ASMINT_OP_JMP"),
+            (
+                number("MEMINT_SETUPEXCEPTIONHANDLER.ZCPARSER__DOSTACK_SEH_G2")
+                - handler
+                - 41
+            )
+            & 0xFFFFFFFF,
+            number("ASMINT_OP_RETN"),
+        )
+        assign(
+            "MEMINT_SETUPEXCEPTIONHANDLER.HANDLEROFFSET",
+            dat["MEMINT_EXCEPTIONHANDLER"].address,
+        )
+        assign("MEMINT_SETUPEXCEPTIONHANDLER.CALL", handler)
+        assign("ASMINT_INTERNALSTACK", base)
+        if cursor:
+            assign("ASMINT_CURSOR", base + 0x1050)
+            assign("ASMINT_LENGTH", number("ASM_STANDARDSTREAMLENGTH"))
+        for i, name in enumerate(
+            (
+                "FINDKERNELDLLFUNCTION.KERNEL32DLL",
+                "GETPROCADDRESS.CALL",
+                "LOADLIBRARY.CALL",
+                "VIRTUALPROTECT.ADR",
+                "VIRTUALPROTECT.CALL",
+            )
+        ):
+            assign(name, base + 0x1100 + i * 0x80)
+        if damage == "handler":
+            data[handler - base + 7] ^= 1
+        elif damage == "constant":
+            assign("ASMINT_INTERNALSTACKSIZE", 1023)
+        elif damage == "stack":
+            assign("ASMINT_INTERNALSTACK", 1)
+        image[base] = bytes(data)
+        image[0x791963] = struct.pack("<I", handler)
+    image[parser_image.SYMBOLS] = bytes(symbols)
+    return list(image.items())
+
+
+@unittest.skipUnless(
+    os.environ.get("UBC_LOCAL_MARCELLO_DAT") or os.environ.get("UBC_LOCAL_EDITION_DAT"),
+    "set UBC_LOCAL_MARCELLO_DAT or UBC_LOCAL_EDITION_DAT",
+)
+class TolerantNeighborTest(unittest.TestCase):
+    def test_healing_exclusion_and_changed_callback(self):
+        with tempfile.TemporaryDirectory(prefix="ubc-neighbor-") as directory:
+            work = Path(directory)
+            recorder = compile_tool("record_catalog_reads.cpp", work / "recorder")
+            probe = compile_tool(
+                "relocation_probe.cpp", work / "probe", "-DUBC_GENERIC_DIAGNOSTIC"
+            )
+            player = compile_tool(
+                "relocation_probe.cpp",
+                work / "player",
+                "-DUBC_PLAYER_RELEASE",
+                "-DUBC_ENABLE_DNDR",
+            )
+            for name, env, callback, total in (
+                ("marcello", "UBC_LOCAL_MARCELLO_DAT", "PC_ITPO_HEALTH_01_1", 98),
+                ("edition-de", "UBC_LOCAL_EDITION_DAT", "PC_ITPO_HEALTH_01_INFO", 44),
+            ):
+                if not os.environ.get(env):
+                    continue
+                campaign = Campaign(name, os.environ[env], work, recorder, probe)
+                changed, _ = campaign.call_amount_mutation(
+                    callback, "CREATEINVITEMS", 2
+                )
+                for diagnostic, dat in ((True, campaign.dat), (False, changed)):
+                    with self.subTest(campaign=name, diagnostic=diagnostic):
+                        initial, late = work / "init.img", work / "world.img"
+                        parser_image.write(initial, parser_image.build(dat))
+
+                        def run(binary=probe, **options):
+                            parser_image.write(
+                                late, initialized_alchemy(dat, **options)
+                            )
+                            return json.loads(
+                                subprocess.check_output(
+                                    [binary, name, initial, "1", "player", late]
+                                )
+                            )
+
+                        result = run()
+                        print(name, result, file=sys.stderr)
+                        self.assertEqual(result["diagnostic"], diagnostic)
+                        self.assertEqual(result["active"], total - 1)
+                        self.assertEqual(len(result["rejected"]), 1)
+                        self.assertEqual(
+                            result["rejected"][0]["reason"],
+                            "not_evaluated" if diagnostic else "fingerprint_mismatch",
+                        )
+                        if not diagnostic:
+                            actual = run(player)
+                            self.assertTrue(actual["player_ok"], actual)
+                            self.assertEqual(actual["strict"], result["strict"])
+                            self.assertEqual(actual["active"], total - 1)
+                        self.assertTrue(result["player_ok"], result)
+                        self.assertTrue(result["routed"] and result["repeat"])
+                        if name == "edition-de":
+                            self.assertTrue(result["strict"])
+                            continue
+                        self.assertFalse(result["strict"])
+                        self.assertEqual(
+                            (
+                                result["first"],
+                                result["station"],
+                                result["shared"],
+                                result["symbol"],
+                                result["expected"],
+                                result["observed"],
+                            ),
+                            ("data.value", 1, 1, "ASMINT_CURSOR", 0, 0x32001050),
+                        )
+                        idle = run(cursor=False)
+                        self.assertEqual(idle["symbol"], "ASMINT_INTERNALSTACK")
+                        self.assertTrue(idle["player_ok"])
+                        for damage, field in (
+                            ("handler", "ikarus.handler"),
+                            ("constant", "data.value"),
+                            ("stack", "ikarus.stack_readable"),
+                        ):
+                            rejected = run(damage=damage)
+                            self.assertEqual(rejected["failure"], field)
+                            self.assertFalse(rejected["verified"], rejected)
+                            self.assertFalse(rejected["player_ok"])
 
 
 @unittest.skipUnless(
