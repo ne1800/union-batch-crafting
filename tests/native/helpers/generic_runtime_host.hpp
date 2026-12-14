@@ -50,9 +50,11 @@ template <std::size_t = 131072> struct Parser {
   bool bind(const ReadOnlyMemory&, std::uint32_t) { return true; }
   bool stable(const ReadOnlyMemory&) const { return true; }
   void clear() {}
-  std::int32_t resolve(const ReadOnlyMemory&, std::string_view) const { return 10; }
+  std::int32_t resolve(const ReadOnlyMemory&, std::string_view name) const {
+    return name == "ITMI_GOLD" ? 13 : 10;
+  }
   bool item(const ReadOnlyMemory&, std::int32_t key) const { return key == 12; }
-  Verdict classify(const ReadOnlyMemory&, std::int32_t function, std::string_view) const {
+  Verdict classify(const ReadOnlyMemory&, std::int32_t function, std::string_view, bool) const {
     Verdict v;
     v.kind = function == 40   ? generic_entry::Kind::ending
              : function == 25 ? generic_entry::Kind::other
@@ -172,6 +174,7 @@ inline bool generic_exit_once(const Context&) {
 }
 inline bool generic_reentry_action_held() { return generic_host::buttons_down; }
 inline bool generic_active = true;
+inline bool generic_unprofiled = false;
 inline bool generic_key_available = true;
 inline std::uint64_t frame = 100;
 inline unsigned update_depth = 0, info_depth = 0, choice_depth = 0, station_depth = 0,

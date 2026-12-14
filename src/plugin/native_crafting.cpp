@@ -83,6 +83,7 @@ static void install(bool execute) noexcept {
   const auto campaign = ubc::player_campaign::mode(scripts, selected, tolerant_scripts,
                                                    generic_mode, force_generic_mode);
   generic_active = campaign == ubc::player_campaign::Mode::generic;
+  generic_unprofiled = scripts == ubc::player_campaign::Campaign::unknown;
   const char* source = ubc::player_campaign::generic_source(generic_mode, force_generic_mode);
   char mode_fields[160]{};
   std::snprintf(mode_fields, sizeof(mode_fields), R"(,"mode":"%s","generic_source":"%s")",

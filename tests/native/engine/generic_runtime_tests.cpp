@@ -33,8 +33,17 @@ void tick() {
   ++rows.generation;
   generic_frame();
 }
+std::array<std::uint32_t, 0x438 / 4> hero_fields{};
 void setup() {
   generic_leave();
+  generic_unprofiled = false;
+  hero_fields = {};
+  memory = {nullptr, [](void*, std::uint32_t address, void* out, std::size_t n) noexcept {
+              if (address < 0x3000 || address >= 0x3438 || n > 0x3438 - address)
+                return false;
+              std::memcpy(out, hero_fields.data() + (address - 0x3000) / 4, n);
+              return true;
+            }};
   generic_host::station_ok = true;
   generic_host::station_rewind = 0;
   generic_host::closes_station = false;
@@ -1346,6 +1355,94 @@ void open_owner_order(int rewind) {
   check(generic_host::reentries == posts && generic_host::rewind_reads == reads,
         "open owner navigation neither reenters nor reads station rewind");
 }
+void unprofiled_orders() {
+  const auto manual = [] { return generic_event(reinterpret_cast<void*>(0x6004), 28) == -1; };
+  for (unsigned offset :
+       {0x1bcu, 0x1c4u, 0x1c8u, 0x1ccu, 0x230u, 0x234u, 0x238u, 0x248u, 0x42cu, 0x430u, 0x434u}) {
+    setup();
+    generic_unprofiled = true;
+    check(manual() && generic_effect(30), "manual reward stays original");
+    stock(9, 1);
+    ++hero_fields[offset / 4];
+    tick();
+    check(rt::stage == rt::Stage::idle && reason("progress_changed") && !generic_host::dispatches &&
+              !ui.opened(),
+          "no second reward");
+  }
+  setup();
+  generic_unprofiled = true;
+  host_dialog.npc = 0x3004;
+  check(manual() && rt::stage == rt::Stage::idle, "NPC conversation is not a station order");
+  setup();
+  generic_unprofiled = true;
+  generic_host::owns_station = false;
+  check(manual() && rt::stage == rt::Stage::idle, "foreign station is not a station order");
+  setup();
+  generic_unprofiled = true;
+  memory = {};
+  check(manual() && rt::stage == rt::Stage::idle, "unknown progress leaves original in control");
+  setup();
+  generic_unprofiled = true;
+  show_list({20});
+  check(manual() && rt::navigation_valid, "record manual navigation");
+  ++hero_fields[0x434 / 4];
+  station_enter(true);
+  check(manual() && rt::stage == rt::Stage::idle, "never replay a menu that spent LP");
+
+  for (bool duplicate : {false, true}) {
+    setup();
+    generic_unprofiled = true;
+    check(manual() && generic_effect(30), "one-time item stays original");
+    stock(9, 1);
+    if (duplicate)
+      rows.rows[1] = rows.rows[0];
+    else
+      rows.rows[0] = rows.rows[1];
+    tick();
+    check(reason("missing_material") && !generic_host::dispatches && !ui.opened(),
+          "a missing or ambiguous row cannot be replayed");
+  }
+  setup();
+  generic_unprofiled = true;
+  generic_host::closes_station = true;
+  check(manual() && generic_effect(30), "one-time closing item stays original");
+  station_exit(9, 1);
+  choose(2);
+  tick();
+  check(rt::stage == rt::Stage::entering, "wait for the posted station request");
+  rows.rows[0] = rows.rows[1];
+  station_enter();
+  check(reason("missing_material") && generic_host::reentries == 1 && !generic_host::dispatches,
+        "reentry does not replay a vanished recipe");
+
+  for (int gold : {9, 11}) {
+    setup();
+    generic_unprofiled = true;
+    ubc::generic_inventory::detail::add(generic_host::stock, 13, 10);
+    check(manual() && generic_effect(30), "manual trade stays original");
+    stock(gold == 9 ? 10 : 9, gold == 9 ? 1 : 0);
+    ubc::generic_inventory::detail::add(generic_host::stock, 13, gold);
+    tick();
+    check(reason("money_exchange") && !ui.opened() && !generic_host::dispatches,
+          "no automatic purchase or gold payout");
+  }
+  setup();
+  generic_unprofiled = true;
+  ubc::generic_inventory::detail::add(generic_host::stock, 13, 10);
+  check(manual() && generic_effect(30), "recipe with a fee stays original");
+  stock(9, 1);
+  ubc::generic_inventory::detail::add(generic_host::stock, 13, 9);
+  ++hero_fields[0x1c0 / 4];
+  tick();
+  choose(2);
+  check(rt::stage == rt::Stage::repeating && generic_host::dispatches == 1,
+        "gold plus an ingredient and passive mana recovery allow repetition");
+  ++hero_fields[0x42c / 4];
+  check(!generic_effect(30) && reason("progress_changed"), "late XP change prevents the effect");
+  setup();
+  generic_unprofiled = true;
+  open_owner_order(0);
+}
 void open_owner_rewind() {
   for (int rewind : {0, 1}) {
     setup();
@@ -1527,7 +1624,9 @@ void review_regressions() {
 }
 int main(int argc, char** argv) {
   const std::string test = argc > 1 ? argv[1] : "all";
-  if (test == "mixed") {
+  if (test == "unprofiled") {
+    unprofiled_orders();
+  } else if (test == "mixed") {
     mixed_orders();
   } else if (test == "station") {
     reserved_station();
@@ -1578,6 +1677,7 @@ int main(int argc, char** argv) {
     review_regressions();
     route_limit();
   } else {
+    unprofiled_orders();
     temporary_health_bonus();
     mixed_orders();
     mixed_drift();
