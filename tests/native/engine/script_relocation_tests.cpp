@@ -370,7 +370,8 @@ void test_installation() {
   const auto profile = world.reference.profile();
   auto live = t::build(script(), shifted);
   enum class Image { reference, shifted, invalid, failed_bind };
-  const auto attempt = [&](pc::Campaign campaign, bool tolerant, bool exact_ok, Image input) {
+  const auto attempt = [&](pc::Campaign campaign, bool tolerant, bool exact_ok, Image input,
+                           pc::GenericSetting generic = pc::GenericSetting::automatic) {
     const wchar_t* path = L"test.ini";
     const auto enabled = pc::read_tolerant_scripts(
         path, [&](const wchar_t* section, const wchar_t* key, int fallback, const wchar_t* ini) {
@@ -386,7 +387,7 @@ void test_installation() {
     Run run;
     ubc::player_scripts::AddressStorage<64, 16> storage;
     const bool selected = !dndr;
-    const auto mode = pc::mode(campaign, selected, enabled);
+    const auto mode = pc::mode(campaign, selected, enabled, generic);
     pc::install_hooks(
         mode, dndr,
         [&] {
@@ -433,8 +434,11 @@ void test_installation() {
   };
   using Visits = std::array<unsigned, 4>;
   using C = pc::Campaign;
-  require(attempt(C::unknown, false, true, Image::shifted) == Visits{0, 0, 1, 0},
-          "switch zero allows only the compatibility notice on unknown Marcello");
+  require(attempt(C::unknown, false, true, Image::shifted) == Visits{0, 0, 0, 0},
+          "automatic generic mode bypasses profile hooks and compatibility notices");
+  require(attempt(C::unknown, false, true, Image::shifted, pc::GenericSetting::disabled) ==
+              Visits{0, 0, 1, 0},
+          "disabling both fallback modes keeps the compatibility notice");
   require(attempt(C::marcello, false, true, Image::reference) == Visits{1, 0, 0, 1},
           "switch zero retains exact Marcello");
   require(attempt(C::marcello, true, false, Image::reference) == Visits{1, 0, 0, 0},

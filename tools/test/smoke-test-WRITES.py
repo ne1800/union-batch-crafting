@@ -808,61 +808,42 @@ def main() -> None:
                 ini = payload / "Gothic.INI"
                 ini.unlink(missing_ok=True)
                 player_marker.write_bytes(activation)
-                # No readable game DAT in this host, even with an explicit override.
-                for option, source in (
-                    (None, "automatic"),
-                    ("GenericMode=0", "ini"),
-                    ("GenericMode=1", "ini"),
-                    ("ForceGenericMode=1", "ini"),
+                # No readable game DAT in this host, even with a known INI or force.
+                for arguments, reason in (
+                    ([], "unsupported_scripts_without_marcello_lhiver"),
+                    (["-game:Lhiver_marcello_de.ini"], "unsupported_scripts"),
                 ):
-                    if option:
-                        ini.write_text(f"[UNIONBATCHCRAFTING]\n{option}\n")
-                    player_log.write_text("old")
-                    print(run([str(spoofed), windows_path(player_dll)]), flush=True)
-                    if (
-                        json.loads(player_log.read_text())
-                        != {
-                            "event": "plugin_idle",
-                            "frame": 0,
-                            "detail": 0,
-                            "quantity": 0,
-                            "reason": "unsupported_scripts_without_marcello_lhiver",
-                            "generic_source": source,
-                        }
-                        or player_marker.read_bytes() != activation
+                    for option, source in (
+                        (None, "automatic"),
+                        ("GenericMode=0", "ini"),
+                        ("GenericMode=1", "ini"),
+                        ("GenericMode=", "ini"),
+                        ("ForceGenericMode=1", "ini"),
                     ):
-                        raise RuntimeError(
-                            f"Unavailable scripts must leave the player idle ({option})"
+                        if option:
+                            ini.write_text(f"[UNIONBATCHCRAFTING]\n{option}\n")
+                        else:
+                            ini.unlink(missing_ok=True)
+                        player_log.write_text("old")
+                        print(
+                            run([str(spoofed), windows_path(player_dll), *arguments]),
+                            flush=True,
                         )
-                ini.unlink()
-                print(
-                    run(
-                        [
-                            str(spoofed),
-                            windows_path(player_dll),
-                            "-game:Lhiver_marcello_de.ini",
-                        ]
-                    ),
-                    flush=True,
-                )
-                events = {
-                    json.loads(line)["event"]
-                    for line in player_log.read_text().splitlines()
-                    if line.startswith("{")
-                }
-                if not player_log.read_bytes().startswith(
-                    b"crafting_version=1\r\nmode=recipe_amounts\r\n"
-                ):
-                    raise RuntimeError("Non-idle player log must start with its header")
-                # The synthetic host reaches the notice path but lacks the engine sites.
-                if (
-                    not {"script_profile_rejected", "engine_station_disabled"} <= events
-                    or "plugin_idle" in events
-                    or player_marker.read_bytes() != activation
-                ):
-                    raise RuntimeError(
-                        "Unknown Marcello scripts must take the notice path"
-                    )
+                        if (
+                            json.loads(player_log.read_text())
+                            != {
+                                "event": "plugin_idle",
+                                "frame": 0,
+                                "detail": 0,
+                                "quantity": 0,
+                                "reason": reason,
+                                "generic_source": source,
+                            }
+                            or player_marker.read_bytes() != activation
+                        ):
+                            raise RuntimeError(
+                                f"Unavailable scripts must leave the player idle ({arguments}, {option})"
+                            )
                 player_log.unlink()
                 ini.write_text("[UNIONBATCHCRAFTING]\nEnabled=0\n")
                 print(run([str(spoofed), windows_path(player_dll)]), flush=True)
