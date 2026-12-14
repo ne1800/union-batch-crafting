@@ -218,17 +218,19 @@ zwei Drachenjägerarmbrüste mindestens 24 Rohstahl im Vorrat, verbrauchen aber
 
 Im Spiel wurden alle 98 Profile aus der [Stationstabelle](#coverage) geprüft. Am Alchemietisch bestätigten die Tests die deutschen Rezepttexte und die angezeigten Sperrgründe. Zwei Portionen Sumpftabak verbrauchten zwei Apfeltabake und zwei Laborflaschen. Die physische Controllerbedienung an Stationen steht noch aus.
 
-**Legend of Ahssûn 1.2.0 DE** mit `GenericMode=1`. Die Menge zählt Durchgänge des Originalrezepts. Bei den geprüften Rezepten ergibt Menge 2 folgende Ausbeute.
+**Legend of Ahssûn 1.2.0 DE** mit `GenericMode=1`. Wir haben 25 Rezepte geprüft. Menge 2 führt das Originalrezept zweimal aus. Bei Bündeln erhältst du also zwei ganze Bündel.
 
 | Station | Ergebnis bei Menge 2 |
 | --- | --- |
 | Schreibpult | 2 Licht-, Feuerball- (Kreis 2) oder Feuerregen-Schriftrollen (Kreis 6). Als Vorlage bleibt für Licht und Feuerball die passende Rolle erhalten, für Feuerregen die Rune. |
-| Runentisch | 2 Licht- oder Feuerregen-Runen. Für Feuerregen brauchst du Schwefel. Er bleibt im Inventar. |
+| Schreibpult, kreisunabhängige Zauber | 4 Rollen „Verwandlung Drache“ oder 2 Rollen „Schlösser öffnen“. Bring leeres Pergament mit. Das Blatt bleibt erhalten. |
+| Runentisch | 2 Licht-, Eisblock- (Kreis 3) oder Feuerregen-Runen. Eisblock verbraucht je 2 Runensteine, Eisblock-Rollen, Gletscherquarze und Aquamarine. Für Feuerregen brauchst du Schwefel. Er bleibt im Inventar. |
 | Alchemietisch | 2 Heilessenzen oder 2 Tränke „Reines Mana“. Das Rezept „Manatrunk“ verbraucht dafür 6 Manaessenzen, 2 Feldknöteriche und 2 Laborwasserflaschen. |
-| Werkbank | 200 Pfeile oder 100 Feuerpfeile. Beide Aufträge brauchen je 11 Holzscheite einschließlich des Scheits beim Einstieg. |
+| Alchemietisch, spezielle Tränke und Farben | 2 Elixiere des Geistes oder 2 Portionen rote Farbe. Beide Aufträge verbrauchen je 2 Laborwasserflaschen. Ist das Trankmenü noch offen, wähle „(zurück)“ vor „Farbe mischen“. |
+| Werkbank | 200 Pfeile oder 100 Feuerpfeile für je 11 Holzscheite. Das 400er-Rezept ergibt 800 Bolzen für 41 Holzscheite, 8 Rohstahl und 8 Federnpakete. Das Scheit beim Einstieg ist jeweils mitgezählt. |
 | Amboss | 2 einfache Schwerter oder 4 Sicheln |
-| Herd und Kochtopf | 2 oder 20 Stück gebratenes Fleisch am Herd bzw. 2 Kürbissuppen am Kochtopf |
-| Gerbbaum | 2 Stück dünnes Leder aus 2 Wolfsfellen und 2 Moleratfetten |
+| Herd und Kochtopf | 2 oder 20 Stück gebratenes Fleisch am Herd. Am Kochtopf 2 Kürbissuppen oder 2 deftige Fleischkeulenbrühen. Die Brühe verbraucht 20 Stück gebratenes Fleisch, 4 Blauflieder und 2 Salz. |
+| Gerbbaum | 2 oder 20 Stück dünnes Leder. Jedes Stück braucht ein Wolfsfell und eine Portion Moleratfett. Wähle für 20 Stück „10 Wolfsfelle gerben“. |
 | Schneiderbank | 2 × leichte Bauernkleidung im Kloster oder 2 leichte Lederrüstungen in der Stadt (Schere mitbringen) |
 
 [Spielnachweise](../TESTED-WITH.md) · [Änderungen je Version](../CHANGELOG.md#deutsch) · [Projektübersicht](../README.de.md)
