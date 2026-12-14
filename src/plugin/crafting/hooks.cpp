@@ -194,7 +194,7 @@ void __fastcall observe_info(void* info, void*) {
   const auto error = GetLastError();
   const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
   const bool own = own_thread();
-  if (generic_active) {
+  if (generic_owns_hooks()) {
     const auto actual = ubc::read_selection_info(memory, reinterpret_cast<std::uint32_t>(info));
     const bool allow = !own || generic_effect(actual.valid ? actual.function : -1);
     SetLastError(error);
@@ -353,7 +353,7 @@ void __fastcall observe_choice(void* manager, void* choice) {
   const auto error = GetLastError();
   const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
   const bool own = own_thread();
-  if (generic_active) {
+  if (generic_owns_hooks()) {
     const auto actual = ubc::read_choice(memory, reinterpret_cast<std::uint32_t>(manager),
                                          reinterpret_cast<std::uint32_t>(choice));
     const bool allow = !own || generic_effect(actual.valid ? actual.function : -1);
@@ -510,7 +510,7 @@ void __fastcall observe_choice(void* manager, void* choice) {
   }
 }
 void __fastcall observe_start(void* mob, void*, void* npc) {
-  if (generic_active) {
+  if (generic_owns_hooks()) {
     const bool own = own_thread();
     if (own)
       ++station_depth;
@@ -589,7 +589,7 @@ ubc::StationEndPoint end_point(const ubc::CraftingKey& k, bool before) noexcept 
   return out;
 }
 void __fastcall observe_end(void* mob, void*, void* npc, int flag) {
-  if (generic_active) {
+  if (generic_owns_hooks()) {
     const bool own = own_thread();
     if (own)
       ++station_depth;
@@ -643,6 +643,9 @@ void __fastcall observe_end(void* mob, void*, void* npc, int flag) {
   forge_end(mob, npc, flag, caller);
 #endif
   if (own) {
+    if (routing.fallback() && flag == 0)
+      generic_station_end(reinterpret_cast<std::uint32_t>(mob),
+                          reinterpret_cast<std::uint32_t>(npc));
     if (end_sequence != UINT64_MAX)
       ++end_sequence;
     else

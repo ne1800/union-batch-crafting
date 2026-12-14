@@ -37,7 +37,7 @@ bool recipe_uses(const Context& c, const ubc::CraftingSnapshot& snapshot,
     if (edition_active) {
       if (!ubc::verify_edition_recipe(memory, *recipe, tolerant_scripts || edition_pl_active))
         continue;
-#ifdef UBC_PLAYER_RELEASE
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_GENERIC_DIAGNOSTIC)
       if (!verify_player_group(row.id))
         continue;
 #endif

@@ -209,8 +209,9 @@ Context context() noexcept {
       integer(c.station, s::mob_target_state, ubc::ReadSite::here("station.target"));
   if (!s::valid_dialog_target(target))
     return c;
-#ifdef UBC_PLAYER_RELEASE
-  if (player_image.failure[static_cast<unsigned>(c.kind)] || !player_scripts_match(c.kind))
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_GENERIC_DIAGNOSTIC)
+  if (profile_checks() &&
+      (player_image.failure[static_cast<unsigned>(c.kind)] || !player_scripts_match(c.kind)))
     return c;
 #endif
   c.valid = true;

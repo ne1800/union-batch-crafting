@@ -11,6 +11,10 @@ bool execution_enabled = false;
 static bool strict_engine_code = false;
 #ifdef UBC_GENERIC_DIAGNOSTIC
 static ubc::player_campaign::GenericDiagnostic generic_test;
+static ubc::player_campaign::TolerantDiagnostic tolerant_test;
+static bool diagnostic_requested() noexcept {
+  return generic_test.requested || tolerant_test.requested();
+}
 #endif
 #ifndef UBC_PLAYER_RELEASE
 bool grind_measurement_mode = false;
@@ -19,7 +23,7 @@ bool bow_diagnosis = false, bow_comparison = false;
 bool cool_context_mode = false;
 #endif
 
-#ifdef UBC_PLAYER_RELEASE
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_GENERIC_DIAGNOSTIC)
 static bool install_notice() noexcept {
   static constexpr std::array<s::HookSite, 1> notice_sites{{a::frame_hook}};
   static w::Hooks<s::HookSite, 1> notice_hooks(notice_sites);
@@ -85,6 +89,7 @@ static void install(bool execute) noexcept {
   const bool selected = ini_campaign != ubc::player_campaign::Campaign::unknown;
   const auto campaign = ubc::player_campaign::mode(scripts, selected, tolerant_scripts,
                                                    generic_mode, force_generic_mode);
+  routing = {campaign, generic_mode};
   generic_active = campaign == ubc::player_campaign::Mode::generic;
   generic_unprofiled = scripts == ubc::player_campaign::Campaign::unknown;
   const char* source = ubc::player_campaign::generic_source(generic_mode, force_generic_mode);
@@ -109,8 +114,26 @@ static void install(bool execute) noexcept {
 #ifdef UBC_PLAYER_RELEASE
   event("campaign_mode", static_cast<int>(campaign), 0, mode_fields);
 #elif defined(UBC_GENERIC_DIAGNOSTIC)
-  if (generic_test.requested) {
-    namespace pc = ubc::player_campaign;
+  namespace pc = ubc::player_campaign;
+  if (tolerant_test.requested()) {
+    const auto scripts = pc::active_dat();
+    excluded_recipe = tolerant_test.recipe(scripts);
+    if (excluded_recipe == UINT32_MAX || generic_test.requested || force_generic_mode ||
+        !tolerant_scripts) {
+      event("plugin_idle", static_cast<int>(scripts), 0, R"(,"reason":"invalid_tolerant_test")");
+      return;
+    }
+    routing = {pc::Mode::tolerant, generic_mode};
+    edition_pl_active = scripts == pc::Campaign::edition_pl;
+    edition_active = edition_pl_active || scripts == pc::Campaign::edition_de;
+    generic_unprofiled = true;
+    char fields[192]{};
+    std::snprintf(
+        fields, sizeof(fields),
+        R"(,"mode":"tolerant","generic_source":"%s","test_tolerant_group":%u,"generic_unprofiled":true)",
+        pc::generic_source(generic_mode, false), excluded_recipe);
+    event("campaign_mode", static_cast<int>(pc::Mode::tolerant), 0, fields);
+  } else if (generic_test.requested) {
     const auto scripts = pc::active_dat();
     if (!generic_test.accepts(scripts)) {
       event("plugin_idle", static_cast<int>(scripts), 0,
@@ -140,16 +163,20 @@ static void install(bool execute) noexcept {
 #ifdef UBC_PLAYER_RELEASE
   if (campaign == ubc::player_campaign::Mode::notice)
     event("script_profile_rejected");
-  if (!w::player_image_header()) {
-    event("engine_header_rejected");
-    return;
+#endif
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_GENERIC_DIAGNOSTIC)
+  if (profile_checks()) {
+    if (!w::player_image_header()) {
+      event("engine_header_rejected");
+      return;
+    }
+    player_image = ubc::player_engine::inspect_executable();
+    for (unsigned i = 0; i < player_image.failure.size(); ++i)
+      if (player_image.failure[i])
+        event("engine_station_disabled", i, player_image.failure[i]);
+    if (!player_image.any())
+      return;
   }
-  player_image = ubc::player_engine::inspect_executable();
-  for (unsigned i = 0; i < player_image.failure.size(); ++i)
-    if (player_image.failure[i])
-      event("engine_station_disabled", i, player_image.failure[i]);
-  if (!player_image.any())
-    return;
 #endif
   std::array<std::uint8_t, a::frame_prefix_bytes.size()> prefix{};
   if (!memory.copy(a::frame_prefix, prefix.data(), prefix.size()) ||
@@ -165,6 +192,14 @@ static void install(bool execute) noexcept {
   edition_active = edition_pl_active || scripts == ubc::player_campaign::Campaign::edition_de ||
                    (campaign == ubc::player_campaign::Mode::tolerant &&
                     ini_campaign == ubc::player_campaign::Campaign::edition_de);
+#elif defined(UBC_GENERIC_DIAGNOSTIC)
+  if (!routing.tolerant()) {
+    install_crafting_hooks();
+    return;
+  }
+  const auto campaign = routing.campaign;
+#endif
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_GENERIC_DIAGNOSTIC)
   const auto notice = [] {
     script_notice = ubc::player_campaign::FrameNotice(ubc::player_campaign::Mode::notice);
     if (install_notice()) {
@@ -310,7 +345,7 @@ static void install_crafting_hooks() noexcept {
       event("hooks_rejected");
       return;
     }
-#ifdef UBC_PLAYER_RELEASE
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_GENERIC_DIAGNOSTIC)
     if (!bind_script_callbacks(config)) {
       teardown_shared_add_hook("install_rollback");
       event("hooks_rejected");
@@ -326,7 +361,7 @@ static void install_crafting_hooks() noexcept {
       event("ammo_hooks_rejected", static_cast<int>(ammo::Fault::configuration));
   }
   if (hooks.install(reinterpret_cast<std::uintptr_t>(&UbcFrameBridge))) {
-    if (generic_active) {
+    if (generic_enabled()) {
       static w::Hooks<s::HookSite, 1> key_hooks(ubc::crafting_hook_sites::key_sites);
       generic_key_available = ubc::crafting_hook_sites::install_key_filter(
           key_hooks, reinterpret_cast<std::uintptr_t>(&generic_key_bridge), key_continuation,
@@ -354,7 +389,7 @@ using namespace ubc_native;
 // Union calls this after the game has resolved its paths and loaded its scripts.
 extern "C" __declspec(dllexport) void __cdecl Game_Init() {
 #ifdef UBC_GENERIC_DIAGNOSTIC
-  if (!generic_test.requested)
+  if (!diagnostic_requested())
     return; // Other diagnostics still install at process attach.
 #endif
   static volatile LONG attempted = 0;
@@ -371,13 +406,14 @@ static InventoryLoad pending_load = InventoryLoad::none;
 // Union emits these while the old world and its dialogue are still available.
 static void leave_world(InventoryLoad load = InventoryLoad::none) {
 #ifdef UBC_GENERIC_DIAGNOSTIC
-  if (!generic_active)
+  if (!diagnostic_requested())
     return;
 #endif
   const auto error = GetLastError();
   if (own_thread()) {
-    if (generic_active) {
+    if (generic_enabled())
       generic_leave();
+    if (generic_active) {
       SetLastError(error);
       return;
     }
@@ -435,7 +471,7 @@ extern "C" __declspec(dllexport) void __cdecl Game_LoadBegin_ChangeLevel() {
 }
 extern "C" __declspec(dllexport) void __cdecl Game_Exit() {
 #ifdef UBC_GENERIC_DIAGNOSTIC
-  if (!generic_active)
+  if (!diagnostic_requested())
     return;
 #endif
   const auto error = GetLastError();
@@ -507,10 +543,21 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
 #ifdef UBC_GENERIC_DIAGNOSTIC
       // Only the amounts marker authorizes this test. The active DAT is not
       // available under the loader lock, so wait for Game_Init in this case.
-      if (amounts && has_ini_path)
+      if (amounts && has_ini_path) {
         generic_test = ubc::player_campaign::read_generic_diagnostic(ini, GetPrivateProfileStringW,
                                                                      GetPrivateProfileIntW);
-      if (generic_test.requested) {
+        tolerant_test =
+            ubc::player_campaign::read_tolerant_diagnostic(ini, GetPrivateProfileStringW);
+        if (tolerant_test.requested()) {
+          tolerant_scripts =
+              ubc::player_campaign::read_tolerant_scripts(ini, GetPrivateProfileIntW);
+          generic_mode = ubc::player_campaign::read_generic_mode(ini, GetPrivateProfileStringW,
+                                                                 GetPrivateProfileIntW);
+          force_generic_mode =
+              GetPrivateProfileIntW(L"UNIONBATCHCRAFTING", L"ForceGenericMode", 0, ini) == 1;
+        }
+      }
+      if (diagnostic_requested()) {
         SetLastError(error);
         return TRUE;
       }

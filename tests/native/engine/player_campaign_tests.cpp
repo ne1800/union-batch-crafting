@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "ubc/engine/player_campaign.hpp"
+#include "ubc/catalogs/player_callbacks.hpp"
+#include "ubc/engine/player_script_groups.hpp"
 #include <cstring>
 
 namespace pc = ubc::player_campaign;
@@ -30,6 +32,37 @@ static bool check_setting(const wchar_t* entry, Setting expected) {
         return entry ? (*entry >= L'0' && *entry <= L'9' ? *entry - L'0' : 0) : fallback;
       });
   return valid && setting == expected;
+}
+
+static bool check_callbacks() {
+  namespace cat = ubc::crafting_catalog;
+  for (bool edition : {false, true}) {
+    struct {
+      std::array<int, 512> symbols{};
+      std::size_t symbol_count = 0;
+    } config;
+    if (!cat::configure_batch_symbols(config, false, edition))
+      return false;
+    const auto catalog = edition ? ubc::recipe_catalog::view(cat::edition_recipes)
+                                 : ubc::recipe_catalog::view(cat::recipes);
+    const auto all = [](unsigned) { return true; };
+    for (std::size_t i = 0; i < config.symbol_count; ++i)
+      if (!cat::claimed_effect(catalog, config.symbols[i], all))
+        return false;
+    for (const auto& recipe : catalog) {
+      bool found = false;
+      for (std::size_t i = 0; i < config.symbol_count; ++i)
+        if (cat::owns_effect(recipe, config.symbols[i])) {
+          found = true;
+          if (!cat::claimed_effect(catalog, config.symbols[i],
+                                   [&](unsigned id) { return id == recipe.id; }))
+            return false;
+        }
+      if (!found)
+        return false;
+    }
+  }
+  return true;
 }
 
 static bool check_modes() {
@@ -78,9 +111,22 @@ static bool check_modes() {
                 (c.campaign == Campaign::ahssun && (force || key.setting != Setting::disabled)))
               return false;
 #endif
-            if (pc::mode(c.campaign, selected, tolerant, key.setting, force) !=
-                (force ? c.forced : expected))
+            const auto mode = pc::mode(c.campaign, selected, tolerant, key.setting, force);
+            if (mode != (force ? c.forced : expected))
               return false;
+            using H = pc::Handler;
+            const pc::Routing route{mode, key.setting};
+            for (bool verified : {false, true}) {
+              const bool profile = verified && (mode == Mode::crafting || mode == Mode::tolerant);
+              const bool generic = mode == Mode::generic || (!verified && mode == Mode::tolerant &&
+                                                             key.setting != Setting::disabled);
+              if ((profile && generic) ||
+                  route.handler(verified, true) != (profile   ? H::profile
+                                                    : generic ? H::generic
+                                                              : H::original) ||
+                  route.handler(verified, false) != (profile ? H::profile : H::original))
+                return false;
+            }
           }
     }
   }
@@ -88,6 +134,47 @@ static bool check_modes() {
 }
 
 #ifdef UBC_GENERIC_DIAGNOSTIC
+static bool check_tolerant_diagnostic() {
+  using pc::Campaign;
+  constexpr auto path = L"test.ini";
+  for (std::wstring_view value : {L"", L"meat", L"healing_essence", L"meat_extra", L"1"}) {
+    bool valid = true;
+    const auto test = pc::read_tolerant_diagnostic(
+        path, [&](const wchar_t* section, const wchar_t* key, const wchar_t* fallback, wchar_t* out,
+                  unsigned size, const wchar_t* ini) {
+          valid = std::wstring_view(section) == L"UNIONBATCHCRAFTING" &&
+                  std::wstring_view(key) == L"TestTolerantGroup" && ini == path && !*fallback;
+          return value.copy(out, size - 1);
+        });
+    const bool meat = value == L"meat", healing = value == L"healing_essence";
+    if (!valid || test.requested() != !value.empty() ||
+        test.recipe(Campaign::marcello) != (meat      ? 0u
+                                            : healing ? 1u
+                                                      : UINT32_MAX) ||
+        test.recipe(Campaign::edition_de) != (meat      ? 0x21002u
+                                              : healing ? 0x20001u
+                                                        : UINT32_MAX) ||
+        test.recipe(Campaign::edition_pl) != (healing ? 0x20001u : UINT32_MAX) ||
+        test.recipe(Campaign::unknown) != UINT32_MAX || test.recipe(Campaign::dndr) != UINT32_MAX ||
+        test.recipe(Campaign::ahssun) != UINT32_MAX ||
+        test.recipe(Campaign::unavailable) != UINT32_MAX)
+      return false;
+  }
+  namespace sr = ubc::script_relocation;
+  sr::RecipeState states[]{{0, true}, {1, true}};
+  sr::ReferenceProfile profile{};
+  sr::RecipeGroup groups[]{{0, nullptr, 0, nullptr, 0}, {1, nullptr, 0, nullptr, 0}};
+  profile.groups = groups;
+  profile.group_count = 2;
+  ubc::player_scripts::Groups live;
+  live.profile = &profile;
+  live.workspace.recipes = states;
+  live.result.active = 2;
+  live.result.valid = live.result.identity = true;
+  return live.exclude_for_test(0) && !live.active(0) && live.active(1) &&
+         !live.exclude_for_test(0) && !live.exclude_for_test(99) && live.result.active == 1 &&
+         !live.result.identity;
+}
 static bool check_diagnostic() {
   using pc::Campaign;
   constexpr auto file = L"test.ini";
@@ -117,11 +204,13 @@ static bool check_diagnostic() {
 
 int main() {
 #ifdef UBC_GENERIC_DIAGNOSTIC
-  if (!check_diagnostic())
+  if (!check_diagnostic() || !check_tolerant_diagnostic())
     return 13;
 #endif
   if (!check_setting(L"2", Setting::enabled) || !check_setting(L"bad", Setting::disabled))
     return 10;
+  if (!check_callbacks())
+    return 14;
   if (!check_modes())
     return 11;
   if (pc::identify(pc::ahssun_size,

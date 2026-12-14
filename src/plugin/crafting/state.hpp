@@ -8,10 +8,10 @@
 #include <cstring>
 #include <new>
 #include <memory>
-#ifdef UBC_PLAYER_RELEASE
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_GENERIC_DIAGNOSTIC)
 #include "../player_engine_windows.hpp"
-#include "ubc/engine/player_campaign.hpp"
 #endif
+#include "ubc/engine/player_campaign.hpp"
 #include "ubc/engine/frame_bridge.hpp"
 #include "ubc/engine/crafting_hook_sites.hpp"
 #include "ubc/engine/batch_call_bridge.hpp"
@@ -58,7 +58,18 @@
 #include "ubc/stations/grind/grind_preview_measurement.hpp"
 
 namespace ubc_native {
+// generic_active is exclusive (no batch bridge). In a tolerant installation
+// generic orders share the dialogue hooks with the profile.
+inline ubc::player_campaign::Routing routing;
 inline bool generic_active = false;
+inline bool generic_enabled() noexcept { return generic_active || routing.fallback(); }
+inline bool profile_checks() noexcept {
+#ifdef UBC_PLAYER_RELEASE
+  return true;
+#else
+  return routing.tolerant();
+#endif
+}
 inline bool generic_unprofiled = false;
 inline bool generic_key_available = false;
 namespace a = ubc::selection_abi;
@@ -126,12 +137,12 @@ inline constexpr ubc::lhiver::Profile layout_profile{ubc::lhiver::game_parser,
                                                      0,
                                                      nullptr,
                                                      0};
-#ifdef UBC_ENABLE_DNDR
+#if defined(UBC_ENABLE_DNDR) || defined(UBC_GENERIC_DIAGNOSTIC)
 inline bool dndr_active = false, edition_active = false, edition_pl_active = false;
 #else
 inline constexpr bool dndr_active = false, edition_active = false, edition_pl_active = false;
 #endif
-#ifdef UBC_PLAYER_RELEASE
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_GENERIC_DIAGNOSTIC)
 inline auto generic_mode = ubc::player_campaign::GenericSetting::automatic;
 inline bool force_generic_mode = false;
 inline bool tolerant_scripts = true;
@@ -167,8 +178,10 @@ extern HANDLE log_file;
 extern volatile LONG installed, engine_thread;
 extern bool execution_enabled;
 extern bool disabled, native_update;
-#ifdef UBC_PLAYER_RELEASE
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_GENERIC_DIAGNOSTIC)
 extern ubc::player_campaign::FrameNotice script_notice;
+#endif
+#ifdef UBC_PLAYER_RELEASE
 inline constexpr bool grind_measurement_mode = false;
 inline constexpr bool campfire_observation_mode = false;
 inline constexpr bool bow_diagnosis = false, bow_comparison = false;

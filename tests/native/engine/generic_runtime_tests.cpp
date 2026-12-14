@@ -36,6 +36,8 @@ void tick() {
 std::array<std::uint32_t, 0x438 / 4> hero_fields{};
 void setup() {
   generic_leave();
+  routing = {};
+  claimed_function = original_station = 0;
   generic_unprofiled = false;
   hero_fields = {};
   memory = {nullptr, [](void*, std::uint32_t address, void* out, std::size_t n) noexcept {
@@ -104,6 +106,80 @@ bool reason(const char* needle) {
     if (e.name == "generic_stop" && e.fields.find(needle) != std::string::npos)
       return true;
   return false;
+}
+void tolerant_orders() {
+  namespace pc = ubc::player_campaign;
+  const auto manual = [] { return generic_event(reinterpret_cast<void*>(0x6004), 28); };
+  const auto start = [](pc::GenericSetting setting) {
+    setup();
+    generic_leave();
+    generic_active = false;
+    generic_unprofiled = true;
+    routing = {pc::Mode::tolerant, setting};
+    tick();
+  };
+  const auto logged = [](std::string_view reason) {
+    for (const auto& e : generic_host::events)
+      if (e.name == "dialog_handler" && e.detail == 30 && e.quantity == 10 &&
+          e.fields.find(reason) != std::string::npos)
+        return true;
+    return false;
+  };
+  using S = pc::GenericSetting;
+  for (auto setting : {S::automatic, S::disabled, S::enabled}) {
+    start(setting);
+    claimed_function = 30;
+    check(manual() == -1 && !generic_order() && logged("profile_reserved"),
+          "manual profile row cannot arm a second handler");
+    claimed_function = 20;
+    if (setting == S::disabled) {
+      check(!rt::workspace && manual() == -1 && !generic_order() && logged("generic_disabled"),
+            "disabled fallback neither samples inventory nor starts an order");
+      continue;
+    }
+    check(!generic_owns_hooks(), "idle fallback leaves the profile hooks available");
+    first_order();
+    check(logged("unclaimed_option") && original_station == 0x4000 && generic_owns_hooks(),
+          "unclaimed row shares a station with a reserved callback");
+    check(generic_menu_input(ui.object(), 1) == 1 && reason("interrupted") && !generic_order() &&
+              !ui.opened() && !generic_host::dispatches,
+          "Esc closes only the fallback menu without another click");
+    start(setting);
+    first_order();
+    choose(3);
+    check(generic_order() && generic_host::dispatches == 1 && !generic_effect(20) &&
+              !generic_order() && reason("callback_changed"),
+          "unexpected callback stops the generic order without retry");
+    start(setting);
+    first_order();
+    ++hero_fields[0x434 / 4];
+    tick();
+    check(!generic_order() && reason("progress_changed") && !generic_host::dispatches,
+          "the fallback retains unprofiled progress checks");
+    start(setting);
+    rows.rows[1] = rows.rows[0];
+    check(manual() == -1 && !generic_order() && logged("ambiguous_option"),
+          "an ambiguous manual row stays original before the first measurement");
+    start(setting);
+    host_dialog.selected = 1;
+    manual();
+    host_dialog.mode = 2;
+    host_dialog.count = 1;
+    host_dialog.selected = 0;
+    claimed_function = 30;
+    check(manual() == -1 && !generic_order() && !rt::navigation_valid && logged("profile_reserved"),
+          "a reserved CHOICE cannot inherit a generic route");
+    start(setting);
+    first_order();
+    choose(2);
+    check(generic_effect(30), "fallback admits the confirmed repeat");
+    stock(8, 2);
+    tick();
+    check(!generic_order() && reason("maximum") && generic_host::dispatches == 1,
+          "exactly one repeat for two pieces in mixed mode");
+    generic_leave();
+    check(!rt::workspace && !generic_order(), "world exit clears the shared runtime");
+  }
 }
 void interruptions(int first = 0, int last = 8) {
   for (int path = first; path < last; ++path) {
@@ -949,6 +1025,26 @@ void closing_escape() {
   station_exit(9, 1);
   check(reason("\"completed\":1") && !ui.opened(), "no quantity after cancelled first piece");
 }
+void tolerant_escape() {
+  setup();
+  generic_active = false;
+  generic_unprofiled = true;
+  routing = {ubc::player_campaign::Mode::tolerant};
+  generic_host::closes_station = true;
+  check(generic_event(reinterpret_cast<void*>(0x6004), 28) == -1 && generic_effect(30),
+        "closing fallback begins with one manual craft");
+  station_exit(9, 1);
+  choose(3);
+  tick();
+  check(generic_consume_escape() && rt::cancel_pending && generic_owns_hooks(),
+        "early Esc filter retains the running fallback piece");
+  station_enter();
+  check(generic_effect(30), "the admitted piece still owns its callback");
+  station_exit(8, 2);
+  check(reason("interrupted") && reason("\"completed\":2") && generic_host::reentries == 1 &&
+            !generic_owns_hooks(),
+        "closing fallback returns control after the second balance");
+}
 void escape_filter() {
   first_closing();
   choose(3);
@@ -1678,6 +1774,8 @@ int main(int argc, char** argv) {
     review_regressions();
     route_limit();
   } else {
+    tolerant_orders();
+    tolerant_escape();
     unprofiled_orders();
     temporary_health_bonus();
     mixed_orders();

@@ -67,6 +67,10 @@ class PlayerPackage(unittest.TestCase):
                 ".enable-once".encode("utf-16le"),
                 "TestGenericUnprofiled".encode("utf-16le"),
                 b"test_generic_unprofiled",
+                "TestTolerantGroup".encode("utf-16le"),
+                b"test_tolerant_group",
+                b"TestTolerantGroup",
+                "test_tolerant_group".encode("utf-16le"),
             ):
                 with self.subTest(forbidden=forbidden), self.assertRaises(ValueError):
                     dll.write_bytes(data + forbidden)

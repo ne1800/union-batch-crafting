@@ -2,6 +2,50 @@
 #pragma once
 #include "ubc/catalogs/crafting_catalog.hpp"
 namespace ubc::crafting_catalog {
+// Group fingerprints include shared station code and navigation. Only
+// effect callbacks reserve a manual recipe, including alternative amounts.
+// Match in reference coordinates, just like the INFO and CHOICE readers.
+inline bool owns_effect(const Descriptor& recipe, std::uint32_t symbol) noexcept {
+  if (recipe.base) {
+    for (const auto& callback : recipe.base->callbacks)
+      if (callback.function->symbol == symbol)
+        return true;
+    return false;
+  }
+  if (recipe.station_descriptor)
+    return recipe.station_descriptor->callback.function->symbol == symbol;
+  if (recipe.alchemy_extra)
+    return recipe.alchemy_extra->callback.function->symbol == symbol;
+  if (recipe.anvil)
+    return recipe.anvil->callback.function->symbol == symbol ||
+           recipe.anvil->original_three.function->symbol == symbol;
+  if (recipe.ore)
+    return recipe.ore->callback.function->symbol == symbol;
+  if (recipe.spirit)
+    return recipe.spirit->callback->symbol == symbol;
+  if (recipe.bow)
+    return recipe.bow->callback.function->symbol == symbol;
+  if (recipe.cool)
+    return recipe.cool->single->information->symbol == symbol ||
+           recipe.cool->triple->information->symbol == symbol;
+  if (recipe.grind)
+    return recipe.grind->function.symbol == symbol;
+  if (recipe.tobacco)
+    return recipe.tobacco->callback.function->symbol == symbol ||
+           recipe.tobacco->profile.owner.information->symbol == symbol;
+  if (recipe.dndr_recipe)
+    return recipe.dndr_recipe->callback().symbol == symbol;
+  return recipe.work && recipe.work->owner->information->symbol == symbol;
+}
+
+template <class Active>
+bool claimed_effect(View<Descriptor> catalog, std::uint32_t symbol, Active active) noexcept {
+  for (const auto& recipe : catalog)
+    if (owns_effect(recipe, symbol) && active(recipe.id))
+      return true;
+  return false;
+}
+
 template <class Config>
 bool configure_batch_symbols(Config& config, bool dndr_active,
                              bool edition_active = false) noexcept {
