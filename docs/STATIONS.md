@@ -183,20 +183,23 @@ In-game tests covered all 98 profiles in the [station table](#coverage). At the 
 
 **Legend of Ahssûn 1.2.0 DE.** Generic mode turns on automatically. Set `GenericMode=0` to turn it off. In other mods without a dedicated profile, generic mode remains experimental and requires `GenericMode=1`.
 
-We tested 33 recipes. Choosing 2 runs the original recipe twice. For bundles, that gives you two full bundles.
+We tested 48 recipes. Choosing 2 runs the original recipe twice. For bundles, that gives you two full bundles.
 
 | Station | Output for 2 orders |
 | --- | --- |
-| Writing desk | 2 Light, Fireball (circle 2), Heal Heavy Wounds (circle 5) or Rain of Fire (circle 6) scrolls. Keep a matching scroll for Light or Fireball and a rune for the other two. Heal Heavy Wounds uses 2 sheets of circle 5 parchment and 2 healing roots. |
+| Writing desk, scroll as template | 2 Light, Heal Light Wounds (circle 1), Fireball (circle 2) or Ice Block (circle 3) scrolls. You keep the matching scroll. Heal Light Wounds uses 2 sheets of circle 1 parchment and 2 healing plants. Ice Block uses 2 sheets of circle 3 parchment, 2 raw sapphires and 2 glacier quartz. |
+| Writing desk, rune as template | 2 Heal Heavy Wounds (circle 5) or Rain of Fire (circle 6) scrolls. You keep the rune. Heal Heavy Wounds uses 2 sheets of circle 5 parchment and 2 healing roots. |
 | Writing desk, no circle required | 4 Dragon Transformation scrolls or 2 Open Locks scrolls. Bring blank parchment. You keep the sheet. |
-| Rune table | 2 Light, Ice Block (circle 3), Summon Golem (circle 4) or Rain of Fire runes. Summon Golem uses 2 rune blanks, 2 matching scrolls and 2 stone golem hearts. Ice Block uses 2 rune blanks, 2 Ice Block scrolls, 2 glacier quartz and 2 aquamarines. Rain of Fire requires sulphur but leaves it in your inventory. |
-| Alchemy table | 2 healing essences, 2 pure mana potions or 2 bottles of rice schnapps. The schnapps uses 2 bags of rice, 2 water and 2 flasks. The mana recipe uses 6 mana essences, 2 meadow knotweeds and 2 flasks. |
-| Alchemy table, special potions and dyes | 2 Elixirs of Spirit or 2 portions of red dye. Each batch uses 2 flasks. If the special potions menu is still open, select “(zurück)” to reach the dye menu. |
-| Workbench | 200 arrows or 100 fire arrows for 11 logs each. The 400-bolt recipe yields 800 bolts for 41 logs, 8 raw steel and 8 packs of feathers. These totals include one log to start. |
-| Anvil | 2 basic swords or 4 sickles |
-| Stove and cauldron | At the stove, 2 or 20 pieces of roast meat or 2 pieces of roast goose. At the cauldron, 2 servings of pumpkin soup, hearty meat broth or extra spicy fire stew. The broth takes 20 pieces of roast meat, 4 Blauflieder and 2 salt. |
+| Rune table | 2 Light, Fireball, Ice Block, Summon Golem, Ice Wave or Rain of Fire runes. Bring 2 rune blanks and 2 matching scrolls. Fireball also takes 2 pitch, Summon Golem takes 2 stone golem hearts, and Ice Block and Ice Wave each take 2 glacier quartz and 2 aquamarines. You keep the sulphur required for Rain of Fire. |
+| Alchemy table | 2 healing essences, healing extracts, healing potions, mana essences or pure mana potions. Bring 2 flasks and 2 meadow knotweeds. For healing extracts add 4 healing herbs, for mana essences 4 fire nettles. The healing and mana potion recipes each take 6 matching essences. |
+| Alchemy table, drinks | 2 bottles of rice schnapps from 2 bags of rice, 2 water and 2 flasks. |
+| Alchemy table, special potions and dyes | 2 speed potions, 2 Elixirs of Spirit or 2 portions of red dye. Each batch uses 2 flasks. Speed potions also take 2 snapperweeds and 2 meadow knotweeds. If the special potions menu is still open, select “(zurück)” to reach the dye menu. |
+| Workbench | 200 arrows, 200 bolts, 100 fire arrows or 100 obsidian arrows for 11 logs each. The 200 bolts and 100 obsidian arrows each take 2 raw steel and 2 packs of feathers. Add 2 obsidian for the arrows. The 400-bolt recipe yields 800 bolts for 41 logs, 8 raw steel and 8 packs of feathers. These totals include one log to start. |
+| Anvil | 2 basic swords, 2 fine swords (Edles Schwert), 2 simple two-handers or 4 sickles. Each pair of swords takes 2 hot steel blanks. |
+| Stove and cauldron | Roast 2 or 20 pieces of meat at the stove. Goose and venison yield 2 pieces each. At the cauldron, 2 servings of goulash (2 bacon), pumpkin soup, hearty meat broth or extra spicy fire stew. The broth takes 20 pieces of roast meat, 4 Blauflieder and 2 salt. |
 | Tanning rack | 2 troll hides yield 2 pieces of extravagant leather. Wolf skins yield 2 or 20 pieces of thin leather. Bring one portion of molerat fat per hide. For 20 pieces, choose “10 Wolfsfelle gerben”. |
 | Tailoring bench | 2 sets of light peasant clothing at the monastery. In town, bring scissors for 2 suits of light leather armour or 2 monk’s robes. The robes take 2 pieces of thin leather and 8 cloth. |
 | Tailoring bench, +10 mana upgrade | 2 monk’s robes, 2 cloth and 2 magic crystals yield 2 magical monk’s robes. With or without a monk’s robe on, the first upgrade equipped the magical robe and the second took it off, just like two separate clicks. Equip it again to regain protection. |
+| Tailoring bench, +20 health upgrade | 2 monk’s robes, 2 cloth and 2 strength crystals yield 2 upgraded robes. Starting without armour, the first upgrade equipped the robe and the second took it off. Put it back on for the health bonus and protection. |
 
 [In-game test details](../TESTED-WITH.md) · [Changes by version](../CHANGELOG.md#english) · [Project overview](../README.md)

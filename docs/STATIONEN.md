@@ -220,20 +220,23 @@ Im Spiel wurden alle 98 Profile aus der [Stationstabelle](#coverage) geprüft. A
 
 **Legend of Ahssûn 1.2.0 DE.** Der generische Modus ist automatisch aktiv. Mit `GenericMode=0` schaltest du ihn aus. In anderen Mods ohne eigenes Profil bleibt der Modus experimentell. Mit `GenericMode=1` kannst du ihn dort ausprobieren.
 
-Wir haben 33 Rezepte geprüft. Menge 2 führt das Originalrezept zweimal aus. Bei Bündeln erhältst du also zwei ganze Bündel.
+Wir haben 48 Rezepte geprüft. Menge 2 führt das Originalrezept zweimal aus. Bei Bündeln erhältst du also zwei ganze Bündel.
 
 | Station | Ergebnis bei Menge 2 |
 | --- | --- |
-| Schreibpult | Je 2 Rollen „Licht“, „Feuerball“ (Kreis 2), „Schwere Wunden heilen“ (Kreis 5) oder „Feuerregen“ (Kreis 6). Als Vorlage bleibt bei den ersten beiden die passende Rolle erhalten, bei den anderen die Rune. „Schwere Wunden heilen“ verbraucht 2 Pergamente des 5. Kreises und 2 Heilwurzeln. |
+| Schreibpult, Rolle als Vorlage | Je 2 Rollen „Licht“, „Leichte Wunden heilen“ (Kreis 1), „Feuerball“ (Kreis 2) oder „Eisblock“ (Kreis 3). Die passende Rolle bleibt erhalten. Für „Leichte Wunden heilen“ brauchst du 2 Pergamente des 1. Kreises und 2 Heilpflanzen, für „Eisblock“ 2 Pergamente des 3. Kreises, 2 rohe Saphire und 2 Gletscherquarze. |
+| Schreibpult, Rune als Vorlage | Je 2 Rollen „Schwere Wunden heilen“ (Kreis 5) oder „Feuerregen“ (Kreis 6). Die Rune bleibt erhalten. „Schwere Wunden heilen“ verbraucht 2 Pergamente des 5. Kreises und 2 Heilwurzeln. |
 | Schreibpult, kreisunabhängige Zauber | 4 Rollen „Verwandlung Drache“ oder 2 Rollen „Schlösser öffnen“. Bring leeres Pergament mit. Das Blatt bleibt erhalten. |
-| Runentisch | Je 2 Runen „Licht“, „Eisblock“ (Kreis 3), „Golem erwecken“ (Kreis 4) oder „Feuerregen“. „Golem erwecken“ verbraucht je 2 Runensteine, passende Rollen und Steingolemherzen. Eisblock verbraucht je 2 Runensteine, Eisblock-Rollen, Gletscherquarze und Aquamarine. Für Feuerregen brauchst du Schwefel. Er bleibt im Inventar. |
-| Alchemietisch | 2 Heilessenzen, 2 Tränke „Reines Mana“ oder 2 Reisschnäpse. Für den Schnaps brauchst du je 2 Reisbeutel, Wasser und Laborwasserflaschen. Das Rezept „Manatrunk“ verbraucht dafür 6 Manaessenzen, 2 Feldknöteriche und 2 Laborwasserflaschen. |
-| Alchemietisch, spezielle Tränke und Farben | 2 Elixiere des Geistes oder 2 Portionen rote Farbe. Beide Aufträge verbrauchen je 2 Laborwasserflaschen. Ist das Trankmenü noch offen, wähle „(zurück)“ vor „Farbe mischen“. |
-| Werkbank | 200 Pfeile oder 100 Feuerpfeile für je 11 Holzscheite. Das 400er-Rezept ergibt 800 Bolzen für 41 Holzscheite, 8 Rohstahl und 8 Federnpakete. Das Scheit beim Einstieg ist jeweils mitgezählt. |
-| Amboss | 2 einfache Schwerter oder 4 Sicheln |
-| Herd und Kochtopf | Am Herd 2 Stück gebratenes Gänsefleisch oder 2 bzw. 20 Stück gebratenes Fleisch. Am Kochtopf 2 Portionen Kürbissuppe, deftige Fleischkeulenbrühe oder extra scharfes Feuergeschnetzeltes. Die Brühe verbraucht 20 Stück gebratenes Fleisch, 4 Blauflieder und 2 Salz. |
+| Runentisch | Je 2 Runen „Licht“, „Feuerball“, „Eisblock“, „Golem erwecken“, „Eiswelle“ oder „Feuerregen“. Bring 2 Runensteine und 2 passende Rollen mit. „Feuerball“ braucht zusätzlich 2 Pech, „Golem erwecken“ 2 Steingolemherzen, „Eisblock“ und „Eiswelle“ jeweils 2 Gletscherquarze und 2 Aquamarine. Den Schwefel für „Feuerregen“ behältst du. |
+| Alchemietisch | Je 2 Heilessenzen, Heilungsextrakte, Heiltränke, Manaessenzen oder Tränke „Reines Mana“. Bring 2 Laborwasserflaschen und 2 Feldknöteriche mit. „Extrakt der Heilung“ braucht dazu 4 Heilkräuter, „Mana Essenz“ 4 Feuernesseln. „Heiltrunk“ und „Manatrunk“ verbrauchen jeweils 6 passende Essenzen. |
+| Alchemietisch, Getränke | 2 Reisschnäpse aus je 2 Reisbeuteln, Wasser und Laborwasserflaschen. |
+| Alchemietisch, spezielle Tränke und Farben | 2 Geschwindigkeitstränke, 2 Elixiere des Geistes oder 2 Portionen rote Farbe. Jeder Auftrag verbraucht 2 Laborwasserflaschen. Für die Geschwindigkeitstränke kommen 2 Snapperkräuter und 2 Feldknöteriche dazu. Ist das Trankmenü noch offen, wähle „(zurück)“ vor „Farbe mischen“. |
+| Werkbank | 200 Pfeile, 200 Bolzen, 100 Feuerpfeile oder 100 Obsidianpfeile für je 11 Holzscheite. Für 200 Bolzen oder 100 Obsidianpfeile brauchst du jeweils 2 Rohstahl und 2 Federnpakete, für die Pfeile außerdem 2 Obsidianbrocken. Das 400er-Rezept ergibt 800 Bolzen für 41 Holzscheite, 8 Rohstahl und 8 Federnpakete. Das Scheit beim Einstieg ist jeweils mitgezählt. |
+| Amboss | 2 einfache Schwerter, 2 edle Schwerter, 2 einfache Zweihänder oder 4 Sicheln. Für jedes Schwertpaar brauchst du 2 glühende Rohstahlstücke. |
+| Herd und Kochtopf | Am Herd 2 Stück gebratenes Gänse- oder Rehfleisch oder 2 bzw. 20 Stück gebratenes Fleisch. Am Kochtopf 2 Portionen Gulasch (2 Speck), Kürbissuppe, deftige Fleischkeulenbrühe oder extra scharfes Feuergeschnetzeltes. Die Brühe verbraucht 20 Stück gebratenes Fleisch, 4 Blauflieder und 2 Salz. |
 | Gerbbaum | 2 Trollfelle ergeben 2 Stück extravagantes Leder. Wolfsfelle ergeben 2 oder 20 Stück dünnes Leder. Pro Fell brauchst du eine Portion Moleratfett. Wähle für 20 Stück „10 Wolfsfelle gerben“. |
 | Schneiderbank | Im Kloster 2 × leichte Bauernkleidung. In der Stadt mit Schere 2 leichte Lederrüstungen oder 2 Mönchsroben. Für die Roben brauchst du 2 Stück dünnes Leder und 8 Stoff. |
 | Schneiderbank, magischer Kern (+10 Mana) | 2 Mönchsroben, 2 Stoff und 2 Magiekristalle ergeben 2 magische Mönchsroben. Mit und ohne angelegte Mönchsrobe war das Ergebnis wie bei zwei Einzelklicks. Der Held legte die magische Robe beim ersten Aufwerten an und beim zweiten wieder ab. Leg sie wieder an, damit du geschützt bist. |
+| Schneiderbank, vitaler Kern (+20 Leben) | 2 Mönchsroben, 2 Stoff und 2 Stärkekristalle ergeben 2 vitale Mönchsroben. Ohne Rüstung zu Beginn legte der Held die Robe beim ersten Aufwerten an und beim zweiten wieder ab. Leg sie für Lebensbonus und Schutz wieder an. |
 
 [Spielnachweise](../TESTED-WITH.md) · [Änderungen je Version](../CHANGELOG.md#deutsch) · [Projektübersicht](../README.de.md)
