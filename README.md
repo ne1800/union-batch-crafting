@@ -38,9 +38,11 @@ Each bundle makes 30 arrows. Five bundles take the arrow count from 881 to 1,031
 ### Campaigns and script mods
 
 - **Night of the Raven without a campaign mod.** The German 2.6 scripts from Gothic II: Gold Classic support the alchemy table (20 potion and specialty recipes plus three tobacco blends), the anvil (five regular and eight ore weapons), the forge, the frying pan and the stove. With zGamepad 1.0.0.1, the forge quantity menu also works with the D-pad and A. With unsupported script sets, the plugin stays idle.
-- **Marcello L’Hiver DE 2.0.4.** There are 98 recipe profiles across nine stations. With Marcello selected, `TolerantScripts=1` checks a changed script set recipe by recipe. Matching recipes get quantity selection. The others keep their original dialogue. [Tested stations and quantities](docs/STATIONS.md#coverage)
+- **Marcello L’Hiver DE 2.0.4.** There are 98 recipe profiles across nine stations. [Tested stations and quantities](docs/STATIONS.md#coverage)
 - **L’Hiver Edition 1.3 (German, English and Russian).** Supports 44 recipe profiles across the alchemy table (all six healing and mana potions, swampweed reefer, Green Novice and four flavoured tobaccos), saw, stove, campfire, frying pan, leather bench, cauldron, forge, bow bench and enchanting table. At the bow bench, choose arrows in the original dialogue. Select a bundle size of 25, 50 or 100 arrows and set how many bundles to make. At the enchanting table, choose whether to combine fragments or grind gems into dust. You need at least the first circle of magic. At the forge, choose steel or magic ore bars in the original dialogue first. Bows, armour, runes and jewellery keep their original dialogues. [Edition stations and recipes](docs/STATIONS.md#lhiver-edition) · [Tobacco recipes](docs/STATIONS.md#tobacco)
 - **L’Hiver Edition 1.3 in Polish (`Lhiver_pl.ini`).** Choose quantities for 33 recipe profiles at the alchemy table, saw, cauldron, forge, bow bench and enchanting table. Frying meat and working hides keep the original Polish quantity choices.
+
+After an update to Marcello L’Hiver or L’Hiver Edition, verified recipes keep their profiles. Experimental generic mode can offer batches for changed recipes and stations. Set `GenericMode=0` to turn off this fallback.
 
 **[Generic mode](INSTALL.md#configure).** Mods without a dedicated profile use it by default. Set `GenericMode=0` to turn it off. Esc stops after the current item. This mode is experimental outside Legend of Ahssûn 1.2.0 DE. Please report problems with the mod version, station and recipe.
 
