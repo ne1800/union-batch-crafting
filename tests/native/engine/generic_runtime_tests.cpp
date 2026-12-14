@@ -48,7 +48,7 @@ void setup() {
   generic_host::escape = false;
   generic_host::exit_safe = true;
   generic_host::other_menu = false;
-  generic_host::health = 100;
+  generic_host::health = generic_host::max_health = 100;
   generic_host::owns_station = true;
   generic_host::navigation_other = false;
   rows.rows[0] = {10, 30, 0x5000};
@@ -693,6 +693,63 @@ void long_closing_recipes() {
   host_ticks += 12001;
   tick();
   check(reason("timeout"), "navigation cannot extend the reentry deadline");
+}
+void temporary_health_bonus() {
+  enum class Case {
+    normal,
+    damage,
+    wrong_cap,
+    early,
+    unconfirmed,
+    extra_piece,
+    bad_stock,
+    no_end,
+    unknown_cap,
+    wounded,
+    partial_bonus
+  };
+  for (const auto path : {Case::normal, Case::damage, Case::wrong_cap, Case::early,
+                          Case::unconfirmed, Case::extra_piece, Case::bad_stock, Case::no_end,
+                          Case::unknown_cap, Case::wounded, Case::partial_bonus}) {
+    setup();
+    generic_host::closes_station = true;
+    generic_host::health = 40;
+    generic_host::max_health = path == Case::wounded ? 45 : 40;
+    generic_event(reinterpret_cast<void*>(0x6004), 28);
+    check(generic_effect(30), "the first original applies a temporary bonus");
+    generic_host::health = path == Case::partial_bonus ? 55 : 60;
+    generic_host::max_health = 60;
+    station_exit(9, 1);
+    choose(path == Case::extra_piece ? 3 : 2);
+    tick();
+    if (path != Case::early) {
+      station_enter();
+      if (path != Case::unconfirmed)
+        check(generic_effect(30), "the repeated original removes the bonus");
+    }
+    generic_host::health = path == Case::damage ? 39 : 40;
+    generic_host::max_health = path == Case::wrong_cap ? 60 : path == Case::unknown_cap ? -1 : 40;
+    tick();
+    if (path == Case::normal || path == Case::bad_stock || path == Case::no_end) {
+      check(rt::stage == rt::Stage::repeating && rt::workspace->guard.completed() == 1,
+            "returning to full starting health still requires an exit and balance");
+      if (path == Case::no_end) {
+        host_ticks += 31000;
+        tick();
+        check(reason("timeout") && reason("\"completed\":1"), "no exit cannot settle the piece");
+      } else {
+        station_exit(path == Case::normal ? 8 : 7, 2);
+        check(reason(path == Case::normal ? "maximum" : "delta_changed") &&
+                  reason("\"completed\":2"),
+              "settle the final original against the full inventory");
+      }
+    } else {
+      check(reason("context_changed") && reason("\"completed\":1"),
+            "unexplained loss or any possible follow-up still stops immediately");
+    }
+    check(rt::stage == rt::Stage::idle && generic_host::reentries == 1,
+          "health changes can never authorize another visit");
+  }
 }
 void reentry_stops() {
   for (int path = 0; path < 9; ++path) {
@@ -1432,6 +1489,7 @@ int main(int argc, char** argv) {
   else if (test == "free")
     free_product();
   else if (test == "reentry") {
+    temporary_health_bonus();
     closing_entry();
     reentry_cycles(false);
     reentry_cycles(true);
@@ -1463,6 +1521,7 @@ int main(int argc, char** argv) {
     review_regressions();
     route_limit();
   } else {
+    temporary_health_bonus();
     mixed_orders();
     mixed_drift();
     reserved_station();
