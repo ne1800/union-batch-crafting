@@ -44,7 +44,7 @@ SharedHooks=0
 
 Select a recipe in the original dialogue. The first craft already counts towards the amount you choose. The plugin checks the inventory after each craft. Press Esc to stop after the current craft. If another plugin intercepts Esc, Gothic may open the main menu. When a recipe closes the dialogue, the plugin waits up to 30 seconds for the original craft and exit animation to finish. If the same recipe sometimes leaves the dialogue open, the plugin can continue there or return to the station after it closes.
 
-The 48 tested recipes include healing and mana potions, meals, swords, scrolls and runes. Bring scissors for monk’s robes in town. For +10 mana or +20 health, the first upgrade equips the robe and the second takes it off. Put it back on for protection. Bring one extra log to the workbench. Choosing 2 yields 200 arrows, 100 fire or obsidian arrows, or either 200 or 800 bolts depending on the recipe.
+The 60 tested recipes include drinks, cough syrup, tobacco, poison tincture and apple pie. Bring scissors for monk’s robes in town. Two +10 mana or +20 health upgrades leave the robe unequipped. A third +20 health upgrade puts it back on. Bring one extra log to the workbench. Choosing 2 yields 200 or 800 arrows or bolts, or 100 fire or obsidian arrows.
 
 Bring blank parchment to the writing desk. Choosing 2 makes 4 Dragon Transformation scrolls or 2 Open Locks scrolls. Both recipes leave your blank sheet intact. The temporary extra sheet does not raise your limit. For Light, use a Light scroll as the template and spend one sheet and one gold piece per copy. Fireball takes a matching scroll, circle 2 parchment and pitch. Rain of Fire takes a matching rune, circle 6 parchment, pitch and sulphuric acid. You keep the template.
 
