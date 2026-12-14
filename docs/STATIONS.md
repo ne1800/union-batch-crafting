@@ -181,9 +181,9 @@ The bow bench supports 20 upgrades. “parts for” is the material limit. The m
 
 In-game tests covered all 98 profiles in the [station table](#coverage). At the alchemy table, the tests confirmed the German recipe text and the reasons shown for blocked recipes. Crafting two portions of swamp tobacco consumed two apple tobaccos and two laboratory flasks. Physical controller input at stations still needs testing.
 
-**Legend of Ahssûn 1.2.0 DE.** Generic mode turns on automatically. Set `GenericMode=0` to turn it off. In other mods without a dedicated profile, generic mode remains experimental and requires `GenericMode=1`.
+**Generic mode.** Mods without a dedicated profile use it by default. Set `GenericMode=0` to turn it off. Esc stops after the current item. This mode is experimental outside Legend of Ahssûn 1.2.0 DE. Please report problems with the mod version, station and recipe.
 
-We tested 72 recipes. Choosing 2 runs the original recipe twice. For bundles, that gives you two full bundles.
+**Legend of Ahssûn 1.2.0 DE.** We tested 72 recipes. Choosing 2 runs the original recipe twice. For bundles, that gives you two full bundles.
 
 | Station | Output for 2 orders |
 | --- | --- |
