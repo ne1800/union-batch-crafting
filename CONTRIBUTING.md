@@ -40,7 +40,9 @@ The automated tests do not start the game. If your change affects crafting in th
 
 ### Continuous integration
 
-GitHub Actions checks every pull request and every push to `main` with prek, the portable tests and a Windows x86 build. The build must reproduce the SHA-256 values of the player and test DLLs in `tools/ci/dll.sha256`. If your change alters a DLL, the job log shows the new values. Update the file in the same pull request, or run `mise run release:prepare-WRITES -- --pin-dlls --apply` after a Windows build.
+GitHub Actions runs lint and history checks on every push to `main` and every pull request update. It also checks PR titles. A documentation-only push to a PR can skip portable tests, sanitizers and the Windows x86 build if it extends the previous head and all three jobs passed there. Otherwise all three run, including on every push to `main`.
+
+The Windows build must reproduce the SHA-256 values of the player and test DLLs in `tools/ci/dll.sha256`. If your change alters a DLL, the job log shows the new values. Update the file in the same pull request, or run `mise run release:prepare-WRITES -- --pin-dlls --apply` after a Windows build.
 
 The file `VERSION` names the current version. `mise run release:prepare-WRITES -- --version <x.y.z> --apply` sets it in the guides and adds changelog stubs in both languages. A pull request that changes `VERSION` must also record the player DLL from its in-game test in [Tested with](TESTED-WITH.md). When the maintainer merges it, GitHub Actions tags the version and publishes the release with the player ZIP, the changelog entry and the SHA-256 values.
 
@@ -86,7 +88,9 @@ Die automatischen Tests starten das Spiel nicht. Wenn deine Änderung das Herste
 
 ### Kontinuierliche Integration
 
-GitHub Actions prüft jeden Pull Request und jeden Push nach `main` mit prek, den portablen Tests und einem Windows-x86-Build. Der Build muss die SHA-256-Werte von Spieler- und Test-DLL aus `tools/ci/dll.sha256` reproduzieren. Ändert dein Beitrag eine DLL, zeigt das Job-Log die neuen Werte. Trage sie im selben Pull Request in die Datei ein oder führe nach einem Windows-Build `mise run release:prepare-WRITES -- --pin-dlls --apply` aus.
+GitHub Actions prüft bei jedem Push nach `main` und jeder Aktualisierung eines Pull Requests Lint und Historie. Dazu kommt die Prüfung des PR-Titels. Ein reiner Doku-Push im PR kann portable Tests, Sanitizer und Windows-x86-Build überspringen, wenn er auf dem vorherigen Stand aufbaut und dort alle drei Jobs bestanden sind. Sonst laufen alle drei, auch bei jedem Push nach `main`.
+
+Der Windows-Build muss die SHA-256-Werte von Spieler- und Test-DLL aus `tools/ci/dll.sha256` reproduzieren. Ändert dein Beitrag eine DLL, zeigt das Job-Log die neuen Werte. Trage sie im selben Pull Request in die Datei ein oder führe nach einem Windows-Build `mise run release:prepare-WRITES -- --pin-dlls --apply` aus.
 
 Die Datei `VERSION` nennt die aktuelle Version. `mise run release:prepare-WRITES -- --version <x.y.z> --apply` setzt sie in den Anleitungen und legt Changelog-Platzhalter in beiden Sprachen an. Ein Pull Request, der `VERSION` ändert, muss außerdem die im Spiel getestete Spieler-DLL in [Getestet mit](TESTED-WITH.md) eintragen. Mergt der Maintainer ihn, setzt GitHub Actions den Versionstag und veröffentlicht das Release mit Spieler-ZIP, Changelog-Eintrag und SHA-256-Werten.
 
