@@ -63,6 +63,11 @@ class PlayerPackage(unittest.TestCase):
                         ".log",
                     ):
                         self.assertIn(literal, guide)
-            dll.write_bytes(data + ".enable-once".encode("utf-16le"))
-            with self.assertRaises(ValueError):
-                api["package"](root)
+            for forbidden in (
+                ".enable-once".encode("utf-16le"),
+                "TestGenericUnprofiled".encode("utf-16le"),
+                b"test_generic_unprofiled",
+            ):
+                with self.subTest(forbidden=forbidden), self.assertRaises(ValueError):
+                    dll.write_bytes(data + forbidden)
+                    api["package"](root)

@@ -141,6 +141,33 @@ GenericSetting read_generic_mode(const wchar_t* ini, ReadString text,
   return integer(section, key, 0, ini) != 0 ? GenericSetting::enabled : GenericSetting::disabled;
 }
 
+#ifdef UBC_GENERIC_DIAGNOSTIC
+#ifdef UBC_PLAYER_RELEASE
+#error The generic diagnostic must never be enabled in the player build
+#endif
+struct GenericDiagnostic {
+  bool requested = false;
+  GenericSetting setting = GenericSetting::automatic;
+  bool force = false;
+
+  bool accepts(Campaign scripts) const noexcept {
+    return requested && scripts == Campaign::ahssun &&
+           mode(scripts, false, false, setting, force) == Mode::generic;
+  }
+};
+
+template <class ReadString, class ReadInteger>
+GenericDiagnostic read_generic_diagnostic(const wchar_t* ini, ReadString text,
+                                          ReadInteger integer) noexcept {
+  constexpr auto section = L"UNIONBATCHCRAFTING";
+  wchar_t value[3]{};
+  if (text(section, L"TestGenericUnprofiled", L"", value, 3, ini) != 1 || value[0] != L'1')
+    return {};
+  return {true, read_generic_mode(ini, text, integer),
+          integer(section, L"ForceGenericMode", 0, ini) == 1};
+}
+#endif
+
 template <class ReadInteger>
 bool read_tolerant_scripts(const wchar_t* ini, ReadInteger read) noexcept {
   return read(L"UNIONBATCHCRAFTING", L"TolerantScripts", 1, ini) != 0;

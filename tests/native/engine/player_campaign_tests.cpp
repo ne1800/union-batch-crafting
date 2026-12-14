@@ -72,6 +72,12 @@ static bool check_modes() {
               else if (key.setting == Setting::disabled)
                 expected = Mode::notice;
             }
+#ifdef UBC_GENERIC_DIAGNOSTIC
+            const pc::GenericDiagnostic test{true, key.setting, force};
+            if (test.accepts(c.campaign) !=
+                (c.campaign == Campaign::ahssun && (force || key.setting != Setting::disabled)))
+              return false;
+#endif
             if (pc::mode(c.campaign, selected, tolerant, key.setting, force) !=
                 (force ? c.forced : expected))
               return false;
@@ -81,7 +87,39 @@ static bool check_modes() {
   return true;
 }
 
+#ifdef UBC_GENERIC_DIAGNOSTIC
+static bool check_diagnostic() {
+  using pc::Campaign;
+  constexpr auto file = L"test.ini";
+  for (const std::wstring_view value : {L"", L"0", L"1", L"10", L"1x", L"2"}) {
+    bool valid = true;
+    const auto test = pc::read_generic_diagnostic(
+        file,
+        [&](const wchar_t* section, const wchar_t* key, const wchar_t* fallback, wchar_t* out,
+            unsigned size, const wchar_t* ini) {
+          valid &= std::wstring_view(section) == L"UNIONBATCHCRAFTING" && ini == file;
+          const auto name = std::wstring_view(key);
+          valid &= name == L"TestGenericUnprofiled" || name == L"GenericMode";
+          const auto text = name == L"TestGenericUnprofiled" ? value : std::wstring_view(fallback);
+          const auto n = (std::min)(text.size(), static_cast<std::size_t>(size - 1));
+          text.copy(out, n);
+          out[n] = 0;
+          return n;
+        },
+        [](const wchar_t*, const wchar_t*, int fallback, const wchar_t*) { return fallback; });
+    if (!valid || test.requested != (value == L"1") ||
+        test.accepts(Campaign::ahssun) != (value == L"1"))
+      return false;
+  }
+  return true;
+}
+#endif
+
 int main() {
+#ifdef UBC_GENERIC_DIAGNOSTIC
+  if (!check_diagnostic())
+    return 13;
+#endif
   if (!check_setting(L"2", Setting::enabled) || !check_setting(L"bad", Setting::disabled))
     return 10;
   if (!check_modes())

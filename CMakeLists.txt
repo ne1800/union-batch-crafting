@@ -261,6 +261,10 @@ foreach(
         )
     endif()
 endforeach()
+target_compile_definitions(
+    ubc_player_campaign_tests
+    PRIVATE UBC_GENERIC_DIAGNOSTIC
+)
 set_tests_properties(
     recipe_family_table
     PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -752,6 +756,10 @@ if(WIN32)
     set(version_resource "${CMAKE_CURRENT_BINARY_DIR}/generated/version.rc")
     configure_file(cmake/version.rc.in "${version_resource}" @ONLY)
     add_crafting_plugin(UnionBatchCraftingExtended "${version_resource}")
+    target_compile_definitions(
+        UnionBatchCraftingExtended
+        PRIVATE UBC_GENERIC_DIAGNOSTIC
+    )
     function(add_player_plugin target)
         add_crafting_plugin(${target} "${version_resource}")
         target_sources(
