@@ -43,6 +43,7 @@ struct Progress {
   std::array<std::uint32_t, 8> attributes{};
   std::array<std::uint32_t, 7> guild_level_missions{};
   std::array<std::uint32_t, 3> experience_learning{};
+  std::uint32_t xp_per_piece = 0;
 
   bool read_from(std::uint32_t hero) noexcept {
     if (!generic_unprofiled)
@@ -55,11 +56,32 @@ struct Progress {
     attributes[0] = attributes[2] = 0;
     return true;
   }
+  bool same_except_xp(const Progress& now) const noexcept {
+    return now.attributes == attributes && now.guild_level_missions == guild_level_missions &&
+           now.experience_learning[1] == experience_learning[1] &&
+           now.experience_learning[2] == experience_learning[2];
+  }
   bool unchanged(std::uint32_t hero) const noexcept {
     Progress now;
-    return now.read_from(hero) && now.attributes == attributes &&
-           now.guild_level_missions == guild_level_missions &&
-           now.experience_learning == experience_learning;
+    return now.read_from(hero) && same_except_xp(now) &&
+           now.experience_learning[0] == experience_learning[0];
+  }
+  // Only a confirmed recipe can award XP. The other fields must have zero
+  // delta even on the first piece (including level, next threshold and LP).
+  bool record_piece(std::uint32_t hero, bool first) noexcept {
+    Progress now;
+    if (!now.read_from(hero) || !same_except_xp(now))
+      return false;
+    const auto xp = now.experience_learning[0];
+    if (xp < experience_learning[0] || xp > INT32_MAX)
+      return false;
+    const auto delta = xp - experience_learning[0];
+    if (first)
+      xp_per_piece = delta;
+    else if (delta != xp_per_piece)
+      return false;
+    experience_learning[0] = xp;
+    return true;
   }
 };
 // Keep the large index and stock buffers out of the default profile paths.
@@ -637,8 +659,21 @@ void generic_station_end(std::uint32_t mob, std::uint32_t hero) noexcept {
 // flag-zero end, free hands and a matching full inventory outside.
 void generic_after_effect() noexcept {
   using namespace generic_runtime;
-  if (!workspace || !workspace->visit.active() || !closing() || !callback_seen ||
-      (stage != Stage::first && stage != Stage::repeating))
+  if (!workspace || !callback_seen || (stage != Stage::first && stage != Stage::repeating))
+    return;
+  // Close the reward window on return from the original, before any exit
+  // animation, quantity selection or replayed navigation can change XP.
+  if (generic_unprofiled) {
+    if (!workspace->progress.record_piece(bound.hero, stage == Stage::first)) {
+      stop("progress_changed");
+      return;
+    }
+#ifdef UBC_GENERIC_DIAGNOSTIC
+    event("generic_piece_xp", entry.function,
+          static_cast<int>(workspace->progress.experience_learning[0]));
+#endif
+  }
+  if (!workspace->visit.active() || !closing())
     return;
   auto& v = workspace->visit;
   const auto c = live();
@@ -685,9 +720,10 @@ bool generic_effect(std::int32_t function) noexcept {
     stop("callback_changed");
     return false;
   }
-  if (generic_unprofiled && stage != Stage::first && !workspace->progress.unchanged(bound.hero)) {
+  if (generic_unprofiled && !workspace->progress.unchanged(bound.hero)) {
+    const bool manual = stage == Stage::first;
     stop("progress_changed");
-    return false;
+    return manual;
   }
   if (workspace->visit.active()) {
     const auto& v = workspace->visit;
@@ -805,6 +841,7 @@ int generic_event(void* callback, int input) noexcept {
                                                        : !workspace->progress.read_from(c.hero))) {
     report(Handler::original, "progress_changed");
     invalidate();
+    event("generic_stop", selected.function, 0, R"(,"reason":"progress_changed")");
     return -1;
   }
   const auto current = capture_stock(c);
@@ -983,16 +1020,16 @@ void generic_frame() noexcept {
   }
   const bool identity = c.game == bound.game && c.world == bound.world && c.hero == bound.hero &&
                         (!c.station || c.station == bound.station);
+  if (identity && generic_unprofiled && !workspace->progress.unchanged(c.hero)) {
+    stop("progress_changed");
+    return;
+  }
   if ((!outside_path() && !same(bound, c)) || (closing() && !identity) ||
       (open_branch && end_seen) || !workspace->parser.stable(memory) || !observe_health(c.hero) ||
       (closing() && !end_seen && stage != Stage::entering && c.station == bound.station &&
        !station_owns(c.station, c.hero)) ||
       (c.dialog.valid && !c.dialog.done && (c.dialog.npc != c.hero || c.dialog.player != c.hero))) {
     stop("context_changed");
-    return;
-  }
-  if (generic_unprofiled && !workspace->progress.unchanged(c.hero)) {
-    stop("progress_changed");
     return;
   }
   if (!ubc::NativeCraftingUi::focused()) {
