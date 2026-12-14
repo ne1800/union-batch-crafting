@@ -91,6 +91,14 @@ def structure(root, filename):
 
 
 class UserDocs(unittest.TestCase):
+    def test_readmes_link_to_the_station_guides(self):
+        for name, guide in (
+            ("README.md", "docs/STATIONS.md"),
+            ("README.de.md", "docs/STATIONEN.md"),
+        ):
+            with self.subTest(name=name):
+                self.assertIn(guide, LINK.findall((ROOT / name).read_text()))
+
     def test_bilingual_sections_and_links(self):
         for en, de in PAIRS:
             with self.subTest(en=en):

@@ -49,7 +49,7 @@ class DocumentationPushTests(unittest.TestCase):
         )
         self.jobs = [
             dict(name=f"checks ({name})", head_sha=self.before, conclusion="success")
-            for name in ("portable", "sanitizers", "windows")
+            for name in ("portable", "sanitizers", "windows", "docs")
         ]
 
     def decision(self, event="pull_request", *, calls=0):
@@ -64,6 +64,11 @@ class DocumentationPushTests(unittest.TestCase):
 
     def test_docs_after_full_success(self):
         self.assertTrue(self.decision(calls=2))
+
+    def test_each_required_job_must_have_passed(self):
+        for job in self.jobs:
+            with self.subTest(job=job["name"]), patch.dict(job, conclusion="skipped"):
+                self.assertFalse(self.decision(calls=2))
 
     def test_new_reopened_or_main(self):
         self.assertFalse(self.decision("push"))

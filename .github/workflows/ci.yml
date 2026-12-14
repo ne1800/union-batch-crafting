@@ -109,6 +109,18 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  # These tests use synthetic DLLs and archives. Keep them independent of plan.
+  docs:
+    name: checks (docs)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test documentation, packaging and release metadata
+        run: python3 -B -m unittest discover -s tests/python/package -v
+
   portable:
     name: checks (portable)
     needs: plan
@@ -143,7 +155,7 @@ jobs:
   # notes with the changelog and SHA-256 values. Every other push to main finds
   # the release of the current version and stops.
   release:
-    needs: [checks, portable, sanitizers, windows]
+    needs: [checks, docs, portable, sanitizers, windows]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
