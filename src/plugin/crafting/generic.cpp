@@ -34,8 +34,11 @@ struct Visit {
     inside.station = {};
   }
 };
-// Read-only Gothic II Addon oCNpc fields. Current HP has its own damage
-// guard. Passive HP and mana regeneration should not cancel an order.
+// Gothic II Addon 2.6, oCNpc (x86), gothicuef/gothic-api at 65fb327c:
+// ZenGin/Gothic_II_Addon/API/oNpc.h lines 590-613. Offsets from the hero:
+// attribute[8] 0x1b8, guild 0x230, level 0x234, mission[5] 0x238,
+// experience_points 0x42c, experience_points_next_level 0x430, learn_points 0x434.
+// Current HP has its own damage guard. Ignore passive HP and mana regeneration.
 struct Progress {
   std::array<std::uint32_t, 8> attributes{};
   std::array<std::uint32_t, 7> guild_level_missions{};

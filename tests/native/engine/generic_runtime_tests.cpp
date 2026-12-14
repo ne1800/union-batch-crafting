@@ -1357,8 +1357,9 @@ void open_owner_order(int rewind) {
 }
 void unprofiled_orders() {
   const auto manual = [] { return generic_event(reinterpret_cast<void*>(0x6004), 28) == -1; };
-  for (unsigned offset :
-       {0x1bcu, 0x1c4u, 0x1c8u, 0x1ccu, 0x230u, 0x234u, 0x238u, 0x248u, 0x42cu, 0x430u, 0x434u}) {
+  // Change each watched C_NPC field independently, including all five missions.
+  for (unsigned offset : {0x1bcu, 0x1c4u, 0x1c8u, 0x1ccu, 0x1d0u, 0x1d4u, 0x230u, 0x234u, 0x238u,
+                          0x23cu, 0x240u, 0x244u, 0x248u, 0x42cu, 0x430u, 0x434u}) {
     setup();
     generic_unprofiled = true;
     check(manual() && generic_effect(30), "manual reward stays original");
