@@ -60,7 +60,6 @@
 namespace ubc_native {
 inline bool generic_active = false;
 inline bool generic_key_available = false;
-inline bool generic_mode = false, force_generic_mode = false;
 namespace a = ubc::selection_abi;
 namespace s = ubc::station_abi;
 namespace m = ubc::native_menu;
@@ -132,6 +131,8 @@ inline bool dndr_active = false, edition_active = false, edition_pl_active = fal
 inline constexpr bool dndr_active = false, edition_active = false, edition_pl_active = false;
 #endif
 #ifdef UBC_PLAYER_RELEASE
+inline auto generic_mode = ubc::player_campaign::GenericSetting::automatic;
+inline bool force_generic_mode = false;
 inline bool tolerant_scripts = true;
 #else
 inline constexpr bool tolerant_scripts = false;

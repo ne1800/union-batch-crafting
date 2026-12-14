@@ -6,18 +6,73 @@ namespace pc = ubc::player_campaign;
 #if defined(UBC_PLAYER_RELEASE) && !defined(UBC_ENABLE_DNDR)
 #error The player package must support Night of the Raven
 #endif
+using Setting = pc::GenericSetting;
+
+static bool check_setting(const wchar_t* entry, Setting expected) {
+  const wchar_t* file = L"test.ini";
+  bool valid = true;
+  const auto check = [&](const wchar_t* section, const wchar_t* key, const wchar_t* ini) {
+    valid = valid && std::wstring_view(section) == L"UNIONBATCHCRAFTING" &&
+            std::wstring_view(key) == L"GenericMode" && ini == file;
+  };
+  const auto setting = pc::read_generic_mode(
+      file,
+      [&](const wchar_t* section, const wchar_t* key, const wchar_t* fallback, wchar_t* out,
+          unsigned size, const wchar_t* ini) {
+        check(section, key, ini);
+        valid = valid && size >= 2;
+        out[0] = entry ? *entry : *fallback;
+        out[1] = 0;
+        return out[0] ? 1u : 0u;
+      },
+      [&](const wchar_t* section, const wchar_t* key, int fallback, const wchar_t* ini) {
+        check(section, key, ini);
+        return entry ? (*entry >= L'0' && *entry <= L'9' ? *entry - L'0' : 0) : fallback;
+      });
+  return valid && setting == expected;
+}
+
+static bool check_modes(Setting setting, bool force, bool selected, bool tolerant) {
+  using pc::Campaign;
+  using pc::Mode;
+  const auto actual = [&](Campaign c) { return pc::mode(c, selected, tolerant, setting, force); };
+  for (auto c : {Campaign::marcello, Campaign::dndr, Campaign::edition_de, Campaign::edition_pl})
+    if (actual(c) != (force ? Mode::generic : Mode::crafting))
+      return false;
+  const auto fallback = selected ? Mode::notice : Mode::idle;
+  Mode unknown = fallback;
+  if (force)
+    unknown = Mode::generic;
+  else if (selected && tolerant)
+    unknown = Mode::tolerant;
+  else if (setting == Setting::enabled)
+    unknown = Mode::generic;
+  const auto ahssun = !force && setting == Setting::disabled ? Mode::idle : Mode::generic;
+  const auto source = !force && setting == Setting::automatic ? "automatic" : "ini";
+  return actual(Campaign::unknown) == unknown && actual(Campaign::unavailable) == fallback &&
+         actual(Campaign::ahssun) == ahssun &&
+         std::string_view(pc::generic_source(setting, force)) == source;
+}
+
 int main() {
-  for (auto c : {pc::Campaign::marcello, pc::Campaign::dndr, pc::Campaign::edition_de,
-                 pc::Campaign::edition_pl}) {
-    if (pc::mode(c, true, true, true, false) != pc::Mode::crafting ||
-        pc::mode(c, true, true, false, true) != pc::Mode::generic)
-      return 10;
-  }
-  if (pc::mode(pc::Campaign::unknown, false, true, false, false) != pc::Mode::idle ||
-      pc::mode(pc::Campaign::unknown, false, true, true, false) != pc::Mode::generic ||
-      pc::mode(pc::Campaign::unknown, true, true, true, false) != pc::Mode::tolerant ||
-      pc::mode(pc::Campaign::unavailable, false, true, true, true) != pc::Mode::idle)
-    return 11;
+  if (!check_setting(nullptr, Setting::automatic) || !check_setting(L"0", Setting::disabled) ||
+      !check_setting(L"1", Setting::enabled) || !check_setting(L"2", Setting::enabled) ||
+      !check_setting(L"", Setting::disabled) || !check_setting(L"bad", Setting::disabled))
+    return 10;
+  for (auto setting : {Setting::automatic, Setting::disabled, Setting::enabled})
+    for (bool force : {false, true})
+      for (bool selected : {false, true})
+        for (bool tolerant : {false, true})
+          if (!check_modes(setting, force, selected, tolerant))
+            return 11;
+  if (pc::identify(pc::ahssun_size,
+                   [](void* buffer, long size) {
+                     std::memset(buffer, 0, static_cast<std::size_t>(size));
+                     return size;
+                   }) != pc::Campaign::unknown ||
+      pc::identify(pc::ahssun_size, [](void*, long) { return 0L; }) != pc::Campaign::unknown ||
+      pc::selected_campaign(L"3268513958_loa_de.ini") != pc::Campaign::unknown)
+    return 12;
   char path[128]{}, too_short[8]{};
   if (!pc::dat_path(R"(S:\GAME)", R"(\_WORK\DATA\SCRIPTS\_COMPILED\)", R"(CONTENT\GOTHIC.SRC)",
                     path) ||
