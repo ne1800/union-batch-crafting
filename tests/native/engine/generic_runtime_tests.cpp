@@ -1451,16 +1451,125 @@ void open_owner_order(int rewind) {
   check(generic_host::reentries == posts && generic_host::rewind_reads == reads,
         "open owner navigation neither reenters nor reads station rewind");
 }
-void unprofiled_orders() {
+void piece_rewards() {
   const auto manual = [] { return generic_event(reinterpret_cast<void*>(0x6004), 28) == -1; };
-  // Change each watched C_NPC field independently, including all five missions.
+  auto& xp = hero_fields[0x42c / 4];
+  for (const unsigned total : {3u, 4u}) {
+    setup();
+    generic_unprofiled = true;
+    generic_host::closes_station = total == 3;
+    xp = 21;
+    check(manual(), "manual start with nonzero XP");
+    for (int piece = 1; piece <= static_cast<int>(total); ++piece) {
+      if (piece > 1 && generic_host::closes_station) {
+        tick();
+        station_enter();
+      }
+      check(rt::stage == (piece == 1 ? rt::Stage::first : rt::Stage::repeating) &&
+                generic_effect(30),
+            "one authorized callback per reward");
+      xp += 5;
+      ++hero_fields[0x1b8 / 4];
+      ++hero_fields[0x1c0 / 4];
+      stock(10 - piece, piece);
+      generic_after_effect();
+      if (generic_host::closes_station)
+        station_exit(10 - piece, piece);
+      else
+        tick();
+      if (piece == 1) {
+        check(rt::stage == rt::Stage::choosing, "a piece reward opens quantity");
+        if (!ui.opened())
+          break;
+        choose(total);
+      }
+    }
+    check(reason("maximum") && rt::workspace->guard.completed() == total &&
+              generic_host::dispatches == total - 1 && xp == 21u + 5u * total,
+          "constant XP through every repetition");
+  }
+  for (const std::string test :
+       {"one_time", "late", "larger", "level", "LP", "between", "unreadable"}) {
+    setup();
+    generic_unprofiled = true;
+    check(manual() && generic_effect(30), "manual reward callback");
+    stock(9, 1);
+    if (test != "late")
+      xp += 5;
+    generic_after_effect();
+    tick();
+    check(ui.opened(), "first reward accepted");
+    if (!ui.opened())
+      continue;
+    if (test == "between") {
+      xp += 5;
+      tick();
+      check(reason("progress_changed") && !generic_host::dispatches,
+            "the same XP gain outside a callback must stop");
+      continue;
+    }
+    choose(3);
+    check(generic_effect(30), "the second reward is measured once");
+    stock(8, 2);
+    xp += test == "one_time" ? 0 : test == "larger" ? 6 : 5;
+    if (test == "level")
+      ++hero_fields[0x234 / 4];
+    if (test == "LP")
+      ++hero_fields[0x434 / 4];
+    if (test == "unreadable")
+      memory = {};
+    generic_after_effect();
+    tick();
+    check(rt::stage == rt::Stage::idle && reason("progress_changed") &&
+              generic_host::dispatches == 1,
+          "no third click on a changed or unreadable reward");
+  }
+  for (bool profiled : {false, true}) {
+    setup();
+    generic_unprofiled = !profiled;
+    check(manual(), "manual event before callback");
+    ++xp;
+    check(generic_effect(30), "progress drift never suppresses a user's original click");
+    stock(9, 1);
+    ++hero_fields[0x434 / 4];
+    generic_after_effect();
+    tick();
+    check(profiled ? ui.opened() : reason("progress_changed") && !ui.opened(),
+          "only unprofiled orders check progress before the first callback");
+    if (profiled && ui.opened()) {
+      choose(2);
+      check(generic_effect(30), "profiled repeat stays enabled");
+      stock(8, 2);
+      xp += 5;
+      generic_after_effect();
+      tick();
+      check(reason("maximum") && !reason("progress_changed"), "profiled order completes normally");
+    }
+  }
+  first_closing(true);
+  generic_unprofiled = true;
+  choose(2);
+  tick();
+  station_enter();
+  check(rt::stage == rt::Stage::owner && generic_effect(20), "replay the navigation step");
+  xp += 5;
+  generic_after_effect();
+  station_enter(true);
+  check(reason("progress_changed") && generic_host::dispatches == 1,
+        "navigation cannot establish or collect a piece reward");
+}
+void unprofiled_orders() {
+  piece_rewards();
+  const auto manual = [] { return generic_event(reinterpret_cast<void*>(0x6004), 28) == -1; };
+  // Only XP can have a nonzero piece delta. Check all other fields separately.
   for (unsigned offset : {0x1bcu, 0x1c4u, 0x1c8u, 0x1ccu, 0x1d0u, 0x1d4u, 0x230u, 0x234u, 0x238u,
-                          0x23cu, 0x240u, 0x244u, 0x248u, 0x42cu, 0x430u, 0x434u}) {
+                          0x23cu, 0x240u, 0x244u, 0x248u, 0x430u, 0x434u}) {
     setup();
     generic_unprofiled = true;
     check(manual() && generic_effect(30), "manual reward stays original");
     stock(9, 1);
     ++hero_fields[offset / 4];
+    generic_after_effect();
     tick();
     check(rt::stage == rt::Stage::idle && reason("progress_changed") && !generic_host::dispatches &&
               !ui.opened(),
@@ -1477,14 +1586,16 @@ void unprofiled_orders() {
   setup();
   generic_unprofiled = true;
   memory = {};
-  check(manual() && rt::stage == rt::Stage::idle, "unknown progress leaves original in control");
+  check(manual() && rt::stage == rt::Stage::idle && reason("progress_changed"),
+        "unknown progress leaves original in control");
   setup();
   generic_unprofiled = true;
   show_list({20});
   check(manual() && rt::navigation_valid, "record manual navigation");
   ++hero_fields[0x434 / 4];
   station_enter(true);
-  check(manual() && rt::stage == rt::Stage::idle, "never replay a menu that spent LP");
+  check(manual() && rt::stage == rt::Stage::idle && reason("progress_changed"),
+        "never replay a menu that spent LP");
 
   for (bool duplicate : {false, true}) {
     setup();
