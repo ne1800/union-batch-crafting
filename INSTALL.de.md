@@ -1,6 +1,6 @@
 <a id="player"></a>
 
-# Union Batch Crafting 0.0.99 für Spieler
+# Union Batch Crafting 0.1.0 für Spieler
 
 [English](INSTALL.md) · [Deutsch](INSTALL.de.md) · [Getestet mit](TESTED-WITH.md)
 
@@ -13,7 +13,7 @@
 **Manuell.** Ohne das Workshop-Addon gehst du so vor:
 
 1. Installiere **Union 1.0m** für Gothic II: Die Nacht des Raben. Beende Gothic und den Workshop-Launcher. Öffne in Steam die **Eigenschaften → Installierte Dateien → Durchsuchen**. Im richtigen Spielverzeichnis findest du `system/Gothic2.exe`.
-2. Öffne `union-batch-crafting-player-0.0.99.zip`. Kopiere daraus `system/autorun/UnionBatchCraftingExtended.dll` in den entsprechenden Ordner im Spiel. Unter Linux/Proton übernimmst du die Schreibweise des vorhandenen autorun-Ordners. Vom Spielverzeichnis aus lautet der fertige Pfad `system/autorun/UnionBatchCraftingExtended.dll`. Liegt dort schon eine gleichnamige DLL, verschiebe sie vorher zur Sicherung aus dem Spielverzeichnis. Anleitungen und Lizenzen kannst du separat aufbewahren.
+2. Öffne `union-batch-crafting-player-0.1.0.zip`. Kopiere daraus `system/autorun/UnionBatchCraftingExtended.dll` in den entsprechenden Ordner im Spiel. Unter Linux/Proton übernimmst du die Schreibweise des vorhandenen autorun-Ordners. Vom Spielverzeichnis aus lautet der fertige Pfad `system/autorun/UnionBatchCraftingExtended.dll`. Liegt dort schon eine gleichnamige DLL, verschiebe sie vorher zur Sicherung aus dem Spielverzeichnis. Anleitungen und Lizenzen kannst du separat aufbewahren.
 3. Starte Gothic wie gewohnt, wähle das Originalspiel, Marcello L’Hiver DE 2.0.4 oder die L’Hiver Edition 1.3 (Deutsch, Englisch, Russisch oder Polnisch) und starte oder lade ein Spiel. Wähle an einer unterstützten Station ein gelerntes Rezept, stelle die Menge ein und bestätige die Herstellung. Union lädt die DLL bei jedem Start aus dem autorun-Ordner.
 
 Zum Ausprobieren nimm zwei Stück rohes Fleisch an einen Herd mit und stelle die Menge auf 2. In der polnischen Edition kannst du die Mengenwahl mit einem erlernten Trankrezept am Alchemietisch ausprobieren.
@@ -43,6 +43,8 @@ SharedHooks=0
 **Generischer Modus.** In Mods ohne eigenes Profil ist er automatisch aktiv. Geprüft ist Legend of Ahssûn 1.2.0 DE, in anderen Mods ist der Modus experimentell. `GenericMode=0` schaltet ihn aus. Entferne den Schlüssel oder setze `GenericMode=1`, um ihn wieder einzuschalten. Bitte melde Probleme mit Mod-Version, Station und Rezept.
 
 Wähle ein Rezept im Originaldialog. Die erste Herstellung zählt bereits zur gewählten Menge. Das Plugin prüft nach jeder Herstellung das Inventar. Mit Esc stoppst du nach der laufenden Herstellung. Fängt ein anderes Plugin Esc ab, kann Gothic das Hauptmenü öffnen. Schließt das Rezept den Dialog, wartet das Plugin bis zu 30 Sekunden, bis die Herstellung und die Ausstiegsanimation abgeschlossen sind. Bleibt der Dialog bei demselben Rezept manchmal offen, kann das Plugin dort weitermachen oder nach dem Schließen wieder an die Station zurückkehren.
+
+In unbekannten Mods wiederholt das Plugin ein Rezept nur, wenn Verbrauch und Ertrag eindeutig sind. Erkannte Quest- oder Tagebucheffekte und reiner Geldtausch schließen eine Serie aus. Änderungen am Spielfortschritt stoppen die Serie. Du darfst pro Stück gleich viele XP erhalten. Ein Stufenaufstieg beendet die Serie. Bereits gefertigte Stücke zählen auch nach einem Stopp.
 
 Wir haben 72 Rezepte geprüft. Bring 4 Laborwasserflaschen für 2 Apfelschnäpse mit. Für 10 Tinkturen aus schwachem Gift brauchst du 9 Flaschen und bekommst eine zurück. In der Stadt brauchst du eine Schere für Mönchsroben oder schwere Nietenrüstungen. Nach zwei Aufwertungen um je 10 Mana oder 20 Leben ist die Robe abgelegt. Beim dritten vitalen Kern legt der Held sie wieder an. Die Serie läuft auch dann weiter, wenn der Lebensbonus der Robe wegfällt. Bei Schaden stoppt sie. Die Werkbank braucht ein Holzscheit extra. Menge 2 ergibt 200 oder 800 Pfeile oder Bolzen, 100 Feuer- oder Obsidianpfeile oder 50 Explosionspfeile.
 
