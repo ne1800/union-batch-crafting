@@ -799,6 +799,21 @@ def main() -> None:
                     or marker_name in player_dll.read_bytes()
                 ):
                     raise RuntimeError("Unexpected activation variant in compiled DLL")
+                diagnostic_bytes, player_bytes = (
+                    crafting_dll.read_bytes(),
+                    player_dll.read_bytes(),
+                )
+                for token in (
+                    "TestGenericUnprofiled".encode("utf-16le"),
+                    b"test_generic_unprofiled",
+                ):
+                    if token not in diagnostic_bytes or token in player_bytes:
+                        raise RuntimeError(
+                            "Generic test switch must be diagnostic-only"
+                        )
+                print(
+                    "generic_test_switch diagnostic=present player=absent", flush=True
+                )
                 marker.write_bytes(activation)
                 activation_host = payload / "ubc_crafting_effect_guard_tests.exe"
                 print(run([str(activation_host), "--marker-present"]), flush=True)
@@ -819,6 +834,7 @@ def main() -> None:
                         ("GenericMode=1", "ini"),
                         ("GenericMode=", "ini"),
                         ("ForceGenericMode=1", "ini"),
+                        ("TestGenericUnprofiled=1", "automatic"),
                     ):
                         if option:
                             ini.write_text(f"[UNIONBATCHCRAFTING]\n{option}\n")

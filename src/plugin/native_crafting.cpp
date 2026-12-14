@@ -2,13 +2,16 @@
 #include "crafting/runtime.hpp"
 #include "../ui/native_code_policy.hpp"
 #include "ubc/catalogs/player_callbacks.hpp"
-#ifdef UBC_PLAYER_RELEASE
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_GENERIC_DIAGNOSTIC)
 #include "player_campaign_windows.hpp"
 #endif
 
 namespace ubc_native {
 bool execution_enabled = false;
 static bool strict_engine_code = false;
+#ifdef UBC_GENERIC_DIAGNOSTIC
+static ubc::player_campaign::GenericDiagnostic generic_test;
+#endif
 #ifndef UBC_PLAYER_RELEASE
 bool grind_measurement_mode = false;
 bool campfire_observation_mode = false;
@@ -105,6 +108,25 @@ static void install(bool execute) noexcept {
   log_bytes = written;
 #ifdef UBC_PLAYER_RELEASE
   event("campaign_mode", static_cast<int>(campaign), 0, mode_fields);
+#elif defined(UBC_GENERIC_DIAGNOSTIC)
+  if (generic_test.requested) {
+    namespace pc = ubc::player_campaign;
+    const auto scripts = pc::active_dat();
+    if (!generic_test.accepts(scripts)) {
+      event("plugin_idle", static_cast<int>(scripts), 0,
+            scripts == pc::Campaign::ahssun
+                ? R"(,"reason":"generic_disabled","test_generic_unprofiled":true)"
+                : R"(,"reason":"expected_ahssun","test_generic_unprofiled":true)");
+      return;
+    }
+    generic_active = generic_unprofiled = true;
+    char fields[192]{};
+    std::snprintf(
+        fields, sizeof(fields),
+        R"(,"mode":"generic","generic_source":"%s","campaign":"ahssun","test_generic_unprofiled":true,"generic_unprofiled":true)",
+        pc::generic_source(generic_test.setting, generic_test.force));
+    event("campaign_mode", static_cast<int>(pc::Mode::generic), 0, fields);
+  }
 #endif
   if (shared_hooks_unknown_value && !shared_hooks_unknown_logged) {
     shared_hooks_unknown_logged = true;
@@ -328,9 +350,13 @@ static void install_crafting_hooks() noexcept {
 } // namespace ubc_native
 
 using namespace ubc_native;
-#ifdef UBC_PLAYER_RELEASE
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_GENERIC_DIAGNOSTIC)
 // Union calls this after the game has resolved its paths and loaded its scripts.
 extern "C" __declspec(dllexport) void __cdecl Game_Init() {
+#ifdef UBC_GENERIC_DIAGNOSTIC
+  if (!generic_test.requested)
+    return; // Other diagnostics still install at process attach.
+#endif
   static volatile LONG attempted = 0;
   const auto error = GetLastError();
   if (execution_enabled && !InterlockedExchange(&attempted, 1))
@@ -338,12 +364,16 @@ extern "C" __declspec(dllexport) void __cdecl Game_Init() {
   SetLastError(error);
 }
 #endif
-#if defined(UBC_PLAYER_RELEASE) || defined(UBC_COOL_PREDEBIT_HOST_TEST) ||                         \
-    defined(UBC_LOAD_HOST_TEST)
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_GENERIC_DIAGNOSTIC) ||                              \
+    defined(UBC_COOL_PREDEBIT_HOST_TEST) || defined(UBC_LOAD_HOST_TEST)
 enum class InventoryLoad { none, new_game, save_game };
 static InventoryLoad pending_load = InventoryLoad::none;
 // Union emits these while the old world and its dialogue are still available.
 static void leave_world(InventoryLoad load = InventoryLoad::none) {
+#ifdef UBC_GENERIC_DIAGNOSTIC
+  if (!generic_active)
+    return;
+#endif
   const auto error = GetLastError();
   if (own_thread()) {
     if (generic_active) {
@@ -404,6 +434,10 @@ extern "C" __declspec(dllexport) void __cdecl Game_LoadBegin_ChangeLevel() {
   SetLastError(error);
 }
 extern "C" __declspec(dllexport) void __cdecl Game_Exit() {
+#ifdef UBC_GENERIC_DIAGNOSTIC
+  if (!generic_active)
+    return;
+#endif
   const auto error = GetLastError();
   leave_world();
   teardown_shared_add_hook("game_exit");
@@ -441,7 +475,8 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
 #else
     if (w::target_matches()) {
       wchar_t ini[32768]{};
-      if (w::sibling_path(nullptr, ini, L"Gothic.INI"))
+      const bool has_ini_path = w::sibling_path(nullptr, ini, L"Gothic.INI");
+      if (has_ini_path)
         read_shared_hooks_option(ini);
       // The external cooling measurement reads only the bound
       // process. No hooks, UI, writers or engine calls in this mode.
@@ -464,10 +499,22 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
       cool_context_mode = !campfire_observation_mode &&
                           w::consume_marker(instance, L"UnionBatchCraftingExtended.enable-once",
                                             "EXTENDED_COOL_CONTEXT_V1\n");
-      execution_enabled = bow_comparison || cool_context_mode ||
-                          (!campfire_observation_mode && !grind_measurement_mode && !preview &&
+      const bool amounts = !bow_comparison && !cool_context_mode && !campfire_observation_mode &&
+                           !grind_measurement_mode && !preview &&
                            w::consume_marker(instance, L"UnionBatchCraftingExtended.enable-once",
-                                             "EXTENDED_AMOUNTS_V1\n"));
+                                             "EXTENDED_AMOUNTS_V1\n");
+      execution_enabled = bow_comparison || cool_context_mode || amounts;
+#ifdef UBC_GENERIC_DIAGNOSTIC
+      // Only the amounts marker authorizes this test. The active DAT is not
+      // available under the loader lock, so wait for Game_Init in this case.
+      if (amounts && has_ini_path)
+        generic_test = ubc::player_campaign::read_generic_diagnostic(ini, GetPrivateProfileStringW,
+                                                                     GetPrivateProfileIntW);
+      if (generic_test.requested) {
+        SetLastError(error);
+        return TRUE;
+      }
+#endif
       if (bow_diagnosis || campfire_observation_mode || grind_measurement_mode || preview ||
           execution_enabled)
         install(execution_enabled);
