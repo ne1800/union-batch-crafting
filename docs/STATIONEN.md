@@ -218,6 +218,8 @@ zwei Drachenjägerarmbrüste mindestens 24 Rohstahl im Vorrat, verbrauchen aber
 
 Im Spiel wurden alle 98 Profile aus der [Stationstabelle](#coverage) geprüft. Am Alchemietisch bestätigten die Tests die deutschen Rezepttexte und die angezeigten Sperrgründe. Zwei Portionen Sumpftabak verbrauchten zwei Apfeltabake und zwei Laborflaschen. Die physische Controllerbedienung an Stationen steht noch aus.
 
+Nach einem Update von Marcello L’Hiver oder L’Hiver Edition behalten geprüfte Rezepte ihr Profil. Für geänderte Rezepte und Stationen kann der experimentelle generische Modus eine Serie anbieten. Mit `GenericMode=0` schaltest du diesen Rückfall aus. Bei gemischten Stationen kehrst du mit Esc oder B aus der Rezeptliste in den Originaldialog zurück. Wähle dort das geänderte Rezept einmal von Hand. Das erste Stück zählt mit.
+
 **Generischer Modus.** In Mods ohne eigenes Profil ist er automatisch aktiv. `GenericMode=0` schaltet ihn aus. Esc stoppt nach dem laufenden Stück. Außerhalb von Legend of Ahssûn 1.2.0 DE ist der Modus experimentell. Bitte melde Probleme mit Mod-Version, Station und Rezept.
 
 **Legend of Ahssûn 1.2.0 DE.** Wir haben 72 Rezepte geprüft. Menge 2 führt das Originalrezept zweimal aus. Bei Bündeln erhältst du also zwei ganze Bündel.
