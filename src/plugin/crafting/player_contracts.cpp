@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: MIT
 #include "runtime.hpp"
-#ifdef UBC_PLAYER_RELEASE
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_GENERIC_DIAGNOSTIC)
 #include "ubc/catalogs/generated/dndr_26_fingerprints.hpp"
 #include "ubc/catalogs/generated/edition_pl_fingerprints.hpp"
 #include "ubc/catalogs/generated/marcello_204_fingerprints.hpp"
 #include "ubc/engine/player_script_groups.hpp"
+#include "ubc/catalogs/player_callbacks.hpp"
 #include "ubc/stations/player_recipe_contract.hpp"
 #endif
 
 namespace ubc_native {
-#ifdef UBC_PLAYER_RELEASE
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_GENERIC_DIAGNOSTIC)
 ubc::player_engine::Result player_image;
 static_assert(static_cast<unsigned>(cat::Station::saw) == 3 &&
               static_cast<unsigned>(cat::Station::grind) == 8 &&
@@ -24,6 +25,9 @@ namespace dndr = ubc::script_profiles::dndr_26;
 static ubc::player_scripts::Groups groups;
 unsigned script_active = 0, script_total = 0;
 
+#ifdef UBC_GENERIC_DIAGNOSTIC
+unsigned excluded_recipe = UINT32_MAX;
+#endif
 bool install_script_groups(bool exact) noexcept {
   static sr::Storage<marcello::names.size(), marcello::functions.size(), marcello::data.size(),
                      marcello::groups.size()>
@@ -42,6 +46,12 @@ bool install_script_groups(bool exact) noexcept {
   // still need translation into the common Edition catalog coordinates.
   const bool fixed_addresses = exact && !edition_pl_active;
   groups.result = sr::relocate(memory, s::game_parser, profile, groups.workspace, fixed_addresses);
+#ifdef UBC_GENERIC_DIAGNOSTIC
+  if (routing.tolerant() && !groups.exclude_for_test(excluded_recipe)) {
+    event("test_group_unavailable", static_cast<int>(excluded_recipe));
+    return false;
+  }
+#endif
   const bool ready = groups.bind_for_install(
       memory, addresses,
       fixed_addresses || (edition_active && !edition_pl_active && groups.result.identity));
@@ -65,10 +75,28 @@ bool install_script_groups(bool exact) noexcept {
     event("edition_campaign_verified");
   if (ready && dndr_active)
     event("dndr_campaign_verified");
-  return ready;
+  // A sound relocation can reject every group. No indices were published
+  // in that case, so use only the dialogue hooks, never an empty writer set.
+  if (!ready && !script_active && routing.fallback())
+    generic_active = true;
+  return ready || generic_active;
 }
 
-bool bind_script_callbacks(bc::Config& config) noexcept { return groups.bind_callbacks(config); }
+bool profile_claims(std::uint32_t function) noexcept {
+  return groups.profile && cat::claimed_effect(campaign_recipes(), function, player_group_active);
+}
+bool bind_script_callbacks(bc::Config& config) noexcept {
+  if (routing.tolerant()) {
+    // A station fingerprint can include callbacks for rejected neighbours.
+    // Keep them out of the profile bridge, even when shared code still matches.
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < config.symbol_count; ++i)
+      if (profile_claims(static_cast<std::uint32_t>(config.symbols[i])))
+        config.symbols[count++] = config.symbols[i];
+    config.symbol_count = count;
+  }
+  return groups.bind_callbacks(config);
+}
 bool player_group_active(std::uint32_t id) noexcept {
   return !groups.profile || groups.active(id) != nullptr;
 }

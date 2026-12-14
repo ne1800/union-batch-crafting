@@ -200,7 +200,7 @@ bool late_gate(ubc::GrindCheck* diagnostic, tobacco::Checks* trace) noexcept {
             : c.kind == cat::Station::anvil ? ubc::dndr::anvil::profile
                                             : ubc::dndr::profile)
             .matches;
-#ifdef UBC_PLAYER_RELEASE
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_GENERIC_DIAGNOSTIC)
     if (!verify_player_group(handoff.request().id))
       return false;
 #endif
@@ -747,7 +747,7 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
   bow_order_balance = {};
   const auto& request = handoff.request();
   const auto* recipe = cat::find(request.id);
-#ifdef UBC_PLAYER_RELEASE
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_GENERIC_DIAGNOSTIC)
   if (ubc::script_addresses::active && !verify_player_group(request.id)) {
     handoff.cancel(ubc::CraftingHandoffIssue::resources);
     event("script_contract_rejected", static_cast<int>(request.id));

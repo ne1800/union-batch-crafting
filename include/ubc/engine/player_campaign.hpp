@@ -124,6 +124,23 @@ inline Mode mode(Campaign campaign, bool supported_ini, bool tolerant_scripts,
   return supported_ini ? Mode::notice : Mode::idle;
 }
 
+// A tolerant install shares the dialogue hooks. Only an unclaimed, safe
+// original selection can start a generic order. A failed profile action
+// never retries through a second handler.
+enum class Handler { original, profile, generic };
+struct Routing {
+  Mode campaign = Mode::idle;
+  GenericSetting setting = GenericSetting::automatic;
+
+  bool tolerant() const noexcept { return campaign == Mode::tolerant; }
+  bool fallback() const noexcept { return tolerant() && setting != GenericSetting::disabled; }
+  Handler handler(bool claimed, bool safe) const noexcept {
+    if (claimed && (tolerant() || campaign == Mode::crafting))
+      return Handler::profile;
+    return safe && (fallback() || campaign == Mode::generic) ? Handler::generic : Handler::original;
+  }
+};
+
 inline const char* generic_source(GenericSetting setting, bool force_generic) noexcept {
   return force_generic || setting != GenericSetting::automatic ? "ini" : "automatic";
 }
@@ -145,6 +162,35 @@ GenericSetting read_generic_mode(const wchar_t* ini, ReadString text,
 #ifdef UBC_PLAYER_RELEASE
 #error The generic diagnostic must never be enabled in the player build
 #endif
+struct TolerantDiagnostic {
+  enum class Group { none, meat, healing_essence, invalid };
+  Group group = Group::none;
+  bool requested() const noexcept { return group != Group::none; }
+  // Zero is Marcello's first recipe, not a sentinel.
+  unsigned recipe(Campaign scripts) const noexcept {
+    const bool marcello = scripts == Campaign::marcello;
+    if (!marcello && scripts != Campaign::edition_de && scripts != Campaign::edition_pl)
+      return UINT32_MAX;
+    if (group == Group::meat)
+      return marcello ? 0u : (scripts == Campaign::edition_de ? 0x21002u : UINT32_MAX);
+    if (group == Group::healing_essence)
+      return marcello ? 1u : 0x20001u;
+    return UINT32_MAX;
+  }
+};
+template <class ReadString>
+TolerantDiagnostic read_tolerant_diagnostic(const wchar_t* ini, ReadString text) noexcept {
+  using Group = TolerantDiagnostic::Group;
+  wchar_t value[32]{};
+  const auto length = text(L"UNIONBATCHCRAFTING", L"TestTolerantGroup", L"", value, 32, ini);
+  if (!length)
+    return {};
+  const std::wstring_view name(value, length);
+  return {name == L"meat"              ? Group::meat
+          : name == L"healing_essence" ? Group::healing_essence
+                                       : Group::invalid};
+}
+
 struct GenericDiagnostic {
   bool requested = false;
   GenericSetting setting = GenericSetting::automatic;

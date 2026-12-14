@@ -4,6 +4,10 @@
 
 namespace ubc_native {
 void generic_frame() noexcept;
+bool generic_order() noexcept;
+bool generic_owns_hooks() noexcept;
+void log_handler(std::uint32_t station, int owner, int function,
+                 ubc::player_campaign::Handler handler, const char* reason) noexcept;
 int generic_event(void* callback, int input) noexcept;
 int generic_menu_input(void* menu, int input) noexcept;
 bool generic_effect(std::int32_t function) noexcept;
@@ -98,10 +102,14 @@ extern Context borrowed_context;
 extern GrindPreviewScope grind_preview_scope;
 extern std::uint64_t bow_measured_frame;
 extern std::size_t bow_sample_count;
-#ifdef UBC_PLAYER_RELEASE
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_GENERIC_DIAGNOSTIC)
 extern ubc::player_engine::Result player_image;
 extern unsigned script_active, script_total;
-bool install_script_groups(bool exact_dndr) noexcept;
+bool install_script_groups(bool exact) noexcept;
+#ifdef UBC_GENERIC_DIAGNOSTIC
+extern unsigned excluded_recipe;
+#endif
+bool profile_claims(std::uint32_t function) noexcept;
 bool exact_player_scripts_match() noexcept;
 bool bind_script_callbacks(bc::Config& config) noexcept;
 bool player_group_active(std::uint32_t id) noexcept;
@@ -109,11 +117,12 @@ bool verify_player_group(std::uint32_t id) noexcept;
 extern std::array<bool, cat::recipe_count> player_recipes;
 #else
 inline bool player_group_active(std::uint32_t) noexcept { return true; }
+inline bool profile_claims(std::uint32_t) noexcept { return false; }
 #endif
 
 template <class Check>
 bool tobacco_recipe_script(const tobacco::Descriptor& recipe, Check& check) noexcept {
-#ifdef UBC_PLAYER_RELEASE
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_GENERIC_DIAGNOSTIC)
   if (dndr_active && !tobacco::verify_script(memory, check, true))
     return false;
   if (dndr_active || ubc::script_addresses::active)
@@ -170,7 +179,7 @@ bool matches_station_profile(std::uint32_t mob, cat::Station kind) noexcept;
 bool common_bindings_verified() noexcept;
 
 // Player contracts
-#ifdef UBC_PLAYER_RELEASE
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_GENERIC_DIAGNOSTIC)
 bool player_scripts_match(cat::Station station) noexcept;
 #endif
 

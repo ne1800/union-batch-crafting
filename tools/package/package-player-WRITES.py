@@ -38,8 +38,16 @@ def validate_dll(data, version=VERSION):
         (version + "\0").encode("utf-16le") not in data
         or b"EXTENDED_AMOUNTS_V1" in data
         or ".enable-once".encode("utf-16le") in data
-        or "TestGenericUnprofiled".encode("utf-16le") in data
-        or b"test_generic_unprofiled" in data
+        or any(
+            token.encode(encoding) in data
+            for token in (
+                "TestGenericUnprofiled",
+                "test_generic_unprofiled",
+                "TestTolerantGroup",
+                "test_tolerant_group",
+            )
+            for encoding in ("ascii", "utf-16le")
+        )
         or "Enabled\0".encode("utf-16le") not in data
     ):
         raise ValueError(f"Expected the permanent {version} player build")

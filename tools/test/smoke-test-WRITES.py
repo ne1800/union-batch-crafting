@@ -806,6 +806,8 @@ def main() -> None:
                 for token in (
                     "TestGenericUnprofiled".encode("utf-16le"),
                     b"test_generic_unprofiled",
+                    "TestTolerantGroup".encode("utf-16le"),
+                    b"test_tolerant_group",
                 ):
                     if token not in diagnostic_bytes or token in player_bytes:
                         raise RuntimeError(
@@ -835,6 +837,7 @@ def main() -> None:
                         ("GenericMode=", "ini"),
                         ("ForceGenericMode=1", "ini"),
                         ("TestGenericUnprofiled=1", "automatic"),
+                        ("TestTolerantGroup=meat", "automatic"),
                     ):
                         if option:
                             ini.write_text(f"[UNIONBATCHCRAFTING]\n{option}\n")

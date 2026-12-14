@@ -2,6 +2,7 @@
 #pragma once
 // Synthetic services for the real generic.cpp state machine. No engine memory
 // or game process is used; guard, quantity model and orchestration are real.
+#include "ubc/engine/player_campaign.hpp"
 #include "ubc/engine/generic_adapter.hpp"
 #include "ubc/engine/generic_repeat.hpp"
 #include "ubc/ui/station_quantity.hpp"
@@ -173,7 +174,11 @@ inline bool generic_exit_once(const Context&) {
   return true;
 }
 inline bool generic_reentry_action_held() { return generic_host::buttons_down; }
+inline ubc::player_campaign::Routing routing;
+inline std::uint32_t original_station = 0, claimed_function = 0;
+inline bool profile_claims(std::uint32_t function) { return function == claimed_function; }
 inline bool generic_active = true;
+inline bool generic_enabled() { return generic_active || routing.fallback(); }
 inline bool generic_unprofiled = false;
 inline bool generic_key_available = true;
 inline std::uint64_t frame = 100;

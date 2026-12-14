@@ -473,6 +473,8 @@ Entry row(const Context& c, int index) noexcept {
   out.mode = c.dialog.mode;
   if (!ga::text(memory, text, out.label))
     return {};
+  if (!workspace || !parser_bound)
+    return out;
   out.verdict = workspace->parser.classify(memory, out.function, out.label, generic_unprofiled);
   out.valid = out.verdict.kind != ge::Kind::unreadable;
   return out;
@@ -565,10 +567,43 @@ void log_delta(const Stock& first, const Stock& last, unsigned completed) noexce
 }
 } // namespace
 
+bool generic_order() noexcept {
+  using namespace generic_runtime;
+  return stage != Stage::idle || synthetic;
+}
+
+bool generic_owns_hooks() noexcept {
+  return generic_active || (routing.fallback() && own_thread() && generic_order());
+}
+
+void log_handler(std::uint32_t station, int owner, int function,
+                 ubc::player_campaign::Handler handler, const char* reason) noexcept {
+  if (!routing.tolerant())
+    return;
+  using ubc::player_campaign::Handler;
+  char fields[288]{}, state[96]{};
+  if (!ubc::generic_adapter::text(memory, station + 0x1e0, state))
+    state[0] = 0;
+  for (char& ch : state) {
+    if (!ch)
+      break;
+    if (ch < 32 || ch > 126 || ch == '"' || ch == '\\')
+      ch = '?';
+  }
+  const char* name = handler == Handler::profile   ? "profile"
+                     : handler == Handler::generic ? "generic"
+                                                   : "original";
+  std::snprintf(
+      fields, sizeof(fields),
+      R"(,"station":%u,"on_state":"%s","owner":%d,"function":%d,"handler":"%s","reason":"%s")",
+      station, state, owner, function, name, reason);
+  event("dialog_handler", function, owner, fields);
+}
+
 // Called before the engine walks its callback list. No UI or engine calls here.
 bool generic_consume_escape() noexcept {
   using namespace generic_runtime;
-  if (!generic_active || !own_thread() ||
+  if (!generic_enabled() || !own_thread() ||
       (!handles_escape() && !(stage == Stage::idle && drain_escape)))
     return false;
   const auto c = live();
@@ -698,7 +733,7 @@ int generic_event(void* callback, int input) noexcept {
     return generic_consume_escape() ? 1 : -1;
   if (synthetic)
     return -1;
-  if (!workspace)
+  if (!workspace && !routing.tolerant())
     return -1;
   const auto c = live();
   if (stage != Stage::idle) {
@@ -726,11 +761,32 @@ int generic_event(void* callback, int input) noexcept {
       invalidate();
     return -1;
   }
-  if (!quiet(c) || !parser_bound) {
+  using ubc::player_campaign::Handler;
+  if (!quiet(c)) {
+    if (c.station)
+      log_handler(c.station, -1, -1, Handler::original, "context");
     invalidate();
     return -1;
   }
   const auto selected = row(c, c.dialog.selected);
+  const auto report = [&](Handler handler, const char* reason) {
+    log_handler(c.station, selected.owner, selected.function, handler, reason);
+  };
+  if (routing.tolerant()) {
+    const bool claimed = selected.function >= 0 && profile_claims(selected.function);
+    const bool safe = parser_bound && workspace && parser_world == c.world && selected.valid &&
+                      selected.owner >= 0 && selected.function >= 0 &&
+                      locate(c, selected) == c.dialog.selected;
+    if (routing.handler(claimed, safe) != Handler::generic) {
+      // A manual selection of a verified row is still a single original
+      // click. Only the profile's own handoff may order a batch for it.
+      report(Handler::original, claimed               ? "profile_reserved"
+                                : !routing.fallback() ? "generic_disabled"
+                                                      : "ambiguous_option");
+      invalidate();
+      return -1;
+    }
+  }
   char fields[96]{};
   std::snprintf(fields, sizeof(fields), R"(,"kind":%u,"closes_station":%s,"may_stay_open":%s)",
                 static_cast<unsigned>(selected.verdict.kind),
@@ -746,12 +802,14 @@ int generic_event(void* callback, int input) noexcept {
   if (generic_unprofiled &&
       (navigation_valid && same(c, navigation_context) ? !workspace->progress.unchanged(c.hero)
                                                        : !workspace->progress.read_from(c.hero))) {
+    report(Handler::original, "progress_changed");
     invalidate();
     return -1;
   }
   const auto current = capture_stock(c);
   if (workspace->visit.active() && !unchanged(workspace->visit.inside, current)) {
     workspace->visit.inside.valid = false;
+    report(Handler::original, "context_changed");
     invalidate();
     event("generic_stop", selected.function, 0, R"(,"reason":"context_changed")");
     return -1;
@@ -760,6 +818,7 @@ int generic_event(void* callback, int input) noexcept {
     trail_unchanged[trail_count - 1] = unchanged(workspace->step_stock, current);
   if (selected.mode == 1 &&
       (selected.verdict.kind == ge::Kind::navigation || selected.verdict.kind == ge::Kind::other)) {
+    report(Handler::original, "navigation");
     if (trail_invalid)
       return -1;
     // A further step in the same, since regenerated list extends the route;
@@ -785,6 +844,7 @@ int generic_event(void* callback, int input) noexcept {
     return -1;
   }
   if (selected.verdict.kind != ge::Kind::crafting) {
+    report(Handler::original, "not_crafting");
     invalidate();
     return -1;
   }
@@ -809,6 +869,7 @@ int generic_event(void* callback, int input) noexcept {
     workspace->before = workspace->navigation_stock;
   navigation_valid = false;
   if (!workspace->before.valid || !current.valid || !complete) {
+    report(Handler::original, "incomplete_baseline");
     event("generic_stop", selected.function, 0, R"(,"reason":"incomplete_baseline")");
     return -1;
   }
@@ -825,15 +886,21 @@ int generic_event(void* callback, int input) noexcept {
   // after the witnessed EndInteraction and a complete outside balance.
   if (closing()) {
     bound_rewind = integer(c.station, 0x200);
-    if (bound_rewind != 0 && bound_rewind != 1)
+    if (bound_rewind != 0 && bound_rewind != 1) {
+      report(Handler::original, "rewind");
       return -1;
+    }
   }
   if (!ga::text(memory, c.station + 0x1b8, bound_scheme) ||
-      !ga::text(memory, c.station + 0x1e0, bound_state))
+      !ga::text(memory, c.station + 0x1e0, bound_state)) {
+    report(Handler::original, "station");
     return -1;
+  }
   health = integer(c.hero, 0x1b8);
-  if (health <= 0)
+  if (health <= 0) {
+    report(Handler::original, "health");
     return -1;
+  }
   max_health = closing() ? integer(c.hero, 0x1bc) : -1;
   starting_full_health = health == max_health ? health : -1;
   collection = rows.generation;
@@ -844,6 +911,10 @@ int generic_event(void* callback, int input) noexcept {
   callback_seen = false;
   click_pending = true;
   stage = Stage::first;
+  if (routing.tolerant()) {
+    original_station = c.station;
+    report(Handler::generic, "unclaimed_option");
+  }
   return -1; // The first click is always the user's original click.
 }
 int generic_menu_input(void* menu, int input) noexcept {
@@ -862,7 +933,7 @@ int generic_menu_input(void* menu, int input) noexcept {
 }
 void generic_frame() noexcept {
   using namespace generic_runtime;
-  if (!generic_active)
+  if (!generic_enabled())
     return;
   if (drain_escape && !generic_escape_down())
     drain_escape = false;

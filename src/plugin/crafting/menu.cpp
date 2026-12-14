@@ -851,7 +851,7 @@ void observe_result_notice(const Context& c) noexcept {
   } else if (!success && !ui.render_failure())
     abandon();
 }
-#ifdef UBC_PLAYER_RELEASE
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_GENERIC_DIAGNOSTIC)
 ubc::player_campaign::FrameNotice script_notice;
 static bool observe_script_notice(std::uint32_t game, bool& pending) noexcept {
   static bool opened = false;
@@ -1357,6 +1357,13 @@ static void dispatch_crafting_frame(void (*work)(), DWORD error) {
   }
 }
 
+// Shared UI, pending effects and receipts belong to one order until it
+// settles. Passive sampling before station entry is required for tool costs.
+static bool profile_busy() noexcept {
+  return ui.opened() || handoff.active() || private_enter || tobacco_owner.ticket ||
+         amount_patch.active() || success_pending || !result_guard.permits_next() ||
+         adapter_failed();
+}
 void __fastcall after_frame(void* game, void* manager) {
   const auto error = GetLastError();
   const auto thread = static_cast<LONG>(GetCurrentThreadId());
@@ -1387,14 +1394,14 @@ void __fastcall after_frame(void* game, void* manager) {
   }
   static const bool prewarmed = (ubc::NativeSelectionUi::prewarm_gamepad(), true);
   (void)prewarmed;
-  if (generic_active) {
+  if (generic_active || (routing.fallback() && generic_order())) {
     if (frame != UINT64_MAX)
       ++frame;
     generic_frame();
     SetLastError(error);
     return;
   }
-#ifdef UBC_PLAYER_RELEASE
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_GENERIC_DIAGNOSTIC)
   if (script_notice.handle(
           [&](bool& pending) { return observe_script_notice(current, pending); })) {
     SetLastError(error);
@@ -1407,6 +1414,8 @@ void __fastcall after_frame(void* game, void* manager) {
     SetLastError(error);
     return;
   }
+  if (routing.fallback() && !profile_busy())
+    generic_frame(); // Idle observation only. The profile advances the frame.
   dispatch_crafting_frame(run_crafting_frame, error);
 }
 
@@ -1603,7 +1612,7 @@ void __fastcall observe_add(void* view, void* text, int number) {
 
 int handle_menu_input(void* menu, int input) {
   const auto error = GetLastError();
-  if (generic_active) {
+  if (generic_owns_hooks()) {
     const auto handled = generic_menu_input(menu, input);
     SetLastError(error);
     return handled;
@@ -1654,7 +1663,8 @@ int handle_menu_input(void* menu, int input) {
 }
 int __fastcall observe_choice_event(void* callback, void*, int input) {
   const auto error = GetLastError();
-  if (generic_active && own_thread()) {
+  if (own_thread() &&
+      (generic_active || (routing.tolerant() && (generic_order() || !profile_busy())))) {
     const auto handled = generic_event(callback, input);
     SetLastError(error);
     return handled < 0 ? original_choice_event(callback, input) : handled;

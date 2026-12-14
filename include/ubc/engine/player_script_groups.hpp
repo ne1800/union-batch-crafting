@@ -95,6 +95,26 @@ struct Groups {
   sr::Workspace workspace{};
   sr::Relocation result{};
 
+#ifdef UBC_GENERIC_DIAGNOSTIC
+  // Exclude the group before publishing the relocation map or binding
+  // callbacks. A test must prove that this group would otherwise pass.
+  bool exclude_for_test(std::uint32_t id) noexcept {
+    if (!result.valid || !result.active)
+      return false;
+    for (std::size_t i = 0; i < profile->group_count; ++i) {
+      auto& state = workspace.recipes[i];
+      if (state.recipe == id && state.active) {
+        state.active = false;
+        state.reason = sr::Issue::not_evaluated;
+        --result.active;
+        result.identity = false;
+        return true;
+      }
+    }
+    return false;
+  }
+#endif
+
   // Called once at startup, before publishing callbacks or installing hooks.
   template <class Storage>
   bool bind_for_install(const ReadOnlyMemory& memory, Storage& storage, bool exact) noexcept {

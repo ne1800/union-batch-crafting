@@ -3,10 +3,8 @@
 
 namespace ubc_native {
 bool bow_candidate(const Context& c) noexcept {
-#ifdef UBC_PLAYER_RELEASE
-  if (!c.valid)
+  if (profile_checks() && !c.valid)
     return false;
-#endif
   return c.station && (c.valid ? c.kind == cat::Station::bow
                                : name_is(c.station, 0x1e0, bcat::station.on_state) ||
                                      name_is(c.station, 0x1b8, bcat::station.scheme) ||
@@ -698,12 +696,20 @@ static Capture capture_catalogue(const Context& c, const GrindPreviewLease* shar
     if (!path.valid)
       block_runtime();
   }
-#ifdef UBC_PLAYER_RELEASE
-  for (std::size_t i = 0; i < player_recipes.size(); ++i)
-    if (!player_recipes[i]) {
-      captured.snapshot.recipes[i].contract = false;
-      captured.snapshot.recipes[i].known = false;
+#if defined(UBC_PLAYER_RELEASE) || defined(UBC_GENERIC_DIAGNOSTIC)
+  if (profile_checks()) {
+    for (std::size_t i = 0; i < player_recipes.size(); ++i) {
+      auto& row = captured.snapshot.recipes[i];
+      if (!player_recipes[i]) {
+        // Partial evidence (especially a learned grind talent with known
+        // forced false) would invalidate the other rows in a mixed menu.
+        if (routing.tolerant() && row.evaluated)
+          row = ubc::make_crafting_state(row.id);
+        else
+          row.contract = row.known = false;
+      }
     }
+  }
 #endif
   captured.hands = captured.snapshot.hands;
   const bool current = same_context(c, context());

@@ -230,6 +230,12 @@ void drive_handoff(const Context& c, const ubc::CraftingHandoffObservation* init
   }
   evidence.ticket = *ticket;
   dispatched_ticket = *ticket;
+  if (routing.tolerant()) {
+    if (routing.fallback())
+      generic_leave(); // No manual baseline may span a profile action.
+    log_handler(fresh.station, offer.owner, offer.function, ubc::player_campaign::Handler::profile,
+                "verified_group");
+  }
   auto* view = reinterpret_cast<void*>(fresh.dialog.view);
   {
     ConfirmPart original(ConfirmTiming::game);
