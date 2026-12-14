@@ -181,13 +181,13 @@ The bow bench supports 20 upgrades. “parts for” is the material limit. The m
 
 In-game tests covered all 98 profiles in the [station table](#coverage). At the alchemy table, the tests confirmed the German recipe text and the reasons shown for blocked recipes. Crafting two portions of swamp tobacco consumed two apple tobaccos and two laboratory flasks. Physical controller input at stations still needs testing.
 
-**Legend of Ahssûn 1.2.0 DE** with `GenericMode=1`. We tested 31 recipes. Choosing 2 runs the original recipe twice. For bundles, that gives you two full bundles.
+**Legend of Ahssûn 1.2.0 DE** with `GenericMode=1`. We tested 33 recipes. Choosing 2 runs the original recipe twice. For bundles, that gives you two full bundles.
 
 | Station | Output for 2 orders |
 | --- | --- |
-| Writing desk | 2 Light, Fireball (circle 2) or Rain of Fire (circle 6) scrolls. Keep a matching scroll as a template for Light or Fireball, and a rune for Rain of Fire. |
+| Writing desk | 2 Light, Fireball (circle 2), Heal Heavy Wounds (circle 5) or Rain of Fire (circle 6) scrolls. Keep a matching scroll for Light or Fireball and a rune for the other two. Heal Heavy Wounds uses 2 sheets of circle 5 parchment and 2 healing roots. |
 | Writing desk, no circle required | 4 Dragon Transformation scrolls or 2 Open Locks scrolls. Bring blank parchment. You keep the sheet. |
-| Rune table | 2 Light, Ice Block (circle 3) or Rain of Fire runes. Ice Block uses 2 rune blanks, 2 Ice Block scrolls, 2 glacier quartz and 2 aquamarines. Rain of Fire requires sulphur but leaves it in your inventory. |
+| Rune table | 2 Light, Ice Block (circle 3), Summon Golem (circle 4) or Rain of Fire runes. Summon Golem uses 2 rune blanks, 2 matching scrolls and 2 stone golem hearts. Ice Block uses 2 rune blanks, 2 Ice Block scrolls, 2 glacier quartz and 2 aquamarines. Rain of Fire requires sulphur but leaves it in your inventory. |
 | Alchemy table | 2 healing essences, 2 pure mana potions or 2 bottles of rice schnapps. The schnapps uses 2 bags of rice, 2 water and 2 flasks. The mana recipe uses 6 mana essences, 2 meadow knotweeds and 2 flasks. |
 | Alchemy table, special potions and dyes | 2 Elixirs of Spirit or 2 portions of red dye. Each batch uses 2 flasks. If the special potions menu is still open, select “(zurück)” to reach the dye menu. |
 | Workbench | 200 arrows or 100 fire arrows for 11 logs each. The 400-bolt recipe yields 800 bolts for 41 logs, 8 raw steel and 8 packs of feathers. These totals include one log to start. |
@@ -195,6 +195,6 @@ In-game tests covered all 98 profiles in the [station table](#coverage). At the 
 | Stove and cauldron | At the stove, 2 or 20 pieces of roast meat or 2 pieces of roast goose. At the cauldron, 2 servings of pumpkin soup, hearty meat broth or extra spicy fire stew. The broth takes 20 pieces of roast meat, 4 Blauflieder and 2 salt. |
 | Tanning rack | 2 troll hides yield 2 pieces of extravagant leather. Wolf skins yield 2 or 20 pieces of thin leather. Bring one portion of molerat fat per hide. For 20 pieces, choose “10 Wolfsfelle gerben”. |
 | Tailoring bench | 2 sets of light peasant clothing at the monastery. In town, bring scissors for 2 suits of light leather armour or 2 monk’s robes. The robes take 2 pieces of thin leather and 8 cloth. |
-| Tailoring bench, +10 mana upgrade | 2 monk’s robes, 2 cloth and 2 magic crystals yield 2 magical monk’s robes. Both went into the inventory, even when the hero wore one of the original robes. Equip one to regain protection. |
+| Tailoring bench, +10 mana upgrade | 2 monk’s robes, 2 cloth and 2 magic crystals yield 2 magical monk’s robes. With or without a monk’s robe on, the first upgrade equipped the magical robe and the second took it off, just like two separate clicks. Equip it again to regain protection. |
 
 [In-game test details](../TESTED-WITH.md) · [Changes by version](../CHANGELOG.md#english) · [Project overview](../README.md)
