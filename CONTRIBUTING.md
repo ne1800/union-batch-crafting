@@ -40,7 +40,9 @@ The automated tests do not start the game. If your change affects crafting in th
 
 ### Continuous integration
 
-GitHub Actions runs lint and history checks on every push to `main` and every pull request update. It also checks PR titles. A documentation-only push to a PR can skip portable tests, sanitizers and the Windows x86 build if it extends the previous head and all three jobs passed there. Otherwise all three run, including on every push to `main`.
+GitHub Actions checks lint, history, documentation, package contents and release metadata on every push to `main` and every pull request update. It also checks PR titles. Run the documentation and packaging tests locally without a build with `python3 -B -m unittest discover -s tests/python/package -v`.
+
+A documentation-only push to a PR can skip portable tests, sanitizers and the Windows x86 build if it extends the previous head and all three jobs plus the documentation check passed there. Otherwise all three run, including on every push to `main`.
 
 The Windows build must reproduce the SHA-256 values of the player and test DLLs in `tools/ci/dll.sha256`. If your change alters a DLL, the job log shows the new values. Update the file in the same pull request, or run `mise run release:prepare-WRITES -- --pin-dlls --apply` after a Windows build.
 
@@ -88,7 +90,9 @@ Die automatischen Tests starten das Spiel nicht. Wenn deine Änderung das Herste
 
 ### Kontinuierliche Integration
 
-GitHub Actions prüft bei jedem Push nach `main` und jeder Aktualisierung eines Pull Requests Lint und Historie. Dazu kommt die Prüfung des PR-Titels. Ein reiner Doku-Push im PR kann portable Tests, Sanitizer und Windows-x86-Build überspringen, wenn er auf dem vorherigen Stand aufbaut und dort alle drei Jobs bestanden sind. Sonst laufen alle drei, auch bei jedem Push nach `main`.
+GitHub Actions prüft bei jedem Push nach `main` und jeder Aktualisierung eines Pull Requests Lint, Historie, Dokumentation, Paketinhalte und Release-Metadaten. Dazu kommt die Prüfung des PR-Titels. Die Doku- und Pakettests laufen auch lokal ohne Build mit `python3 -B -m unittest discover -s tests/python/package -v`.
+
+Ein reiner Doku-Push im PR kann portable Tests, Sanitizer und Windows-x86-Build überspringen, wenn er auf dem vorherigen Stand aufbaut und dort alle drei Jobs sowie die Dokuprüfung bestanden sind. Sonst laufen alle drei, auch bei jedem Push nach `main`.
 
 Der Windows-Build muss die SHA-256-Werte von Spieler- und Test-DLL aus `tools/ci/dll.sha256` reproduzieren. Ändert dein Beitrag eine DLL, zeigt das Job-Log die neuen Werte. Trage sie im selben Pull Request in die Datei ein oder führe nach einem Windows-Build `mise run release:prepare-WRITES -- --pin-dlls --apply` aus.
 
