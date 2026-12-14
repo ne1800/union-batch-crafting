@@ -88,6 +88,14 @@ Mit dieser Spieler-DLL gelangen an der freistehenden Pfanne der deutschen L’Hi
 
 ### Released versions · Veröffentlichte Versionen
 
+**0.0.99** passed 23 in-game checks with the player DLL from the Workshop VDF and `Language=auto`. In Legend of Ahssûn 1.2.0 DE, we started without a robe equipped and completed three “Vitaler Kern” upgrades in one batch. Current and maximum health went from 40/40 to 60/60, back to 40/40 and then to 60/60. We also crafted two sets of light leather armour, two Light scrolls and two pure mana potions. We cooked two servings each of pumpkin soup and apple-pumpkin soup. With `GenericMode=0`, one click made one pumpkin soup in the original dialogue.
+
+All other checks ran without a `GenericMode` key. L’Hiver Edition 1.3 showed Polish, Russian, German and English menus. We checked Esc, alchemy with packed ingredients and arrow bundles. Marcello L’Hiver DE 2.0.4 passed six checks at night, including the anvil. In Night of the Raven 2.6 DE, we crafted twice at the alchemy table, anvil, forge and frying pan. Both games and Ahssûn showed German menus. No generic events occurred in the dedicated profiles. All inventory balances matched and both hands were free afterwards. No physical controller was tested.
+
+**0.0.99** bestand 23 Prüfungen im Spiel mit der Spieler-DLL aus der Workshop-VDF und `Language=auto`. In Legend of Ahssûn 1.2.0 DE starteten wir ohne angelegte Robe und schlossen drei Aufwertungen mit „Vitaler Kern“ in einer Serie ab. Leben und Maximum wechselten von 40/40 auf 60/60, zurück auf 40/40 und wieder auf 60/60. Dazu kamen je zwei leichte Lederrüstungen, Lichtschriftrollen und Manatränke sowie je zwei Portionen Kürbissuppe und Apfelkürbis-Suppe. Mit `GenericMode=0` ergab ein Klick im Originaldialog eine Kürbissuppe.
+
+Alle übrigen Prüfungen liefen ohne `GenericMode`-Eintrag. Die L’Hiver Edition 1.3 zeigte polnische, russische, deutsche und englische Menüs. Wir prüften Esc, Alchemie mit gepackten Zutaten und Pfeilbündel. Marcello L’Hiver DE 2.0.4 bestand nachts sechs Prüfungen einschließlich Amboss. In „Die Nacht des Raben“ 2.6 DE fertigten wir je zweimal an Alchemietisch, Amboss, Esse und Pfanne. Beide Spiele und Ahssûn zeigten deutsche Menüs. In den festen Profilen traten keine generischen Ereignisse auf. Alle Inventarbilanzen stimmten, danach waren beide Hände frei. Kein physischer Controller wurde getestet.
+
 **0.0.98** passed 22 in-game checks with the player DLL from the Workshop VDF and `Language=auto`. In Legend of Ahssûn 1.2.0 DE, the German quantity menu opened without a `GenericMode` key. We made two servings each of pumpkin soup and extra spicy fire stew, two Light scrolls, two pure mana potions and two sets of light leather armour. With `GenericMode=0`, one click made one pumpkin soup and left the original dialogue open. The ladle returned when we left the station.
 
 Without a `GenericMode` key, L’Hiver Edition 1.3 showed Polish, Russian, German and English menus. We checked cancellation, alchemy with packed ingredients and arrow bundles. Marcello L’Hiver DE 2.0.4 passed six checks at night, including the anvil. In Night of the Raven 2.6 DE, we crafted twice at the alchemy table, anvil, forge and frying pan. Both games showed German menus. No generic events occurred in these profiles. All 22 inventory checks matched and both hands were free afterwards. No physical controller was tested.
@@ -308,6 +316,7 @@ Der längste Frame der neun gemessenen Menübesuche dauerte einschließlich Vorb
 
 | File / Datei | SHA-256 |
 | --- | --- |
+| Player DLL / Spieler-DLL (0.0.99) | `66d6323fe27e4a9970c2a9e519f6d7e706e563bf01763b05a520fdafcbf98c72` |
 | Player DLL / Spieler-DLL (0.0.97) | `7e010311a1650f5de67e6e28bfab62baf5f0f0b11c2bd113eb7829e005ee155d` |
 | Player DLL / Spieler-DLL (0.0.98) | `61ddfbf9f4a3187fa8ad6c189d9f8981654505ab4cf8d9efcbdb044bf54e2ab3` |
 | Player DLL / Spieler-DLL (0.0.96) | `d79d32c3a273f8fa28b77923d0bcc502ed6e9e41cbe3d564fa23912999ea5a4b` |
