@@ -87,14 +87,16 @@ ULONGLONG cycle_timeout() noexcept { return closing() ? 12000 : 8000; }
 bool observe_health(std::uint32_t hero) noexcept {
   const auto current = integer(hero, 0x1b8);
   const auto maximum = closing() ? integer(hero, 0x1bc) : -1;
+  // A bonus can hide damage even when the net change is positive.
+  if (starting_full_health > 0 && current < maximum)
+    return false;
   if (current < health) {
-    // An original can equip a health bonus and then remove it on the last
-    // click. Only wait for that click's exit and balance. Never allow a
-    // further dispatch after a drop, even if it looks like a bonus return.
-    const auto& guard = workspace->guard;
+    // Both samples must be full, so health and maximum fall in lockstep.
+    // Only the confirmed repeat can return to the original full value.
+    // The usual exit and inventory checks still gate every further visit.
     if (!closing() || entry.verdict.may_stay_open || stage != Stage::repeating || !callback_seen ||
-        guard.completed() + 1 != guard.maximum() || health != max_health || current <= 0 ||
-        current != maximum || current != starting_full_health)
+        health != max_health || current <= 0 || current != maximum ||
+        current != starting_full_health)
       return false;
   }
   health = current;

@@ -695,13 +695,58 @@ void long_closing_recipes() {
   check(reason("timeout"), "navigation cannot extend the reentry deadline");
 }
 void temporary_health_bonus() {
+  for (unsigned total : {3u, 4u}) {
+    closing_entry();
+    for (unsigned piece = 1; piece <= total; ++piece) {
+      if (piece > 1) {
+        tick();
+        station_enter();
+      }
+      check(generic_effect(30), "the original toggles a temporary health bonus");
+      generic_host::health = generic_host::max_health = piece % 2 ? 120 : 100;
+      tick();
+      check(generic_host::reentries == piece - 1 && rt::stage != rt::Stage::idle,
+            "wait for the witnessed exit before another visit");
+      station_exit(10 - piece, piece);
+      if (piece == 1)
+        choose(total);
+    }
+    check(rt::stage == rt::Stage::idle && generic_host::reentries == total - 1 &&
+              reason("maximum") && reason(total == 3 ? "\"completed\":3" : "\"completed\":4"),
+          "all alternating pieces settle exactly once");
+  }
+
+  closing_entry();
+  check(generic_effect(30), "first callback before damage");
+  generic_host::health = 99;
+  tick();
+  check(rt::stage == rt::Stage::idle && reason("context_changed") && !generic_host::reentries,
+        "damage from full health stops immediately");
+
+  for (bool mixed : {false, true}) {
+    setup();
+    generic_host::closes_station = generic_host::mixed = mixed;
+    generic_event(reinterpret_cast<void*>(0x6004), 28);
+    check(generic_effect(30), "first callback at an open station");
+    generic_host::health = generic_host::max_health = 120;
+    stock(9, 1);
+    tick();
+    choose(3);
+    check(rt::stage == rt::Stage::repeating && generic_effect(30), "open repeat confirmed");
+    generic_host::health = generic_host::max_health = 100;
+    tick();
+    check(rt::stage == rt::Stage::idle && reason("context_changed") && reason("\"completed\":1"),
+          "open and optionally closing stations reject even a full return");
+  }
+
   enum class Case {
     normal,
     damage,
     wrong_cap,
     early,
     unconfirmed,
-    extra_piece,
+    bonus_damage,
+    lower_cap,
     bad_stock,
     no_end,
     unknown_cap,
@@ -709,8 +754,8 @@ void temporary_health_bonus() {
     partial_bonus
   };
   for (const auto path : {Case::normal, Case::damage, Case::wrong_cap, Case::early,
-                          Case::unconfirmed, Case::extra_piece, Case::bad_stock, Case::no_end,
-                          Case::unknown_cap, Case::wounded, Case::partial_bonus}) {
+                          Case::unconfirmed, Case::bonus_damage, Case::lower_cap, Case::bad_stock,
+                          Case::no_end, Case::unknown_cap, Case::wounded, Case::partial_bonus}) {
     setup();
     generic_host::closes_station = true;
     generic_host::health = 40;
@@ -720,7 +765,12 @@ void temporary_health_bonus() {
     generic_host::health = path == Case::partial_bonus ? 55 : 60;
     generic_host::max_health = 60;
     station_exit(9, 1);
-    choose(path == Case::extra_piece ? 3 : 2);
+    if (path == Case::partial_bonus) {
+      check(rt::stage == rt::Stage::idle && reason("context_changed") && !generic_host::reentries,
+            "a bonus cannot mask missing health on the first click");
+      continue;
+    }
+    choose(path == Case::normal ? 2 : 3);
     tick();
     if (path != Case::early) {
       station_enter();
@@ -729,6 +779,12 @@ void temporary_health_bonus() {
     }
     generic_host::health = path == Case::damage ? 39 : 40;
     generic_host::max_health = path == Case::wrong_cap ? 60 : path == Case::unknown_cap ? -1 : 40;
+    if (path == Case::bonus_damage) {
+      generic_host::health = 59;
+      generic_host::max_health = 60;
+    }
+    if (path == Case::lower_cap)
+      generic_host::health = generic_host::max_health = 39;
     tick();
     if (path == Case::normal || path == Case::bad_stock || path == Case::no_end) {
       check(rt::stage == rt::Stage::repeating && rt::workspace->guard.completed() == 1,
@@ -741,14 +797,14 @@ void temporary_health_bonus() {
         station_exit(path == Case::normal ? 8 : 7, 2);
         check(reason(path == Case::normal ? "maximum" : "delta_changed") &&
                   reason("\"completed\":2"),
-              "settle the final original against the full inventory");
+              "settle the repeated original against the full inventory");
       }
     } else {
       check(reason("context_changed") && reason("\"completed\":1"),
-            "unexplained loss or any possible follow-up still stops immediately");
+            "unexplained loss still stops immediately");
     }
     check(rt::stage == rt::Stage::idle && generic_host::reentries == 1,
-          "health changes can never authorize another visit");
+          "no extra visit after completion or a failed check");
   }
 }
 void reentry_stops() {
