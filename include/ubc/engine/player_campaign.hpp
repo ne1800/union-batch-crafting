@@ -10,7 +10,14 @@
 namespace ubc::player_campaign {
 enum class Mode { idle, notice, crafting, tolerant, generic };
 
-enum class Campaign { unknown, marcello, dndr, edition_de, edition_pl, unavailable };
+enum class Campaign { unknown, marcello, dndr, edition_de, edition_pl, unavailable, ahssun };
+
+enum class GenericSetting { automatic, disabled, enabled };
+
+// Legend of Ahssun 1.2.0 DE. Only this exact script build opts in by default.
+inline constexpr long ahssun_size = 15943284;
+inline constexpr auto ahssun_digest =
+    lhiver::digest_literal("b09e6df272f26e4d61a4b75c48a7873ecccee534aedcbbeae53d284534d7d060");
 
 inline const char* mode_name(Mode mode) noexcept {
   switch (mode) {
@@ -98,18 +105,38 @@ inline Campaign selected_campaign(std::wstring_view ini) noexcept {
   return Campaign::unknown;
 }
 
-inline Mode mode(Campaign campaign, bool supported_ini, bool tolerant_scripts, bool generic = false,
+inline Mode mode(Campaign campaign, bool supported_ini, bool tolerant_scripts,
+                 GenericSetting generic = GenericSetting::automatic,
                  bool force_generic = false) noexcept {
   if (campaign != Campaign::unavailable && force_generic)
     return Mode::generic;
   if (campaign == Campaign::marcello || campaign == Campaign::dndr ||
       campaign == Campaign::edition_de || campaign == Campaign::edition_pl)
     return Mode::crafting;
+  if (campaign == Campaign::ahssun)
+    return generic == GenericSetting::disabled ? Mode::idle : Mode::generic;
   if (supported_ini && tolerant_scripts && campaign == Campaign::unknown)
     return Mode::tolerant;
-  if (campaign == Campaign::unknown && generic)
+  if (campaign == Campaign::unknown && generic == GenericSetting::enabled)
     return Mode::generic;
   return supported_ini ? Mode::notice : Mode::idle;
+}
+
+inline const char* generic_source(GenericSetting setting, bool force_generic) noexcept {
+  return force_generic || setting != GenericSetting::automatic ? "ini" : "automatic";
+}
+
+template <class ReadString, class ReadInteger>
+GenericSetting read_generic_mode(const wchar_t* ini, ReadString text,
+                                 ReadInteger integer) noexcept {
+  constexpr auto section = L"UNIONBATCHCRAFTING";
+  constexpr auto key = L"GenericMode";
+  // Only a missing key follows both defaults. An explicitly empty value stays off.
+  wchar_t value[2]{};
+  if (!text(section, key, L"", value, 2, ini))
+    return text(section, key, L"1", value, 2, ini) ? GenericSetting::automatic
+                                                   : GenericSetting::disabled;
+  return integer(section, key, 0, ini) != 0 ? GenericSetting::enabled : GenericSetting::disabled;
 }
 
 template <class ReadInteger>
@@ -169,6 +196,8 @@ bool matches(long size, Read read, long expected_size, const lhiver::Digest& exp
   return hash.finish() == expected;
 }
 template <class Read> Campaign identify(long size, Read read) noexcept {
+  if (size == ahssun_size && matches(size, read, ahssun_size, ahssun_digest))
+    return Campaign::ahssun;
   if (size == 9327865 && matches(size, read, 9327865, lhiver::dat_sha256))
     return Campaign::marcello;
   if (size == dndr::dat_size && matches(size, read, dndr::dat_size, dndr::dat_digest))

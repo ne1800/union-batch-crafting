@@ -83,13 +83,17 @@ static void install(bool execute) noexcept {
   const auto campaign = ubc::player_campaign::mode(scripts, selected, tolerant_scripts,
                                                    generic_mode, force_generic_mode);
   generic_active = campaign == ubc::player_campaign::Mode::generic;
-  char mode_fields[64]{};
-  std::snprintf(mode_fields, sizeof(mode_fields), R"(,"mode":"%s")",
-                ubc::player_campaign::mode_name(campaign));
+  const char* source = ubc::player_campaign::generic_source(generic_mode, force_generic_mode);
+  char mode_fields[160]{};
+  std::snprintf(mode_fields, sizeof(mode_fields), R"(,"mode":"%s","generic_source":"%s")",
+                ubc::player_campaign::mode_name(campaign), source);
   if (campaign == ubc::player_campaign::Mode::idle) {
-    event("plugin_idle", 0, 0,
-          selected ? ",\"reason\":\"unsupported_scripts\""
-                   : ",\"reason\":\"unsupported_scripts_without_marcello_lhiver\"");
+    const char* reason = scripts == ubc::player_campaign::Campaign::ahssun ? "generic_disabled"
+                         : selected ? "unsupported_scripts"
+                                    : "unsupported_scripts_without_marcello_lhiver";
+    std::snprintf(mode_fields, sizeof(mode_fields), R"(,"reason":"%s","generic_source":"%s")",
+                  reason, source);
+    event("plugin_idle", 0, 0, mode_fields);
     return;
   }
 #endif
@@ -421,7 +425,8 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
       strict_engine_code =
           GetPrivateProfileIntW(L"UNIONBATCHCRAFTING", L"StrictEngineCode", 0, ini) != 0;
       tolerant_scripts = ubc::player_campaign::read_tolerant_scripts(ini, GetPrivateProfileIntW);
-      generic_mode = GetPrivateProfileIntW(L"UNIONBATCHCRAFTING", L"GenericMode", 0, ini) != 0;
+      generic_mode = ubc::player_campaign::read_generic_mode(ini, GetPrivateProfileStringW,
+                                                             GetPrivateProfileIntW);
       force_generic_mode =
           GetPrivateProfileIntW(L"UNIONBATCHCRAFTING", L"ForceGenericMode", 0, ini) == 1;
       read_shared_hooks_option(ini);
