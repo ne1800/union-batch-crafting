@@ -292,4 +292,26 @@ template <class Read> Campaign identify(long size, Read read) noexcept {
       return Campaign::edition_pl;
   return Campaign::unknown;
 }
+template <class Read> Campaign identify_readable(long length, Read read) noexcept {
+  if (length <= 0)
+    return Campaign::unavailable;
+  long remaining = length;
+  const auto match = identify(length, [&](void* out, long count) {
+    const auto received = read(out, count);
+    remaining = received == count ? remaining - count : -1;
+    return received;
+  });
+  if (remaining < 0)
+    return Campaign::unavailable;
+  // Unknown sizes skip hashing. Verify the entire stream before enabling
+  // generic or tolerant mode, without rereading an already hashed DAT.
+  std::array<std::uint8_t, 16384> buffer;
+  while (remaining > 0) {
+    const auto count = (std::min)(remaining, static_cast<long>(buffer.size()));
+    if (read(buffer.data(), count) != count)
+      return Campaign::unavailable;
+    remaining -= count;
+  }
+  return match;
+}
 } // namespace ubc::player_campaign

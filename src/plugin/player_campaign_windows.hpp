@@ -68,14 +68,9 @@ inline Campaign active_dat() noexcept {
   if (file == -1)
     return Campaign::unavailable;
   const auto length = size(file);
-  bool readable = length > 0;
-  const auto match = identify(length, [&](void* out, long count) {
-    const auto received = read(file, out, count);
-    if (received != count)
-      readable = false;
-    return received;
-  });
+  const auto match =
+      identify_readable(length, [&](void* out, long count) { return read(file, out, count); });
   close(file);
-  return readable ? match : Campaign::unavailable;
+  return match;
 }
 } // namespace ubc::player_campaign
