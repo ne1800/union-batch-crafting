@@ -35,6 +35,7 @@ class DocumentationPushTests(unittest.TestCase):
         self.git("init", "--template=")
         self.git("config", "user.name", "test")
         self.git("config", "user.email", "test@localhost")
+        self.base = self.commit("initial.cpp")
         self.before = self.commit("main.cpp")
         self.head = self.commit(
             "README.md", "docs/guide.md", "packaging/workshop/en.bbcode"
@@ -42,7 +43,7 @@ class DocumentationPushTests(unittest.TestCase):
         self.event = {
             "action": "synchronize",
             "before": self.before,
-            "pull_request": {"head": {"sha": self.head}},
+            "pull_request": {"base": {"sha": self.base}, "head": {"sha": self.head}},
         }
         self.run_info = dict(
             id=42, head_sha=self.before, event="pull_request", conclusion="success"
@@ -70,10 +71,34 @@ class DocumentationPushTests(unittest.TestCase):
             with self.subTest(job=job["name"]), patch.dict(job, conclusion="skipped"):
                 self.assertFalse(self.decision(calls=2))
 
-    def test_new_reopened_or_main(self):
+    def test_docs_pr_from_merge_base_needs_no_previous_run(self):
+        self.git("checkout", "--detach", "-q", self.before)
+        self.event["pull_request"]["base"]["sha"] = self.commit("upstream.cpp")
+        del self.event["before"]
+        for action in ("opened", "reopened", "synchronize"):
+            with self.subTest(action=action):
+                self.event["action"] = action
+                self.assertTrue(self.decision())
+        self.event["before"] = self.before
         self.assertFalse(self.decision("push"))
+        self.event["action"] = "edited"
+        self.assertFalse(self.decision())
+
+    def test_mixed_pr_needs_full_checks_on_open_and_reopen(self):
         for self.event["action"] in ("opened", "reopened"):
             self.assertFalse(self.decision())
+
+    def test_missing_base_cannot_skip_even_after_success(self):
+        for base in ({}, {"sha": "0" * 40}, {"sha": "HEAD"}):
+            with self.subTest(base=base):
+                self.event["pull_request"]["base"] = base
+                self.assertFalse(self.decision())
+
+    def test_docs_pr_mode_change(self):
+        self.event["pull_request"]["base"]["sha"] = self.head
+        Path("README.md").chmod(0o755)
+        self.event["pull_request"]["head"]["sha"] = self.commit()
+        self.assertFalse(self.decision())
 
     def test_force_push_with_docs_only_tree_difference(self):
         self.git("checkout", "--detach", "-q", self.before)
@@ -100,6 +125,7 @@ class DocumentationPushTests(unittest.TestCase):
                 self.assertFalse(self.decision())
 
     def test_rename_cannot_hide_code(self):
+        self.event["pull_request"]["base"]["sha"] = self.before
         Path("main.cpp").rename("file.md")
         self.event["pull_request"]["head"]["sha"] = self.commit()
         self.assertFalse(self.decision())

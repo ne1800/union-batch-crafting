@@ -1,4 +1,4 @@
-"""Skip builds only for a documentation-only extension of a tested PR head."""
+"""Skip builds for documentation PRs or docs-only updates to a tested PR head."""
 
 import json
 import os
@@ -19,10 +19,12 @@ DOC = re.compile(
 )
 
 
+def valid_sha(sha):
+    return re.fullmatch("[0-9a-f]{40}", sha) is not None
+
+
 def docs_diff(before, head):
-    if before == head or not all(
-        re.fullmatch("[0-9a-f]{40}", sha) for sha in (before, head)
-    ):
+    if before == head or not valid_sha(before) or not valid_sha(head):
         return False
     subprocess.run(["git", "merge-base", "--is-ancestor", before, head], check=True)
     # Deleting or renaming code into a docs path must still expose the old path.
@@ -73,12 +75,29 @@ def tested(before):
 
 def skip(event_name, event):
     try:
-        if event_name != "pull_request" or event["action"] != "synchronize":
+        if event_name != "pull_request" or event["action"] not in (
+            "opened",
+            "reopened",
+            "synchronize",
+        ):
+            return False
+        pr = event["pull_request"]
+        base, head = pr["base"]["sha"], pr["head"]["sha"]
+        if not valid_sha(base) or not valid_sha(head):
+            return False
+        # Ignore changes made on the base branch since the PR diverged.
+        # Require a single merge base so an ambiguous diff never skips builds.
+        (ancestor,) = subprocess.check_output(
+            ["git", "merge-base", "--all", base, head],
+            text=True,
+            stderr=subprocess.PIPE,
+        ).splitlines()
+        if docs_diff(ancestor, head):
+            return True
+        if event["action"] != "synchronize":
             return False
         before = event["before"]
-        return docs_diff(before, event["pull_request"]["head"]["sha"]) and tested(
-            before
-        )
+        return docs_diff(before, head) and tested(before)
     except (
         OSError,
         subprocess.SubprocessError,
@@ -87,17 +106,13 @@ def skip(event_name, event):
         TypeError,
         ValueError,
     ) as error:
-        print(
-            f"Cannot verify previous head ({type(error).__name__}), running all checks"
-        )
+        print(f"Cannot verify PR changes ({type(error).__name__}), running all checks")
         return False
 
 
 if __name__ == "__main__":
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
     docs = skip(os.environ["GITHUB_EVENT_NAME"], event)
-    print(
-        "Documentation only, previous builds passed" if docs else "Running all checks"
-    )
+    print("Documentation only, skipping builds" if docs else "Running all checks")
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         print(f"docs={str(docs).lower()}", file=output)
