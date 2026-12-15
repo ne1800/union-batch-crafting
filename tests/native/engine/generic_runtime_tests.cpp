@@ -241,6 +241,7 @@ void owner_refusal() {
   rt::owner_entry = rt::entry;
   rt::owner_entry.mode = 1;
   rt::owner_entry.function = 20;
+  rt::owner_entry.verdict.kind = rt::ge::Kind::navigation;
   std::snprintf(rt::owner_entry.label, sizeof(rt::owner_entry.label), "%s", "Owner");
   tick();
   check(rt::stage == rt::Stage::owner, "one owner click dispatched");
@@ -262,6 +263,7 @@ void owner_preconditions() {
   rt::owner_entry = rt::entry;
   rt::owner_entry.mode = 1;
   rt::owner_entry.function = 20;
+  rt::owner_entry.verdict.kind = rt::ge::Kind::navigation;
   std::snprintf(rt::owner_entry.label, sizeof(rt::owner_entry.label), "%s", "Owner");
   rt::workspace->guard.cancel();
   const auto count = generic_host::dispatches;
@@ -539,6 +541,30 @@ void quantity_boundary_timeout() {
               !generic_host::dispatches && !generic_host::reentries,
           "persistent event queue releases quantity input without another craft");
   }
+}
+void reclassified_rows() {
+  setup();
+  first_order();
+  generic_host::closes_station = true;
+  choose(2);
+  check(rt::stage == rt::Stage::idle && !generic_host::dispatches,
+        "same recipe cannot switch to a closing callback during selection");
+
+  first_closing(true);
+  choose(2);
+  tick();
+  generic_host::navigation_other = true;
+  station_enter();
+  check(rt::stage == rt::Stage::idle && !generic_host::dispatches,
+        "a former navigation row cannot replay as an unrelated callback");
+
+  first_closing();
+  choose(2);
+  tick();
+  generic_host::mixed = true;
+  station_enter();
+  check(rt::stage == rt::Stage::idle && !generic_host::dispatches,
+        "a closing callback cannot gain an open branch on reentry");
 }
 void reentry_cycles(bool submenu) {
   first_closing(submenu, !submenu);
@@ -1917,6 +1943,7 @@ int main(int argc, char** argv) {
     route_limit();
   } else {
     quantity_boundary_timeout();
+    reclassified_rows();
     tolerant_orders();
     tolerant_escape();
     unprofiled_orders();
