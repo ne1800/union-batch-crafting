@@ -509,7 +509,13 @@ int locate(const Context& c, const Entry& wanted) noexcept {
     const auto candidate = row(c, i);
     if (candidate.valid && candidate.owner == wanted.owner &&
         candidate.function == wanted.function && !std::strcmp(candidate.label, wanted.label)) {
-      if (found >= 0)
+      // The parser layout can stay stable while a live callback changes.
+      // Never replay it under the previous balance or exit policy.
+      const auto& actual = candidate.verdict;
+      const auto& expected = wanted.verdict;
+      if (found >= 0 || actual.kind != expected.kind || actual.creates != expected.creates ||
+          actual.removes != expected.removes || actual.closes_station != expected.closes_station ||
+          actual.may_stay_open != expected.may_stay_open)
         return -1;
       found = i;
     }
