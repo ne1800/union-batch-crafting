@@ -116,6 +116,16 @@ class Release(unittest.TestCase):
         self.assertIn(hashlib.sha256(b"MZ dll 0").hexdigest(), notes)
         self.assertIn("https://github.com/owner/name/blob/v9.8.7/TESTED-WITH.md", notes)
 
+    def test_notes_explain_how_to_verify_the_player_zip(self):
+        self.start()
+        self.describe()
+        self.record_test()
+        archive = self.archive()
+        notes = release["notes"](self.root, archive, "owner/name")
+        self.assertIn("Verify the build provenance", notes)
+        self.assertIn("Herkunft des Spieler-ZIPs prüfen", notes)
+        self.assertIn(f"gh attestation verify {archive.name} --repo owner/name", notes)
+
     def test_notes_reject_an_untested_dll(self):
         self.start()
         self.describe()
