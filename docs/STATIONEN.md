@@ -222,6 +222,8 @@ Nach einem Update von Marcello L’Hiver oder L’Hiver Edition behalten geprüf
 
 **Generischer Modus.** In Mods ohne eigenes Profil ist er automatisch aktiv. `GenericMode=0` schaltet ihn aus. Esc stoppt nach dem laufenden Stück. Außerhalb von Legend of Ahssûn 1.2.0 DE ist der Modus experimentell. Bitte melde Probleme mit Mod-Version, Station und Rezept.
 
+**Die Rückkehr 1.15, Saebler’s Edition 1.6 DE.** An der Säge ergeben zwei Stück Rohstahl bei Menge 2 insgesamt 60 Pfeile. Am Alchemietisch kosten zwei Manaessenzen vier Feuernesseln, zwei Heilessenzen vier Heilpflanzen. Dazu kommen jeweils zwei Feldknöteriche. Die Laborwasserflasche bekommst du beim Aufstehen zurück. Beim Abkühlen einer Klinge und beim Schmieden von „Schwert“ am Amboss lief das Originalrezept jeweils einmal ohne Mengenfenster.
+
 **Legend of Ahssûn 1.2.0 DE.** Wir haben 81 Rezepte im Spiel geprüft. Für die verbesserte Runenaxt, den Banditenhammer, beide Rüstungen am Amboss und die drei Magierroben kam die Diagnoseversion zum Einsatz. Menge 2 führt das Originalrezept zweimal aus. Bei Bündeln erhältst du also zwei ganze Bündel.
 
 | Station | Ergebnis bei Menge 2 |

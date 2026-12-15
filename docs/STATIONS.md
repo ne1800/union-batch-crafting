@@ -185,6 +185,8 @@ After an update to Marcello L’Hiver or L’Hiver Edition, verified recipes kee
 
 **Generic mode.** Mods without a dedicated profile use it by default. Set `GenericMode=0` to turn it off. Esc stops after the current item. This mode is experimental outside Legend of Ahssûn 1.2.0 DE. Please report problems with the mod version, station and recipe.
 
+**Die Rückkehr 1.15 (Returning), Saebler’s Edition 1.6 DE.** At the saw, choosing 2 uses two pieces of raw steel to make 60 arrows. At the alchemy table, two mana or healing essences cost four fire nettles or four healing plants respectively, plus two meadow knotweeds. You get the flask back when you leave. Cooling a blade and forging a “Schwert” at the anvil each ran once without a quantity menu.
+
 **Legend of Ahssûn 1.2.0 DE.** We tested 81 recipes in game. We used the diagnostic build for the improved rune axe, bandit hammer, both armour recipes at the anvil and all three mage robes. Choosing 2 runs the original recipe twice. For bundles, that gives you two full bundles.
 
 | Station | Output for 2 orders |
