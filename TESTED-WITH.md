@@ -88,6 +88,18 @@ Mit dieser Spieler-DLL gelangen an der freistehenden Pfanne der deutschen L’Hi
 
 ### Released versions · Veröffentlichte Versionen
 
+**0.1.0** passed 23 in-game checks with the player DLL from the Workshop VDF and `Language=auto`. L’Hiver Edition 1.3 showed Polish, Russian, German and English menus. We checked Esc, packed alchemy ingredients and arrow bundles. Marcello L’Hiver DE 2.0.4 passed six checks at night. In Night of the Raven 2.6 DE, we crafted batches of two at the anvil, alchemy table, forge and frying pan. The dedicated profiles showed no generic events.
+
+In Legend of Ahssûn 1.2.0 DE, we crafted light leather armour, upgraded three robes with “Vitaler Kern”, made pumpkin soup, Light scrolls and mana potions, and processed three wolf skins. With `GenericMode=0`, one click made one pumpkin soup in the original dialogue. All inventory balances matched and both hands were free afterwards.
+
+In separate diagnostic tests, we simulated a failed recipe check in the German versions of both L’Hiver editions. For healing essence and fried meat, Esc in the generic quantity menu kept only the first item. In Marcello, one healing essence cost one healing plant, one meadow knotweed and one flask. On the next visit, the verified profile produced two mana essences. We did not test a real mod update or a physical controller.
+
+**0.1.0** bestand 23 Prüfungen im Spiel mit der Spieler-DLL aus der Workshop-VDF und `Language=auto`. Die L’Hiver Edition 1.3 zeigte polnische, russische, deutsche und englische Menüs. Wir prüften Esc, Alchemie mit gepackten Zutaten und Pfeilbündel. Marcello L’Hiver DE 2.0.4 bestand nachts sechs Prüfungen. In „Die Nacht des Raben“ 2.6 DE fertigten wir je zwei Stück an Amboss, Alchemietisch, Esse und Pfanne. In den festen Profilen traten keine generischen Ereignisse auf.
+
+In Legend of Ahssûn 1.2.0 DE stellten wir leichte Lederrüstungen, Kürbissuppe, Lichtschriftrollen und Manatränke her, werteten drei Roben mit „Vitaler Kern“ auf und verarbeiteten drei Wolfsfelle. Mit `GenericMode=0` ergab ein Klick im Originaldialog eine Kürbissuppe. Alle Inventarbilanzen stimmten und beide Hände waren anschließend frei.
+
+In getrennten Diagnosetests simulierten wir in beiden deutschen L’Hiver-Fassungen eine fehlgeschlagene Rezeptprüfung. Bei Heilessenz und gebratenem Fleisch blieb es nach Esc im generischen Mengenfenster beim ersten Stück. In Marcello kostete eine Heilessenz eine Heilpflanze, einen Feldknöterich und eine Laborwasserflasche. Beim nächsten Besuch lieferte das geprüfte Profil zwei Manaessenzen. Ein echtes Mod-Update und einen physischen Controller haben wir nicht getestet.
+
 **0.0.99** passed 23 in-game checks with the player DLL from the Workshop VDF and `Language=auto`. In Legend of Ahssûn 1.2.0 DE, we started without a robe equipped and completed three “Vitaler Kern” upgrades in one batch. Current and maximum health went from 40/40 to 60/60, back to 40/40 and then to 60/60. We also crafted two sets of light leather armour, two Light scrolls and two pure mana potions. We cooked two servings each of pumpkin soup and apple-pumpkin soup. With `GenericMode=0`, one click made one pumpkin soup in the original dialogue.
 
 All other checks ran without a `GenericMode` key. L’Hiver Edition 1.3 showed Polish, Russian, German and English menus. We checked Esc, alchemy with packed ingredients and arrow bundles. Marcello L’Hiver DE 2.0.4 passed six checks at night, including the anvil. In Night of the Raven 2.6 DE, we crafted twice at the alchemy table, anvil, forge and frying pan. Both games and Ahssûn showed German menus. No generic events occurred in the dedicated profiles. All inventory balances matched and both hands were free afterwards. No physical controller was tested.
@@ -316,6 +328,7 @@ Der längste Frame der neun gemessenen Menübesuche dauerte einschließlich Vorb
 
 | File / Datei | SHA-256 |
 | --- | --- |
+| Player DLL / Spieler-DLL (0.1.0) | `daf28297da2b14040ee2d339a8378a2e2a0a6a48b2ca75de42fe3b032f71d68a` |
 | Player DLL / Spieler-DLL (0.0.99) | `66d6323fe27e4a9970c2a9e519f6d7e706e563bf01763b05a520fdafcbf98c72` |
 | Player DLL / Spieler-DLL (0.0.97) | `7e010311a1650f5de67e6e28bfab62baf5f0f0b11c2bd113eb7829e005ee155d` |
 | Player DLL / Spieler-DLL (0.0.98) | `61ddfbf9f4a3187fa8ad6c189d9f8981654505ab4cf8d9efcbdb044bf54e2ab3` |
