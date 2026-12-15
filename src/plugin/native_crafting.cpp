@@ -97,9 +97,7 @@ static void install(bool execute) noexcept {
   std::snprintf(mode_fields, sizeof(mode_fields), R"(,"mode":"%s","generic_source":"%s")",
                 ubc::player_campaign::mode_name(campaign), source);
   if (campaign == ubc::player_campaign::Mode::idle) {
-    const char* reason = scripts == ubc::player_campaign::Campaign::ahssun ? "generic_disabled"
-                         : selected ? "unsupported_scripts"
-                                    : "unsupported_scripts_without_marcello_lhiver";
+    const char* reason = ubc::player_campaign::idle_reason(scripts, selected, generic_mode);
     std::snprintf(mode_fields, sizeof(mode_fields), R"(,"reason":"%s","generic_source":"%s")",
                   reason, source);
     event("plugin_idle", 0, 0, mode_fields);

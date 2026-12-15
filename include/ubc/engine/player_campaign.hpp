@@ -124,6 +124,13 @@ inline Mode mode(Campaign campaign, bool supported_ini, bool tolerant_scripts,
   return supported_ini ? Mode::notice : Mode::idle;
 }
 
+inline const char* idle_reason(Campaign scripts, bool selected, GenericSetting setting) noexcept {
+  if (setting == GenericSetting::disabled &&
+      (scripts == Campaign::ahssun || (scripts == Campaign::unknown && !selected)))
+    return "generic_disabled";
+  return selected ? "unsupported_scripts" : "unsupported_scripts_without_marcello_lhiver";
+}
+
 // A tolerant install shares the dialogue hooks. Only an unclaimed, safe
 // original selection can start a generic order. A failed profile action
 // never retries through a second handler.
