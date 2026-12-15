@@ -97,6 +97,7 @@ struct Workspace {
 };
 std::unique_ptr<Workspace> workspace;
 bool parser_bound = false, parser_attempted = false, callback_seen = false, synthetic = false;
+bool stopped_inside_effect = false;
 std::uint32_t parser_world = 0;
 ubc::StationQuantity quantity;
 struct Entry {
@@ -460,6 +461,9 @@ void stop(const char* reason) noexcept {
   if (outside_path() && workspace->visit.ended)
     workspace->visit.clear();
   click_pending = false;
+  // Keep ownership through the outer original even after aborting its order.
+  // A second nested callback must not fall through to the idle handler.
+  stopped_inside_effect = info_depth || choice_depth;
   stage = Stage::idle;
   restore_dialog();
 }
@@ -597,7 +601,8 @@ void log_delta(const Stock& first, const Stock& last, unsigned completed) noexce
 
 bool generic_order() noexcept {
   using namespace generic_runtime;
-  return stage != Stage::idle || synthetic;
+  return stage != Stage::idle || synthetic ||
+         (stopped_inside_effect && (info_depth || choice_depth));
 }
 
 bool generic_owns_hooks() noexcept {
@@ -665,6 +670,8 @@ void generic_station_end(std::uint32_t mob, std::uint32_t hero) noexcept {
 // flag-zero end, free hands and a matching full inventory outside.
 void generic_after_effect() noexcept {
   using namespace generic_runtime;
+  if (!info_depth && !choice_depth)
+    stopped_inside_effect = false;
   if (!workspace || !callback_seen || (stage != Stage::first && stage != Stage::repeating))
     return;
   // Close the reward window on return from the original, before any exit
@@ -710,7 +717,7 @@ void generic_leave() noexcept {
 bool generic_effect(std::int32_t function) noexcept {
   using namespace generic_runtime;
   if (stage == Stage::idle)
-    return true;
+    return !generic_order();
   if (!click_pending) {
     // Foreign original calls outside our dispatch must retain their effects.
     // Nested calls inside an authorized original are suppressed to prevent a

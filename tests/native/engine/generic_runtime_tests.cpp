@@ -542,6 +542,39 @@ void quantity_boundary_timeout() {
           "persistent event queue releases quantity input without another craft");
   }
 }
+void nested_callbacks() {
+  for (bool fallback : {false, true}) {
+    for (bool synthetic : {false, true}) {
+      setup();
+      if (fallback) {
+        generic_active = false;
+        routing = {ubc::player_campaign::Mode::tolerant};
+      }
+      if (synthetic) {
+        first_order();
+        choose(2);
+      } else {
+        generic_event(reinterpret_cast<void*>(0x6004), 28);
+      }
+      rt::synthetic = synthetic;
+      check(generic_effect(30), "outer effect authorized");
+      auto& depth = synthetic ? choice_depth : info_depth;
+      ++depth;
+      check(!generic_effect(30) && reason("callback_changed"), "first nested effect stopped");
+      check(generic_owns_hooks() && !generic_effect(30),
+            "second nested effect stays blocked until the outer callback returns");
+      --depth;
+      generic_after_effect();
+      if (synthetic)
+        check(!generic_effect(30), "a stopped dispatch cannot execute another effect");
+      rt::synthetic = false;
+      check(!generic_order() && generic_effect(30), "later manual calls still pass through");
+      ++depth;
+      check(generic_effect(20), "unrelated original nesting remains untouched");
+      --depth;
+    }
+  }
+}
 void reclassified_rows() {
   setup();
   first_order();
@@ -1944,6 +1977,7 @@ int main(int argc, char** argv) {
   } else {
     quantity_boundary_timeout();
     reclassified_rows();
+    nested_callbacks();
     tolerant_orders();
     tolerant_escape();
     unprofiled_orders();
