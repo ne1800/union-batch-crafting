@@ -50,13 +50,17 @@ SharedHooks=0
 
 **Kampagnenskripte.** Mit `TolerantScripts=1` (Standard) prüft das Plugin unbekannte Skripte für jede Rezeptgruppe und ihre Station. Nach einem Update von Marcello L’Hiver oder L’Hiver Edition behalten geprüfte Rezepte ihr Profil. Für geänderte Rezepte und Stationen kann der experimentelle generische Modus eine Serie anbieten. In Marcello bleiben geprüfte Rezepte auch dann verfügbar, wenn Ikarus beim Spielen Werte setzt. Das Plugin prüft vor der Herstellung, ob der Rezept-Callback gültig ist. Mit `GenericMode=0` schaltest du diesen Rückfall aus. Bei unlesbaren Skripten bleibt der Originaldialog. Stationsobjekte und Animationen müssen ebenfalls passen. Mit `TolerantScripts=0` greift bei unbekannter Skriptfassung der generische Modus. Setze zusätzlich `GenericMode=0`, wenn du eine exakte Übereinstimmung verlangst.
 
-**Generischer Modus.** In Mods ohne eigenes Profil ist er automatisch aktiv. Geprüft ist Legend of Ahssûn 1.2.0 DE, in anderen Mods ist der Modus experimentell. `GenericMode=0` schaltet ihn aus. Entferne den Schlüssel oder setze `GenericMode=1`, um ihn wieder einzuschalten. Bitte melde Probleme mit Mod-Version, Station und Rezept.
+**Generischer Modus.** In Mods ohne eigenes Profil ist er automatisch aktiv. Außerhalb von Legend of Ahssûn 1.2.0 DE ist der Modus experimentell. `GenericMode=0` schaltet ihn aus. Entferne den Schlüssel oder setze `GenericMode=1`, um ihn wieder einzuschalten. Bitte melde Probleme mit Mod-Version, Station und Rezept.
 
 Wähle ein Rezept im Originaldialog. Die erste Herstellung zählt bereits zur gewählten Menge. Das Plugin prüft nach jeder Herstellung das Inventar. Mit Esc stoppst du nach der laufenden Herstellung. Fängt ein anderes Plugin Esc ab, kann Gothic das Hauptmenü öffnen. Schließt das Rezept den Dialog, wartet das Plugin bis zu 30 Sekunden, bis die Herstellung und die Ausstiegsanimation abgeschlossen sind. Bleibt der Dialog bei demselben Rezept manchmal offen, kann das Plugin dort weitermachen oder nach dem Schließen wieder an die Station zurückkehren.
 
 In unbekannten Mods wiederholt das Plugin ein Rezept nur, wenn Verbrauch und Ertrag eindeutig sind. Erkannte Quest- oder Tagebucheffekte und reiner Geldtausch schließen eine Serie aus. Änderungen am Spielfortschritt stoppen die Serie. Du darfst pro Stück gleich viele XP erhalten. Ein Stufenaufstieg beendet die Serie. Bereits gefertigte Stücke zählen auch nach einem Stopp.
 
-In Legend of Ahssûn 1.2.0 DE haben wir 78 Rezepte geprüft. Bring 4 Laborwasserflaschen für 2 Apfelschnäpse mit. Für 10 Tinkturen aus schwachem Gift brauchst du 9 Flaschen und bekommst eine zurück. In der Stadt brauchst du eine Schere für Mönchsroben oder schwere Nietenrüstungen. Nach zwei Aufwertungen um je 10 Mana oder 20 Leben ist die Robe abgelegt. Beim dritten vitalen Kern legt der Held sie wieder an. Die Serie läuft auch dann weiter, wenn der Lebensbonus der Robe wegfällt. Bei Schaden stoppt sie. Die Werkbank braucht ein Holzscheit extra. Menge 2 ergibt 200 oder 800 Pfeile oder Bolzen, 100 Feuer- oder Obsidianpfeile oder 50 Explosionspfeile.
+**Die Rückkehr 1.15 (Saebler’s Edition 1.6 DE).** Im Test gelangen Pfeile, Mana- und Heilessenzen in Serie, beim Abkühlen einer Klinge, Schmieden von „Schwert“ und Braten von Fleisch am Hofherd blieb es bei je einem Durchgang ohne Mengenwahl.
+
+**Legend of Ahssûn 1.2.0 DE.** Wir haben 81 Rezepte im Spiel geprüft. Für die verbesserte Runenaxt, den Banditenhammer, beide Rüstungen am Amboss und die drei Magierroben kam die Diagnoseversion zum Einsatz.
+
+Bring 4 Laborwasserflaschen für 2 Apfelschnäpse mit. Für 10 Tinkturen aus schwachem Gift brauchst du 9 Flaschen und bekommst eine zurück. In der Stadt brauchst du eine Schere für Mönchsroben oder schwere Nietenrüstungen. Nach zwei Aufwertungen um je 10 Mana oder 20 Leben ist die Robe abgelegt. Beim dritten vitalen Kern legt der Held sie wieder an. Die Serie läuft auch dann weiter, wenn der Lebensbonus der Robe wegfällt. Bei Schaden stoppt sie. Die Werkbank braucht ein Holzscheit extra. Menge 2 ergibt 200 oder 800 Pfeile oder Bolzen, 100 Feuer- oder Obsidianpfeile oder 50 Explosionspfeile.
 
 Nimm leeres Pergament zum Schreibpult mit. Menge 2 ergibt 4 Rollen „Verwandlung Drache“ oder 2 Rollen „Schlösser öffnen“. Bei beiden bleibt dein Blatt erhalten. Das vorübergehend zusätzliche Blatt erhöht die Höchstmenge nicht. Für Licht brauchst du eine Lichtschriftrolle als Vorlage und pro Kopie ein Blatt und ein Goldstück. Feuerball braucht die passende Rolle, Pergament für Kreis 2 und Pech. Feuerregen braucht die Rune, Pergament für Kreis 6, Pech und Schwefelsäure. Die Vorlage bleibt erhalten.
 
@@ -74,7 +78,7 @@ Mit zGamepad öffnest du die Menge eines Rezepts mit A oder Steuerkreuz Rechts. 
 
 ## Unterstützte Fassungen und Stationen
 
-Geprüft ist die deutsche Version 2.6 mit der mitgelieferten losen `_work/Data/Scripts/_compiled/GOTHIC.DAT` aus Gothic II: Gold Classic auf Steam (Workshop-Zweig, Build 9820952). Bei anderen Skriptfassungen von Die Nacht des Raben bleibt das Plugin untätig.
+Geprüft ist die deutsche Version 2.6 mit der mitgelieferten losen `_work/Data/Scripts/_compiled/GOTHIC.DAT` aus Gothic II: Gold Classic auf Steam (Workshop-Zweig, Build 9820952). Bei lesbaren, aber unbekannten Skriptfassungen von „Die Nacht des Raben“ ist der experimentelle generische Modus standardmäßig aktiv.
 
 - **Die Nacht des Raben ohne Kampagnenmod** – Alchemietisch (20 Trank- und Sonderrezepte, drei Tabaksorten), Amboss (fünf normale und acht Erzwaffen), Esse, Pfanne und Herd.
 - **Marcello L’Hiver DE 2.0.4** – 98 Rezeptprofile an Herd, Alchemietisch, Lederbank, Säge, Esse, Amboss, Bogenbank, Kühlbecken und Schleifstein.

@@ -50,13 +50,17 @@ SharedHooks=0
 
 **Campaign scripts.** With `TolerantScripts=1` (default), the plugin checks unfamiliar scripts for each recipe group and its station. After an update to Marcello L’Hiver or L’Hiver Edition, verified recipes keep their profiles. Experimental generic mode can offer batches for changed recipes and stations. In Marcello, verified recipes stay available when Ikarus sets values during play. The plugin checks that the recipe callback is valid before crafting. Set `GenericMode=0` to turn off this fallback. If the scripts cannot be read, the original dialogue stays in control. Station objects and animations must also match. With `TolerantScripts=0`, an unfamiliar script set falls back to generic mode. Set `GenericMode=0` as well to require an exact match.
 
-**Generic mode.** This is on by default in mods without a dedicated profile. We tested it in Legend of Ahssûn 1.2.0 DE. It is experimental in other mods. Set `GenericMode=0` to turn it off. Remove the key or set `GenericMode=1` to turn it back on. Please report problems with the mod version, station and recipe.
+**Generic mode.** This is on by default in mods without a dedicated profile. It is experimental outside Legend of Ahssûn 1.2.0 DE. Set `GenericMode=0` to turn it off. Remove the key or set `GenericMode=1` to turn it back on. Please report problems with the mod version, station and recipe.
 
 Select a recipe in the original dialogue. The first craft already counts towards the amount you choose. The plugin checks the inventory after each craft. Press Esc to stop after the current craft. If another plugin intercepts Esc, Gothic may open the main menu. When a recipe closes the dialogue, the plugin waits up to 30 seconds for the original craft and exit animation to finish. If the same recipe sometimes leaves the dialogue open, the plugin can continue there or return to the station after it closes.
 
 In unfamiliar mods, the plugin skips recipes when it detects quest or journal effects, a pure money exchange or unclear costs or results. Changes to your character’s progress stop the batch. You can earn XP as long as each craft awards the same amount. A level increase still stops the batch. Completed crafts count even if the batch stops.
 
-We tested 78 recipes in Legend of Ahssûn 1.2.0 DE. For 2 bottles of apple schnapps, bring 4 flasks. For 10 tinctures from weak poison, bring 9 flasks. You get one back. In town, bring scissors for monk’s robes or heavy studded armour. Two +10 mana or +20 health upgrades leave the robe unequipped. A third +20 health upgrade puts it back on. The batch continues when the robe’s bonus wears off. Taking damage stops it. Bring one extra log to the workbench. Choosing 2 yields 200 or 800 arrows or bolts, 100 fire or obsidian arrows, or 50 explosive arrows.
+**Die Rückkehr 1.15 (Saebler’s Edition 1.6 DE).** We made arrows, mana essences and healing essences in batches, while cooling a blade, forging a sword (“Schwert”) and frying meat at the farmhouse stove each ran once without a quantity menu.
+
+**Legend of Ahssûn 1.2.0 DE.** We tested 81 recipes in game. We used the diagnostic build for the improved rune axe, bandit hammer, both armour recipes at the anvil and all three mage robes.
+
+For 2 bottles of apple schnapps, bring 4 flasks. For 10 tinctures from weak poison, bring 9 flasks. You get one back. In town, bring scissors for monk’s robes or heavy studded armour. Two +10 mana or +20 health upgrades leave the robe unequipped. A third +20 health upgrade puts it back on. The batch continues when the robe’s bonus wears off. Taking damage stops it. Bring one extra log to the workbench. Choosing 2 yields 200 or 800 arrows or bolts, 100 fire or obsidian arrows, or 50 explosive arrows.
 
 Bring blank parchment to the writing desk. Choosing 2 makes 4 Dragon Transformation scrolls or 2 Open Locks scrolls. Both recipes leave your blank sheet intact. The temporary extra sheet does not raise your limit. For Light, use a Light scroll as the template and spend one sheet and one gold piece per copy. Fireball takes a matching scroll, circle 2 parchment and pitch. Rain of Fire takes a matching rune, circle 6 parchment, pitch and sulphuric acid. You keep the template.
 
@@ -74,7 +78,7 @@ With zGamepad, press A or D-pad Right on a recipe to choose an amount. D-pad Lef
 
 ## Supported editions and stations
 
-The supported unmodded edition is German 2.6, using the loose `_work/Data/Scripts/_compiled/GOTHIC.DAT` shipped with Gothic II: Gold Classic on Steam (Workshop branch, build 9820952). Other script versions of Night of the Raven stay idle.
+The supported unmodded edition is German 2.6, using the loose `_work/Data/Scripts/_compiled/GOTHIC.DAT` shipped with Gothic II: Gold Classic on Steam (Workshop branch, build 9820952). If UBC can read the Night of the Raven scripts but does not recognize the version, it uses experimental generic mode by default.
 
 - **Night of the Raven without a campaign mod** – alchemy table (20 potion and specialty recipes, three tobacco blends), anvil (five regular and eight ore weapons), forge, frying pan and stove.
 - **Marcello L’Hiver DE 2.0.4** – 98 recipe profiles across the stove, alchemy table, leather bench, saw, forge, anvil, bow bench, cooling tub and grindstone.
