@@ -2,6 +2,7 @@
 #include "ubc/engine/player_campaign.hpp"
 #include "ubc/catalogs/player_callbacks.hpp"
 #include "ubc/engine/player_script_groups.hpp"
+#include <cstdio>
 #include <cstring>
 
 namespace pc = ubc::player_campaign;
@@ -95,8 +96,9 @@ static bool check_modes() {
       if (std::string_view(pc::generic_source(key.setting, force)) != source)
         return false;
       for (const auto& c : cases)
-        for (bool selected : {false, true})
+        for (const auto* ini : {L"Other.ini", L"Lhiver_marcello_de.ini", L"Lhiver_pl.ini"})
           for (bool tolerant : {false, true}) {
+            const bool selected = pc::selected_campaign(ini) != Campaign::unknown;
             auto expected = key.setting == Setting::automatic  ? c.automatic
                             : key.setting == Setting::disabled ? c.disabled
                                                                : c.enabled;
@@ -115,6 +117,19 @@ static bool check_modes() {
             const auto mode = pc::mode(c.campaign, selected, tolerant, key.setting, force);
             if (mode != (force ? c.forced : expected))
               return false;
+            if (mode == Mode::idle) {
+              const char* reason = pc::idle_reason(c.campaign, selected, key.setting);
+              const char* wanted = c.campaign != Campaign::unavailable ? "generic_disabled"
+                                   : selected ? "unsupported_scripts"
+                                              : "unsupported_scripts_without_marcello_lhiver";
+              if (std::string_view(reason) != wanted) {
+                std::fprintf(stderr,
+                             "idle: campaign=%d ini=%ls GenericMode=%ls expected %s, got %s\n",
+                             static_cast<int>(c.campaign), ini, key.entry ? key.entry : L"(absent)",
+                             wanted, reason);
+                return false;
+              }
+            }
             using H = pc::Handler;
             const pc::Routing route{mode, key.setting};
             for (bool verified : {false, true}) {
