@@ -73,6 +73,11 @@ repos:
         language: system
         entry: mise x -- typos
         types: [text]
+      - id: lychee
+        name: Check local Markdown links and anchors
+        language: system
+        entry: mise x -- lychee --offline --include-fragments --no-progress
+        types: [markdown]
       - id: renovate-config
         name: Validate Renovate configuration
         language: system
