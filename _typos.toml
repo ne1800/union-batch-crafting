@@ -1,0 +1,89 @@
+# Keep the English dictionary active in mixed-language documents and code.
+[default]
+extend-ignore-identifiers-re = [
+    '^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64}|FUN_[a-fA-F0-9]{8})$',
+    '^(?:CALLINT|E_ITMS)_[A-Z0-9_]+$',
+    '^(?:MIS|Mis)_(?:Order|SETSTATUS|SetStatus)?$',
+]
+extend-ignore-re = [
+    # Compiler flag, synthetic campaign fingerprint and archive payload.
+    '"/Fo"',
+    'check\("abd",',
+    'b"BA"',
+    # Localized abbreviations, Cyrillic words and umlaut transliteration tests.
+    'U"Maks\."',
+    '\p{Cyrillic}+',
+    '"ue"|ae\|oe\|ue\|ss',
+    '(?i)\btwo-hander\b',
+]
+
+[default.extend-identifiers]
+DNdR = "DNdR"
+GREEN_EXTREM = "GREEN_EXTREM"
+ITAT_DRAGONEGG_MIS = "ITAT_DRAGONEGG_MIS"
+
+[default.extend-words]
+# Engine symbols (including GetScemeName), Windows SEH and the Union DLL.
+sceme = "sceme"
+seh = "seh"
+shw = "shw"
+rcall = "rcall"
+uncatalogued = "uncatalogued"
+
+# German words in documentation, comments and test messages.
+adresse = "adresse"
+aktion = "aktion"
+aktive = "aktive"
+alle = "alle"
+als = "als"
+archiv = "archiv"
+brach = "brach"
+deine = "deine"
+effekt = "effekt"
+ein = "ein"
+ende = "ende"
+feld = "feld"
+formen = "formen"
+inkompatible = "inkompatible"
+ist = "ist"
+klick = "klick"
+konfiguration = "konfiguration"
+legt = "legt"
+lokal = "lokal"
+lokale = "lokale"
+losen = "losen"
+manuell = "manuell"
+modell = "modell"
+modul = "modul"
+normale = "normale"
+normales = "normales"
+objekt = "objekt"
+oder = "oder"
+offen = "offen"
+ordner = "ordner"
+paket = "paket"
+pakets = "pakets"
+passt = "passt"
+positiv = "positiv"
+probleme = "probleme"
+produkt = "produkt"
+produktion = "produktion"
+programm = "programm"
+projektion = "projektion"
+prozess = "prozess"
+referenz = "referenz"
+saphire = "saphire"
+separat = "separat"
+separater = "separater"
+serie = "serie"
+sie = "sie"
+spezial = "spezial"
+startet = "startet"
+stopp = "stopp"
+symbole = "symbole"
+titel = "titel"
+titels = "titels"
+unter = "unter"
+variablen = "variablen"
+variante = "variante"
+vor = "vor"
