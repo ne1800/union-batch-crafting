@@ -160,7 +160,9 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: write # Create the tag and release with the player ZIP.
+      id-token: write # Request an OIDC token for signing.
+      attestations: write # Publish the ZIP's build provenance.
     concurrency:
       group: ${{ github.workflow }}-release
       cancel-in-progress: false
@@ -171,16 +173,33 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: windows-x86
-      - name: Publish the release of VERSION
+      - name: Check for a new release and validate its player ZIP
+        id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           release=$(cat VERSION)
-          if gh release view "v$release" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          # An API error must not trigger an attestation for an existing release.
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "v$release" <<<"$tags"; then
             echo "v$release is already released"
             exit 0
           fi
           archive="dist/union-batch-crafting-player-$release.zip"
           python3 -B tools/release/release.py notes "$archive" --repository "$GITHUB_REPOSITORY" >notes.md
-          gh release create "v$release" "$archive" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Union Batch Crafting $release" --notes-file notes.md --latest
+          echo "archive=$archive" >>"$GITHUB_OUTPUT"
+          echo "version=$release" >>"$GITHUB_OUTPUT"
+      - name: Attest the player ZIP
+        if: steps.prepare.outputs.archive
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ steps.prepare.outputs.archive }}
+      - name: Publish the release of VERSION
+        if: steps.prepare.outputs.archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE: ${{ steps.prepare.outputs.archive }}
+          RELEASE: ${{ steps.prepare.outputs.version }}
+        run: |
+          gh release create "v$RELEASE" "$ARCHIVE" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Union Batch Crafting $RELEASE" --notes-file notes.md --latest

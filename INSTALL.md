@@ -18,6 +18,16 @@
 
 For a first check, take two pieces of raw meat to a stove and select quantity 2. In the Polish Edition, try a learned potion recipe at the alchemy table instead.
 
+<a id="verify"></a>
+
+### Verify the player ZIP
+
+If the release notes include a provenance check, run the following GitHub CLI command in your download folder before extracting the ZIP. Replace `<zip>` with the downloaded file name. A successful check confirms that this repository's workflow produced the file.
+
+```sh
+gh attestation verify <zip> --repo ne1800/union-batch-crafting
+```
+
 <a id="configure"></a>
 
 ## Configure

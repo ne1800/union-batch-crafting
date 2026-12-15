@@ -18,6 +18,16 @@
 
 Zum Ausprobieren nimm zwei Stück rohes Fleisch an einen Herd mit und stelle die Menge auf 2. In der polnischen Edition kannst du die Mengenwahl mit einem erlernten Trankrezept am Alchemietisch ausprobieren.
 
+<a id="verify"></a>
+
+### Herkunft des Spieler-ZIPs prüfen
+
+Wenn die Release-Notizen einen Herkunftsnachweis nennen, führe vor dem Entpacken im Downloadordner den folgenden Befehl der GitHub CLI aus. Ersetze `<zip>` durch den Dateinamen des Downloads. Eine erfolgreiche Prüfung bestätigt, dass der Workflow dieses Repositories die Datei erstellt hat.
+
+```sh
+gh attestation verify <zip> --repo ne1800/union-batch-crafting
+```
+
 <a id="configure"></a>
 
 ## Konfigurieren

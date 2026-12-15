@@ -127,6 +127,13 @@ def notes(root, archive, repository):
             f"| `{archive.name}` | `{digest}` |",
             f"| `{DLL_MEMBER}` | `{dll}` |",
             "",
+            "Verify the build provenance of the player ZIP with GitHub CLI.  ",
+            "Mit der GitHub CLI die Herkunft des Spieler-ZIPs prüfen.",
+            "",
+            "```sh",
+            f"gh attestation verify {archive.name} --repo {repository}",
+            "```",
+            "",
             f"[Install / Installation]({base}/INSTALL.md) · "
             f"[Tested with / Getestet mit]({base}/TESTED-WITH.md) · "
             f"[Changelog]({base}/CHANGELOG.md)",
