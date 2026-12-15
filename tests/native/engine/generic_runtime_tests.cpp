@@ -509,6 +509,37 @@ void first_closing(bool submenu = false, bool hand = false, int rewind = 0) {
   check(rt::stage == rt::Stage::choosing && ui.opened(),
         "quantity opens only after the station exit full balance");
 }
+void quantity_boundary_timeout() {
+  for (bool closing : {false, true}) {
+    if (closing)
+      first_closing();
+    else {
+      setup();
+      first_order();
+      host_dialog.open = false;
+      host_dialog.hidden = true;
+    }
+    const auto restores = generic_host::restores;
+    host_ticks += 60000;
+    tick();
+    generic_host::quiet = false;
+    tick();
+    host_ticks += 500;
+    generic_host::quiet = true;
+    tick();
+    host_ticks += 60000;
+    generic_host::quiet = false;
+    tick();
+    check(rt::stage == rt::Stage::choosing && ui.opened(),
+          "unlimited selection time and a transient queue do not cancel quantity");
+    host_ticks += 13000;
+    tick();
+    check(rt::stage == rt::Stage::idle && !ui.opened() && reason("timeout") &&
+              generic_host::restores == restores + (closing ? 0u : 1u) &&
+              !generic_host::dispatches && !generic_host::reentries,
+          "persistent event queue releases quantity input without another craft");
+  }
+}
 void reentry_cycles(bool submenu) {
   first_closing(submenu, !submenu);
   choose(3);
@@ -1885,6 +1916,7 @@ int main(int argc, char** argv) {
     review_regressions();
     route_limit();
   } else {
+    quantity_boundary_timeout();
     tolerant_orders();
     tolerant_escape();
     unprofiled_orders();
