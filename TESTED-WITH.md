@@ -88,6 +88,14 @@ Mit dieser Spieler-DLL gelangen an der freistehenden Pfanne der deutschen L’Hi
 
 ### Released versions · Veröffentlichte Versionen
 
+**0.1.1** passed nine in-game checks with the player DLL from the Workshop VDF. With `GenericMode=0`, the original dialogue stayed unchanged in Die Rückkehr 1.15 (Saebler’s Edition 1.6 DE) and Legend of Ahssûn 1.2.0 DE. The log recorded only `plugin_idle` with `generic_disabled`. One piece of raw steel yielded 30 arrows and two pumpkins yielded one soup.
+
+Without the setting, we made 60 arrows and two mana essences in Die Rückkehr and two pumpkin soups in Ahssûn. At the farmhouse stove in Die Rückkehr, the original dialogue cooked one piece of meat without offering a batch. We also made two bundles of bolts in Marcello L’Hiver DE at night, two healing essences in Night of the Raven DE and two mana essences in L’Hiver Edition 1.3 DE. All quantity menus were in German. Every completed check matched the full inventory and ended with empty hands.
+
+**0.1.1** bestand neun Prüfungen im Spiel mit der Spieler-DLL aus der Workshop-VDF. Mit `GenericMode=0` blieb der Originaldialog in „Die Rückkehr“ 1.15 (Saebler’s Edition 1.6 DE) und Legend of Ahssûn 1.2.0 DE unverändert. Im Log stand nur `plugin_idle` mit `generic_disabled`. Ein Stück Rohstahl ergab 30 Pfeile, zwei Kürbisse ergaben eine Suppe.
+
+Ohne den Eintrag entstanden in „Die Rückkehr“ 60 Pfeile und zwei Manaessenzen, in Ahssûn zwei Kürbissuppen. Am Herd auf dem Bauernhof in „Die Rückkehr“ wurde ein Stück Fleisch im Originaldialog ohne Mengenwahl gebraten. In Marcello L’Hiver DE fertigten wir nachts zwei Bündel Bolzen, in „Die Nacht des Raben“ DE zwei Heilessenzen und in der L’Hiver Edition 1.3 DE zwei Manaessenzen. Alle Mengenmenüs waren deutsch. Bei jeder abgeschlossenen Prüfung stimmte das gesamte Inventar und beide Hände waren am Ende frei.
+
 **0.1.0 · Die Rückkehr 1.15 (Returning), Saebler’s Edition 1.6 DE.** In a separate test with the Workshop player DLL and no `GenericMode` key, the German quantity menu opened for arrows, mana essence and healing essence. Choosing 2 ran each recipe twice. Esc kept the first 30 arrows. Cooling a blade and forging a sword each ran once in the original dialogue. All five recipes and the Esc check matched the full inventory and left both hands free. With `GenericMode=0`, the plugin stayed idle but logged the wrong reason. We stopped before loading the save.
 
 **0.1.0 · Die Rückkehr 1.15, Saebler’s Edition 1.6 DE.** In einem gesonderten Test mit der Spieler-DLL aus der Workshop-VDF ohne `GenericMode`-Eintrag öffnete sich bei Pfeilen, Mana- und Heilessenz das deutsche Mengenfenster. Menge 2 führte jedes Rezept zweimal aus. Nach Esc blieben die ersten 30 Pfeile erhalten. Beim Abkühlen einer Klinge und beim Schmieden eines Schwerts lief jeweils ein Originalvorgang. Bei allen fünf Rezepten und beim Esc-Abbruch stimmte die vollständige Inventarbilanz und beide Hände waren frei. Mit `GenericMode=0` blieb das Plugin inaktiv, protokollierte aber den falschen Grund. Der Test endete vor dem Laden des Spielstands.
@@ -332,6 +340,7 @@ Der längste Frame der neun gemessenen Menübesuche dauerte einschließlich Vorb
 
 | File / Datei | SHA-256 |
 | --- | --- |
+| Player DLL / Spieler-DLL (0.1.1) | `14baa21e379ef2261df44469d3d10ed02802fc0d32bb07e566722df329397bc1` |
 | Player DLL / Spieler-DLL (0.1.0) | `daf28297da2b14040ee2d339a8378a2e2a0a6a48b2ca75de42fe3b032f71d68a` |
 | Player DLL / Spieler-DLL (0.0.99) | `66d6323fe27e4a9970c2a9e519f6d7e706e563bf01763b05a520fdafcbf98c72` |
 | Player DLL / Spieler-DLL (0.0.97) | `7e010311a1650f5de67e6e28bfab62baf5f0f0b11c2bd113eb7829e005ee155d` |
