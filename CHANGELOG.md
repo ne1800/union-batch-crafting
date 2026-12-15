@@ -4,7 +4,7 @@
 
 ## English
 
-- **0.1.0** TODO: describe the change for players.
+- **0.1.0** Mods without a dedicated profile now use experimental generic mode by default. Craft one item, then choose a total that includes it. Press Esc to keep just that item or set `GenericMode=0` to turn the mode off. Quest effects, progress changes, pure money exchanges and unclear costs or results stop repeats. Fixed XP per item is allowed until you level up. After a L’Hiver update, verified recipes keep their profiles and changed stations can use generic mode. In Marcello, verified recipes now keep working in tolerant mode when Ikarus sets runtime values. UBC also checks recipe callbacks. See [78 recipes tested in Legend of Ahssûn](https://github.com/ne1800/union-batch-crafting/blob/main/docs/STATIONS.md#evidence).
 
 - **0.0.99** In Legend of Ahssûn 1.2.0 DE, the “Vitaler Kern” robe upgrade (+20 health) now works at any batch size. Previously, the batch stopped after the first robe because losing the health bonus counted as damage. Taking damage still stops the batch. See the [60 tested recipes and their batch sizes](https://github.com/ne1800/union-batch-crafting/blob/main/docs/STATIONS.md#evidence).
 
@@ -104,7 +104,7 @@
 
 ## Deutsch
 
-- **0.1.0** TODO: die Änderung für Spieler beschreiben.
+- **0.1.0** In Mods ohne eigenes Profil ist der experimentelle generische Modus jetzt standardmäßig an. Stelle ein Stück her und wähle dann die Gesamtmenge einschließlich dieses Stücks. Mit Esc bleibt es beim ersten Stück. Mit `GenericMode=0` schaltest du den Modus aus. Questwirkungen, Fortschrittsänderungen, reiner Geldtausch und unklare Kosten oder Erträge stoppen die Serie. Gleiche XP pro Stück sind bis zum Stufenaufstieg erlaubt. Nach einem L’Hiver-Update behalten geprüfte Rezepte ihr Profil. An geänderten Stationen kann der generische Modus übernehmen. In Marcello bleiben geprüfte Rezepte im toleranten Modus nutzbar, wenn Ikarus zur Laufzeit Werte setzt. UBC prüft auch die Rezept-Callbacks. Hier findest du [78 geprüfte Rezepte in Legend of Ahssûn](https://github.com/ne1800/union-batch-crafting/blob/main/docs/STATIONEN.md#evidence).
 
 - **0.0.99** In Legend of Ahssûn 1.2.0 DE funktioniert die Robenaufwertung „Vitaler Kern“ (+20 Leben) jetzt für jede gewählte Menge. Bisher stoppte die Serie nach der ersten Robe, weil der Wegfall des Lebensbonus als Schaden zählte. Echter Schaden stoppt die Serie weiterhin. Die [Liste der 60 geprüften Rezepte](https://github.com/ne1800/union-batch-crafting/blob/main/docs/STATIONEN.md#evidence) zeigt auch die Mengen pro Serie.
 
