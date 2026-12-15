@@ -88,6 +88,10 @@ Mit dieser Spieler-DLL gelangen an der freistehenden Pfanne der deutschen L’Hi
 
 ### Released versions · Veröffentlichte Versionen
 
+**0.1.0 · Die Rückkehr 1.15 (Returning), Saebler’s Edition 1.6 DE.** In a separate test with the Workshop player DLL and no `GenericMode` key, the German quantity menu opened for arrows, mana essence and healing essence. Choosing 2 ran each recipe twice. Esc kept the first 30 arrows. Cooling a blade and forging a sword each ran once in the original dialogue. All five recipes and the Esc check matched the full inventory and left both hands free. With `GenericMode=0`, the plugin stayed idle but logged the wrong reason. We stopped before loading the save.
+
+**0.1.0 · Die Rückkehr 1.15, Saebler’s Edition 1.6 DE.** In einem gesonderten Test mit der Spieler-DLL aus der Workshop-VDF ohne `GenericMode`-Eintrag öffnete sich bei Pfeilen, Mana- und Heilessenz das deutsche Mengenfenster. Menge 2 führte jedes Rezept zweimal aus. Nach Esc blieben die ersten 30 Pfeile erhalten. Beim Abkühlen einer Klinge und beim Schmieden eines Schwerts lief jeweils ein Originalvorgang. Bei allen fünf Rezepten und beim Esc-Abbruch stimmte die vollständige Inventarbilanz und beide Hände waren frei. Mit `GenericMode=0` blieb das Plugin inaktiv, protokollierte aber den falschen Grund. Der Test endete vor dem Laden des Spielstands.
+
 **0.1.0** passed 23 in-game checks with the player DLL from the Workshop VDF and `Language=auto`. L’Hiver Edition 1.3 showed Polish, Russian, German and English menus. We checked Esc, packed alchemy ingredients and arrow bundles. Marcello L’Hiver DE 2.0.4 passed six checks at night. In Night of the Raven 2.6 DE, we crafted batches of two at the anvil, alchemy table, forge and frying pan. The dedicated profiles showed no generic events.
 
 In Legend of Ahssûn 1.2.0 DE, we crafted light leather armour, upgraded three robes with “Vitaler Kern”, made pumpkin soup, Light scrolls and mana potions, and processed three wolf skins. With `GenericMode=0`, one click made one pumpkin soup in the original dialogue. All inventory balances matched and both hands were free afterwards.
