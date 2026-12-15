@@ -1146,6 +1146,7 @@ void generic_frame() noexcept {
           return;
         }
         stage = Stage::choosing;
+        deadline = 0;
         event("generic_quantity_open", static_cast<int>(workspace->guard.maximum()), 1);
         return;
       }
@@ -1281,9 +1282,19 @@ void generic_frame() noexcept {
       return;
     }
   }
-  if (outside_path() ? !outside(c) : !quiet(c, stage == Stage::choosing))
+  if (outside_path() ? !outside(c) : !quiet(c, stage == Stage::choosing)) {
+    // Bound a lost measurement boundary, never the player's time to choose.
+    if (stage == Stage::choosing) {
+      const auto now = GetTickCount64();
+      if (!deadline)
+        deadline = now + cycle_timeout();
+      else if (now > deadline)
+        stop("timeout");
+    }
     return;
+  }
   if (stage == Stage::choosing) {
+    deadline = 0;
     bool known = false;
     const bool held = ui.buttons_held(&known);
     if (!known || !ui.owns_input() || !ui.context_valid()) {
@@ -1411,6 +1422,7 @@ void generic_frame() noexcept {
       reinterpret_cast<a::FastObject>(a::choice_close_immediate)(
           reinterpret_cast<void*>(c.dialog.view), nullptr);
       stage = Stage::choosing;
+      deadline = 0;
       event("generic_quantity_open", static_cast<int>(workspace->guard.maximum()), 1);
       return;
     } else {
