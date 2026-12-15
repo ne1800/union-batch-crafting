@@ -218,7 +218,34 @@ static bool check_diagnostic() {
 }
 #endif
 
+static bool check_dat_reads() {
+  constexpr long length = 32769;
+  for (const long available : {0L, length - 1, length}) {
+    long remaining = available;
+    const auto actual = pc::identify_readable(length, [&](void* out, long count) {
+      const auto received = (std::min)(count, remaining);
+      std::memset(out, 0, static_cast<std::size_t>(received));
+      remaining -= received;
+      return received;
+    });
+    const bool complete = available == length;
+    if (remaining || actual != (complete ? pc::Campaign::unknown : pc::Campaign::unavailable) ||
+        pc::mode(actual, false, true) != (complete ? pc::Mode::generic : pc::Mode::idle) ||
+        pc::mode(actual, true, true) != (complete ? pc::Mode::tolerant : pc::Mode::idle)) {
+      std::fprintf(stderr, "DAT read: available=%ld, remaining=%ld, campaign=%d\n", available,
+                   remaining, static_cast<int>(actual));
+      return false;
+    }
+  }
+  for (const long size : {-1L, 0L, pc::ahssun_size})
+    if (pc::identify_readable(size, [](void*, long) { return -1L; }) != pc::Campaign::unavailable)
+      return false;
+  return true;
+}
+
 int main() {
+  if (!check_dat_reads())
+    return 15;
 #ifdef UBC_GENERIC_DIAGNOSTIC
   if (!check_diagnostic() || !check_tolerant_diagnostic())
     return 13;
