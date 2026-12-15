@@ -88,6 +88,22 @@ Mit dieser Spieler-DLL gelangen an der freistehenden Pfanne der deutschen L’Hi
 
 ### Released versions · Veröffentlichte Versionen
 
+We tested **0.1.2** with the player DLL from the Workshop package.
+
+- In Die Rückkehr 1.15 (Saebler’s Edition 1.6 DE), two batches of arrows yielded 60 arrows. Brewing two mana essences returned the flask when we left the table. In Legend of Ahssûn 1.2.0 DE, tanning three wolf skins gave three pieces of light leather and 5 XP each. With `GenericMode=0`, the saw and the soup pot kept their original single actions.
+- In Ahssûn we waited 30 seconds before confirming two pumpkin soups. On the next visit, Esc kept just the first soup. After reloading we made two again. The German profiles produced 60 bolts in Marcello L’Hiver 2.0.4 at night, two healing essences in Night of the Raven and two mana essences in L’Hiver Edition 1.3. All completed checks matched the full inventory and left both hands free.
+- In Night of the Raven with zGamePad, zBugFixes and zParserExtender, we forced generic mode for testing. Esc during the second cycle kept two of three healing essences. This worked before and after the second potion took effect. In a follow-up after switching windows, the original dialogue responded to the first Down key on 4 of 4 visits without UBC, 2 of 2 with 0.1.1 and 3 of 4 with 0.1.2. On the fourth visit with 0.1.2, after reloading, neither Down keypress moved the selection despite both reaching the X11 window. As in two earlier runs, we could not quit through the menu. The cause remains unknown.
+
+**Separate diagnostic test.** We simulated a change to the healing essence recipe in Marcello. The verified mana recipe still made two potions before reloading and two after each of two reloads of the same save. Each order used two fire nettles, two meadow knotweeds and two flasks.
+
+Für **0.1.2** haben wir die Spieler-DLL aus dem Workshop-Paket geprüft.
+
+- In „Die Rückkehr“ 1.15 (Saebler’s Edition 1.6 DE) ergaben zwei Bündel 60 Pfeile. Nach dem Brauen von zwei Manaessenzen bekamen wir die Flasche beim Verlassen des Tisches zurück. In Legend of Ahssûn 1.2.0 DE ergaben drei Wolfsfelle beim Gerben drei Stück leichtes Leder und je 5 EP. Mit `GenericMode=0` blieb es an der Säge und am Suppentopf bei der ursprünglichen Einzelfertigung.
+- In Ahssûn warteten wir 30 Sekunden, bevor wir zwei Kürbissuppen bestätigten. Beim nächsten Besuch blieb es nach Esc bei der ersten Suppe. Nach dem Neuladen gelangen wieder zwei. Mit den deutschen Profilen entstanden nachts in Marcello L’Hiver 2.0.4 insgesamt 60 Bolzen, in „Die Nacht des Raben“ zwei Heilessenzen und in der L’Hiver Edition 1.3 zwei Manaessenzen. Bei allen abgeschlossenen Prüfungen stimmte das gesamte Inventar und beide Hände waren am Ende frei.
+- In „Die Nacht des Raben“ mit zGamePad, zBugFixes und zParserExtender erzwangen wir für den Test den generischen Modus. Esc im zweiten Durchgang ließ zwei von drei Heilessenzen im Inventar. Das gelang vor und nach der Wirkung des zweiten Aufrufs. Im anschließenden Vergleich nach Fensterwechsel reagierte der Originaldialog auf die erste Pfeiltaste nach unten bei 4 von 4 Besuchen ohne UBC, 2 von 2 mit 0.1.1 und 3 von 4 mit 0.1.2. Beim vierten Besuch mit 0.1.2 blieb die Auswahl nach dem Neuladen trotz zweier am X11-Fenster beobachteter Tastendrücke unverändert. Wie in zwei früheren Läufen gelang kein Ausstieg über das Menü. Die Ursache ist offen.
+
+**Gesonderter Diagnosetest.** In Marcello simulierten wir eine Änderung am Heilessenzrezept. Das geprüfte Manarezept ergab vor dem Neuladen und nach zweimaligem Neuladen desselben Spielstands jeweils zwei Tränke. Jeder Auftrag kostete zwei Feuernesseln, zwei Feldknöteriche und zwei Laborwasserflaschen.
+
 **0.1.1** passed nine in-game checks with the player DLL from the Workshop VDF. With `GenericMode=0`, the original dialogue stayed unchanged in Die Rückkehr 1.15 (Saebler’s Edition 1.6 DE) and Legend of Ahssûn 1.2.0 DE. The log recorded only `plugin_idle` with `generic_disabled`. One piece of raw steel yielded 30 arrows and two pumpkins yielded one soup.
 
 Without the setting, we made 60 arrows and two mana essences in Die Rückkehr and two pumpkin soups in Ahssûn. At the farmhouse stove in Die Rückkehr, the original dialogue cooked one piece of meat without offering a batch. We also made two bundles of bolts in Marcello L’Hiver DE at night, two healing essences in Night of the Raven DE and two mana essences in L’Hiver Edition 1.3 DE. All quantity menus were in German. Every completed check matched the full inventory and ended with empty hands.
@@ -340,6 +356,7 @@ Der längste Frame der neun gemessenen Menübesuche dauerte einschließlich Vorb
 
 | File / Datei | SHA-256 |
 | --- | --- |
+| Player DLL / Spieler-DLL (0.1.2) | `bdb52b1bd37880cd2b79e69356855940bcd8167e8880eb53580453cdca3adf1b` |
 | Player DLL / Spieler-DLL (0.1.1) | `14baa21e379ef2261df44469d3d10ed02802fc0d32bb07e566722df329397bc1` |
 | Player DLL / Spieler-DLL (0.1.0) | `daf28297da2b14040ee2d339a8378a2e2a0a6a48b2ca75de42fe3b032f71d68a` |
 | Player DLL / Spieler-DLL (0.0.99) | `66d6323fe27e4a9970c2a9e519f6d7e706e563bf01763b05a520fdafcbf98c72` |
