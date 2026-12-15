@@ -63,6 +63,11 @@ repos:
         language: system
         entry: mise x jactionlint@2.7.0 -- jactionlint
         files: ^\.github/workflows/[^/]+\.ya?ml$
+      - id: zizmor
+        name: Audit GitHub Actions workflows
+        language: system
+        entry: mise x -- zizmor --offline --pedantic
+        files: ^\.github/workflows/[^/]+\.ya?ml$
       - id: renovate-config
         name: Validate Renovate configuration
         language: system

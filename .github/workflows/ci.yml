@@ -21,6 +21,7 @@ jobs:
   # Only an explicit positive decision can suppress builds. No token is
   # persisted in Git and only the decision step needs Actions API access.
   plan:
+    name: plan
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
@@ -43,6 +44,7 @@ jobs:
 
   # Keep the existing check names, including when a job is skipped.
   checks:
+    name: checks (${{ matrix.check }})
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     strategy:
@@ -155,6 +157,7 @@ jobs:
   # notes with the changelog and SHA-256 values. Every other push to main finds
   # the release of the current version and stops.
   release:
+    name: release
     needs: [checks, docs, portable, sanitizers, windows]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
