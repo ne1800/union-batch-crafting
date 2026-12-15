@@ -22,6 +22,11 @@ LOCALIZED_ASSETS = (
 HEADING = re.compile(r"^(#{1,6}) (.+)$", re.M)
 ANCHOR = re.compile(r'<a id="([\w-]+)"></a>')
 LINK = re.compile(r"\]\(([^)\s]+)\)")
+BBCODE = re.compile(r"\[[^\]\n]+\]")
+WORKSHOP_LITERALS = re.compile(
+    r"system/Gothic\.INI|UNIONBATCHCRAFTING|(?:Language|GenericMode)=\w+"
+    r"|system/autorun/UnionBatchCraftingExtended\.dll|GOTHIC\.DAT"
+)
 
 
 def structure(root, filename):
@@ -91,6 +96,30 @@ def structure(root, filename):
 
 
 class UserDocs(unittest.TestCase):
+    def test_workshop_translations(self):
+        workshop = ROOT / "packaging/workshop"
+        english = (workshop / "description.en.bbcode").read_text(encoding="utf-8")
+        for language in ("en", "de", "pl", "ru"):
+            with self.subTest(language=language):
+                title = workshop / f"title.{language}.txt"
+                description = workshop / f"description.{language}.bbcode"
+                needs_notice = language in ("pl", "ru")
+                if needs_notice and not title.exists() and not description.exists():
+                    continue
+                name = title.read_text(encoding="utf-8").strip()
+                self.assertTrue(name)
+                self.assertEqual(len(name.splitlines()), 1)
+                self.assertLessEqual(len(name.encode()), 128)
+                self.assertLess(description.stat().st_size, 8000)
+                text = description.read_text(encoding="utf-8")
+                if needs_notice:
+                    notice, _, text = text.partition("\n")
+                    self.assertRegex(notice, r"^\[b\][^\[]+\[/b\]$")
+                self.assertEqual(BBCODE.findall(text), BBCODE.findall(english))
+                self.assertCountEqual(
+                    WORKSHOP_LITERALS.findall(text), WORKSHOP_LITERALS.findall(english)
+                )
+
     def test_readmes_link_to_the_station_guides(self):
         for name, guide in (
             ("README.md", "docs/STATIONS.md"),
