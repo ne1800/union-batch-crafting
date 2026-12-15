@@ -185,7 +185,7 @@ After an update to Marcello L’Hiver or L’Hiver Edition, verified recipes kee
 
 **Generic mode.** Mods without a dedicated profile use it by default. Set `GenericMode=0` to turn it off. Esc stops after the current item. This mode is experimental outside Legend of Ahssûn 1.2.0 DE. Please report problems with the mod version, station and recipe.
 
-**Legend of Ahssûn 1.2.0 DE.** We tested 72 recipes. Choosing 2 runs the original recipe twice. For bundles, that gives you two full bundles.
+**Legend of Ahssûn 1.2.0 DE.** We tested 78 recipes in game. The improved rune axe, bandit hammer and both armour recipes at the anvil were tested with the diagnostic build. Choosing 2 runs the original recipe twice. For bundles, that gives you two full bundles.
 
 | Station | Output for 2 orders |
 | --- | --- |
@@ -193,6 +193,7 @@ After an update to Marcello L’Hiver or L’Hiver Edition, verified recipes kee
 | Writing desk, rune as template | 2 scrolls of Heal Heavy Wounds or Large Fire Storm (both circle 5), or Rain of Fire (circle 6). You keep the rune. Heal Heavy Wounds uses 2 sheets of circle 5 parchment and 2 healing roots. |
 | Writing desk, no circle required | 4 Dragon Transformation scrolls or 2 Open Locks scrolls. Bring blank parchment. You keep the sheet. |
 | Rune table | 2 Light, Fireball, Large Fireball, Ice Block, Summon Golem, Ice Wave, Rain of Fire, Destroy Undead or Army of Darkness runes. Bring 2 rune blanks and 2 matching scrolls. Fireball also takes 2 pitch, Summon Golem takes 2 stone golem hearts, and Ice Block and Ice Wave each take 2 glacier quartz and 2 aquamarines. You keep the sulphur required for Rain of Fire. |
+| Rune table, Manasucht | For 2 runes, bring 2 rune blanks, 2 matching scrolls, 2 pitch, 2 sulphur and 2 fire roots. |
 | Rune table, teleport | Choose “Das Geheimnis der Bibliothek!” under “Teleportrune erschaffen”. 2 rune blanks and 2 bottles of holy water give you 2 teleport runes. |
 | Alchemy table | 2 healing essences, healing extracts, healing potions, mana essences or pure mana potions. Bring 2 flasks and 2 meadow knotweeds. For healing extracts add 4 healing herbs, for mana essences 4 fire nettles. The healing and mana potion recipes each take 6 matching essences. |
 | Alchemy table, drinks | 2 flasks for 2 bottles of rice schnapps, grain schnapps, Fast Herring or Lou’s Hammer (both recipes). Rice schnapps also takes 2 bags of rice and 2 water. For 2 bottles of apple schnapps, bring 4 flasks, 12 apples and 2 water. |
@@ -200,6 +201,8 @@ After an update to Marcello L’Hiver or L’Hiver Edition, verified recipes kee
 | Alchemy table, remedies and tinctures | 2 bottles of cough syrup from 2 honey, 2 water, 4 healing plants and 2 flasks. For 2 poison tinctures, use the single-dose recipe with 4 portions of lurker venom and 1 flask. For 10, use the five-dose recipe with 100 portions of weak poison and 9 flasks. Either way, you get 1 flask back when you leave. |
 | Alchemy table, special potions and dyes | 2 speed potions, 2 Elixirs of Spirit, 2 mind-altering elixirs (Elixier der Geistveränderung) or 2 portions of red dye. Each batch uses 2 flasks. Speed potions also take 2 snapperweeds and 2 meadow knotweeds. If the special potions menu is still open, select “(zurück)” to reach the dye menu. |
 | Workbench | 200 arrows, 200 bolts, 100 fire or obsidian arrows, or 50 explosive arrows for 11 logs each. The 200 bolts and 100 obsidian arrows each take 2 raw steel and 2 packs of feathers. Add 2 obsidian for the arrows. The 400-piece recipes yield 800 arrows or bolts for 41 logs, 8 raw steel and 8 packs of feathers. These totals include one log to start. |
+| Anvil, axes and hammers | 2 bandit axes take 4 hot steel blanks and 2 reptile hides. For 2 improved rune axes, add 2 pieces of troll oak and 2 ore nuggets. For 2 bandit hammers, bring 8 hot steel blanks and 4 ore nuggets. |
+| Anvil, armour | 2 light crawler plate armours take 16 crawler plates and 2 hot steel blanks. You get 2 cold blanks back. For 2 medium fighter armours, bring 2 hot steel blanks, 4 wolf skins, 2 hardened leather rolls, 2 brown leather rolls, 8 metal plates and 4 logs. |
 | Anvil | 2 basic swords, 2 fine swords (Edles Schwert), 2 simple two-handers or 4 sickles. Each pair of swords takes 2 hot steel blanks. |
 | Stove and cauldron | Roast 2 or 20 pieces of meat at the stove. Goose and venison yield 2 pieces each. At the cauldron, 2 servings of goulash (2 bacon), pumpkin soup, apple-pumpkin soup, apple pie, hearty meat broth or extra spicy fire stew. The broth takes 20 pieces of roast meat, 4 Blauflieder and 2 salt. |
 | Tanning rack | 2 troll hides yield 2 pieces of extravagant leather. Wolf skins yield 2 or 20 pieces of thin leather. Bring one portion of molerat fat per hide. For 20 pieces, choose “10 Wolfsfelle gerben” for thin leather or “10 Schattenläuferfelle gerben” for thick leather. |

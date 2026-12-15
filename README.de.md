@@ -46,7 +46,7 @@ Nach einem Update von Marcello L’Hiver oder L’Hiver Edition behalten geprüf
 
 **[Generischer Modus](INSTALL.de.md#configure).** In Mods ohne eigenes Profil ist er automatisch aktiv. `GenericMode=0` schaltet ihn aus. Esc stoppt nach dem laufenden Stück. Außerhalb von Legend of Ahssûn 1.2.0 DE ist der Modus experimentell. Bitte melde Probleme mit Mod-Version, Station und Rezept.
 
-**Legend of Ahssûn 1.2.0 DE.** Zu den 72 geprüften Rezepten gehören Apfelschnaps, Gifttinkturen, schwere Nietenrüstungen, Explosionspfeile, Rollen und Runen. Bei „Vitaler Kern“ legt der Held die Mönchsrobe beim zweiten Aufwerten ab und beim dritten wieder an. [Rezepte und Mengen](docs/STATIONEN.md#evidence)
+**Legend of Ahssûn 1.2.0 DE.** Zu den 78 geprüften Rezepten gehören Apfelschnaps, Gifttinkturen, schwere Nietenrüstungen, Explosionspfeile, Rollen und Runen. Bei „Vitaler Kern“ legt der Held die Mönchsrobe beim zweiten Aufwerten ab und beim dritten wieder an. [Rezepte und Mengen](docs/STATIONEN.md#evidence)
 
 <a id="union-plugins"></a>
 
