@@ -34,7 +34,7 @@ Report bugs and suggest changes in GitHub issues. Send code changes as pull requ
 
 Write commit subjects and pull request titles as English Conventional Commits, for example `fix(ui): handle empty recipe lists`. The scope is optional. Add `!` before the colon for a breaking change.
 
-Run `mise run lint:all` to check all tracked files with prek. prek installs pinned versions of all formatters and linters on first use, including clang-format 23.1.5 and gersemi 0.29.2. Run `mise run test:report-WRITES -- --apply` for the portable tests. After `mise x -- prek install` the checks run before each commit.
+Run `mise run lint:all` to check all tracked files with the same prek hooks as CI. mise and prek install pinned versions of the tools. The hooks include zizmor for GitHub Actions, typos for spelling and lychee for local Markdown links and anchors. Link checks run offline. Run `mise run test:report-WRITES -- --apply` for the portable tests. After `mise x -- prek install` the checks run before each commit.
 
 The automated tests do not start the game. If your change affects crafting in the game, describe in the pull request what you tested in the game and with which setup. [Tested with](TESTED-WITH.md) lists the reference setup.
 
@@ -84,7 +84,7 @@ Fehler und Vorschläge bitte als GitHub-Issue melden. Codeänderungen als Pull R
 
 Commit-Betreffzeilen und Titel von Pull Requests sind auf Englisch und folgen Conventional Commits, etwa `fix(ui): handle empty recipe lists`. Der Scope ist optional. Ein `!` vor dem Doppelpunkt kennzeichnet eine inkompatible Änderung.
 
-`mise run lint:all` führt prek auf allen versionierten Dateien aus. prek installiert beim ersten Lauf alle Formatierer und Linter in fest gepinnten Versionen, darunter clang-format 23.1.5 und gersemi 0.29.2. Mit `mise run test:report-WRITES -- --apply` laufen die portablen Tests. Nach `mise x -- prek install` laufen die Prüfungen vor jedem Commit.
+`mise run lint:all` prüft alle versionierten Dateien mit denselben prek-Hooks wie die CI. mise und prek installieren die Werkzeuge in festgelegten Versionen. zizmor prüft GitHub Actions, typos die Rechtschreibung und lychee lokale Markdown-Links und Anker. Die Linkprüfung läuft offline. Mit `mise run test:report-WRITES -- --apply` laufen die portablen Tests. Nach `mise x -- prek install` laufen die Prüfungen vor jedem Commit.
 
 Die automatischen Tests starten das Spiel nicht. Wenn deine Änderung das Herstellen im Spiel betrifft, beschreibe im Pull Request, was du im Spiel und mit welchem Aufbau getestet hast. Den Referenzaufbau nennt [Getestet mit](TESTED-WITH.md).
 
