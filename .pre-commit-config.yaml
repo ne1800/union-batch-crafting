@@ -66,17 +66,17 @@ repos:
       - id: zizmor
         name: Audit GitHub Actions workflows
         language: system
-        entry: mise x -- zizmor --offline --pedantic
+        entry: bash tools/lint/with-project-config.sh mise x -- zizmor --offline --pedantic --
         files: ^\.github/workflows/[^/]+\.ya?ml$
       - id: typos
         name: Check spelling
         language: system
-        entry: mise x -- typos
+        entry: bash tools/lint/with-project-config.sh mise x -- typos --
         types: [text]
       - id: lychee
         name: Check local Markdown links and anchors
         language: system
-        entry: mise x -- lychee --offline --include-fragments --no-progress
+        entry: bash tools/lint/with-project-config.sh mise x -- lychee --offline --include-fragments --no-progress --
         types: [markdown]
       - id: renovate-config
         name: Validate Renovate configuration
