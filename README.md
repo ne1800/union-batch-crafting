@@ -46,7 +46,7 @@ After an update to Marcello L’Hiver or L’Hiver Edition, verified recipes kee
 
 **[Generic mode](INSTALL.md#configure).** Mods without a dedicated profile use it by default. Set `GenericMode=0` to turn it off. Esc stops after the current item. This mode is experimental outside Legend of Ahssûn 1.2.0 DE. Please report problems with the mod version, station and recipe.
 
-**Legend of Ahssûn 1.2.0 DE.** The 78 tested recipes include apple schnapps, poison tinctures, heavy studded armour, explosive arrows, scrolls and runes. The second +20 health upgrade takes the monk’s robe off and the third puts it back on. [Recipes and batch sizes](docs/STATIONS.md#evidence)
+**Legend of Ahssûn 1.2.0 DE.** The 81 tested recipes include apple schnapps, poison tinctures, heavy studded armour, explosive arrows, scrolls and runes. The second +20 health upgrade takes the monk’s robe off and the third puts it back on. [Recipes and batch sizes](docs/STATIONS.md#evidence)
 
 <a id="union-plugins"></a>
 

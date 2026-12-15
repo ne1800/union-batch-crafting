@@ -185,7 +185,7 @@ After an update to Marcello L’Hiver or L’Hiver Edition, verified recipes kee
 
 **Generic mode.** Mods without a dedicated profile use it by default. Set `GenericMode=0` to turn it off. Esc stops after the current item. This mode is experimental outside Legend of Ahssûn 1.2.0 DE. Please report problems with the mod version, station and recipe.
 
-**Legend of Ahssûn 1.2.0 DE.** We tested 78 recipes in game. The improved rune axe, bandit hammer and both armour recipes at the anvil were tested with the diagnostic build. Choosing 2 runs the original recipe twice. For bundles, that gives you two full bundles.
+**Legend of Ahssûn 1.2.0 DE.** We tested 81 recipes in game. We used the diagnostic build for the improved rune axe, bandit hammer, both armour recipes at the anvil and all three mage robes. Choosing 2 runs the original recipe twice. For bundles, that gives you two full bundles.
 
 | Station | Output for 2 orders |
 | --- | --- |
@@ -207,6 +207,7 @@ After an update to Marcello L’Hiver or L’Hiver Edition, verified recipes kee
 | Stove and cauldron | Roast 2 or 20 pieces of meat at the stove. Goose and venison yield 2 pieces each. At the cauldron, 2 servings of goulash (2 bacon), pumpkin soup, apple-pumpkin soup, apple pie, hearty meat broth or extra spicy fire stew. The broth takes 20 pieces of roast meat, 4 Blauflieder and 2 salt. |
 | Tanning rack | 2 troll hides yield 2 pieces of extravagant leather. Wolf skins yield 2 or 20 pieces of thin leather. Bring one portion of molerat fat per hide. For 20 pieces, choose “10 Wolfsfelle gerben” for thin leather or “10 Schattenläuferfelle gerben” for thick leather. |
 | Tailoring bench | 2 sets of light peasant clothing at the monastery. In town, bring scissors for 2 suits of light leather or heavy studded armour, or 2 monk’s robes. The robes take 2 pieces of thin leather and 8 cloth. |
+| Tailoring bench, mage robes | As a novice or mage, bring scissors and choose “Roben schneidern” in town. For 2 white mage robes, use 2 pieces of extravagant leather, 14 cloth and 4 silk. For 2 heavy water mage robes, use the same leather and cloth with 8 silk. For 2 medium water mage robes, use 2 pieces of thick leather, 10 cloth and 2 silk. You keep the scissors. |
 | Tailoring bench, +10 mana upgrade | 2 monk’s robes, 2 cloth and 2 magic crystals yield 2 magical monk’s robes. With or without a monk’s robe on, the first upgrade equipped the magical robe and the second took it off, just like two separate clicks. Equip it again to regain protection. |
 | Tailoring bench, +20 health upgrade | 2 monk’s robes, 2 cloth and 2 strength crystals yield 2 upgraded robes. Whether or not you start with a monk’s robe on, the first upgrade equips it and the second removes it. Choose 3 with one more of each ingredient to finish with the upgraded robe on. |
 
