@@ -222,7 +222,7 @@ Nach einem Update von Marcello L’Hiver oder L’Hiver Edition behalten geprüf
 
 **Generischer Modus.** In Mods ohne eigenes Profil ist er automatisch aktiv. `GenericMode=0` schaltet ihn aus. Esc stoppt nach dem laufenden Stück. Außerhalb von Legend of Ahssûn 1.2.0 DE ist der Modus experimentell. Bitte melde Probleme mit Mod-Version, Station und Rezept.
 
-**Legend of Ahssûn 1.2.0 DE.** Wir haben 78 Rezepte im Spiel geprüft. Für die verbesserte Runenaxt, den Banditenhammer und beide Rüstungen am Amboss kam die Diagnoseversion zum Einsatz. Menge 2 führt das Originalrezept zweimal aus. Bei Bündeln erhältst du also zwei ganze Bündel.
+**Legend of Ahssûn 1.2.0 DE.** Wir haben 81 Rezepte im Spiel geprüft. Für die verbesserte Runenaxt, den Banditenhammer, beide Rüstungen am Amboss und die drei Magierroben kam die Diagnoseversion zum Einsatz. Menge 2 führt das Originalrezept zweimal aus. Bei Bündeln erhältst du also zwei ganze Bündel.
 
 | Station | Ergebnis bei Menge 2 |
 | --- | --- |
@@ -244,6 +244,7 @@ Nach einem Update von Marcello L’Hiver oder L’Hiver Edition behalten geprüf
 | Herd und Kochtopf | Am Herd 2 Stück gebratenes Gänse- oder Rehfleisch oder 2 bzw. 20 Stück gebratenes Fleisch. Am Kochtopf 2 Portionen Gulasch (2 Speck), Kürbissuppe, Apfel-Kürbis-Suppe, Apfelkuchen, deftige Fleischkeulenbrühe oder extra scharfes Feuergeschnetzeltes. Die Brühe verbraucht 20 Stück gebratenes Fleisch, 4 Blauflieder und 2 Salz. |
 | Gerbbaum | 2 Trollfelle ergeben 2 Stück extravagantes Leder. Wolfsfelle ergeben 2 oder 20 Stück dünnes Leder. Pro Fell brauchst du eine Portion Moleratfett. Für 20 Stück wähle „10 Wolfsfelle gerben“ für dünnes oder „10 Schattenläuferfelle gerben“ für dickes Leder. |
 | Schneiderbank | Im Kloster 2 × leichte Bauernkleidung. In der Stadt mit Schere 2 leichte Lederrüstungen, 2 schwere Nietenrüstungen oder 2 Mönchsroben. Für die Roben brauchst du 2 Stück dünnes Leder und 8 Stoff. |
+| Schneiderbank, Magierroben | Als Novize oder Magier wählst du in der Stadt mit der Schere „Roben schneidern“. Für 2 weiße Magierroben brauchst du 2 Stück extravagantes Leder, 14 Stoff und 4 Seide. Für 2 schwere Wassermagierroben brauchst du genauso viel Leder und Stoff, aber 8 Seide. Für 2 mittlere Wassermagierroben brauchst du 2 Stück dickes Leder, 10 Stoff und 2 Seide. Die Schere behältst du. |
 | Schneiderbank, magischer Kern (+10 Mana) | 2 Mönchsroben, 2 Stoff und 2 Magiekristalle ergeben 2 magische Mönchsroben. Mit und ohne angelegte Mönchsrobe war das Ergebnis wie bei zwei Einzelklicks. Der Held legte die magische Robe beim ersten Aufwerten an und beim zweiten wieder ab. Leg sie wieder an, damit du geschützt bist. |
 | Schneiderbank, vitaler Kern (+20 Leben) | 2 Mönchsroben, 2 Stoff und 2 Stärkekristalle ergeben 2 vitale Mönchsroben. Mit oder ohne angelegte Mönchsrobe legt der Held die vitale Robe beim ersten Aufwerten an und beim zweiten ab. Bei Menge 3 brauchst du von jeder Zutat ein Stück mehr und trägst die Robe am Ende wieder. |
 
