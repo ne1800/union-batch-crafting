@@ -7,3 +7,4 @@ CXX = "clang++"
 
 [tools]
 prek = "0.5.12"
+"aqua:zizmorcore/zizmor" = "1.33.1"
