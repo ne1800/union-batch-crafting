@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.1.2** TODO: describe the change for players.
+
 - **0.1.1** In mods without a dedicated profile, the log now correctly reports when you turn off generic mode with `GenericMode=0`. After Legend of Ahssûn, Die Rückkehr is the second mod where we tested generic mode in game.
 
 - **0.1.0** Mods without a dedicated profile now use experimental generic mode by default. Craft one item, then choose a total that includes it. Press Esc to keep just that item or set `GenericMode=0` to turn the mode off. Quest effects, progress changes, pure money exchanges and unclear costs or results stop repeats. Fixed XP per item is allowed until you level up. After a L’Hiver update, verified recipes keep their profiles and changed stations can use generic mode. In Marcello, verified recipes now keep working in tolerant mode when Ikarus sets runtime values. UBC also checks recipe callbacks. See [78 recipes tested in Legend of Ahssûn](https://github.com/ne1800/union-batch-crafting/blob/main/docs/STATIONS.md#evidence).
@@ -105,6 +107,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.1.2** TODO: die Änderung für Spieler beschreiben.
 
 - **0.1.1** In Mods ohne eigenes Profil zeigt das Log jetzt den richtigen Grund an, wenn du den generischen Modus mit `GenericMode=0` ausschaltest. „Die Rückkehr“ ist nach Legend of Ahssûn die zweite Mod, in der wir diesen Modus im Spiel geprüft haben.
 
