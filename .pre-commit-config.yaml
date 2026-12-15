@@ -68,6 +68,11 @@ repos:
         language: system
         entry: mise x -- zizmor --offline --pedantic
         files: ^\.github/workflows/[^/]+\.ya?ml$
+      - id: typos
+        name: Check spelling
+        language: system
+        entry: mise x -- typos
+        types: [text]
       - id: renovate-config
         name: Validate Renovate configuration
         language: system

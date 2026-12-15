@@ -159,7 +159,7 @@ int main() {
   check(seen_this==&npc.table && seen_instance==16613 && seen_amount==1,"thiscall ECX and both arguments unchanged");
   check(seen_error==0xabc && GetLastError()==0x1234,"observer LastError does not reach original or caller");
   check(outer_return==site+6 && seen_return!=site+6,"outer RA retained; original RA explicitly changed");
-  check(seen_result==reinterpret_cast<std::uint32_t>(returned),"opague return copied without dereference");
+  check(seen_result==reinterpret_cast<std::uint32_t>(returned),"opaque return copied without dereference");
   own_job=false;auto after_n=after_calls;SetLastError(0xabc);invoke();
   check(after_calls==after_n && original_calls==before_n+2,"unowned job still forwards once without after");own_job=true;
   returned=nullptr;invoke();check(seen_result==0,"null original result remains null");returned=reinterpret_cast<void*>(0x12345678);
