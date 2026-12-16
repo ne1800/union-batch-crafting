@@ -54,7 +54,7 @@ Nach einem Update von Marcello L’Hiver oder L’Hiver Edition behalten geprüf
 
 Das Herstellungsmenü öffnet ein eigenes Fenster. Mit der Voreinstellung `StrictEngineCode=0` erkennt es bestimmte Änderungen anderer Union-Plugins an Gothics Menüfunktionen. Belegt ein anderes Plugin bereits eine benötigte Eingriffsstelle, bleibt der Originaldialog zugänglich.
 
-Geprüft wurde das Menü mit **zGamepad** und **zBugFixes**. Dabei lud Screen Info einmal vor und einmal nach Union Batch Crafting. Mit zGamepad ließ sich das Menü per virtuellem Controller bedienen. Nach dem Schließen erschienen die Spielhinweise wieder. Die Prüfung mit einem physischen Controller steht aus. [Geprüfte Fassungen und Ladereihenfolgen](TESTED-WITH.md#union-plugins) · [Changelog](CHANGELOG.md#deutsch)
+Geprüft wurde das Menü mit **zGamepad** und **zBugFixes**. Dabei lud Screen Info einmal vor und einmal nach Union Batch Crafting. Mit zGamepad ließ sich das Menü per virtuellem Controller bedienen. Nach dem Schließen erschienen die Spielhinweise wieder. In Marcello L’Hiver DE 2.0.4 schloss ein Spieler mit UBC 0.1.2, zGamepad und einem echten Controller einen Auftrag über ein Stück und einen über neun Stück ab. [Geprüfte Fassungen und Ladereihenfolgen](TESTED-WITH.md#union-plugins) · [Changelog](CHANGELOG.md#deutsch)
 
 <a id="build"></a>
 <a id="ci"></a>

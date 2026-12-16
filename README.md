@@ -54,7 +54,7 @@ After an update to Marcello L’Hiver or L’Hiver Edition, verified recipes kee
 
 The crafting menu opens its own window. With the default `StrictEngineCode=0`, it accepts recognized changes that other Union plugins make to Gothic’s menu functions. If another plugin already occupies a required hook, the original dialogue stays available.
 
-The menu was tested with **zGamepad** and **zBugFixes**, with Screen Info loading before and after Union Batch Crafting. With zGamepad, a virtual controller navigated the menu and the gameplay hints returned after closing it. Physical controller testing is pending. [Tested builds and load orders](TESTED-WITH.md#union-plugins) · [Changelog](CHANGELOG.md#english)
+The menu was tested with **zGamepad** and **zBugFixes**, with Screen Info loading before and after Union Batch Crafting. With zGamepad, a virtual controller navigated the menu and the gameplay hints returned after closing it. In Marcello L’Hiver DE 2.0.4, a player used UBC 0.1.2, zGamepad and a physical controller to complete one order for a single item and another for nine. [Tested builds and load orders](TESTED-WITH.md#union-plugins) · [Changelog](CHANGELOG.md#english)
 
 <a id="build"></a>
 <a id="ci"></a>
