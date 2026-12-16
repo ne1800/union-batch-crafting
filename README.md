@@ -4,7 +4,7 @@
 
 [English](README.md) · [Deutsch](README.de.md)
 
-Choose a learned recipe at a crafting station and set how many to make. The menu shows what the order will use and what you will receive before you confirm. It supports Gothic II: Night of the Raven (German 2.6), Marcello L’Hiver DE 2.0.4 and L’Hiver Edition 1.3 (German, English, Russian and Polish).
+Choose a learned recipe at a crafting station and set how many to make. The menu shows what the order will use and what you will receive before you confirm. It supports Gothic II: Night of the Raven (German 2.6), Marcello L’Hiver DE 2.0.4 and L’Hiver Edition 1.3 (German, English, Russian and Polish). In mods without a dedicated profile, an experimental [generic mode](INSTALL.md#configure) lets you choose quantities.
 
 ![Gothic-style menu at the outdoor saw in the Valley of Mines. For five bundles, the three item pictures show +150 arrows, −5 wood and −5 raw steel.](docs/images/quantity-menu-en.webp)
 

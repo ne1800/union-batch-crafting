@@ -1,37 +1,27 @@
-Choose how many batches of a known recipe to make at a crafting station. The menu shows the ingredients and the expected output before you confirm.
-
-At the saw in Marcello L’Hiver, five bundles make 150 ordinary arrows from five wood and five raw steel. You get the saw back when you leave.
+At a crafting station, choose a recipe you know and set how many batches to make. Before you confirm, the menu shows the ingredients and expected yield. At the saw in Marcello L’Hiver, five bundles give you 150 arrows for five pieces of wood and five pieces of raw steel.
 
 [b]Controls[/b]
-In the recipe list, Enter opens the amount. With zGamepad, press A or D-pad Right to open it. D-pad Left and Right change the amount by one. Press A to select Craft and A again to confirm, or B to go back. The footer shows the controls for the selected field. Tested with zGamepad 1.0.0.1 and a physical controller.
+In the recipe list, press Enter to choose the quantity. With zGamepad, press A or Right on the D-pad. Left and Right change the quantity by one. Press A to select “Craft” and A again to confirm. Press B to go back. Tested with zGamepad 1.0.0.1 and a virtual controller.
 
-[b]Supported campaigns[/b]
-Gothic II: Night of the Raven without a campaign mod (German 2.6, loose GOTHIC.DAT from Steam Gold Classic, Workshop branch, build 9820952) supports the alchemy table, anvil, forge, frying pan and stove. Marcello L’Hiver DE 2.0.4 has 98 recipe profiles at nine stations.
+[b]Tested campaigns[/b]
+[list]
+[*]Night of the Raven (German 2.6, no campaign mod) – alchemy table, anvil, forge, frying pan and stove
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=2847787799]Marcello L’Hiver DE[/url] 2.0.4 – 98 recipe profiles at nine stations
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=2807488408]L’Hiver Edition[/url] 1.3 (German, English and Russian) – 44 recipe profiles at ten stations, including the bow bench and enchanting table. The Polish version covers 33 profiles at six stations.
+[/list]
+In these versions, stations without a profile keep the original dialogue. After an update to either L’Hiver mod, verified recipes keep their profiles by default.
 
-L’Hiver Edition 1.3 (German, English and Russian) supports 44 recipe profiles at ten stations, including the alchemy table, saw, stove, campfire, frying pan, leather bench, cauldron, forge, bow bench and enchanting table.
+[b]Other mods[/b]
+In mods without a dedicated profile, generic mode offers quantity selection automatically. We tested it in Legend of Ahssûn 1.2.0 DE (81 recipes) and Die Rückkehr 1.15 (Saebler’s Edition 1.6 DE). It’s experimental outside Ahssûn.
 
-In the Polish version of L’Hiver Edition 1.3, you can choose quantities for 33 recipe profiles. Frying meat and working hides keep the original Polish quantity choices.
+Some recipes run just once without a quantity prompt, for example if they affect a quest or only exchange money. Esc stops the batch after the current item. To turn off generic mode, set GenericMode=0 in the UNIONBATCHCRAFTING section of system/Gothic.INI.
 
-UBC checks several game messages to detect German, Polish or Russian. If the language is unclear, the menu appears in English. To choose the menu language yourself, set Language=de, Language=en, Language=pl or Language=ru in the UNIONBATCHCRAFTING section of system/Gothic.INI. Use Language=auto to restore automatic detection. The Polish and Russian menu texts are machine translations. Corrections are welcome.
+Please include the mod version, station and recipe when reporting a problem.
 
-At the bow bench, choose arrows in the original dialogue. Select 25, 50 or 100 arrows per bundle, then set the number of bundles. At the enchanting table, you need at least the first circle of magic. Choose whether to combine fragments into gems or grind gems into dust in the original dialogue, then select the recipe and quantity. At Carl’s forge, choose steel or magic ore bars first, then set the quantity. Bows, jewellery, the armour bench, rune table, anvil, cooling trough, assembly bench and grindstone still work as before. Other Edition recipes keep the original dialogue.
+[b]Language[/b]
+With Language=auto, the menu detects German, Polish and Russian and uses English otherwise. To choose the language yourself, set Language=de, Language=en, Language=pl or Language=ru in the UNIONBATCHCRAFTING section of system/Gothic.INI. The Polish and Russian menu texts are machine translations. Corrections are welcome.
 
-[b]Generic mode[/b]
-After an update to Marcello L’Hiver or L’Hiver Edition, verified recipes keep their profiles. Experimental generic mode can offer batches for changed recipes and stations. In Marcello, verified recipes stay available when Ikarus sets values during play. The plugin checks that the recipe callback is valid before crafting.
+[b]Installation[/b]
+Steam offers [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2787458679]Union[/url] as a required item. Enable Union and this addon in the launcher. To play a campaign mod, also subscribe to the mod and select it at launch. If you installed the plugin manually, remove the loose file [b]system/autorun/UnionBatchCraftingExtended.dll[/b] first.
 
-Generic mode is on by default in mods without a dedicated profile. It is experimental outside Legend of Ahssûn 1.2.0 DE. To turn it off, close Gothic and set GenericMode=0 in the UNIONBATCHCRAFTING section of system/Gothic.INI. The first craft counts towards the total. Esc stops after the current item. Please report problems with the mod version, station and recipe.
-
-In unfamiliar mods, quest effects, pure money exchanges, unclear inventory changes or changes to your progress prevent repeats. You can earn the same XP per item until you level up. The plugin waits up to 30 seconds for animations and can return to the station if the dialogue closes.
-
-[b]Die Rückkehr 1.15 (Saebler’s Edition 1.6 DE).[/b] We made arrows, mana essences and healing essences in batches, while cooling a blade, forging a sword (“Schwert”) and frying meat at the farmhouse stove each ran once without a quantity menu.
-
-[b]Legend of Ahssûn 1.2.0 DE.[/b] We tested 81 recipes in game. We used the diagnostic build for the improved rune axe, bandit hammer, both armour recipes at the anvil and all three mage robes.
-
-Other recipes we tested include apple schnapps, poison tinctures, heavy studded armour, scrolls and runes. The second +20 health upgrade takes the monk’s robe off and the third puts it back on. The batch continues when the robe’s bonus wears off. Taking damage stops it. Choosing 2 can give you 4 Dragon Transformation scrolls or 20 pieces of thick leather from 20 shadowbeast hides. The temporary sheet at the desk does not count towards the maximum. Bring one extra log for bundles of 100 or 400 arrows or bolts, 50 fire or obsidian arrows, or 25 explosive arrows. Other recipes and mods may behave differently.
-
-[b]Workshop setup[/b]
-Steam lists [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2787458679]Union[/url] as a required item and offers to subscribe to it as well. Enable Union and this addon in the launcher, and select the original game. To play an optional campaign, also subscribe to [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2847787799]Marcello L’Hiver DE[/url] or [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2807488408]L’Hiver Edition[/url] and select it at launch.
-
-If you previously installed the plugin manually, close Gothic and remove the loose [b]system/autorun/UnionBatchCraftingExtended.dll[/b] before enabling the addon.
-
-The plugin code is MIT-licensed. [url=https://github.com/ne1800/union-batch-crafting]Browse the source code on GitHub[/url]. Steam supplies the playable addon and its licence notices.
+The code is licensed under MIT. See [url=https://github.com/ne1800/union-batch-crafting]GitHub[/url] for all tested versions and details.
