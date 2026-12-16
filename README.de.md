@@ -4,7 +4,7 @@
 
 [English](README.md) · [Deutsch](README.de.md)
 
-Wähle an einer Werkstation ein gelerntes Rezept und stelle die Menge ein. Vor dem Bestätigen zeigt das Menü, was der Auftrag verbraucht und was du erhältst. Es unterstützt Gothic II: Die Nacht des Raben (deutsche Fassung 2.6), Marcello L’Hiver DE 2.0.4 und die L’Hiver Edition 1.3 (Deutsch, Englisch, Russisch und Polnisch).
+Wähle an einer Werkstation ein gelerntes Rezept und stelle die Menge ein. Vor dem Bestätigen zeigt das Menü, was der Auftrag verbraucht und was du erhältst. Es unterstützt Gothic II: Die Nacht des Raben (deutsche Fassung 2.6), Marcello L’Hiver DE 2.0.4 und die L’Hiver Edition 1.3 (Deutsch, Englisch, Russisch und Polnisch). In Mods ohne eigenes Profil bietet ein experimenteller [generischer Modus](INSTALL.de.md#configure) die Mengenwahl an.
 
 ![Mengenmenü in Gothic-Optik an der Außensäge im Minental. Für fünf Bündel zeigen die drei Gegenstandsbilder +150 Pfeile, −5 Holz und −5 Rohstahl.](docs/images/quantity-menu-de.webp)
 
