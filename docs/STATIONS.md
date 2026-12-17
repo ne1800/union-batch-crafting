@@ -179,7 +179,7 @@ The bow bench supports 20 upgrades. “parts for” is the material limit. The m
 
 ## Test coverage and limits
 
-In-game tests covered all 98 profiles in the [station table](#coverage). At the alchemy table, the tests confirmed the German recipe text and the reasons shown for blocked recipes. Crafting two portions of swamp tobacco consumed two apple tobaccos and two laboratory flasks. Physical controller input at stations still needs testing.
+In-game tests covered all 98 profiles in the [station table](#coverage). At the alchemy table, the tests confirmed the German recipe text and the reasons shown for blocked recipes. Crafting two portions of swamp tobacco consumed two apple tobaccos and two laboratory flasks. A player also completed orders with a physical controller and zGamepad 1.0.0.1 in Marcello L’Hiver DE. The log does not record which stations were used.
 
 After an update to Marcello L’Hiver or L’Hiver Edition, verified recipes keep their profiles. Experimental generic mode can offer batches for changed recipes and stations. Set `GenericMode=0` to turn off this fallback. At a station with both kinds of recipes, press Esc or B in the recipe list to return to the original dialogue. Select the changed recipe there once. The first craft counts towards the total.
 

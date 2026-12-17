@@ -216,7 +216,7 @@ zwei Drachenjägerarmbrüste mindestens 24 Rohstahl im Vorrat, verbrauchen aber
 
 ## Prüfstand und Grenzen
 
-Im Spiel wurden alle 98 Profile aus der [Stationstabelle](#coverage) geprüft. Am Alchemietisch bestätigten die Tests die deutschen Rezepttexte und die angezeigten Sperrgründe. Zwei Portionen Sumpftabak verbrauchten zwei Apfeltabake und zwei Laborflaschen. Die physische Controllerbedienung an Stationen steht noch aus.
+Im Spiel wurden alle 98 Profile aus der [Stationstabelle](#coverage) geprüft. Am Alchemietisch bestätigten die Tests die deutschen Rezepttexte und die angezeigten Sperrgründe. Zwei Portionen Sumpftabak verbrauchten zwei Apfeltabake und zwei Laborflaschen. Ein Spieler hat in Marcello L’Hiver DE außerdem mit echtem Controller und zGamepad 1.0.0.1 Aufträge abgeschlossen. Welche Stationen er benutzte, steht nicht im Log.
 
 Nach einem Update von Marcello L’Hiver oder L’Hiver Edition behalten geprüfte Rezepte ihr Profil. Für geänderte Rezepte und Stationen kann der experimentelle generische Modus eine Serie anbieten. Mit `GenericMode=0` schaltest du diesen Rückfall aus. Bei gemischten Stationen kehrst du mit Esc oder B aus der Rezeptliste in den Originaldialog zurück. Wähle dort das geänderte Rezept einmal von Hand. Das erste Stück zählt mit.
 
