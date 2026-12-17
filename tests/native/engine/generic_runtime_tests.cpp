@@ -702,9 +702,10 @@ void original_orders() {
     if (cancel)
       check(!generic_consume_escape(), "released Esc must not leak into the next menu");
     if (!cancel) {
+      gh::focus = 0x9999; // Marcello targets another Vob after the grind animation.
       tick();
       tick();
-      check(gh::reentries == 1, "one reentry after an unsuccessful attempt");
+      check(gh::reentries == 1, "a different visual focus leaves the bound grindstone usable");
       if (scenario == 2)
         stock(8, 0);
       h = view.hands;
@@ -745,6 +746,7 @@ void original_orders() {
   append_original_actions(c, view);
   check(row.known && !row.maximum, "no free recharge without a heart");
   gi::detail::add(v, 20, 1);
+  gi::detail::add(v, 16604, 1); // The station holds a permanent lab flask in DNdR.
   append_original_actions(c, view);
   check(row.maximum == 1 && !start_original_action(c, {oa::eye, 2, view.key, row, h}),
         "no eye batches");

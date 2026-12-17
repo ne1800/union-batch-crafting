@@ -1300,8 +1300,12 @@ void generic_frame() noexcept {
         const auto roll = items.verify(before, current);
         const auto blades =
             items.cold < 0 ? 0 : current.amount(items.cold) - before.amount(items.cold);
+        // The lab may consume the real flask held on entry (DNdR 2.6).
+        // Admit exactly that debit, never an arbitrary fourth inventory change.
+        const auto flasks =
+            items.flask < 0 ? 0 : current.amount(items.flask) - before.amount(items.flask);
         const auto expected = items.id == oa::eye
-                                  ? 3u
+                                  ? 3u + unsigned(flasks == -1)
                                   : 1u + unsigned(roll == oa::Result::success) +
                                         unsigned(items.id != oa::blade && blades == -1);
         const bool balanced =
@@ -1312,10 +1316,10 @@ void generic_frame() noexcept {
         char fields[180]{};
         std::snprintf(
             fields, sizeof(fields),
-            R"(,"successes":%u,"failures":%u,"input_before":%d,"input_after":%d,"heart":%d,"blade_delta":%d)",
+            R"(,"successes":%u,"failures":%u,"input_before":%d,"input_after":%d,"heart":%d,"blade_delta":%d,"flask_delta":%d)",
             action.successes, action.failures, workspace->before.amount(items.input),
             current.amount(items.input), items.id == oa::eye ? items.chosen(workspace->before) : -1,
-            blades);
+            blades, flasks);
         event("original_action_balance", static_cast<int>(items.id), static_cast<int>(result),
               fields);
         if (result == oa::Result::invalid) {
@@ -1427,10 +1431,14 @@ void generic_frame() noexcept {
       if (held)
         return;
       namespace f = ubc::dndr::forge;
-      const auto result =
-          return_focus.observe(GetTickCount64(), !focus                   ? f::Focus::missing
-                                                 : focus == bound.station ? f::Focus::forge
-                                                                          : f::Focus::other);
+      // Marcello may focus a nearby Vob immediately after grinding. The next
+      // request addresses the verified, reachable station directly, never that Vob.
+      const bool grind = oa::sharp(action.items.id);
+      const auto result = grind ? f::NeutralResult::ready
+                                : return_focus.observe(GetTickCount64(), !focus ? f::Focus::missing
+                                                                         : focus == bound.station
+                                                                             ? f::Focus::forge
+                                                                             : f::Focus::other);
       if (result == f::NeutralResult::rejected) {
         event("generic_focus_rejected",
               !focus                   ? 0
@@ -1454,6 +1462,8 @@ void generic_frame() noexcept {
       collection = rows.generation;
       deadline = GetTickCount64() + cycle_timeout();
       entry_posted_at = GetTickCount64();
+      if (grind && focus != bound.station)
+        event("original_focus_changed", focus ? 2 : 0, static_cast<int>(completed()));
       event("generic_reentry", static_cast<int>(completed() + 1));
       generic_reentry_start(bound.station, c.hero);
       return; // A posted StartInteraction request is never retried.

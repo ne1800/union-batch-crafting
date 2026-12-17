@@ -114,9 +114,9 @@ Zusätzlich bietet das Lagerfeuer für gewöhnliches Fleisch den Originaldialog 
 
 **Offene Profile.** Keine. Alle 98 integrierten Profile an allen neun Stationen sind durch Aufträge im Spiel belegt.
 
-**Schärfen in Marcello L’Hiver.** Wähle am Schleifstein ein rostiges Schwert, einen rostigen Zweihänder, eine rostige Axt oder eine kalte Klinge. Das Maximum zählt Versuche. Das Spiel würfelt für jeden Versuch neu und übernimmt den Fertigkeitsfortschritt wie im Originaldialog. Esc stoppt nach dem laufenden Versuch. Die Quittung zählt Erfolge und Fehlschläge.
+**Schärfen in Marcello L’Hiver.** Wähle am Schleifstein ein rostiges Schwert, einen rostigen Zweihänder, eine rostige Axt oder eine kalte Klinge. Das Maximum zählt Versuche. Pro Versuch kann zusätzlich eine vorhandene kalte Klinge verloren gehen. Das Spiel würfelt für jeden Versuch neu und übernimmt den Fertigkeitsfortschritt wie im Originaldialog. Esc stoppt nach dem laufenden Versuch. Die Quittung zählt Erfolge und Fehlschläge.
 
-**Auge Innos aufladen.** In allen drei Profilen erscheint der Eintrag am Alchemietisch, sobald ihn der Originaldialog anbietet. Enter oder A lädt das Auge einmal auf. Du brauchst das entladene Auge und ein Drachenherz. Das Spiel verbraucht ein Herz in der Reihenfolge Sumpfdrache, Felsdrache, Feuerdrache, Eisdrache.
+**Auge Innos aufladen.** In allen drei Profilen erscheint der Eintrag am Alchemietisch, sobald ihn der Originaldialog anbietet. Enter oder A lädt das Auge einmal auf. Du brauchst das entladene Auge, ein Drachenherz und eine Laborflasche. Der Tisch kann die Flasche verbrauchen. Das Spiel verbraucht ein Herz in der Reihenfolge Sumpfdrache, Felsdrache, Feuerdrache, Eisdrache.
 
 **Außerhalb der Mengenwahl.** Eine Rune je Zauber genügt. Runenverbesserungen kosten einmalig Lernpunkte und ändern den Lernzustand. Rüstungstausch und Wassermagierroben betreffen Einzelstücke.
 
