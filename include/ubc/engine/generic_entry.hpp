@@ -122,9 +122,9 @@ struct Facts {
 // jump, so an early return inside a condition does not end the scan. Each
 // direct script call goes to on_call. Fails on unreadable code, an opcode
 // outside the table or a body larger than limit.
-template <class Read, class Role, class OnCall, class OnWrite>
+template <class Read, class Role, class OnCall, class OnWrite, class CheckSymbol>
 bool scan(std::uint32_t start, std::uint32_t limit, Read& read, Role& role, Facts& facts,
-          OnCall&& on_call, OnWrite& on_write) noexcept {
+          OnCall&& on_call, OnWrite& on_write, CheckSymbol& check_symbol) noexcept {
   // Follow only paths that have not called StopProcessInfos. At a join,
   // keep existence of a path and of a path with creation separately.
   // Back edges and excessive branching retain the old exit-only policy.
@@ -151,6 +151,11 @@ bool scan(std::uint32_t start, std::uint32_t limit, Read& read, Role& role, Fact
     if (size > 1 && !read(position + 1, bytes.data() + 1, static_cast<std::size_t>(size - 1)))
       return false;
     const auto operand = size > 1 ? u32(bytes.data() + 1) : 0u;
+    // Non-call symbol operands follow the same table as script_fingerprint.
+    // PUSH_INT can carry any literal, including a negative number.
+    if (((bytes[0] >= 65 && bytes[0] <= 68) || bytes[0] == 80 || bytes[0] == 245) &&
+        !check_symbol(operand, bytes[0] == 245, bytes[5]))
+      return false;
     // Integer assignments pop the destination last pushed by PUSH_VAR
     // or PUSH_ARRAY_VAR. Merely reading a quest flag is harmless.
     if (pushed_variable && (bytes[0] == 9 || (bytes[0] >= 19 && bytes[0] <= 22)))
@@ -266,9 +271,15 @@ struct IgnoreWrite {
   void operator()(std::uint32_t) const noexcept {}
 };
 
-template <class Read, class Role, class OnWrite = IgnoreWrite>
+// Standalone code probes have no live symbol table. The runtime adapter
+// supplies a validator for both the entry and its direct callees.
+struct UncheckedSymbols {
+  bool operator()(std::uint32_t, bool, std::uint8_t) const noexcept { return true; }
+};
+
+template <class Read, class Role, class OnWrite = IgnoreWrite, class CheckSymbol = UncheckedSymbols>
 Verdict classify(std::uint32_t start, bool end_text, Read read, Role role, Limits limits = {},
-                 OnWrite on_write = {}) noexcept {
+                 OnWrite on_write = {}, CheckSymbol check_symbol = {}) noexcept {
   Verdict verdict;
   if (end_text) {
     verdict.kind = Kind::ending;
@@ -294,13 +305,13 @@ Verdict classify(std::uint32_t start, bool end_text, Read read, Role role, Limit
                 nested.returns_open = true;
                 return true;
               },
-              on_write))
+              on_write, check_symbol))
         return false;
     }
     result = summaries[i];
     return true;
   };
-  if (!detail::scan(start, limits.function_bytes, read, role, own, direct, on_write))
+  if (!detail::scan(start, limits.function_bytes, read, role, own, direct, on_write, check_symbol))
     return verdict;
   verdict.creates = own.creates;
   verdict.removes = own.removes;

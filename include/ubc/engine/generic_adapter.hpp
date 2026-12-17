@@ -238,6 +238,13 @@ public:
           for (const auto* prefix : {"MIS_", "MISSION_", "QUEST_", "LOG_"})
             if (generic_entry::detail::starts(name, prefix))
               repeatable = false;
+        },
+        [&](std::uint32_t index, bool array, std::uint8_t element) {
+          // Bytecode uses live indices. The enclosing scan checks layout
+          // stability again before returning a verdict.
+          rs::Symbol value{};
+          return rs::lookup_live(memory, layout_, index, value) == runtime_script::Issue::none &&
+                 (!array || element < value.elements);
         });
     return repeatable && stable(memory) ? verdict : generic_entry::Verdict{};
   }
