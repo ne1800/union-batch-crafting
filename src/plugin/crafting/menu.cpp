@@ -1114,6 +1114,14 @@ static void run_crafting_frame() {
               original_station = c.station;
               event("preview_confirmed");
             } else {
+              if (ubc::original_action::supported(request->id)) {
+                if (!shown || !(request->key == shown_key) ||
+                    !start_original_action(restored, *request)) {
+                  original_station = c.station;
+                  event("original_action_rejected", static_cast<int>(request->id));
+                }
+                return;
+              }
               // begin already needs the requested recipe. Until
               // then, observation() still uses the previous order.
               tobacco_targets = {};
@@ -1394,7 +1402,7 @@ void __fastcall after_frame(void* game, void* manager) {
   }
   static const bool prewarmed = (ubc::NativeSelectionUi::prewarm_gamepad(), true);
   (void)prewarmed;
-  if (generic_active || (routing.fallback() && generic_order())) {
+  if (generic_active || generic_order()) {
     if (frame != UINT64_MAX)
       ++frame;
     generic_frame();
@@ -1414,6 +1422,7 @@ void __fastcall after_frame(void* game, void* manager) {
     SetLastError(error);
     return;
   }
+  release_order_escape();
   if (routing.fallback() && !profile_busy())
     generic_frame(); // Idle observation only. The profile advances the frame.
   dispatch_crafting_frame(run_crafting_frame, error);
@@ -1664,7 +1673,7 @@ int handle_menu_input(void* menu, int input) {
 int __fastcall observe_choice_event(void* callback, void*, int input) {
   const auto error = GetLastError();
   if (own_thread() &&
-      (generic_active || (routing.tolerant() && (generic_order() || !profile_busy())))) {
+      (generic_active || generic_order() || (routing.tolerant() && !profile_busy()))) {
     const auto handled = generic_event(callback, input);
     SetLastError(error);
     return handled < 0 ? original_choice_event(callback, input) : handled;

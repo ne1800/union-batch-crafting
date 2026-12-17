@@ -6,6 +6,32 @@ int main() {
   using namespace crafting_test;
   using Row = ubc::CraftingMenuRow;
   using Action = ubc::CraftingMenuAction;
+  namespace oa = ubc::original_action;
+  {
+    auto snapshot = example(Kind::alchemy);
+    auto& row = snapshot.recipes[ubc::crafting_catalog::recipe_count];
+    row.generation = snapshot.key.generation;
+    row.evaluated = row.knowledge_read_valid = row.known = row.contract = true;
+    row.actor_known = row.actor_matches = row.hand_known = row.material_known =
+        row.material_verified = true;
+    row.maximum = 1;
+    row.materials[0].stored = 1;
+    ubc::CraftingSession session;
+    ubc::CraftingMenu menu;
+    std::uint64_t frame = 0;
+    check(session.open(snapshot, oa::eye), "single action joins the normal recipe list");
+    neutral(session, frame);
+    check(!menu.on_action(Action::right, session) && menu.on_action(Action::next, session) &&
+              menu.row() == Row::original,
+          "single action skips amount controls");
+    menu.reset();
+    check(menu.on_action(Action::confirm, session) && menu.row() == Row::recipe &&
+              !menu.on_action(Action::confirm, session),
+          "one Enter or A confirms, held input ignored");
+    neutral(session, frame);
+    auto request = session.take(snapshot, true);
+    check(request && request->quantity == 1 && !session.take(snapshot, true), "one dispatch only");
+  }
   for (const auto kind :
        {Kind::stove, Kind::alchemy, Kind::leather, Kind::saw, Kind::forge, Kind::anvil}) {
     auto snapshot = example(kind);

@@ -30,6 +30,7 @@ struct NativeCraftingSuccess {
   std::array<NativeCraftingStock, crafting_catalog::target_capacity> stocks{};
   bool branch_known = false;
   std::int32_t branch_value = 0, branch_output = -1;
+  unsigned successes = 0, failures = 0;
 };
 
 namespace crafting_ui {

@@ -2,6 +2,7 @@
 #pragma once
 #include "ubc/catalogs/edition_alchemy_profile.hpp"
 #include "ubc/text/codepage.hpp"
+#include "ubc/core/original_action.hpp"
 #include <iterator>
 #include <type_traits>
 #include <array>
@@ -12,6 +13,16 @@
 namespace ubc::ui_text {
 enum class Label {
   title,
+  eye,
+  rust_sword,
+  rust_two_handed,
+  rust_axe,
+  sharp_blade,
+  blade_cost,
+  attempts,
+  attempt_result,
+  charge_now,
+  charged_eye,
   no_recipes,
   unverified,
   no_actor,
@@ -283,6 +294,11 @@ struct Table {
     return items.find(static_cast<std::uint32_t>(symbol), (*this)[Label::unknown_item]);
   }
   constexpr const char* recipe(std::uint32_t id) const noexcept {
+    if (original_action::supported(id)) {
+      constexpr Label names[]{Label::eye, Label::rust_sword, Label::rust_two_handed,
+                              Label::rust_axe, Label::sharp_blade};
+      return (*this)[names[id - original_action::eye]];
+    }
     // Night of the Raven uses the localized item name in its recipe list.
     if ((id >= 0x15001 && id <= 0x15005) || (id >= 0x16001 && id <= 0x16008) ||
         (id >= 0x1b001 && id <= 0x1b003))

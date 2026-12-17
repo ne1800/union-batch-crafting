@@ -81,6 +81,8 @@ Binding binding(const cat::Descriptor& d) {
     throw std::runtime_error("Genau ein gebundenes Quellprofil erwartet");
   using namespace ubc;
   switch (d.route) {
+  case cat::Route::original:
+    throw std::runtime_error("Original actions must stay outside the amount writer table");
   case cat::Route::edition_work:
     return {"edition_work",
             source_row(d.work, edition::work_recipes, "edition_station_profile.hpp")};

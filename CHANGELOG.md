@@ -4,6 +4,8 @@
 
 ## English
 
+- **Unreleased** Recharge the Eye of Innos directly from the recipe list. In Marcello L’Hiver, choose the number of sharpening attempts at the grindstone and see how many succeeded or failed.
+
 - **0.1.3** Generic mode now leaves entries in the original dialogue if the script contains invalid jump targets, function calls, symbol references or array indices.
 
 - **0.1.2** Fixed a case where one recipe could trigger extra effects during a batch. UBC stops repeating a dialogue option if its action changes. If the game stops processing events, the quantity menu releases the controls. You can still take as long as you like to choose a quantity. UBC stays off if it cannot read the game scripts. The updated guides cover Die Rückkehr and [81 recipes tested in Legend of Ahssûn](https://github.com/ne1800/union-batch-crafting/blob/main/docs/STATIONS.md#evidence).
@@ -109,6 +111,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **Unreleased** Lade das Auge Innos direkt aus der Rezeptliste auf. In Marcello L’Hiver kannst du am Schleifstein die Anzahl der Schärfversuche wählen. Die Quittung zeigt Erfolge und Fehlschläge.
 
 - **0.1.3** Der generische Modus lässt Einträge jetzt im Originaldialog, wenn das Skript ungültige Sprungziele, Funktionsaufrufe, Symbolverweise oder Arrayindizes enthält.
 

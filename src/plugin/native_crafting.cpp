@@ -359,7 +359,7 @@ static void install_crafting_hooks() noexcept {
       event("ammo_hooks_rejected", static_cast<int>(ammo::Fault::configuration));
   }
   if (hooks.install(reinterpret_cast<std::uintptr_t>(&UbcFrameBridge))) {
-    if (generic_enabled()) {
+    if (generic_enabled() || execution_enabled) {
       static w::Hooks<s::HookSite, 1> key_hooks(ubc::crafting_hook_sites::key_sites);
       generic_key_available = ubc::crafting_hook_sites::install_key_filter(
           key_hooks, reinterpret_cast<std::uintptr_t>(&generic_key_bridge), key_continuation,
@@ -409,8 +409,7 @@ static void leave_world(InventoryLoad load = InventoryLoad::none) {
 #endif
   const auto error = GetLastError();
   if (own_thread()) {
-    if (generic_enabled())
-      generic_leave();
+    generic_leave();
     if (generic_active) {
       SetLastError(error);
       return;

@@ -5,6 +5,16 @@
 namespace ubc::ui_text::locale_pl {
 inline constexpr unsigned codepage = 1250;
 inline constexpr SourceRow<Label> messages[] = {
+    {Label::eye, U"Naładuj Oko Innosa"},
+    {Label::rust_sword, U"Naostrz zardzewiały miecz"},
+    {Label::rust_two_handed, U"Naostrz zardzewiały miecz dwuręczny"},
+    {Label::rust_axe, U"Naostrz zardzewiałą siekierę"},
+    {Label::blade_cost, U"Każda próba może zużyć zimne ostrze."},
+    {Label::sharp_blade, U"Naostrz zimne ostrze"},
+    {Label::attempts, U"Próby %u / %u"},
+    {Label::attempt_result, U"Udane %u · Nieudane %u"},
+    {Label::charge_now, U"Enter / A, aby naładować"},
+    {Label::charged_eye, U"Oko Innosa naładowane"},
     {Label::title, U"Union Batch Crafting"},
     {Label::no_recipes, U"Nie znasz jeszcze żadnych receptur."},
     {Label::unverified, U"Niepewna receptura. Użyj zwykłego dialogu."},

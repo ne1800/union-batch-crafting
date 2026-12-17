@@ -5,6 +5,16 @@
 namespace ubc::ui_text::locale_ru {
 inline constexpr unsigned codepage = 1251;
 inline constexpr SourceRow<Label> messages[] = {
+    {Label::eye, U"Зарядить Глаз Инноса"},
+    {Label::rust_sword, U"Заточить ржавый меч"},
+    {Label::rust_two_handed, U"Заточить ржавый двуручник"},
+    {Label::rust_axe, U"Заточить ржавый топор"},
+    {Label::blade_cost, U"Попытка может стоить остывшего клинка."},
+    {Label::sharp_blade, U"Заточить остывший клинок"},
+    {Label::attempts, U"Попытки %u / %u"},
+    {Label::attempt_result, U"Успехи %u · Неудачи %u"},
+    {Label::charge_now, U"Enter / A для зарядки"},
+    {Label::charged_eye, U"Глаз Инноса заряжен"},
     {Label::title, U"Union Batch Crafting"},
     {Label::no_recipes, U"Нет изученных рецептов."},
     {Label::unverified, U"Рецепт не проверен. Открой обычный диалог."},

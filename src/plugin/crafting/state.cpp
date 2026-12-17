@@ -160,4 +160,23 @@ SharedAddStats shared_add_stats{};
 void inventory_unpack::interrupted() noexcept {
   result_guard.fail(ubc::CraftingResultIssue::inventory_unpack);
 }
+void original_receipt(const ubc::CraftingKey& k, const ubc::original_action::Order& order,
+                      int remaining) noexcept {
+  pending_success = {};
+  pending_success.result_verified = pending_success.restore_verified = true;
+  pending_success.receipt = k.generation;
+  pending_success.key = k;
+  pending_success.id = order.items.id;
+  pending_success.quantity = order.completed();
+  pending_success.successes = order.successes;
+  pending_success.failures = order.failures;
+  pending_success.stock_count = 1;
+  pending_success.stocks[0] = {cat::find(order.items.id)->targets[0].symbol, remaining};
+  ammo_job = cool_job = false;
+  success_pending = true;
+  remembered_world = k.world;
+  remembered_hero = k.hero;
+  remembered_station = k.station;
+  remembered_recipe = order.items.id;
+}
 } // namespace ubc_native

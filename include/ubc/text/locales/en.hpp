@@ -5,6 +5,16 @@
 namespace ubc::ui_text::locale_en {
 inline constexpr unsigned codepage = 1252;
 inline constexpr SourceRow<Label> messages[] = {
+    {Label::eye, U"Recharge the Eye of Innos"},
+    {Label::rust_sword, U"Sharpen rusty sword"},
+    {Label::rust_two_handed, U"Sharpen rusty two-hander"},
+    {Label::rust_axe, U"Sharpen rusty axe"},
+    {Label::blade_cost, U"Each attempt can cost a cold blade."},
+    {Label::sharp_blade, U"Sharpen cold blade"},
+    {Label::attempts, U"Attempts %u / %u"},
+    {Label::attempt_result, U"Successes %u · Failures %u"},
+    {Label::charge_now, U"Enter / A to recharge"},
+    {Label::charged_eye, U"Eye of Innos recharged"},
     {Label::title, U"Union Batch Crafting"},
     {Label::no_recipes, U"No known recipes yet."},
     {Label::unverified, U"Batch recipe unverified. Use the original dialog."},

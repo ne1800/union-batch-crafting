@@ -3,7 +3,11 @@
 #include "state.hpp"
 
 namespace ubc_native {
+struct Context;
 void generic_frame() noexcept;
+void append_original_actions(const Context&, ubc::CraftingSnapshot&) noexcept;
+bool start_original_action(const Context&, const ubc::CraftingRequest&) noexcept;
+void original_receipt(const ubc::CraftingKey&, const ubc::original_action::Order&, int) noexcept;
 bool generic_order() noexcept;
 bool generic_owns_hooks() noexcept;
 void log_handler(std::uint32_t station, int owner, int function,
@@ -17,6 +21,7 @@ void generic_station_end(std::uint32_t mob, std::uint32_t hero) noexcept;
 bool generic_reentry_place(std::uint32_t hero, std::uint32_t mob, std::uint32_t world) noexcept;
 void generic_reentry_start(std::uint32_t mob, std::uint32_t hero) noexcept;
 bool generic_consume_escape() noexcept;
+void release_order_escape() noexcept;
 bool generic_world_input() noexcept;
 bool generic_escape_down() noexcept;
 void generic_cancel_hint() noexcept;
