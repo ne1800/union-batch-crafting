@@ -48,6 +48,8 @@ Nach einem Update von Marcello L’Hiver oder L’Hiver Edition behalten geprüf
 
 **Legend of Ahssûn 1.2.0 DE.** Zu den 81 geprüften Rezepten gehören Apfelschnaps, Gifttinkturen, schwere Nietenrüstungen, Explosionspfeile, Rollen und Runen. Bei „Vitaler Kern“ legt der Held die Mönchsrobe beim zweiten Aufwerten ab und beim dritten wieder an. [Rezepte und Mengen](docs/STATIONEN.md#evidence)
 
+**Weitere Tests im generischen Modus.** In „Die Rückkehr“ 1.15 (Saebler’s Edition 1.6 DE) haben wir Pfeile und Tränke hergestellt. In Dirty Swamp 3.0.18 DE haben wir zwei Stück Fleisch gebraten, zwei Manaessenzen gebraut und zwei Lichtrunen hergestellt. An einem der Runentische endete der Auftrag nach der ersten Rune, weil der Tisch den Fokus verlor.
+
 <a id="union-plugins"></a>
 
 ### Andere Union-Plugins
