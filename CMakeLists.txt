@@ -129,6 +129,9 @@ foreach(
     engine/generic_repeat
     engine/generic_adapter
     engine/generic_runtime
+    engine/unusual_script_data
+    engine/unusual_campaign_data
+    text/unusual_text
     engine/player_station_readers
     catalogs/script_profiles
     stations/alchemy/dndr_alchemy
@@ -423,6 +426,9 @@ if(UBC_SANITIZE AND NOT WIN32)
         ubc_generic_repeat_tests
         ubc_generic_adapter_tests
         ubc_generic_runtime_tests
+        ubc_unusual_script_data_tests
+        ubc_unusual_campaign_data_tests
+        ubc_unusual_text_tests
         ubc_selection_session_tests
         ubc_selection_stock_tests
         ubc_selection_snapshot_tests

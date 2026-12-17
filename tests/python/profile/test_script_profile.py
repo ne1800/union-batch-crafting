@@ -141,6 +141,52 @@ def reading(dat, recipe_id, station, route, own, functions, strings=()):
     }
 
 
+class CompiledDataTest(unittest.TestCase):
+    def test_every_truncation(self):
+        script = Script()
+        script.add("TEXT", STRING, content=[b"\x81example"])
+        script.function("MAKE", word(64, 42) + bytes([60]))
+        data = script.bytes()
+        self.assertEqual(DatFile.parse(data).code, script.code)
+        for end in range(len(data)):
+            with self.subTest(end=end), self.assertRaises(ValueError):
+                DatFile.parse(data[:end])
+
+    def test_counts_and_terminators(self):
+        script = Script()
+        script.add("TEXT", STRING, content=[b"message"])
+        data = script.bytes()
+        for offset in (1, len(data) - 4):
+            for count in (0x7FFFFFFF, 0x80000000, 0xFFFFFFFF):
+                bad = bytearray(data)
+                struct.pack_into("<I", bad, offset, count)
+                with (
+                    self.subTest(offset=offset, count=count),
+                    self.assertRaises(ValueError),
+                ):
+                    DatFile.parse(bytes(bad))
+        for token in (b"TEXT\n", b"message\n"):
+            with self.subTest(token=token), self.assertRaises(ValueError):
+                DatFile.parse(data.replace(token, token[:-1]))
+        self.assertEqual(DatFile.parse(Script().bytes()).starts, [])
+
+    def test_large_raw_text_and_foreign_offsets(self):
+        script = Script()
+        raw = b"\x81\x98\x00\xff" * 16385
+        script.add("TEXT", STRING, content=[raw])
+        script.function("MAKE", bytes([60]))
+        for offset in (-1, 1, 0x7FFFFFFF):
+            script.add(str(offset), FUNC, content=offset)
+        cycle = script.add("LOOP", INSTANCE, parent=len(script.symbols), content=-1)
+        dat = DatFile.parse(script.bytes())
+        self.assertEqual(dat["TEXT"].content, [raw])
+        self.assertEqual(dat.starts, [0])
+        self.assertEqual(dat.entry(0).name, "MAKE")
+        for symbol in dat.symbols[2:]:
+            self.assertIsNone(dat.extent(symbol))
+        self.assertEqual(dat.class_of(cycle), "")
+
+
 CONFIG = {"title": "synthetic", "namespace": "synthetic", "parser": 0x00AB40C0}
 
 
