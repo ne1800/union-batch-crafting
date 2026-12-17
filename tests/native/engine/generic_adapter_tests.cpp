@@ -212,7 +212,49 @@ void progression_effects() {
   check(parser.classify(m, 6, "Make", true).kind == ge::Kind::unreadable,
         "compound assignment to a mission array");
 }
+void symbol_operands() {
+  Image image;
+  const auto m = image.memory();
+  ga::Parser<16> parser;
+  image.symbol(9, "AMOUNTS", 2, 0, 0x9800, 2);
+  check(parser.bind(m, Image::parser), "bind a two-element array");
+  const auto kind = [&] { return parser.classify(m, 6, "Make", true).kind; };
+  // MAKE calls a helper that pushes the amount before CreateInvItems.
+  constexpr auto code = Image::code, helper = code + 32;
+  image.bytes[code] = ge::op_call;
+  image.put(code + 1, helper - code);
+  image.bytes[code + 5] = ge::op_return;
+  image.bytes[helper] = 245;
+  image.put(helper + 1, 9);
+  image.bytes[helper + 6] = ge::op_call_external;
+  image.put(helper + 7, 2);
+  image.bytes[helper + 11] = ge::op_return;
+  image.bytes[helper + 5] = 1;
+  check(kind() == ge::Kind::crafting, "last array element is valid");
+  for (auto element : {2, 255}) {
+    image.bytes[helper + 5] = static_cast<std::uint8_t>(element);
+    check(kind() == ge::Kind::unreadable, "out-of-range array read cannot authorize crafting");
+  }
+  image.bytes[helper + 5] = 0;
+  image.denied = Image::address(9);
+  check(kind() == ge::Kind::unreadable, "array metadata must still be readable");
+  image.denied = 0;
+  image.bytes[helper + 5] = ge::op_call_external;
+  image.put(helper + 6, 2);
+  image.bytes[helper + 10] = ge::op_return;
+  for (auto index : {10u, UINT32_MAX}) {
+    image.put(helper + 1, index);
+    image.bytes[helper] = 64;
+    check(kind() == ge::Kind::crafting, "literal integers are not symbol indices");
+    for (auto opcode : {65, 66, 67, 68, 80}) {
+      image.bytes[helper] = static_cast<std::uint8_t>(opcode);
+      check(kind() == ge::Kind::unreadable, "invalid symbol operand in a direct helper");
+    }
+  }
+}
+
 int main() {
+  symbol_operands();
   progression_effects();
   reentry_distance();
   collision_and_lifetime();
