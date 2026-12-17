@@ -238,6 +238,26 @@ void test_chunked_read() {
   require(g.run().valid() && g.run().canonical != first.canonical,
           "literal change in a later chunk changes the digest");
 }
+
+void test_boundary_reads() {
+  Golden g;
+  g.symbolic.clear();
+  // A six-byte instruction straddles a read window in a maximum-size function.
+  std::vector<std::uint8_t> body(4093, 0);
+  word(body, 245, 5);
+  body.push_back(2);
+  body.resize(fp::max_function_length - 1, 0);
+  body.push_back(60);
+  g.load(body);
+  require(g.run().valid(), "the maximum length includes the return");
+  g.image.bytes.resize(code_base + start + body.size() - 1);
+  require(g.run().issue == Issue::code_unreadable, "a missing final byte invalidates the digest");
+  for (auto offset : {UINT32_MAX - code_base, UINT32_MAX}) {
+    const auto reads = g.image.reads;
+    require(g.run(false, offset).issue == Issue::code_unreadable && g.image.reads == reads,
+            "an overflowing code range never reaches the reader");
+  }
+}
 } // namespace
 
 int main() {
@@ -245,6 +265,7 @@ int main() {
   test_moved_function();
   test_rejections();
   test_chunked_read();
+  test_boundary_reads();
   std::printf("script fingerprint: %u checks, %u failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }
