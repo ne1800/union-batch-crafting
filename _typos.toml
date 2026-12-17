@@ -21,6 +21,8 @@ extend-ignore-re = [
 DNdR = "DNdR"
 GREEN_EXTREM = "GREEN_EXTREM"
 ITAT_DRAGONEGG_MIS = "ITAT_DRAGONEGG_MIS"
+ITMI_INNOSEYE_MIS = "ITMI_INNOSEYE_MIS"
+ITMI_INNOSEYE_DISCHARGED_MIS = "ITMI_INNOSEYE_DISCHARGED_MIS"
 
 [default.extend-words]
 # Engine symbols (including GetScemeName), Windows SEH and the Union DLL.

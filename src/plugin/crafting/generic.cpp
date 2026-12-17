@@ -21,6 +21,11 @@ constexpr std::size_t capacity = 4096;
 using Stock = gi::Snapshot<capacity>;
 enum class Stage { idle, first, choosing, ready, entering, owner, repeating };
 Stage stage = Stage::idle;
+namespace oa = ubc::original_action;
+oa::Order action;
+ubc::CraftingKey action_key{};
+unsigned completed() noexcept;
+unsigned requested() noexcept;
 struct Visit {
   Context target{};
   std::uint32_t blocked_station = 0;
@@ -88,6 +93,7 @@ struct Progress {
 struct Workspace {
   ga::Parser<> parser;
   Progress progress;
+  gi::Equipment equipment;
   Stock before{}, after{}, navigation_stock{}, owner_stock{}, step_stock{};
   ubc::StationRecipeHands entry_hands{};
   Visit visit;
@@ -131,6 +137,13 @@ bool drain_escape = false;
 ULONGLONG ready_since = 0;
 std::uint64_t end_frame = 0;
 ubc::dndr::forge::ReturnFocus return_focus;
+
+unsigned completed() noexcept {
+  return action.active() ? action.completed() : workspace->guard.completed();
+}
+unsigned requested() noexcept {
+  return action.active() ? action.requested : workspace->guard.maximum();
+}
 
 bool closing() noexcept { return entry.verdict.closes_station; }
 bool outside_path() noexcept { return closing() && !open_branch; }
@@ -409,15 +422,14 @@ void cancel_after_piece() noexcept {
   cancel_pending = true;
   char fields[64]{};
   std::snprintf(fields, sizeof(fields), R"(,"phase":"%s")", phase_name());
-  event("generic_cancel_pending", entry.function, static_cast<int>(workspace->guard.completed()),
-        fields);
+  event("generic_cancel_pending", entry.function, static_cast<int>(completed()), fields);
 }
 void ready() noexcept {
   stage = Stage::ready;
   ready_since = GetTickCount64();
   return_focus.reset(ready_since);
   deadline = ready_since + cycle_timeout();
-  event("generic_ready", static_cast<int>(workspace->guard.completed()));
+  event("generic_ready", static_cast<int>(completed()));
 }
 void restore_dialog() noexcept {
   if (ui.opened())
@@ -437,11 +449,79 @@ void restore_dialog() noexcept {
     reinterpret_cast<a::Select>(a::choice_activate)(reinterpret_cast<void*>(dialog.view), 1);
   }
 }
+// Read stock via the live reader. The parser index can be much larger than
+// the display cache. Admission always re-reads stock after restoring the view.
+bool action_parser(const Context& c) noexcept {
+  if (!workspace)
+    workspace.reset(new (std::nothrow) Workspace);
+  if (!workspace)
+    return false;
+  if (!parser_bound || parser_world != c.world || !workspace->parser.stable(live_memory)) {
+    parser_attempted = true;
+    parser_world = c.world;
+    parser_bound = workspace->parser.bind(live_memory, s::game_parser);
+  }
+  return parser_bound;
+}
+Stock action_stock(const Context& c) noexcept {
+  auto& w = *workspace;
+  w.equipment = {};
+  for (unsigned i = 0; i < w.equipment.weapons.size(); ++i)
+    w.equipment.weapons[i] = w.parser.resolve(live_memory, oa::inputs[i + 1]);
+  return gi::capture<capacity>(
+      live_memory, c.hero, c.valid && w.parser.stable(live_memory),
+      [&](std::string_view name) { return w.parser.resolve(live_memory, name); }, w.inventory,
+      w.hands, -1, &w.equipment);
+}
+int action_row(const Context& c, unsigned id) noexcept {
+  if (!oa::supported(id) || c.dialog.mode != 1 || !rows.complete(c.dialog))
+    return -1;
+  auto& parser = workspace->parser;
+  const auto find = [&](const char* name) {
+    return ubc::script_addresses::reference(parser.find(live_memory, name));
+  };
+  if (oa::sharp(id)) {
+    const auto index = parser.find(live_memory, "TALENT_GRIND");
+    ubc::runtime_script::detail::Symbol talent{};
+    if (index < 0 || !parser.symbol(live_memory, static_cast<unsigned>(index), talent) ||
+        talent.type != 2 || talent.elements != 1 || talent.data != 1)
+      return -1;
+  }
+  const auto* name = oa::owners[id - oa::eye];
+  char callback[64]{}, condition[64]{};
+  std::snprintf(callback, sizeof(callback), "%s_INFO", name);
+  std::snprintf(condition, sizeof(condition), "%s_CONDITION", name);
+  const auto owner = find(name), fn = find(callback), gate = find(condition);
+  if (owner < 0 || fn < 0 || gate < 0)
+    return -1;
+  int match = -1;
+  for (int i = 0; i < c.dialog.count; ++i) {
+    const auto& info = rows.rows[static_cast<std::size_t>(i)];
+    if (info.instance == owner && info.function == fn && info.condition == gate) {
+      if (match >= 0)
+        return -1;
+      match = i;
+    }
+  }
+  return match;
+}
+bool bind_action(oa::Binding& items, unsigned id) noexcept {
+  return items.bind(id,
+                    [](const char* name) { return workspace->parser.resolve(live_memory, name); });
+}
 void stop(const char* reason) noexcept {
   char fields[128]{};
   std::snprintf(fields, sizeof(fields), R"(,"reason":"%s","completed":%u,"maximum":%u)", reason,
-                workspace->guard.completed(), workspace->guard.maximum());
-  event("generic_stop", entry.function, 0, fields);
+                completed(), requested());
+  if (action.active()) {
+    event("original_action_stop", static_cast<int>(action.items.id), static_cast<int>(completed()),
+          fields);
+    if (completed() &&
+        (stage == Stage::ready || stage == Stage::entering || !std::strcmp(reason, "completed")))
+      original_receipt(action_key, action, workspace->after.amount(action.items.input));
+    action = {};
+  } else
+    event("generic_stop", entry.function, 0, fields);
   // A second manual order may start in this same submenu. Its new baseline is
   // safe only if the previous full balance still matches at a quiet boundary.
   const auto c = live();
@@ -535,7 +615,7 @@ void dispatch(const Context& c, int index, Stage next) noexcept {
   click_pending = true;
   if (closing() && next == Stage::owner)
     workspace->step_stock = capture_stock(c);
-  if (entry.verdict.may_stay_open && next == Stage::repeating) {
+  if (!action.active() && entry.verdict.may_stay_open && next == Stage::repeating) {
     // The next original can take the opposite branch. Recheck even after
     // station reentry and navigation, before posting the recipe.
     const auto physical = capture_stock(c);
@@ -599,15 +679,100 @@ void log_delta(const Stock& first, const Stock& last, unsigned completed) noexce
 }
 } // namespace
 
+void append_original_actions(const Context& c, ubc::CraftingSnapshot& snapshot) noexcept {
+  using namespace generic_runtime;
+  namespace catalog = ubc::crafting_catalog;
+  if (stage != Stage::idle || !c.valid || c.dialog.mode != 1 || !rows.complete(c.dialog) ||
+      !action_parser(c))
+    return;
+  bool captured = false;
+  for (unsigned i = 0; i < catalog::actions.size(); ++i) {
+    const auto& d = catalog::actions[i];
+    if (d.station != snapshot.key.kind || action_row(c, d.id) < 0 ||
+        !ubc::crafting_detail::bound_hands(d, snapshot.hands))
+      continue;
+    if (!captured) {
+      workspace->step_stock = action_stock(c);
+      if (!workspace->step_stock.valid) {
+        event("original_stock_unreadable", static_cast<int>(workspace->step_stock.issue),
+              static_cast<int>(workspace->step_stock.inventory_issue));
+        return;
+      }
+      captured = true;
+    }
+    const auto& stock = workspace->step_stock;
+    oa::Binding items;
+    if (!bind_action(items, d.id))
+      continue;
+    auto& row = snapshot.recipes[catalog::recipe_count + i];
+    row.generation = snapshot.key.generation;
+    row.evaluated = row.knowledge_read_valid = row.known = row.contract = true;
+    row.actor_known = row.actor_matches = row.hand_known = row.material_known =
+        row.material_verified = true;
+    row.materials[0].stored = stock.amount(items.input);
+    row.maximum = items.maximum(stock);
+    if (workspace->equipment.blocked(items.input)) {
+      row.equipped_ingredient = true;
+      row.capture_block = ubc::CraftingBlockReason::equipped_ingredient;
+      row.maximum = 0;
+    }
+  }
+}
+bool start_original_action(const Context& restored, const ubc::CraftingRequest& request) noexcept {
+  using namespace generic_runtime;
+  const auto c = live();
+  if (stage != Stage::idle || !same(restored, c) || !quiet(c) || !action_parser(c) ||
+      !ubc::NativeSelectionUi::callback_is_top(c.dialog.view + a::view_callback))
+    return false;
+  const auto index = action_row(c, request.id);
+  if (index < 0)
+    return false;
+  auto selected = row(c, index);
+  oa::Order order;
+  if (!selected.valid || !selected.verdict.closes_station ||
+      selected.verdict.kind != ge::Kind::crafting || locate(c, selected) != index ||
+      !bind_action(order.items, request.id))
+    return false;
+  // All five profile callbacks end production. Their alternative branches
+  // (including the no-material path) never authorize an in-dialog replay.
+  const auto stock = action_stock(c);
+  if (!request.quantity || request.quantity > order.items.maximum(stock) ||
+      workspace->equipment.blocked(order.items.input) ||
+      !ubc::crafting_detail::bound_hands(*ubc::crafting_catalog::find(request.id), stock.hands) ||
+      !ga::text(memory, c.station + 0x1b8, bound_scheme) ||
+      !ga::text(memory, c.station + 0x1e0, bound_state))
+    return false;
+  bound_rewind = integer(c.station, 0x200);
+  health = integer(c.hero, 0x1b8);
+  if (health <= 0 || (bound_rewind != 0 && bound_rewind != 1))
+    return false;
+  max_health = integer(c.hero, 0x1bc);
+  starting_full_health = health == max_health ? health : -1;
+  workspace->visit.clear();
+  workspace->before = stock;
+  workspace->entry_hands = stock.hands;
+  workspace->guard.abort();
+  bound = c;
+  entry = selected;
+  owner_entry = {};
+  route_count = route_step = trail_count = 0;
+  navigation_valid = cancel_pending = exit_requested = drain_escape = open_branch = end_seen =
+      false;
+  action_key = request.key;
+  order.requested = request.quantity;
+  action = order;
+  deadline = GetTickCount64() + cycle_timeout();
+  event("original_action_begin", static_cast<int>(request.id), static_cast<int>(request.quantity));
+  dispatch(c, index, Stage::first);
+  return true;
+}
 bool generic_order() noexcept {
   using namespace generic_runtime;
   return stage != Stage::idle || synthetic ||
          (stopped_inside_effect && (info_depth || choice_depth));
 }
 
-bool generic_owns_hooks() noexcept {
-  return generic_active || (routing.fallback() && own_thread() && generic_order());
-}
+bool generic_owns_hooks() noexcept { return generic_active || (own_thread() && generic_order()); }
 
 void log_handler(std::uint32_t station, int owner, int function,
                  ubc::player_campaign::Handler handler, const char* reason) noexcept {
@@ -634,10 +799,13 @@ void log_handler(std::uint32_t station, int owner, int function,
 }
 
 // Called before the engine walks its callback list. No UI or engine calls here.
+void release_order_escape() noexcept {
+  if (generic_runtime::drain_escape && !generic_escape_down())
+    generic_runtime::drain_escape = false;
+}
 bool generic_consume_escape() noexcept {
   using namespace generic_runtime;
-  if (!generic_enabled() || !own_thread() ||
-      (!handles_escape() && !(stage == Stage::idle && drain_escape)))
+  if (!own_thread() || (!handles_escape() && !(stage == Stage::idle && drain_escape)))
     return false;
   const auto c = live();
   if (c.game != bound.game || c.world != bound.world || c.hero != bound.hero ||
@@ -719,6 +887,10 @@ bool generic_effect(std::int32_t function) noexcept {
   if (stage == Stage::idle)
     return !generic_order();
   if (!click_pending) {
+    if (action.active() && function == entry.function) {
+      event("original_duplicate_blocked", function);
+      return false;
+    }
     // Foreign original calls outside our dispatch must retain their effects.
     // Nested calls inside an authorized original are suppressed to prevent a
     // second recipe execution within that click.
@@ -732,6 +904,14 @@ bool generic_effect(std::int32_t function) noexcept {
   if (function != expected || callback_seen) {
     stop("callback_changed");
     return false;
+  }
+  if (action.active()) {
+    const auto c = live();
+    if (!at_station(bound, c) || !unchanged(workspace->before, action_stock(c)) ||
+        workspace->equipment.blocked(action.items.input)) {
+      stop("context_changed");
+      return false;
+    }
   }
   if (generic_unprofiled && !workspace->progress.unchanged(bound.hero)) {
     const bool manual = stage == Stage::first;
@@ -984,10 +1164,9 @@ int generic_menu_input(void* menu, int input) noexcept {
 }
 void generic_frame() noexcept {
   using namespace generic_runtime;
-  if (!generic_enabled())
+  if (!generic_enabled() && !action.active() && !drain_escape)
     return;
-  if (drain_escape && !generic_escape_down())
-    drain_escape = false;
+  release_order_escape();
   if (!depths_clear()) {
     if (stage != Stage::idle && stage != Stage::choosing && GetTickCount64() > deadline)
       stop("timeout");
@@ -1085,8 +1264,9 @@ void generic_frame() noexcept {
   // regenerated, idle dialogue with the same hero, station and view.
   // Otherwise the original still owns the exit until a witnessed end.
   bool row_missing = false;
-  if (entry.verdict.may_stay_open && (stage == Stage::first || stage == Stage::repeating) &&
-      callback_seen && !end_seen && same(bound, c) && quiet(c) && rows.generation > collection) {
+  if (!action.active() && entry.verdict.may_stay_open &&
+      (stage == Stage::first || stage == Stage::repeating) && callback_seen && !end_seen &&
+      same(bound, c) && quiet(c) && rows.generation > collection) {
     // Spending the last full batch can remove its row while smaller batches
     // remain. A complete INFO list can settle that click, never admit another.
     row_missing = locate(c, entry) < 0;
@@ -1113,6 +1293,43 @@ void generic_frame() noexcept {
       }
       if (!free_hands(current))
         return;
+      if (action.active()) {
+        const auto& items = action.items;
+        const auto& before = workspace->before;
+        const auto delta = gi::difference(before, current);
+        const auto roll = items.verify(before, current);
+        const auto blades =
+            items.cold < 0 ? 0 : current.amount(items.cold) - before.amount(items.cold);
+        const auto expected = items.id == oa::eye
+                                  ? 3u
+                                  : 1u + unsigned(roll == oa::Result::success) +
+                                        unsigned(items.id != oa::blade && blades == -1);
+        const bool balanced =
+            delta.valid && delta.count == expected && (blades == 0 || blades == -1);
+        if (!balanced)
+          log_delta(before, current, completed());
+        const auto result = balanced ? action.settle(before, current) : oa::Result::invalid;
+        char fields[180]{};
+        std::snprintf(
+            fields, sizeof(fields),
+            R"(,"successes":%u,"failures":%u,"input_before":%d,"input_after":%d,"heart":%d,"blade_delta":%d)",
+            action.successes, action.failures, workspace->before.amount(items.input),
+            current.amount(items.input), items.id == oa::eye ? items.chosen(workspace->before) : -1,
+            blades);
+        event("original_action_balance", static_cast<int>(items.id), static_cast<int>(result),
+              fields);
+        if (result == oa::Result::invalid) {
+          stop("balance_changed");
+          return;
+        }
+        workspace->after = current;
+        ready();
+        if (!action.next(current, cancel_pending))
+          stop(completed() == requested() ? "completed"
+               : cancel_pending           ? "interrupted"
+                                          : "missing_material");
+        return;
+      }
       auto& visit = workspace->visit;
       if (visit.active()) {
         const auto settled = visit.ended && visit.callback_stock &&
@@ -1186,7 +1403,12 @@ void generic_frame() noexcept {
           stop("interrupted");
         return;
       }
-      if (!workspace->guard.check_next(current)) {
+      if (action.active() &&
+          (!unchanged(workspace->after, current) || !action.next(current, false))) {
+        stop("stock_changed");
+        return;
+      }
+      if (!action.active() && !workspace->guard.check_next(current)) {
         stop(stop_name(workspace->guard.stop()));
         return;
       }
@@ -1221,7 +1443,7 @@ void generic_frame() noexcept {
       // Leave a short input window outside before committing the next entry.
       if (result == f::NeutralResult::waiting || GetTickCount64() - ready_since < 200)
         return;
-      if (!workspace->guard.admit(current)) {
+      if (!action.active() && !workspace->guard.admit(current)) {
         stop(stop_name(workspace->guard.stop()));
         return;
       }
@@ -1232,7 +1454,7 @@ void generic_frame() noexcept {
       collection = rows.generation;
       deadline = GetTickCount64() + cycle_timeout();
       entry_posted_at = GetTickCount64();
-      event("generic_reentry", static_cast<int>(workspace->guard.completed() + 1));
+      event("generic_reentry", static_cast<int>(completed() + 1));
       generic_reentry_start(bound.station, c.hero);
       return; // A posted StartInteraction request is never retried.
     }
@@ -1272,6 +1494,21 @@ void generic_frame() noexcept {
       // its recipe list), so resume at the deepest recorded step shown now.
       // The full balance of each cycle still has to equal the first one.
       auto index = locate(c, entry);
+      if (action.active()) {
+        if (cancel_pending || index < 0 || action_row(c, action.items.id) != index) {
+          stop(cancel_pending ? "interrupted" : "missing_material");
+          return;
+        }
+        const auto stock = action_stock(c);
+        const auto change = gi::difference(workspace->after, stock);
+        if (!change.valid || change.count || workspace->equipment.blocked(action.items.input) ||
+            !same_reentry_hands(workspace->entry_hands, stock.hands) ||
+            !action.next(stock, false)) {
+          stop("missing_material");
+          return;
+        }
+        workspace->before = stock;
+      }
       bool owner = false;
       for (auto i = route_count; index < 0 && i-- > route_step;) {
         index = locate(c, route[i]);
@@ -1284,10 +1521,13 @@ void generic_frame() noexcept {
         stop(route_step < route_count ? "route_missing" : "missing_material");
         return;
       }
-      if (!owner && ui.show_repeat_progress(workspace->guard.completed(),
-                                            workspace->guard.maximum(), entry.label)) {
-        stop("progress_failed");
-        return;
+      if (!owner && ui.show_repeat_progress(completed(), requested(), entry.label)) {
+        if (action.active())
+          event("original_progress_unavailable");
+        else {
+          stop("progress_failed");
+          return;
+        }
       }
       if (owner)
         ++route_step; // generic_effect checks route[route_step - 1] during dispatch.

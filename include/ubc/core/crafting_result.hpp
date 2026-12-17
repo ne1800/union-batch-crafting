@@ -143,6 +143,8 @@ inline bool separate_ended_route(crafting_catalog::Route route) noexcept {
 inline std::int32_t production(const crafting_catalog::Descriptor& d) noexcept {
   using crafting_catalog::Route;
   switch (d.route) {
+  case Route::original:
+    return 0; // No writer contract.
   case Route::edition_work:
     return d.work ? static_cast<int>(d.work->station) : 0;
   case Route::dndr:

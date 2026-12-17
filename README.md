@@ -22,6 +22,7 @@ Each bundle makes 30 arrows. Five bundles take the arrow count from 881 to 1,031
 
 ## Features
 
+- At the alchemy table, select **Recharge the Eye of Innos** and press Enter or A once. In Marcello L’Hiver you can also choose how many sharpening attempts to make at the grindstone. The game rolls each attempt separately.
 - The recipe list uses Gothic’s inventory frames and highlights the selected recipe in gold. The product picture shows the yield (+n). When there is room, up to two ingredient pictures show their costs (−n). The text lists the full balance. For the classic layout, set `MenuStyle=classic` in `system/Gothic.INI`.
 - At recipe stations, choose 1, 5, 10, maximum or a custom amount up to the material limit. Blocked recipes give a reason, such as “[equipped]” or “[missing ingredients]”.
 - Use the keyboard or the game’s existing controller mapping. You can return to the original controls or cancel in the quantity menu without spending materials.

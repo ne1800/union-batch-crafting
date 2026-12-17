@@ -121,6 +121,12 @@ bool valid_success(const NativeCraftingSuccess& value) noexcept {
       value.produced_count != outputs.count || value.produced_count > value.produced.size() ||
       value.stock_count != d->targets.count || value.stock_count > value.stocks.size())
     return false;
+  if (original_action::sharp(value.id) &&
+      (value.successes > value.quantity || value.failures != value.quantity - value.successes))
+    return false;
+  if (value.id == original_action::eye &&
+      (value.quantity != 1 || value.successes != 1 || value.failures))
+    return false;
   for (std::size_t i = 0; i < value.produced_count; ++i) {
     const auto& output = value.produced[i];
     const auto units = crafting_catalog::units(outputs, output.symbol);
@@ -233,7 +239,12 @@ bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, b
   const auto mark = [&](CraftingMenuRow row, unsigned column = 0) -> const char* {
     return menu.row() == row && menu.column() == column ? ">" : nullptr;
   };
-  if (!d || !session.quantity())
+  const bool single = d && d->id == original_action::eye;
+  if (single)
+    std::snprintf(line, sizeof(line), "%s", text[L::charge_now]);
+  else if (d && original_action::sharp(d->id))
+    std::snprintf(line, sizeof(line), text[L::attempts], session.quantity(), session.maximum());
+  else if (!d || !session.quantity())
     std::snprintf(line, sizeof(line), "%s", text[d ? L::zero_quantity : L::no_quantity]);
   else if (d->bow)
     std::snprintf(line, sizeof(line), text[L::bow_quantity], session.quantity(), session.maximum());
@@ -246,7 +257,7 @@ bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, b
   const int cell_width = width < 1000 ? 850 : 570;
   const bool compact_details = gothic && narrow;
   const char* names[] = {"1", "5", "10", text[L::max_short]};
-  for (unsigned i = 0; i < 4; ++i) {
+  for (unsigned i = 0; !single && i < 4; ++i) {
     const int x = right + static_cast<int>(i) * cell_width;
     const bool enabled = CraftingMenu::preset_enabled(i, session.maximum());
     std::snprintf(line, sizeof(line), "%s%s%s", enabled ? symbols.left : "(", names[i],
@@ -259,6 +270,9 @@ bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, b
       return false;
   }
   int y = compact_details ? 4060 : (narrow ? 4070 : 2850);
+  if (d && original_action::sharp(d->id) && d->id != original_action::blade &&
+      !wrapped(frame, right, y, text[L::blade_cost], detail_limit))
+    return false;
   std::size_t material_count = 0;
   if (selected && d && d->grind && selected->grind.known) {
     const auto progress =
@@ -382,15 +396,17 @@ bool compose(Frame& frame, const CraftingSession& session, CraftingMenu& menu, b
   char action[96]{};
   std::snprintf(action, sizeof(action), "%s%s%s", execution ? text[L::craft] : text[L::test_amount],
                 specific ? " " : "", suffix);
-  if (!choice(frame, right, narrow ? 7410 : 6980, action, detail_limit,
-              mark(CraftingMenuRow::manufacture)) ||
+  if ((!single && !choice(frame, right, narrow ? 7410 : 6980, action, detail_limit,
+                          mark(CraftingMenuRow::manufacture))) ||
       !choice(frame, compact_details ? 4810 : right, narrow ? (gothic ? 7410 : 7640) : 7400,
               text[L::original_controls], detail_limit, mark(CraftingMenuRow::original)))
     return false;
   const auto keys = key_hint(menu.row(), CraftingMenu::recipe_reason(session));
   std::snprintf(line, sizeof(line), text[full == 40 ? L::controls_short : L::controls],
                 text[keys.confirm], text[keys.navigation]);
-  const char* status = gamepad ? text[keys.pad] : line;
+  const char* status = single && recipe_focus ? text[L::charge_now]
+                       : gamepad              ? text[keys.pad]
+                                              : line;
   if (session.phase() == SelectionPhase::releasing || session.phase() == SelectionPhase::ready)
     status = text[L::release_continue];
   else if (session.phase() == SelectionPhase::original)
@@ -421,9 +437,14 @@ bool compose_success(Frame& frame, const NativeCraftingSuccess& value, unsigned 
   if (!append(frame, 300, 450, text[L::success], limit) ||
       !wrapped(frame, 300, 1050, text.recipe(d.id), limit))
     return false;
-  std::snprintf(line, sizeof(line), text[L::completed], value.quantity,
-                text[ui_text::unit(d.quantity_unit)]);
-  if (!append(frame, 300, 1800, line, limit))
+  if (original_action::sharp(value.id))
+    std::snprintf(line, sizeof(line), text[L::attempt_result], value.successes, value.failures);
+  else if (value.id == original_action::eye)
+    std::snprintf(line, sizeof(line), "%s", text[L::charged_eye]);
+  else
+    std::snprintf(line, sizeof(line), text[L::completed], value.quantity,
+                  text[ui_text::unit(d.quantity_unit)]);
+  if (!wrapped(frame, 300, 1800, line, limit))
     return false;
   int y = 2380;
   for (std::size_t i = 0; i < value.produced_count; ++i) {
@@ -433,7 +454,8 @@ bool compose_success(Frame& frame, const NativeCraftingSuccess& value, unsigned 
       return false;
     y += std::strlen(line) > limit ? 620 : 360;
   }
-  if (!append(frame, 300, 3250, text[L::updated_stock], limit))
+  if (!original_action::supported(value.id) &&
+      !append(frame, 300, 3250, text[L::updated_stock], limit))
     return false;
   y = 3730;
   for (std::size_t i = 0; i < value.stock_count; ++i) {

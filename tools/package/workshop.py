@@ -64,8 +64,15 @@ def verify(root, data):
     return digest
 
 
-def build(root):
-    target = root / ARCHIVE
+def archive_path(directory):
+    directory = Path(directory)
+    if directory.parent != Path("dist") or directory.name in ("", ".."):
+        raise ValueError("Choose a Workshop directory directly under dist")
+    return directory / "content/Data" / ARCHIVE.name
+
+
+def build(root, directory=Path("dist/workshop")):
+    target = root / archive_path(directory)
     check_content_tree(target)
     dll = (root / "build/windows/player" / DLL).read_bytes()
     volume = vdf.pack({MEMBER: dll, **notices(root)})
@@ -83,16 +90,24 @@ def build(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    commands.add_parser("build").add_argument("--apply", action="store_true")
-    commands.add_parser("verify")
+    for action in ("build", "verify"):
+        command = commands.add_parser(action)
+        command.add_argument(
+            "--output-dir",
+            type=Path,
+            default=Path("dist/workshop"),
+            help="Workshop directory below dist, e.g. dist/workshop-beta",
+        )
+        if action == "build":
+            command.add_argument("--apply", action="store_true")
     args = parser.parse_args()
     if args.action == "build":
         if args.apply:
-            print(build(ROOT).relative_to(ROOT))
+            print(build(ROOT, args.output_dir).relative_to(ROOT))
         else:
-            print(f"Preview: write {ARCHIVE} with --apply")
+            print(f"Preview: write {archive_path(args.output_dir)} with --apply")
     else:
-        target = ROOT / ARCHIVE
+        target = ROOT / archive_path(args.output_dir)
         check_content_tree(target)
         print(f"{verify(ROOT, target.read_bytes())}  {MEMBER}")
 

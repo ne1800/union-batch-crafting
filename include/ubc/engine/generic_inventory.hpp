@@ -132,6 +132,23 @@ inline Issue add(Snapshot<Capacity>& s, std::int32_t symbol, std::int32_t amount
 // prove the name-to-instance mapping, which remains the adapter's contract.
 // resolve must not call the engine or mutate this workspace. The same stable
 // parser/world/profile must cover the capture and all snapshots in one order.
+// Only track the requested weapon inputs. Quest amulets may be worn when
+// the original script performs the exchange.
+struct Equipment {
+  std::array<int, 3> weapons{{-1, -1, -1}};
+  std::array<bool, 3> active{};
+  void observe(int symbol, bool worn) noexcept {
+    for (unsigned i = 0; i < weapons.size(); ++i)
+      if (symbol == weapons[i] && worn)
+        active[i] = true;
+  }
+  bool blocked(int symbol) const noexcept {
+    for (unsigned i = 0; i < weapons.size(); ++i)
+      if (symbol == weapons[i] && active[i])
+        return true;
+    return false;
+  }
+};
 // Layout, limits and byte verification are shared with packed_inventory and the
 // hand reader. Invoke only at an independently verified quiescent game-thread
 // boundary. Two matching reads cannot prove atomicity against foreign writers.
@@ -139,7 +156,8 @@ template <std::size_t Capacity, class Resolve>
 inline Snapshot<Capacity>
 capture(const ReadOnlyMemory& memory, std::uint32_t hero, bool stable_boundary_verified,
         Resolve resolve, PackedInventoryWorkspace& stock,
-        station_recipe_snapshot_detail::HandWorkspace& hand, std::int32_t use_item = -1) noexcept {
+        station_recipe_snapshot_detail::HandWorkspace& hand, std::int32_t use_item = -1,
+        Equipment* equipment = nullptr) noexcept {
   namespace pd = packed_detail;
   namespace hd = station_recipe_snapshot_detail;
   Snapshot<Capacity> out;
@@ -198,6 +216,14 @@ capture(const ReadOnlyMemory& memory, std::uint32_t hero, bool stable_boundary_v
     const auto& record = stock.records[i];
     if (reserved.object && pd::little_u32(record.node.data() + 4) == anchor)
       return fail(Issue::hands);
+    if (equipment)
+      for (auto weapon : equipment->weapons)
+        if (record.symbol() == weapon) {
+          const auto object = pd::little_u32(record.node.data() + 4);
+          std::uint32_t flags = 0;
+          equipment->observe(weapon, !pd::at_offset(memory, object, 0x158, &flags, sizeof(flags)) ||
+                                         (flags & 0x40000000u));
+        }
     const auto issue = detail::add(out, record.symbol(), pd::little_i32(record.item_fields.data()));
     if (issue != Issue::none)
       return fail(issue);
@@ -213,6 +239,8 @@ capture(const ReadOnlyMemory& memory, std::uint32_t hero, bool stable_boundary_v
                           script_addresses::observed_live(static_cast<std::uint32_t>(symbol))) !=
                           static_cast<std::uint32_t>(symbol))
       return fail(Issue::unresolved_item);
+    if (equipment)
+      equipment->observe(symbol, entry.active);
     const auto issue = detail::add(out, symbol, static_cast<std::int32_t>(entry.amount));
     if (issue != Issue::none)
       return fail(issue);

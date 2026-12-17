@@ -114,7 +114,11 @@ The campfire also offers the original 1/5/10/all choices for ordinary meat. Choo
 
 **Untested profiles.** None. All 98 integrated profiles across all nine stations have been verified with in-game orders.
 
-**Outside the quantity menu.** One rune per spell suffices. Rune upgrades spend learning points once and change learned abilities. Armour exchanges and water mage robes concern individual equipment pieces, and the Eye of Innos is a one-off quest item. Four sharpening attempts remain deferred because each rolls its own outcome and advances proficiency individually.
+**Sharpening in Marcello L’Hiver.** Choose a rusty sword, two-hander, axe or cold blade at the grindstone. The maximum counts attempts. Each attempt uses the original dialogue action, including its own roll and proficiency changes. Esc stops after the current attempt. The receipt counts successes and failures.
+
+**Recharge the Eye of Innos.** In all three profiles, the alchemy table lists the action when the original dialogue offers it. Enter or A recharges once. You need the discharged Eye and a dragon heart. The game takes one heart in priority order (swamp, rock, fire, ice).
+
+**Outside the quantity menu.** One rune per spell suffices. Rune upgrades spend learning points once and change learned abilities. Armour exchanges and water mage robes concern individual equipment pieces.
 
 <a id="lhiver-edition"></a>
 

@@ -93,6 +93,8 @@ public:
           return session.acknowledge(SelectionIssue::missing_material);
         if (recipe_reason(session) != CraftingBlockReason::none)
           return session.back();
+        if (single(session))
+          return session.confirm();
         if (!session.acknowledge())
           return false;
         row_ = CraftingMenuRow::quantity;
@@ -113,6 +115,9 @@ public:
       }
     }
     if (!session.armed() || session.phase() != SelectionPhase::selecting)
+      return false;
+    if (single(session) &&
+        (action == CraftingMenuAction::page_up || action == CraftingMenuAction::page_down))
       return false;
     switch (action) {
     case CraftingMenuAction::left:
@@ -137,9 +142,13 @@ public:
   }
 
 private:
+  static bool single(const CraftingSession& session) noexcept {
+    return session.selected() && session.selected()->id == original_action::eye;
+  }
   bool horizontal(int direction, CraftingSession& session) noexcept {
     if (row_ == CraftingMenuRow::recipe) {
-      if (direction > 0 && recipe_reason(session) == CraftingBlockReason::none) {
+      if (!single(session) && direction > 0 &&
+          recipe_reason(session) == CraftingBlockReason::none) {
         row_ = CraftingMenuRow::quantity;
         return true;
       }
@@ -166,6 +175,8 @@ private:
   static bool enabled_row(CraftingMenuRow row, const CraftingSession& session) noexcept {
     if (row == CraftingMenuRow::recipe || row == CraftingMenuRow::original)
       return true;
+    if (single(session))
+      return false;
     if (row == CraftingMenuRow::manufacture)
       return session.can_confirm();
     return session.maximum() != 0;
@@ -205,6 +216,8 @@ private:
   static bool enabled_tab(int position, const CraftingSession& session) noexcept {
     if (position == 0 || position == 9)
       return true;
+    if (single(session))
+      return false;
     if (position == 8)
       return session.can_confirm();
     if (position >= 2 && position <= 5)

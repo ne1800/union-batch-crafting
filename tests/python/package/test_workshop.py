@@ -92,6 +92,38 @@ class WorkshopArchive(unittest.TestCase):
             raw = archive.read_bytes()
             self.assertEqual(workshop.verify(root, raw), digest)
             self.assertEqual(workshop.build(root).read_bytes(), raw)
+            beta = root / "dist/workshop-beta/content/Data" / archive.name
+            with (
+                patch.object(workshop, "ROOT", root),
+                patch(
+                    "sys.argv",
+                    [
+                        "workshop",
+                        "build",
+                        "--output-dir",
+                        "dist/workshop-beta",
+                        "--apply",
+                    ],
+                ),
+            ):
+                workshop.main()
+            self.assertEqual(beta.read_bytes(), raw)
+            self.assertNotEqual(beta.stat().st_ino, archive.stat().st_ino)
+            for path in [
+                "dist/..",
+                "dist/../workshop",
+                "/dist/foo",
+                "workshop",
+                "dist/a/b",
+            ]:
+                with self.subTest(path=path), self.assertRaises(ValueError):
+                    workshop.build(root, path)
+            (root / "dist/link").symlink_to(
+                root / "dist/workshop", target_is_directory=True
+            )
+            with self.assertRaises(ValueError):
+                workshop.build(root, "dist/link")
+            self.assertEqual(archive.read_bytes(), raw)
             members = vdf.read_volume(raw)[1]
             with self.assertRaises(ValueError):
                 workshop.verify(

@@ -711,6 +711,9 @@ static Capture capture_catalogue(const Context& c, const GrindPreviewLease* shar
     }
   }
 #endif
+  if (outer && c.valid && !handoff.active() && !adapter_failed() &&
+      (c.kind == cat::Station::alchemy || c.kind == cat::Station::grind))
+    append_original_actions(c, captured.snapshot);
   captured.hands = captured.snapshot.hands;
   const bool current = same_context(c, context());
   if (trace)

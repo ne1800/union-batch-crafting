@@ -599,6 +599,167 @@ void reclassified_rows() {
   check(rt::stage == rt::Stage::idle && !generic_host::dispatches,
         "a closing callback cannot gain an open branch on reentry");
 }
+void original_balances() {
+  namespace oa = ubc::original_action;
+  struct Counts {
+    bool valid = true;
+    std::array<int, 32> stock{};
+    int amount(int id) const { return stock[static_cast<unsigned>(id)]; }
+  };
+  using R = oa::Result;
+  oa::Binding b;
+  check(b.bind(oa::eye,
+               [](std::string_view name) {
+                 for (int i = 0; i < 4; ++i)
+                   if (name == oa::hearts[static_cast<unsigned>(i)])
+                     return 2 + i;
+                 return name == "ITMI_INNOSEYE_MIS" ? 1 : 0;
+               }),
+        "resolve eye and four hearts");
+  for (int mask = 0; mask < 16; ++mask) {
+    Counts before;
+    before.stock[0] = 1;
+    int first = -1;
+    for (int i = 3; i >= 0; --i)
+      if (mask & (1 << i))
+        before.stock[static_cast<unsigned>(first = 2 + i)] = 2;
+    check(b.maximum(before) == unsigned(mask != 0) && b.chosen(before) == first,
+          "ordered heart selection");
+    for (unsigned i = 2; i < 6; ++i) {
+      auto after = before;
+      --after.stock[0];
+      ++after.stock[1];
+      --after.stock[i];
+      check(b.verify(before, after) == (first == static_cast<int>(i) ? R::success : R::invalid),
+            "exact heart debit");
+      --after.stock[i];
+      check(b.verify(before, after) == R::invalid, "two hearts rejected");
+    }
+    check(b.verify(before, before) == R::invalid, "unchanged eye cannot pass");
+  }
+  for (unsigned id = oa::sword; id <= oa::blade; ++id) {
+    int n = 0;
+    check(b.bind(id, [&](std::string_view name) { return name == "ITMISWORDBLADE" ? 0 : ++n; }),
+          "bind sharp action");
+    Counts before;
+    before.stock[static_cast<unsigned>(b.input)] = 2;
+    oa::Order order{b, 3};
+    auto after = before;
+    check(order.settle(before, after) == R::invalid, "unchanged input is not a failed roll");
+    --after.stock[static_cast<unsigned>(b.input)];
+    check(order.settle(before, after) == R::failure && !order.next(after, true),
+          "Esc retains a failed action");
+    before = after;
+    --after.stock[static_cast<unsigned>(b.input)];
+    for (unsigned i = 0; i < b.count; ++i) {
+      auto& product = after.stock[static_cast<unsigned>(b.output[i])];
+      ++product;
+      check(b.verify(before, after) == R::success, "valid random result");
+      ++product;
+      check(b.verify(before, after) == R::invalid, "duplicated result rejected");
+      product = 0;
+    }
+    ++after.stock[static_cast<unsigned>(b.output[0])];
+    check(order.settle(before, after) == R::success && !order.next(after, false) &&
+              order.successes == 1 && order.failures == 1,
+          "material exhaustion stops the series after mixed outcomes");
+  }
+}
+void original_orders() {
+  namespace oa = ubc::original_action;
+  namespace gi = ubc::generic_inventory;
+  namespace gh = generic_host;
+  for (int scenario : {0, 1, 2}) {
+    const bool cancel = scenario == 1;
+    setup();
+    generic_active = false;
+    last_order = {};
+    gh::closes_station = true;
+    rows.rows[0].condition = 29;
+    auto& h = gh::stock.hands;
+    h.hands.left = {1, 16613, 1, 0x9900};
+    h.left_tmp_level = 1;
+    h.interact_item = 0x9900;
+    ubc::CraftingSnapshot view;
+    view.key = {1, 1, 0x2000, 0x3000, 0x4000, 4, ubc::crafting_catalog::Station::grind};
+    view.hands = h;
+    const auto c = rt::live();
+    append_original_actions(c, view);
+    const auto& row = view.recipes[ubc::crafting_catalog::recipe_count + 1];
+    check(ubc::valid_crafting_snapshot(view) && row.maximum == 10 && !gh::dispatches,
+          "attempt preview counts actual stock without an original or random draw");
+    check(start_original_action(c, {oa::sword, 2, view.key, row, h}) && gh::dispatches == 1 &&
+              generic_owns_hooks(),
+          "verified profile dispatches the first real attempt even without generic fallback");
+    check(generic_effect(30), "first attempt accepted");
+    check(!generic_effect(30) && generic_order(), "a duplicate cannot spend an extra weapon");
+    gh::escape = cancel;
+    if (cancel)
+      check(generic_consume_escape(), "Esc queued during the first original");
+    station_exit(9, 0);
+    gh::escape = false;
+    release_order_escape();
+    if (cancel)
+      check(!generic_consume_escape(), "released Esc must not leak into the next menu");
+    if (!cancel) {
+      tick();
+      tick();
+      check(gh::reentries == 1, "one reentry after an unsuccessful attempt");
+      if (scenario == 2)
+        stock(8, 0);
+      h = view.hands;
+      station_enter();
+      if (scenario == 2) {
+        check(!generic_order() && gh::dispatches == 1,
+              "unexpected reentry debit cannot fund a second click");
+        continue;
+      }
+      check(gh::dispatches == 2 && generic_effect(30), "second original executed independently");
+      station_exit(8, 1);
+    }
+    check(!generic_order() && last_order.failures == 1 &&
+              last_order.successes == (cancel ? 0u : 1u) &&
+              gh::dispatches == last_order.completed(),
+          "only settled attempts enter the receipt");
+  }
+  gi::Equipment equipment{{10, 11, 12}};
+  equipment.observe(10, true);
+  equipment.observe(10, false);
+  check(equipment.blocked(10) && !equipment.blocked(11),
+        "equipped or E-marked weapon blocks only its row");
+  setup();
+  generic_active = false;
+  last_order = {};
+  gh::closes_station = true;
+  rows.rows[0] = {50, 52, 0x5000, 51};
+  auto& v = gh::stock;
+  auto& h = v.hands;
+  h.hands.right = {1, 16604, 1, 0x9900};
+  h.right_tmp_level = 0;
+  h.interact_item = 0x9900;
+  ubc::CraftingSnapshot view;
+  view.key = {2, 1, 0x2000, 0x3000, 0x4000, 4, ubc::crafting_catalog::Station::alchemy};
+  view.hands = h;
+  const auto c = rt::live();
+  auto& row = view.recipes[ubc::crafting_catalog::recipe_count];
+  append_original_actions(c, view);
+  check(row.known && !row.maximum, "no free recharge without a heart");
+  gi::detail::add(v, 20, 1);
+  append_original_actions(c, view);
+  check(row.maximum == 1 && !start_original_action(c, {oa::eye, 2, view.key, row, h}),
+        "no eye batches");
+  rows.rows[0].condition = 53;
+  check(!start_original_action(c, {oa::eye, 1, view.key, row, h}),
+        "withdrawn offer cannot execute");
+  rows.rows[0].condition = 51;
+  check(start_original_action(c, {oa::eye, 1, view.key, row, h}) && generic_effect(52),
+        "one eye click");
+  station_exit(9, 1);
+  check(last_order.completed() == 1 && last_order.successes == 1 && gh::dispatches == 1 &&
+            !gh::reentries,
+        "one recharge receipt");
+  generic_active = true;
+}
 void reentry_cycles(bool submenu) {
   first_closing(submenu, !submenu);
   choose(3);
@@ -1921,6 +2082,8 @@ void review_regressions() {
 }
 }
 int main(int argc, char** argv) {
+  original_balances();
+  original_orders();
   const std::string test = argc > 1 ? argv[1] : "all";
   if (test == "unprofiled") {
     unprofiled_orders();

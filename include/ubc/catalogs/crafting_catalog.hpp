@@ -2,6 +2,7 @@
 #pragma once
 #include "ubc/catalogs/edition_station_profile.hpp"
 #include "ubc/core/recipe_snapshot.hpp"
+#include "ubc/core/original_action.hpp"
 #include "ubc/stations/station_recipe_snapshot.hpp"
 #include "ubc/stations/alchemy/alchemy_extra_snapshot.hpp"
 #include "ubc/stations/anvil/anvil_recipe_snapshot.hpp"
@@ -42,7 +43,8 @@ enum class Route {
   grind,
   tobacco,
   dndr,
-  edition_work
+  edition_work,
+  original
 };
 inline constexpr bool requires_context(Route route) noexcept {
   return route == Route::edition_work || route == Route::dndr || route == Route::tobacco ||
@@ -351,7 +353,29 @@ inline constexpr auto dndr_recipes = [] {
   }
   return entries;
 }();
+// Keep the fixed profile indices and the writer's recipe list unchanged.
+// The menu stores the available input count under a canonical display symbol.
+inline constexpr std::array<PackedInventoryTarget, 5> action_inputs{
+    {{original_action::inputs[0], 17492},
+     {original_action::inputs[1], 16445},
+     {original_action::inputs[2], 16447},
+     {original_action::inputs[3], 16446},
+     {original_action::inputs[4], 16613}}};
+inline constexpr auto actions = [] {
+  std::array<Descriptor, action_inputs.size()> list{};
+  for (unsigned i = 0; i < list.size(); ++i) {
+    auto& d = list[i];
+    d.id = original_action::eye + i;
+    d.station = i ? Station::grind : Station::alchemy;
+    d.name = original_action::owners[i];
+    d.route = Route::original;
+    d.targets = {&action_inputs[i], 1};
+  }
+  return list;
+}();
 inline constexpr const Descriptor* find(RecipeId id) noexcept {
+  if (original_action::supported(id))
+    return &actions[id - original_action::eye];
   for (const auto& value : edition_recipes)
     if (value.id == id)
       return &value;
@@ -560,16 +584,19 @@ inline CraftingState make_crafting_state(crafting_catalog::RecipeId id) noexcept
   return value;
 }
 inline auto make_crafting_states() noexcept {
-  std::array<CraftingState, crafting_catalog::recipe_count> result{};
-  for (std::size_t i = 0; i < result.size(); ++i)
-    result[i] = make_crafting_state(crafting_catalog::recipes[i].id);
+  namespace cat = crafting_catalog;
+  std::array<CraftingState, cat::recipe_count + cat::actions.size()> result{};
+  for (std::size_t i = 0; i < cat::recipe_count; ++i)
+    result[i] = make_crafting_state(cat::recipes[i].id);
+  for (std::size_t i = 0; i < cat::actions.size(); ++i)
+    result[cat::recipe_count + i] = make_crafting_state(cat::actions[i].id);
   return result;
 }
 enum class CraftingProjectionIssue { none, context, source };
 struct CraftingSnapshot {
   CraftingKey key{};
   CraftingProjectionIssue issue = CraftingProjectionIssue::none;
-  std::array<CraftingState, crafting_catalog::recipe_count> recipes = make_crafting_states();
+  decltype(make_crafting_states()) recipes = make_crafting_states();
   // The base catalog has only the two object observations. Leave unknown slot
   // or anchor metadata unset. The station route requires the full contract.
   StationRecipeHands hands{};
@@ -717,6 +744,15 @@ inline bool bound_hands(const crafting_catalog::Descriptor& d,
            right.state == 1 && right.object && right.symbol == tool && right.amount == 1 &&
            hands.interact_item == right.object;
   }
+  if (d.route == crafting_catalog::Route::original) {
+    const auto& l = hands.hands.left;
+    const auto& r = hands.hands.right;
+    if (d.id == original_action::eye)
+      return !l.object && r.object && r.amount == 1 &&
+             (r.symbol == 16604 || r.symbol == 6906 || r.symbol == 8434);
+    return l.object && l.amount == 1 && l.symbol == grind_recipe::lifecycle_item && !r.object &&
+           hands.interact_item == l.object;
+  }
   if (d.route == crafting_catalog::Route::grind) {
     const auto& l = hands.hands.left;
     const auto& r = hands.hands.right;
@@ -861,6 +897,10 @@ inline bool valid_crafting_state(const CraftingState& state) noexcept {
       (state.known && !state.knowledge_read_valid) || (state.actor_matches && !state.actor_known) ||
       (state.context_matches && !state.context_known))
     return false;
+  if (d->route == cat::Route::original && state.maximum &&
+      (!state.material_verified || state.materials[0].stored < static_cast<int>(state.maximum) ||
+       (state.id == original_action::eye && state.maximum != 1)))
+    return false;
   if (!cat::valid_branch(*d, state.branch_known, state.branch_value, state.branch_output) ||
       (cat::has_output_branch(*d) && !state.branch_known &&
        (state.material_known || state.material_verified || state.maximum)))
@@ -987,6 +1027,8 @@ inline CraftingBlockReason crafting_block_reason(const CraftingState& state) noe
   }
   if (state.maximum)
     return Reason::none;
+  if (d->route == crafting_catalog::Route::original)
+    return Reason::missing_material;
   if (d->grind) {
     const auto* cold = crafting_detail::material(state, grind_recipe::lifecycle_item);
     if (cold && cold->stored == INT32_MAX)

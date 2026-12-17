@@ -3,6 +3,7 @@
 // Synthetic services for the real generic.cpp state machine. No engine memory
 // or game process is used; guard, quantity model and orchestration are real.
 #include "ubc/engine/player_campaign.hpp"
+#include "ubc/catalogs/crafting_catalog.hpp"
 #include "ubc/engine/generic_adapter.hpp"
 #include "ubc/engine/generic_repeat.hpp"
 #include "ubc/ui/station_quantity.hpp"
@@ -51,7 +52,40 @@ template <std::size_t = 131072> struct Parser {
   bool bind(const ReadOnlyMemory&, std::uint32_t) { return true; }
   bool stable(const ReadOnlyMemory&) const { return true; }
   void clear() {}
+  int find(const ReadOnlyMemory&, std::string_view name) const {
+    if (name == "TALENT_GRIND")
+      return 7;
+    if (name == "PC_SHARPMISC_1")
+      return 10;
+    if (name == "PC_SHARPMISC_1_CONDITION")
+      return 29;
+    if (name == "PC_SHARPMISC_1_INFO")
+      return 30;
+    if (name == "PC_CHARGE_INNOSEYE")
+      return 50;
+    if (name == "PC_CHARGE_INNOSEYE_CONDITION")
+      return 51;
+    if (name == "PC_CHARGE_INNOSEYE_INFO")
+      return 52;
+    return -1;
+  }
+  bool symbol(const ReadOnlyMemory&, unsigned i, runtime_script::detail::Symbol& value) const {
+    value.type = 2;
+    value.data = value.elements = 1;
+    return i == 7;
+  }
   std::int32_t resolve(const ReadOnlyMemory&, std::string_view name) const {
+    if (name == "ITMW_1H_MISC_SWORD" || name == "ITMI_INNOSEYE_DISCHARGED_MIS")
+      return 10;
+    if (name == "ITMW_SCHWERT2" || name == "ITMI_INNOSEYE_MIS")
+      return 11;
+    if (name == "ITMISWORDBLADE")
+      return 16613;
+    for (unsigned i = 0; i < original_action::hearts.size(); ++i)
+      if (name == original_action::hearts[i])
+        return 20 + static_cast<int>(i);
+    if (name.substr(0, 5) == "ITMW_")
+      return 14;
     return name == "ITMI_GOLD" ? 13 : 10;
   }
   bool item(const ReadOnlyMemory&, std::int32_t key) const { return key == 12; }
@@ -84,7 +118,7 @@ using namespace generic_inventory;
 template <std::size_t N, class Resolve>
 Snapshot<N> capture(const ReadOnlyMemory&, std::uint32_t, bool boundary, Resolve,
                     PackedInventoryWorkspace&, station_recipe_snapshot_detail::HandWorkspace&,
-                    std::int32_t use = -1) {
+                    std::int32_t use = -1, Equipment* = nullptr) {
   static_assert(N == 4096);
   auto value = generic_host::stock;
   if (detail::detached(value.hands))
@@ -212,6 +246,7 @@ struct HostRows {
   struct Info {
     int instance, function;
     std::uint32_t address;
+    int condition = -1;
   };
   // Row 2 (a flag-only category) is visible only when a test sets count = 3.
   Info rows[3]{{10, 30, 0x5000}, {10, 20, 0x5100}, {10, 25, 0x5200}};
@@ -219,6 +254,11 @@ struct HostRows {
   bool complete(const ubc::SelectionDialog&) { return true; }
 };
 inline HostRows rows;
+inline ubc::original_action::Order last_order;
+inline void original_receipt(const ubc::CraftingKey&, const ubc::original_action::Order& order,
+                             int) noexcept {
+  last_order = order;
+}
 inline bool choice_collection = true;
 inline std::size_t choice_count = 1;
 inline ubc::NativeCraftingUi ui;
