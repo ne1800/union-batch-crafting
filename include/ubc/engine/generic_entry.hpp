@@ -2,6 +2,7 @@
 #pragma once
 
 #include <array>
+#include <bitset>
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
@@ -110,6 +111,7 @@ inline std::uint32_t u32(const std::uint8_t* bytes) noexcept {
 }
 
 struct Facts {
+  std::uint32_t end = 0; // Exclusive end of the scanned body.
   bool add_choice = false;
   bool creates = false;
   bool removes = false;
@@ -125,6 +127,11 @@ struct Facts {
 template <class Read, class Role, class OnCall, class OnWrite>
 bool scan(std::uint32_t start, std::uint32_t limit, Read& read, Role& role, Facts& facts,
           OnCall&& on_call, OnWrite& on_write) noexcept {
+  // Check all jumps independently of the bounded open-path analysis below.
+  // An operand can look like an opcode, even on a branch we never follow.
+  std::bitset<Limits{}.function_bytes> starts, targets;
+  if (limit > starts.size())
+    limit = static_cast<std::uint32_t>(starts.size());
   // Follow only paths that have not called StopProcessInfos. At a join,
   // keep existence of a path and of a path with creation separately.
   // Back edges and excessive branching retain the old exit-only policy.
@@ -150,6 +157,7 @@ bool scan(std::uint32_t start, std::uint32_t limit, Read& read, Role& role, Fact
       return false;
     if (size > 1 && !read(position + 1, bytes.data() + 1, static_cast<std::size_t>(size - 1)))
       return false;
+    starts[used] = true;
     const auto operand = size > 1 ? u32(bytes.data() + 1) : 0u;
     // Integer assignments pop the destination last pushed by PUSH_VAR
     // or PUSH_ARRAY_VAR. Merely reading a quest flag is harmless.
@@ -174,6 +182,9 @@ bool scan(std::uint32_t start, std::uint32_t limit, Read& read, Role& role, Fact
       break;
     case op_jump:
     case op_jump_if_false:
+      if (operand < start || operand - start >= limit)
+        return false;
+      targets[operand - start] = true;
       if (operand > furthest)
         furthest = operand;
       if (operand <= position || count == pending.size())
@@ -220,6 +231,9 @@ bool scan(std::uint32_t start, std::uint32_t limit, Read& read, Role& role, Fact
     }
     used += size;
     if (bytes[0] == op_return && position + size > furthest) {
+      if ((targets & ~starts).any())
+        return false;
+      facts.end = position + size;
       if (!forward || count)
         facts.returns_open = facts.creates_open = false;
       return true;
@@ -302,6 +316,15 @@ Verdict classify(std::uint32_t start, bool end_text, Read read, Role role, Limit
   };
   if (!detail::scan(start, limits.function_bytes, read, role, own, direct, on_write))
     return verdict;
+  // Distinct function bodies must be disjoint. A CALL into the middle of
+  // an operand can otherwise synthesize an item effect from literal bytes.
+  for (std::size_t i = 0; i < count; ++i) {
+    if (callees[i] < own.end && start < summaries[i].end)
+      return verdict;
+    for (std::size_t j = 0; j < i; ++j)
+      if (callees[i] < summaries[j].end && callees[j] < summaries[i].end)
+        return verdict;
+  }
   verdict.creates = own.creates;
   verdict.removes = own.removes;
   verdict.closes_station = own.stops;

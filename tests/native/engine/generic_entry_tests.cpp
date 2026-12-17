@@ -154,6 +154,52 @@ void early_return() {
   check(broken.classify(bad).kind == ge::Kind::unreadable, "a jump out of the code fails");
 }
 
+void jump_targets() {
+  Code c;
+  c.op(ge::op_return);
+  const auto start = c.here();
+  c.op(64, 1);
+  const auto branch = c.here();
+  c.op(ge::op_jump_if_false, 0);
+  const auto effect = c.external(create);
+  const auto end = c.here();
+  c.op(ge::op_return);
+  for (const auto target : {0u, start + 1, branch + 2, effect + 1, end - 1}) {
+    c.patch(branch, target);
+    check(c.classify(start).kind == ge::Kind::unreadable,
+          "a branch before the entry or into an operand cannot authorize crafting");
+  }
+  for (const auto target : {start, effect, end}) {
+    c.patch(branch, target);
+    check(c.classify(start).kind == ge::Kind::crafting,
+          "backward and forward jumps to instructions remain valid");
+  }
+  const auto caller = c.here();
+  c.op(ge::op_call, start);
+  c.op(ge::op_return);
+  c.patch(branch, effect + 1);
+  check(c.classify(caller).kind == ge::Kind::unreadable,
+        "an invalid jump in a direct callee invalidates the entry");
+}
+
+void overlapping_calls() {
+  Code c;
+  const auto entry = c.here();
+  c.op(ge::op_call, 6);
+  // Scanning from inside PUSH_INT fabricates a CreateInvItems instruction.
+  c.op(64, ge::op_call_external | (create << 8));
+  c.op(0);
+  c.op(ge::op_return);
+  check(c.classify(entry).kind == ge::Kind::unreadable,
+        "an operand in the caller is not a function");
+  const auto other = c.here();
+  c.op(ge::op_call, 5);
+  c.op(ge::op_call, 6);
+  c.op(ge::op_return);
+  check(c.classify(other).kind == ge::Kind::unreadable,
+        "two direct helpers cannot interpret the same bytes differently");
+}
+
 void conditional_exit() {
   Code c;
   const auto exit = c.function({stop});
@@ -279,6 +325,8 @@ void names() {
 int main() {
   classification();
   early_return();
+  jump_targets();
+  overlapping_calls();
   conditional_exit();
   limits();
   names();
