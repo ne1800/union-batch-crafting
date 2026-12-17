@@ -88,6 +88,18 @@ Mit dieser Spieler-DLL gelangen an der freistehenden Pfanne der deutschen L’Hi
 
 ### Released versions · Veröffentlichte Versionen
 
+The **0.1.3** player DLL from the Workshop package passed 20 in-game checks. We compared the entire inventory after each check and confirmed that both hands were free.
+
+- The German profiles produced 60 bolts at night in Marcello L’Hiver 2.0.4 and two healing essences in Night of the Raven. In L’Hiver Edition 1.3, the Polish, Russian and German versions each produced two mana essences. The Polish version also produced 100 arrows and the English version 50. Cancelling the Polish quantity selection with Esc left the inventory unchanged.
+- In automatic generic mode, Legend of Ahssûn 1.2.0 DE produced two pumpkin soups before and after reloading. Die Rückkehr 1.15 (Saebler’s Edition 1.6 DE) produced 60 arrows and two mana essences. Dirty Swamp 3.0.18 DE produced two pieces of fried meat and two mana essences.
+- In those three mods, Esc kept the first soup, bundle of 30 arrows or piece of fried meat. With `GenericMode=0`, each original dialogue performed the selected action once.
+
+Die Spieler-DLL **0.1.3** aus dem Workshop-Paket bestand 20 Prüfungen im Spiel. Nach jeder Prüfung stimmte das gesamte Inventar und beide Hände waren frei.
+
+- In Marcello L’Hiver 2.0.4 DE entstanden nachts 60 Bolzen, in „Die Nacht des Raben“ (DE) zwei Heilessenzen. In der polnischen, russischen und deutschen Fassung der L’Hiver Edition 1.3 entstanden jeweils zwei Manaessenzen. In der polnischen Fassung kamen 100 Pfeile hinzu, in der englischen 50. Der Abbruch der polnischen Mengenwahl mit Esc ließ das Inventar unverändert.
+- Im automatischen generischen Modus entstanden in Legend of Ahssûn 1.2.0 DE vor und nach dem Neuladen je zwei Kürbissuppen. In „Die Rückkehr“ 1.15 (Saebler’s Edition 1.6 DE) waren es 60 Pfeile und zwei Manaessenzen, in Dirty Swamp 3.0.18 DE zwei Stück gebratenes Fleisch und zwei Manaessenzen.
+- In diesen drei Mods blieb bei Esc die erste Suppe, das erste Bündel mit 30 Pfeilen oder das erste Stück gebratenes Fleisch erhalten. Mit `GenericMode=0` führte jeder Originaldialog die gewählte Aktion einmal aus.
+
 We tested **0.1.2** with the player DLL from the Workshop package.
 
 - In Dirty Swamp 3.0.18 DE, automatic generic mode produced two pieces of fried meat, two mana essences and two Light runes in separate orders. At a different rune table, focus moved to another object and the batch stopped after one rune. Esc kept the first piece of meat. With `GenericMode=0`, the original frying pan dialogue cooked one piece. All six checks matched the full inventory and left both hands free. The anvil opened no crafting dialogue.
@@ -364,6 +376,7 @@ Der längste Frame der neun gemessenen Menübesuche dauerte einschließlich Vorb
 
 | File / Datei | SHA-256 |
 | --- | --- |
+| Player DLL / Spieler-DLL (0.1.3) | `b48af236d6d8595cea0a7c13edf393531b4cdc3cf3b3b8ef7e6f0af93886b96c` |
 | Player DLL / Spieler-DLL (0.1.2) | `bdb52b1bd37880cd2b79e69356855940bcd8167e8880eb53580453cdca3adf1b` |
 | Player DLL / Spieler-DLL (0.1.1) | `14baa21e379ef2261df44469d3d10ed02802fc0d32bb07e566722df329397bc1` |
 | Player DLL / Spieler-DLL (0.1.0) | `daf28297da2b14040ee2d339a8378a2e2a0a6a48b2ca75de42fe3b032f71d68a` |
