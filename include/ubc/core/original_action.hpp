@@ -28,7 +28,7 @@ inline constexpr std::array<std::array<const char*, 10>, 4> products{
 enum class Result { invalid, success, failure };
 struct Binding {
   unsigned id = 0;
-  int input = -1, charged = -1, cold = -1;
+  int input = -1, charged = -1, cold = -1, flask = -1;
   std::array<int, 4> heart{};
   std::array<int, 10> output{};
   unsigned count = 0;
@@ -42,7 +42,8 @@ struct Binding {
       return false;
     if (recipe == eye) {
       charged = resolve("ITMI_INNOSEYE_MIS");
-      if (charged < 0)
+      flask = resolve("ITMI_FLASK");
+      if (charged < 0 || flask < 0)
         return false;
       for (unsigned i = 0; i < hearts.size(); ++i)
         if ((heart[i] = resolve(hearts[i])) < 0)

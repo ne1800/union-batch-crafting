@@ -79,6 +79,8 @@ template <std::size_t = 131072> struct Parser {
       return 10;
     if (name == "ITMW_SCHWERT2" || name == "ITMI_INNOSEYE_MIS")
       return 11;
+    if (name == "ITMI_FLASK")
+      return 16604;
     if (name == "ITMISWORDBLADE")
       return 16613;
     for (unsigned i = 0; i < original_action::hearts.size(); ++i)
