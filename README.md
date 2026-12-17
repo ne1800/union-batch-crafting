@@ -48,6 +48,8 @@ After an update to Marcello L’Hiver or L’Hiver Edition, verified recipes kee
 
 **Legend of Ahssûn 1.2.0 DE.** The 81 tested recipes include apple schnapps, poison tinctures, heavy studded armour, explosive arrows, scrolls and runes. The second +20 health upgrade takes the monk’s robe off and the third puts it back on. [Recipes and batch sizes](docs/STATIONS.md#evidence)
 
+**Other mods tested in generic mode.** In Die Rückkehr 1.15 (Saebler’s Edition 1.6 DE) we made arrows and potions. In Dirty Swamp 3.0.18 DE we fried two pieces of meat, brewed two mana essences and made two Light runes. At one rune table, losing focus stopped the batch after the first rune.
+
 <a id="union-plugins"></a>
 
 ### Other Union plugins
