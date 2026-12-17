@@ -1,6 +1,6 @@
 <a id="player"></a>
 
-# Union Batch Crafting 0.1.2 for players
+# Union Batch Crafting 0.1.3 for players
 
 [English](INSTALL.md) · [Deutsch](INSTALL.de.md) · [Tested with](TESTED-WITH.md)
 
@@ -13,7 +13,7 @@
 **Manual install.** Use these steps without the Workshop addon:
 
 1. Install **Union 1.0m** for Gothic II: Night of the Raven. Close the game and the Workshop launcher. In Steam, open the game's **Properties → Installed Files → Browse**. The right folder contains `system/Gothic2.exe`.
-2. Open `union-batch-crafting-player-0.1.2.zip`. Copy its `system/autorun/UnionBatchCraftingExtended.dll` into the matching folder in the game. Use the existing spelling of the autorun folder on Linux/Proton. The final path, relative to the game folder, is `system/autorun/UnionBatchCraftingExtended.dll`. If that DLL already exists, move it outside the game first and keep it for rollback. Keep the guides and licences wherever you like.
+2. Open `union-batch-crafting-player-0.1.3.zip`. Copy its `system/autorun/UnionBatchCraftingExtended.dll` into the matching folder in the game. Use the existing spelling of the autorun folder on Linux/Proton. The final path, relative to the game folder, is `system/autorun/UnionBatchCraftingExtended.dll`. If that DLL already exists, move it outside the game first and keep it for rollback. Keep the guides and licences wherever you like.
 3. Start Gothic as usual, select the original game, Marcello L’Hiver DE 2.0.4 or L’Hiver Edition 1.3 (German, English, Russian or Polish), and start or load a game. At a supported station with a learned recipe, choose the recipe and quantity and confirm Craft. The DLL stays enabled on subsequent starts. Union loads it from the autorun directory.
 
 For a first check, take two pieces of raw meat to a stove and select quantity 2. In the Polish Edition, try a learned potion recipe at the alchemy table instead.

@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.1.3** Generic mode now leaves entries in the original dialogue if the script contains invalid jump targets, function calls, symbol references or array indices.
+
 - **0.1.2** Fixed a case where one recipe could trigger extra effects during a batch. UBC stops repeating a dialogue option if its action changes. If the game stops processing events, the quantity menu releases the controls. You can still take as long as you like to choose a quantity. UBC stays off if it cannot read the game scripts. The updated guides cover Die Rückkehr and [81 recipes tested in Legend of Ahssûn](https://github.com/ne1800/union-batch-crafting/blob/main/docs/STATIONS.md#evidence).
 
 - **0.1.1** In mods without a dedicated profile, the log now correctly reports when you turn off generic mode with `GenericMode=0`. After Legend of Ahssûn, Die Rückkehr is the second mod where we tested generic mode in game.
@@ -107,6 +109,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.1.3** Der generische Modus lässt Einträge jetzt im Originaldialog, wenn das Skript ungültige Sprungziele, Funktionsaufrufe, Symbolverweise oder Arrayindizes enthält.
 
 - **0.1.2** UBC verhindert jetzt zusätzliche Effekte, die ein Rezept während einer Serie auslösen konnte. UBC wiederholt eine Dialogzeile nur, solange sie dieselbe Aktion ausführt. Verarbeitet das Spiel keine Ereignisse mehr, gibt die Mengenwahl die Steuerung wieder frei. Für die Auswahl selbst hast du weiterhin beliebig viel Zeit. Bei unlesbaren Spielskripten bleibt UBC aus. Die aktualisierten Anleitungen beschreiben „Die Rückkehr“ und [81 geprüfte Rezepte in Legend of Ahssûn](https://github.com/ne1800/union-batch-crafting/blob/main/docs/STATIONEN.md#evidence).
 
