@@ -82,9 +82,10 @@ def blacklisted_station(name: str) -> bool:
     return name.startswith(BLACKLIST_PREFIXES) or "HACKEN" in name
 
 
-def _scan(dat: DatFile, start: int, facts: set[str]) -> list[int]:
-    """Facts and direct callees of one function, see detail::scan."""
+def _scan(dat: DatFile, start: int, facts: set[str]) -> tuple[list[int], int]:
+    """Direct callees and exclusive end of one function, see detail::scan."""
     code, used, furthest, callees = dat.code, 0, start, []
+    starts, targets = set(), set()
     while used < FUNCTION_BYTES:
         position = start + used
         if not 0 <= position < len(code):
@@ -93,8 +94,12 @@ def _scan(dat: DatFile, start: int, facts: set[str]) -> list[int]:
         size = instruction_size(opcode)
         if size == 0 or size > FUNCTION_BYTES - used or position + size > len(code):
             raise Unreadable(f"instruction at {position}")
+        starts.add(position)
         operand = struct.unpack_from("<I", code, position + 1)[0] if size > 1 else 0
         if opcode in (OP_JUMP, OP_JUMPF):
+            if not start <= operand < start + FUNCTION_BYTES:
+                raise Unreadable(f"jump outside function at {position}")
+            targets.add(operand)
             furthest = max(furthest, operand)
         elif opcode == OP_CALL_EXTERNAL:
             name = dat.symbols[operand].name if operand < len(dat.symbols) else ""
@@ -105,7 +110,9 @@ def _scan(dat: DatFile, start: int, facts: set[str]) -> list[int]:
             callees.append(operand)
         used += size
         if opcode == OP_RET and position + size > furthest:
-            return callees
+            if not targets <= starts:
+                raise Unreadable(f"jump into an operand in function at {start}")
+            return callees, position + size
     raise Unreadable(f"function at {start} exceeds {FUNCTION_BYTES} bytes")
 
 
@@ -119,11 +126,15 @@ def classify(dat: DatFile, start: int, end_text: bool) -> dict[str, object]:
     own: set[str] = set()
     called: set[str] = set()
     try:
-        callees = _scan(dat, start, own)
+        callees, end = _scan(dat, start, own)
         if len(callees) > CALLEES:
             return verdict
+        bodies = [(start, end)]
         for callee in callees:
-            _scan(dat, callee, called)
+            _, end = _scan(dat, callee, called)
+            if any(callee < hi and lo < end for lo, hi in bodies):
+                return verdict
+            bodies.append((callee, end))
     except Unreadable:
         return verdict
     both = own | called
