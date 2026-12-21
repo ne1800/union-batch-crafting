@@ -6,7 +6,7 @@ CC = "clang"
 CXX = "clang++"
 
 [tools]
-prek = "0.5.12"
+prek = "0.6.1"
 "aqua:zizmorcore/zizmor" = "1.33.1"
 "aqua:crate-ci/typos" = "1.53.0"
 "aqua:lycheeverse/lychee" = "0.24.2"
