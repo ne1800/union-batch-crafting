@@ -351,6 +351,20 @@ void station_exit(int material, int product, bool witness = true) {
   stock(material, product);
   tick();
 }
+void closing_free_product() {
+  closing_entry();
+  rt::entry.verdict.removes = true;
+  check(generic_effect(30), "the first closing attempt runs normally");
+  station_exit(10, 1);
+  check(rt::stage == rt::Stage::idle && reason("ambiguous_return") && !ui.opened() &&
+            !generic_host::dispatches && !generic_host::reentries,
+        "a closing recipe may return a flask without consuming ingredients");
+  closing_entry();
+  rt::entry.verdict.removes = true;
+  check(generic_effect(30), "closing positive control accepts the same callback");
+  station_exit(9, 1);
+  check(rt::stage == rt::Stage::choosing && ui.opened(), "outside debit allows quantity");
+}
 void station_enter(bool submenu = false) {
   generic_host::linked = true;
   host_dialog.done = false;
@@ -2105,9 +2119,10 @@ int main(int argc, char** argv) {
     owner_refusal();
   else if (test == "counters")
     early_counters();
-  else if (test == "free")
+  else if (test == "free") {
     free_product();
-  else if (test == "reentry") {
+    closing_free_product();
+  } else if (test == "reentry") {
     temporary_health_bonus();
     closing_entry();
     reentry_cycles(false);
@@ -2178,6 +2193,7 @@ int main(int argc, char** argv) {
 #endif
     early_counters();
     free_product();
+    closing_free_product();
 #ifndef UBC_GENERIC_REVIEW_BASELINE
     allocation_and_restore();
     progress_failure();
