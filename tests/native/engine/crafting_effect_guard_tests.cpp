@@ -1830,6 +1830,97 @@ void alchemy_refresh_menu_case(Fixture& f, AlchemyChange change) {
   preview_cache.invalidate();
 }
 
+void pending_result_load_cases(Fixture& f) {
+  using State = ubc::CraftingResultState;
+  using Issue = ubc::CraftingResultIssue;
+  const auto begin_result = [](const ubc::CraftingRequest& request) {
+    const auto& key = request.key;
+    return result_guard.begin(request, {key.generation, frame, rows.generation, end_sequence,
+                                        key.world, key.hero, key.station});
+  };
+  const auto pending_meat = [&] {
+    check(f.reset(static_cast<cat::RecipeId>(basecat::RecipeId::meat), 2) && f.native_phase(),
+          "two meat portions reach the stove callback");
+    const auto callback = handoff.enter_callback(dispatched_ticket, f.prepared,
+                                                 dispatched_ticket.offer, {true, true, true, 1, 1});
+    check(begin_result(handoff.request()) && result_guard.restored(true) &&
+              handoff.callback_return(callback) &&
+              handoff.state() == ubc::CraftingHandoffState::result_pending &&
+              result_guard.state() == State::waiting && !result_guard.has_inventory_balance(),
+          "the returned stove effect awaits verification without a balance");
+    native_update = false;
+    update_depth = 0;
+    handoff_started = result_started = GetTickCount64();
+  };
+  const auto change_world = [&] {
+    put(f.game.data(), a::game_world, address(&f.tokens[3]));
+    put(globals, 4, address(f.other_hero.data()));
+  };
+  const auto next_frame = [] { dispatch_crafting_frame(run_crafting_frame, GetLastError()); };
+  for (const bool new_game : {false, true}) {
+    for (const bool reuse : {false, true}) {
+      for (const bool during_load : {false, true}) {
+        pending_meat();
+        (new_game ? Game_LoadBegin_NewGame : Game_LoadBegin_SaveGame)();
+        if (!reuse)
+          change_world();
+        if (during_load)
+          next_frame();
+        check(handoff.active() && !result_guard.permits_next(),
+              "load begin alone cannot release the old order");
+        (new_game ? Game_LoadEnd_NewGame : Game_LoadEnd_SaveGame)();
+        next_frame();
+        ubc::CraftingResultSuccess success;
+        check(!adapter_failed() && result_guard.permits_next() && !handoff.active(),
+              "a completed load releases the pending stove order on the next frame");
+        check(!success_pending && !ui.success_notice() && !result_guard.success(success),
+              "the old stove order produces no receipt in the loaded world");
+
+        auto request = handoff.request();
+        request.key.generation = request.material_snapshot.generation = ++generation;
+        const auto loaded = context();
+        request.key.world = loaded.world;
+        request.key.hero = loaded.hero;
+        f.prepared.key = request.key;
+        f.prepared.materials = request.material_snapshot;
+        f.prepared.frame = frame;
+        check(
+            handoff.begin(request, ubc::make_crafting_plan(f.prepared.page, request), f.prepared) &&
+                begin_result(request),
+            "a fresh quantity order can start without resetting the adapter");
+      }
+    }
+  }
+  pending_meat();
+  result_guard.timeout();
+  Game_LoadBegin_SaveGame();
+  Game_LoadEnd_SaveGame();
+  next_frame();
+  check(adapter_failed() && result_guard.issue() == Issue::timeout,
+        "a timeout before loading remains fatal");
+  pending_meat();
+  Game_LoadBegin_NewGame();
+  result_guard.fail(Issue::contract);
+  Game_LoadEnd_NewGame();
+  check(adapter_failed() && result_guard.issue() == Issue::contract,
+        "loading cannot clear an independent contract failure");
+  pending_meat();
+  Game_LoadBegin_SaveGame();
+  Game_LoadEnd_NewGame();
+  check(handoff.active() && result_guard.state() == State::waiting,
+        "a mismatched end cannot retire the pending order");
+  Game_LoadBegin_ChangeLevel();
+  Game_LoadEnd_SaveGame();
+  change_world();
+  next_frame();
+  check(adapter_failed() && result_guard.issue() == Issue::context && handoff.active(),
+        "level travel interrupts the load and still enforces the old result context");
+  Game_LoadBegin_SaveGame();
+  Game_LoadEnd_SaveGame();
+  check(adapter_failed() && result_guard.issue() == Issue::context,
+        "a context failure predating load begin remains fatal");
+}
+
 void inventory_unpack_cases(Fixture& f) {
   using Result = ubc::InventoryPreparation;
   using Screen = ubc::CraftingGuardUi;
@@ -4816,6 +4907,7 @@ int main(int argc, char** argv) {
   shared_add_fallback_cases(f);
   hook_conflict_hint_case(f);
   selection_view_cases(f);
+  pending_result_load_cases(f);
   inventory_unpack_cases(f);
   alchemy_opening_after_unpack(f);
   alchemy_refresh_after_symbol_changes(f);
