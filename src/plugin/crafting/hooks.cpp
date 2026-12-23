@@ -190,6 +190,21 @@ void* __fastcall observe_resolve(void* manager, void*, void* player, void* npc, 
   SetLastError(after);
   return result;
 }
+static void finish_missing_effect(bool allowed) noexcept {
+  using Issue = ubc::CraftingHandoffIssue;
+  const auto& request = handoff.request();
+  const auto* recipe = cat::find(request.id);
+  const bool refused =
+      allowed ? handoff.issue() == Issue::rejected_before_effect : handoff.issue() == Issue::offer;
+  if (recipe && !recipe->tobacco && refused && handoff.cancelled() &&
+      handoff.state() == ubc::CraftingHandoffState::result_pending && result_guard.permits_next() &&
+      !adapter_failed() && !amount_patch.active() && bc::idle_for_preview()) {
+    original_station = request.key.station;
+    handoff.cancel(Issue::unverified_result);
+  } else
+    result_guard.fail(ubc::CraftingResultIssue::contract);
+}
+
 void __fastcall observe_info(void* info, void*) {
   const auto error = GetLastError();
   const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
@@ -337,7 +352,7 @@ void __fastcall observe_info(void* info, void*) {
           event(allow ? "native_callback_returned" : "effect_rejected",
                 dispatched_ticket.offer.function);
           if (final_effect && !effect_executed)
-            result_guard.fail(ubc::CraftingResultIssue::contract);
+            finish_missing_effect(allow);
         } else if (!allow)
           event("effect_rejected");
       }
@@ -488,15 +503,8 @@ void __fastcall observe_choice(void* manager, void* choice) {
             handoff.callback_return(witness);
           event(allow ? "native_callback_returned" : "effect_rejected",
                 dispatched_ticket.offer.function);
-          if (final_effect && !effect_executed && !tobacco_clean_rejection) {
-            if (handoff.request().key.kind == cat::Station::saw && result_guard.permits_next() &&
-                !bc::diagnostics().writes_disabled) {
-              // No saw callback ran. Leave this visit in the original dialogue.
-              original_station = handoff.request().key.station;
-              handoff.cancel(ubc::CraftingHandoffIssue::unverified_result);
-            } else
-              result_guard.fail(ubc::CraftingResultIssue::contract);
-          }
+          if (final_effect && !effect_executed && !tobacco_clean_rejection)
+            finish_missing_effect(allow);
         } else if (!allow)
           event("effect_rejected");
       }
