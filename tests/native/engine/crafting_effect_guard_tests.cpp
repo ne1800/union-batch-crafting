@@ -12,6 +12,7 @@
 #include "ubc/core/crafting_handoff.hpp"
 #include "ubc/stations/saw/saw_actor_preview.hpp"
 #include "ubc/ui/native_crafting_ui.hpp"
+#include "ubc/text/locales/de.hpp"
 #include "ubc/engine/native_crafting_ammo.hpp"
 #include "ubc/engine/windows_probe.hpp"
 #include "ubc/engine/selection_abi.hpp"
@@ -196,11 +197,13 @@ public:
 };
 class CraftingGuardUi : public NativeCraftingUi {
 public:
+  static inline const char* last_hint = nullptr;
   static inline unsigned unpack_prints = 0;
   static inline unsigned hook_conflict_prints = 0;
   static inline bool screen_available = true;
   static const char* show_original_hint(ui_text::Label label,
                                         ui_text::Language* = nullptr) noexcept {
+    last_hint = ui_text::de::table[label];
     if (label == ui_text::Label::inventory_unpack_locked && screen_available)
       ++unpack_prints;
     if (label == ui_text::Label::menu_hook_conflict && screen_available)
@@ -2620,6 +2623,32 @@ void tobacco_guard_cases(Fixture& f) {
     }
   tobacco_list.reset();
 }
+void tobacco_rejection_notice_cases(Fixture& f) {
+  using Screen = ubc::CraftingGuardUi;
+  check(f.reset(0x400bu, 2) && f.native_phase(), "private alchemy dialog for tobacco refusal");
+  handoff = {};
+  const auto& recipe = tobacco::recipes[0];
+  bc::WriterScope scope{};
+  scope.call.symbol = recipe.callback.function->symbol;
+  check(!execute_tobacco_amount(scope, recipe) && tobacco_clean_rejection &&
+            scope.restore_verified && !script_calls && result_guard.permits_next(),
+        "missing child ticket leaves stock untouched");
+  native_update = false;
+  update_depth = 0;
+  Screen::last_hint = nullptr;
+  dispatch_crafting_frame(run_crafting_frame, GetLastError());
+  check(!ui.opened() && !tobacco_clean_rejection && !adapter_failed() &&
+            result_guard.permits_next() && original_station == context().station &&
+            Screen::last_hint && !std::strcmp(Screen::last_hint, "Tabakauftrag abgebrochen."),
+        "unpaid child shows only a neutral hint and leaves the original dialog in control");
+  ui.close();
+  inventory_unpack::interrupted();
+  const auto before = Screen::unpack_prints;
+  dispatch_crafting_frame(run_crafting_frame, GetLastError());
+  check(adapter_failed() && !result_guard.permits_next() && Screen::unpack_prints == before + 1,
+        "an actual inventory fault still shows the lock warning");
+  inventory_loaded();
+}
 void wrapper_cases(Fixture& f) {
   original_info = counted_info;
   original_choice = counted_choice;
@@ -4988,6 +5017,7 @@ int main(int argc, char** argv) {
   install_gate_cases(f);
   original_three_cases(f);
   tobacco_guard_cases(f);
+  tobacco_rejection_notice_cases(f);
   wrapper_cases(f);
   anvil_ore_boundary_cases(f);
   cool_station_context_cases(f);
