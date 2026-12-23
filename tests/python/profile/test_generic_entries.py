@@ -167,6 +167,38 @@ class GenericEntries(unittest.TestCase):
         broken._index()
         self.assertEqual(ge.classify(broken, start, False)["kind"], "unreadable")
 
+    def test_quest_writes(self) -> None:
+        for opcode in (9, 19, 20, 21, 22, 70, 71, 72, 73, 74):
+            for push in (65, 245):
+                with self.subTest(opcode=opcode, push=push):
+                    s = Script()
+                    create = s.symbol("CreateInvItems", FUNC, flags=EXTERNAL)
+                    dest = s.symbol("Quest_State", STRING)
+                    s.op(push, dest)
+                    if push == 245:
+                        s.op(0)  # Array element.
+                    s.op(opcode)
+                    s.op(60)
+                    start = len(s.code)
+                    s.op(62, create)
+                    s.op(61, 0)
+                    s.op(60)
+                    dat = s.build()
+                    self.assertEqual(ge.classify(dat, start, False)["kind"], "crafting")
+                    verdict = ge.classify(dat, start, False, check_quest_writes=True)
+                    self.assertEqual(verdict["kind"], "unreadable")
+
+    def test_quest_read_and_ordinary_write(self) -> None:
+        s = Script()
+        create = s.symbol("CreateInvItems", FUNC, flags=EXTERNAL)
+        s.op(65, s.symbol("QUEST_Source", STRING))
+        s.op(65, s.symbol("copy", STRING))
+        s.op(70)
+        s.op(62, create)
+        s.op(60)
+        verdict = ge.classify(s.build(), 0, False, check_quest_writes=True)
+        self.assertEqual(verdict["kind"], "crafting")
+
     def test_names(self) -> None:
         self.assertEqual(ge.external_role("Npc_RemoveInvItem"), "remove_item")
         self.assertEqual(ge.external_role("B_GiveInvItems"), "other")

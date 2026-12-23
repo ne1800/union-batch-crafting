@@ -211,6 +211,19 @@ void progression_effects() {
   image.bytes[code + 39] = ge::op_return;
   check(parser.classify(m, 6, "Make", true).kind == ge::Kind::unreadable,
         "compound assignment to a mission array");
+  for (auto opcode : {70, 71, 72, 73, 74}) {
+    for (bool array : {false, true}) {
+      image.bytes[code + 32] = array ? 245 : 65;
+      image.bytes[code + 37] = 0;
+      const auto assign = code + (array ? 38 : 37);
+      image.bytes[assign] = static_cast<std::uint8_t>(opcode);
+      image.bytes[assign + 1] = ge::op_return;
+      check(parser.classify(m, 6, "Make", true).kind == ge::Kind::unreadable,
+            "non-integer mission writes block unprofiled repeats");
+      check(parser.classify(m, 6, "Make").kind == ge::Kind::crafting,
+            "known campaigns keep their classification for non-integer writes");
+    }
+  }
 }
 void symbol_operands() {
   Image image;
