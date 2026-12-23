@@ -498,7 +498,8 @@ bool spirit_result_complete(const Context& c, const cat::Descriptor& recipe,
   return complete;
 }
 void observe_result(const Context& c) noexcept {
-  if (result_guard.state() != ubc::CraftingResultState::waiting)
+  if (result_guard.state() != ubc::CraftingResultState::waiting ||
+      result_guard.suspended_for_load())
     return;
   const auto& request = handoff.request();
   const auto* recipe = cat::find(request.id);
