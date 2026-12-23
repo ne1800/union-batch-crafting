@@ -30,6 +30,7 @@ from datfile import (  # noqa: E402
     OP_CALL_EXTERNAL,
     OP_JUMP,
     OP_JUMPF,
+    OP_PUSH_ARRAY,
     OP_PUSH_INT,
     OP_RET,
     DatFile,
@@ -37,7 +38,9 @@ from datfile import (  # noqa: E402
 )
 
 OP_PUSH_VAR = 65
-ASSIGN_OPCODES = {9, 70, 72, 74}
+ASSIGN_OPCODES = {9, 70, 71, 72, 73, 74}
+WRITE_OPCODES = ASSIGN_OPCODES | {19, 20, 21, 22}
+QUEST_PREFIXES = ("MIS_", "MISSION_", "QUEST_", "LOG_")
 ROLES = {
     "INFO_ADDCHOICE": "add_choice",
     "CREATEINVITEM": "create_item",
@@ -82,10 +85,13 @@ def blacklisted_station(name: str) -> bool:
     return name.startswith(BLACKLIST_PREFIXES) or "HACKEN" in name
 
 
-def _scan(dat: DatFile, start: int, facts: set[str]) -> tuple[list[int], int]:
+def _scan(
+    dat: DatFile, start: int, facts: set[str], check_quest_writes: bool
+) -> tuple[list[int], int]:
     """Direct callees and exclusive end of one function, see detail::scan."""
     code, used, furthest, callees = dat.code, 0, start, []
     starts, targets = set(), set()
+    variable = None
     while used < FUNCTION_BYTES:
         position = start + used
         if not 0 <= position < len(code):
@@ -96,6 +102,11 @@ def _scan(dat: DatFile, start: int, facts: set[str]) -> tuple[list[int], int]:
             raise Unreadable(f"instruction at {position}")
         starts.add(position)
         operand = struct.unpack_from("<I", code, position + 1)[0] if size > 1 else 0
+        if check_quest_writes and variable is not None and opcode in WRITE_OPCODES:
+            name = _name(dat, variable)
+            if not name or name.upper().startswith(QUEST_PREFIXES):
+                raise Unreadable(f"unsafe assignment at {position}")
+        variable = operand if opcode in (OP_PUSH_VAR, OP_PUSH_ARRAY) else None
         if opcode in (OP_JUMP, OP_JUMPF):
             if not start <= operand < start + FUNCTION_BYTES:
                 raise Unreadable(f"jump outside function at {position}")
@@ -116,7 +127,10 @@ def _scan(dat: DatFile, start: int, facts: set[str]) -> tuple[list[int], int]:
     raise Unreadable(f"function at {start} exceeds {FUNCTION_BYTES} bytes")
 
 
-def classify(dat: DatFile, start: int, end_text: bool) -> dict[str, object]:
+def classify(
+    dat: DatFile, start: int, end_text: bool, *, check_quest_writes: bool = False
+) -> dict[str, object]:
+    """Optionally apply the unprofiled adapter's assignment filter."""
     verdict = dict(
         kind="unreadable", creates=False, removes=False, closes_station=False
     )
@@ -126,12 +140,12 @@ def classify(dat: DatFile, start: int, end_text: bool) -> dict[str, object]:
     own: set[str] = set()
     called: set[str] = set()
     try:
-        callees, end = _scan(dat, start, own)
+        callees, end = _scan(dat, start, own, check_quest_writes)
         if len(callees) > CALLEES:
             return verdict
         bodies = [(start, end)]
         for callee in callees:
-            _, end = _scan(dat, callee, called)
+            _, end = _scan(dat, callee, called, check_quest_writes)
             if any(callee < hi and lo < end for lo, hi in bodies):
                 return verdict
             bodies.append((callee, end))
@@ -177,7 +191,7 @@ def _fields(dat: DatFile, instance) -> dict[str, tuple[int, int]]:
     """C_INFO fields set by an instance constructor: name -> (opcode, operand)."""
     fields, stack = {}, []
     for instruction in _body(dat, instance.address):
-        if instruction.opcode in (OP_PUSH_INT, OP_PUSH_VAR, 67, 245):
+        if instruction.opcode in (OP_PUSH_INT, OP_PUSH_VAR, 67, OP_PUSH_ARRAY):
             stack.append(instruction)
         elif instruction.opcode in ASSIGN_OPCODES and len(stack) >= 2:
             field = _name(dat, stack[-1].operand).rsplit(".", 1)[-1]
@@ -292,13 +306,17 @@ def end_texts(dat: DatFile) -> set[bytes]:
     }
 
 
-def evaluate(dat: DatFile) -> list[dict[str, object]]:
+def evaluate(
+    dat: DatFile, *, check_quest_writes: bool = False
+) -> list[dict[str, object]]:
     ends = end_texts(dat)
     rows = []
     for entry in production_entries(dat):
         start = dat.symbols[entry.function].address
         verdict = (
-            classify(dat, start, entry.text in ends)
+            classify(
+                dat, start, entry.text in ends, check_quest_writes=check_quest_writes
+            )
             if start is not None
             else dict(
                 kind="unreadable", creates=False, removes=False, closes_station=False
