@@ -3,6 +3,7 @@
 #include "ubc/engine/inventory_balance.hpp"
 #include "ubc/stations/alchemy/alchemy_extra_execution.hpp"
 #include "ubc/core/crafting_handoff.hpp"
+#include "ubc/core/crafting_result.hpp"
 #include "ubc/stations/grind/grind_check.hpp"
 #include "ubc/stations/tobacco/tobacco_parser.hpp"
 #include "ubc/stations/tobacco/tobacco_transaction.hpp"
@@ -143,6 +144,14 @@ struct Capture {
   bool packed_flask = false;
   StationHandReadIssue hand_issue = StationHandReadIssue::none;
 };
+inline bool defer_child_inventory(CraftingResult& guard, const CraftingRequest& request,
+                                  std::uint64_t frame, const Descriptor& d,
+                                  const inventory_balance::Snapshot& before,
+                                  bool payment_entered) noexcept {
+  // After payment, matching totals with the flask still in hand cannot prove completion.
+  return !payment_entered && guard.defer_inventory(request.key, frame, d.targets.data(), before,
+                                                   inventory_balance::same_totals);
+}
 class Reader {
 public:
   template <class Check>
