@@ -650,6 +650,17 @@ void dispatch(const Context& c, int index, Stage next) noexcept {
   synthetic = false;
 #endif
 }
+// A failure branch may return a flask without consuming ingredients.
+// Never repeat a possible refund, but allow creation-only callbacks.
+bool ambiguous_return() noexcept {
+  if (!entry.verdict.removes)
+    return false;
+  const auto& delta = workspace->guard.reference();
+  for (std::size_t i = 0; i < delta.count; ++i)
+    if (delta.items[i].amount < 0)
+      return false;
+  return true;
+}
 // Scrolls can consume both gold and ingredients. Gold as the only cost
 // or a payout is indistinguishable from a purchase or sale.
 bool money_exchange() noexcept {
@@ -1370,6 +1381,10 @@ void generic_frame() noexcept {
           stop("interrupted");
           return;
         }
+        if (ambiguous_return()) {
+          stop("ambiguous_return");
+          return;
+        }
         if (money_exchange()) {
           stop("money_exchange");
           return;
@@ -1652,18 +1667,9 @@ void generic_frame() noexcept {
         return;
       }
 
-      // In an open dialogue a failure branch can hand back a flask without
-      // consuming ingredients. Replaying that branch would multiply refunds.
-      // Keep genuine creation-only callbacks eligible.
-      if (entry.verdict.removes) {
-        const auto& delta = workspace->guard.reference();
-        bool consumed = false;
-        for (std::size_t i = 0; i < delta.count; ++i)
-          consumed |= delta.items[i].amount < 0;
-        if (!consumed) {
-          stop("ambiguous_return");
-          return;
-        }
+      if (ambiguous_return()) {
+        stop("ambiguous_return");
+        return;
       }
       // For a submenu that returned to its parent, only the parent
       // can be checked now. Its regenerated choices are checked later.
