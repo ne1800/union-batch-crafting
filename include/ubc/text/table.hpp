@@ -205,6 +205,7 @@ enum class Label {
   stove_stored_pan,
 #endif
   stop_after_piece,
+  tobacco_cancelled,
   count
 };
 

@@ -922,6 +922,11 @@ static void run_crafting_frame() {
     if (retry_forge_balance(c))
       return;
 #endif
+    // A deferred child uses the rejection flag to close its callback only.
+    if (tobacco_clean_rejection &&
+        (result_guard.deferred_inventory().match || adapter_failed() ||
+         (c.station_known && !c.station) || (c.valid && c.kind != cat::Station::alchemy)))
+      tobacco_clean_rejection = false;
     if (retry_inventory_balance(c))
       return;
     if (result_guard.unpack_locked()) {
@@ -1164,11 +1169,13 @@ static void run_crafting_frame() {
       if (c.identity_known && c.world == pending_success.key.world &&
           c.hero == pending_success.key.hero && integer(0x8d1e38, 8) == 0)
         open_success_notice(c);
-    } else if (tobacco_clean_rejection && c.valid && allow_notice && open_failure_notice(c)) {
-      tobacco_clean_rejection = false;
+    } else if (tobacco_clean_rejection && c.valid && allow_notice && !adapter_failed() &&
+               result_guard.permits_next()) {
       original_station = c.station;
-      borrow_view(c);
-      ui.render_failure();
+      if (ui.focused()) {
+        tobacco_clean_rejection = false;
+        ubc::NativeCraftingUi::show_original_hint(ubc::ui_text::Label::tobacco_cancelled);
+      }
     } else if (!failure_notified && allow_notice && c.identity_known && c.world && c.hero &&
                integer(0x8d1e38, 8) == 0 && (adapter_failed())) {
       if (open_failure_notice(c)) {
