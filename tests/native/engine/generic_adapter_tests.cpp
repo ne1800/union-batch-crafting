@@ -225,6 +225,22 @@ void progression_effects() {
             "known campaigns keep their classification for non-integer writes");
     }
   }
+  image.symbol(9, "QUEST_Target", 7, 0, 0, 1);
+  check(parser.bind(m, Image::parser), "bind quest instance");
+  image.bytes[code + 32] = 67;
+  image.put(code + 33, 1);
+  image.bytes[code + 37] = 67;
+  image.put(code + 38, 9);
+  image.bytes[code + 42] = 74;
+  image.bytes[code + 43] = ge::op_return;
+  check(parser.classify(m, 6, "Make", true).kind == ge::Kind::unreadable,
+        "PUSHINST before ASSIGNINST writes the quest instance");
+  check(parser.classify(m, 6, "Make").kind == ge::Kind::crafting,
+        "known campaigns keep their classification for instance writes");
+  image.put(code + 33, 9);
+  image.put(code + 38, 1);
+  check(parser.classify(m, 6, "Make", true).kind == ge::Kind::crafting,
+        "a quest instance used only as a source is allowed");
 }
 void helper_call_targets() {
   Image image;
