@@ -287,6 +287,23 @@ ADD, CREATE, REMOVE, STOP, PRINT = 1, 2, 3, 4, 5
 
 
 class SyntheticCode(unittest.TestCase):
+    def test_helper_call_targets(self) -> None:
+        c = Code()
+        c.external(CREATE)
+        helper = c.op(61, 0)
+        c.op(60)
+        struct.pack_into("<I", c.bytes, helper + 1, c.here())
+        nested = c.op(61, 0)
+        c.op(60)
+        for target, expected in (
+            (c.here() - 1, "crafting"),
+            (c.here(), "unreadable"),
+            (0xFFFFFFFF, "unreadable"),
+        ):
+            with self.subTest(target=target):
+                struct.pack_into("<I", c.bytes, nested + 1, target)
+                self.assertEqual(c.kind(0), expected)
+
     def test_depth(self) -> None:
         c = Code()
         give = c.function(REMOVE, CREATE)

@@ -16,6 +16,7 @@ void check(bool ok, const char* message) {
 struct Image {
   std::vector<std::uint8_t> bytes = std::vector<std::uint8_t>(0x20000);
   static constexpr std::uint32_t parser = 0x1000, table = 0x2000, code = 0x10000;
+  static constexpr std::uint32_t code_length = 128;
   std::uint32_t denied = 0;
   std::uint32_t change_layout_at = 0;
   void put(std::uint32_t at, std::uint32_t value) { std::memcpy(bytes.data() + at, &value, 4); }
@@ -44,8 +45,8 @@ struct Image {
     put(parser + 0x1c, 16);
     put(parser + 0x20, 10);
     put(parser + 0x48, code);
-    put(parser + 0x50, code + 128);
-    put(parser + 0x54, 128);
+    put(parser + 0x50, code + code_length);
+    put(parser + 0x54, code_length);
     symbol(0, "C_ITEM", 4, 0, 0);
     symbol(1, "ORE", 7, 1, 0, 0, address(0));
     symbol(2, "CreateInvItems", 5, 9, 0);
@@ -225,6 +226,25 @@ void progression_effects() {
     }
   }
 }
+void helper_call_targets() {
+  Image image;
+  const auto m = image.memory();
+  ga::Parser<16> parser;
+  check(parser.bind(m, Image::parser), "bind helper call image");
+  const auto kind = [&] { return parser.classify(m, 6, "Make", true).kind; };
+  constexpr auto code = Image::code, helper = code + 32;
+  image.bytes[code + 5] = ge::op_call;
+  image.put(code + 6, helper - code);
+  image.bytes[helper] = ge::op_call;
+  image.bytes[helper + 5] = ge::op_return;
+  image.put(helper + 1, Image::code_length - 1);
+  image.bytes[code + Image::code_length - 1] = ge::op_return;
+  check(kind() == ge::Kind::crafting, "last code byte is a readable nested call target");
+  for (auto target : {Image::code_length, UINT32_MAX}) {
+    image.put(helper + 1, target);
+    check(kind() == ge::Kind::unreadable, "invalid call target in a direct helper");
+  }
+}
 void symbol_operands() {
   Image image;
   const auto m = image.memory();
@@ -267,6 +287,7 @@ void symbol_operands() {
 }
 
 int main() {
+  helper_call_targets();
   symbol_operands();
   progression_effects();
   reentry_distance();
