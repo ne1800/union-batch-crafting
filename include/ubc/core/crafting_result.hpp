@@ -924,11 +924,14 @@ public:
     success_.quantity_receipt_verified = true;
     return true;
   }
+  bool pending_cool_receipt(std::uint64_t receipt) const noexcept {
+    return state_ == CraftingResultState::verified && route_ == crafting_catalog::Route::cool &&
+           success_.quantity_receipt_required && !success_.quantity_receipt_verified && receipt &&
+           receipt == success_.receipt;
+  }
   // Retire only a completed cooling job. An undisplayed receipt is never acknowledged.
   bool retire_quantity_receipt(std::uint64_t receipt) noexcept {
-    if (state_ != CraftingResultState::verified || !predebit_witness_.valid ||
-        !success_.quantity_receipt_required || success_.quantity_receipt_verified || !receipt ||
-        receipt != success_.receipt)
+    if (!pending_cool_receipt(receipt))
       return false;
     success_ = {};
     state_ = CraftingResultState::idle;

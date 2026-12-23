@@ -687,7 +687,19 @@ template <class Borrow> bool show_selection_view(const Context& c, Borrow borrow
   return false;
 }
 
+bool discard_cool_receipt() noexcept {
+  if (!success_pending || !cool_job || cool_receipt_acked ||
+      !result_guard.retire_quantity_receipt(pending_success.receipt))
+    return false;
+  receipt_suspended_at.reset();
+  success_pending = false;
+  ui.discard_resume();
+  return true;
+}
+
 void reject_success_notice() noexcept {
+  if (discard_cool_receipt())
+    return;
   success_pending = false;
   if (pending_success.key.kind != cat::Station::saw)
     result_guard.fail(ubc::CraftingResultIssue::contract);
@@ -708,13 +720,9 @@ bool notice_view_valid(const Context& c) noexcept {
 }
 
 bool retire_cool_notice(const Context& c, const char* reason) noexcept {
-  if (!success_pending || !cool_job || cool_receipt_acked ||
-      !result_guard.retire_quantity_receipt(pending_success.receipt))
+  if (!discard_cool_receipt())
     return false;
   event(reason, static_cast<int>(pending_success.id), static_cast<int>(pending_success.quantity));
-  receipt_suspended_at.reset();
-  success_pending = false;
-  ui.discard_resume();
   original_station = c.station;
   close_ui(c);
   return true;
@@ -793,7 +801,7 @@ void maybe_install_ammo(const Context& c) noexcept {
 void observe_result_notice(const Context& c) noexcept {
   const bool success = ui.success_notice();
   const auto abandon = [&] {
-    if (success && cool_job && !cool_receipt_acked)
+    if (success && cool_job && !cool_receipt_acked && !discard_cool_receipt())
       result_guard.fail(ubc::CraftingResultIssue::contract);
     original_station = c.station;
     close_ui(c);
@@ -809,8 +817,7 @@ void observe_result_notice(const Context& c) noexcept {
     // Keep an already verified, undisplayed receipt. Retire its input and view
     // immediately. Only the original actor and input owner may present it again.
     if (owner && success && success_pending && cool_job && !cool_receipt_acked &&
-        result_guard.state() == ubc::CraftingResultState::verified &&
-        result_guard.cool_witness().valid && ui.suspend_success()) {
+        result_guard.pending_cool_receipt(pending_success.receipt) && ui.suspend_success()) {
       if (!receipt_suspended_at)
         receipt_suspended_at = frame;
       close_ui(c);
@@ -825,6 +832,8 @@ void observe_result_notice(const Context& c) noexcept {
   if (ui.notice_return_ready()) {
     if (!success)
       original_station = c.station;
+    else if (cool_job && !cool_receipt_acked)
+      reject_success_notice();
     close_ui(c);
     success_pending = false;
   } else if (success && !ui.notice_dismissed()) {
@@ -833,7 +842,8 @@ void observe_result_notice(const Context& c) noexcept {
       return;
     if (!rendered) {
       reject_success_notice();
-      abandon();
+      original_station = c.station;
+      close_ui(c);
       return;
     }
     if (ammo_job && ammo_notice_ready && !ammo_notice_acked && ui.success_receipt()) {
