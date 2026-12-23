@@ -188,6 +188,26 @@ class GenericEntries(unittest.TestCase):
                     verdict = ge.classify(dat, start, False, check_quest_writes=True)
                     self.assertEqual(verdict["kind"], "unreadable")
 
+    def test_quest_instance_assignment(self) -> None:
+        for source, target, expected in (
+            ("other", "QUEST_Target", "unreadable"),
+            ("QUEST_Source", "other", "crafting"),
+        ):
+            with self.subTest(target=target):
+                s = Script()
+                s.op(67, s.symbol(source, INSTANCE))
+                s.op(67, s.symbol(target, INSTANCE))
+                s.op(74)
+                s.op(60)
+                start = len(s.code)
+                s.op(62, s.symbol("CreateInvItems", FUNC, flags=EXTERNAL))
+                s.op(61, 0)
+                s.op(60)
+                dat = s.build()
+                self.assertEqual(ge.classify(dat, start, False)["kind"], "crafting")
+                verdict = ge.classify(dat, start, False, check_quest_writes=True)
+                self.assertEqual(verdict["kind"], expected)
+
     def test_quest_read_and_ordinary_write(self) -> None:
         s = Script()
         create = s.symbol("CreateInvItems", FUNC, flags=EXTERNAL)

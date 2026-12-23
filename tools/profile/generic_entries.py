@@ -38,6 +38,8 @@ from datfile import (  # noqa: E402
 )
 
 OP_PUSH_VAR = 65
+OP_PUSH_INST = 67
+VARIABLE_PUSHES = (OP_PUSH_VAR, OP_PUSH_INST, OP_PUSH_ARRAY)
 ASSIGN_OPCODES = {9, 70, 71, 72, 73, 74}
 WRITE_OPCODES = ASSIGN_OPCODES | {19, 20, 21, 22}
 QUEST_PREFIXES = ("MIS_", "MISSION_", "QUEST_", "LOG_")
@@ -106,7 +108,7 @@ def _scan(
             name = _name(dat, variable)
             if not name or name.upper().startswith(QUEST_PREFIXES):
                 raise Unreadable(f"unsafe assignment at {position}")
-        variable = operand if opcode in (OP_PUSH_VAR, OP_PUSH_ARRAY) else None
+        variable = operand if opcode in VARIABLE_PUSHES else None
         if opcode in (OP_JUMP, OP_JUMPF):
             if not start <= operand < start + FUNCTION_BYTES:
                 raise Unreadable(f"jump outside function at {position}")
@@ -194,7 +196,7 @@ def _fields(dat: DatFile, instance) -> dict[str, tuple[int, int]]:
     """C_INFO fields set by an instance constructor: name -> (opcode, operand)."""
     fields, stack = {}, []
     for instruction in _body(dat, instance.address):
-        if instruction.opcode in (OP_PUSH_INT, OP_PUSH_VAR, 67, OP_PUSH_ARRAY):
+        if instruction.opcode == OP_PUSH_INT or instruction.opcode in VARIABLE_PUSHES:
             stack.append(instruction)
         elif instruction.opcode in ASSIGN_OPCODES and len(stack) >= 2:
             field = _name(dat, stack[-1].operand).rsplit(".", 1)[-1]
