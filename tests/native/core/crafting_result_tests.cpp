@@ -256,6 +256,14 @@ void recipe_balance_retries() {
     put_items(false);
     f.binding.inventory_balance = capture();
     check(f.binding.inventory_balance.valid, "real reader accepts all baseline target kinds");
+    {
+      ubc::CraftingResult result;
+      check(result.begin(f.request, f.binding) && f.restore(result), "balance awaits verification");
+      result.suspend_for_load(true);
+      check(!result.suspended_for_load() && !result.cancel_after_load() &&
+                result.state() == State::waiting,
+            "a bound inventory keeps its own verification path across a load");
+    }
     for (const auto issue : {Issue::timeout, Issue::context, Issue::restore}) {
       ubc::CraftingResult result;
       check(result.begin(f.request, f.binding) && f.restore(result), "bound order starts");
@@ -696,6 +704,29 @@ void observations_and_failure() {
           "later positive calls cannot revive restore failure");
     ubc::CraftingResultSuccess out;
     check(!result.success(out), "restore failure cannot issue prior or new success");
+  }
+}
+void pending_result_load() {
+  for (const auto kind : {c::Station::stove, c::Station::saw}) {
+    Fixture f(descriptor(kind));
+    ubc::CraftingResult result;
+    check(result.begin(f.request, f.binding), "pending load fixture starts");
+    result.suspend_for_load(true);
+    check(!result.cancel_after_load() && result.state() == State::waiting,
+          "loading cannot waive a missing restore proof");
+    check(result.restored(true), "the original operands were restored");
+    result.suspend_for_load(true);
+    if (kind == c::Station::saw) {
+      check(!result.suspended_for_load() && !result.cancel_after_load() &&
+                result.observe(f.observation()) == State::verified,
+            "the saw keeps its normal result path across a load");
+    } else {
+      check(result.cancel_after_load() && result.cancelled_order(f.request.key) &&
+                result.observe(f.observation()) == State::cancelled && result.permits_next(),
+            "matching stock after a load cannot verify the old stove order");
+      check(!result.begin(f.request, f.binding),
+            "loading does not permit replay of the same order");
+    }
   }
 }
 void lifecycle_and_copies() {
@@ -1327,6 +1358,7 @@ int main() {
   all_routes();
   invalid_requests();
   observations_and_failure();
+  pending_result_load();
   lifecycle_and_copies();
   extreme_amounts_and_reserves();
   later_base_end_anchor();
