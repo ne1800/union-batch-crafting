@@ -255,6 +255,9 @@ public:
       *known = true;
     return true;
   }
+  bool suspend_success() noexcept {
+    return crafting_guard_test::test_notice || NativeCraftingUi::suspend_success();
+  }
   bool render_success() noexcept {
     if (!crafting_guard_test::test_notice)
       return NativeCraftingUi::render_success();
@@ -267,7 +270,7 @@ public:
     if (!crafting_guard_test::test_notice)
       return NativeCraftingUi::success_receipt();
     ++crafting_guard_test::notice_receipt_reads;
-    return 101;
+    return 1;
   }
   void close() noexcept {
     crafting_guard_test::ui_created = crafting_guard_test::ui_owned = false;
@@ -3547,10 +3550,8 @@ void writer_cases(Fixture& f) {
               "non-ammo and N1 leave the ammo receipt path untouched");
     }
 }
-bool accepts_test_result() {
-  // Our value fixture provides NO native stock or end evidence. It checks
-  // only whether Root released the separate result guard after a real restore.
-  auto copy = result_guard;
+// Synthetic stock and end evidence only.
+bool finish_test_result(ubc::CraftingResult& copy) {
   const auto& request = handoff.request();
   const auto* d = cat::find(request.id);
   const bool ended = d->completion == cat::Completion::end_production;
@@ -3586,6 +3587,10 @@ bool accepts_test_result() {
   }
   v.items = {stock.data(), request.material_snapshot.target_count};
   return copy.observe(v) == ubc::CraftingResultState::verified;
+}
+bool accepts_test_result() {
+  auto copy = result_guard;
+  return finish_test_result(copy);
 }
 void saw_hook_cases(Fixture& f, const char* path) {
   const auto module = LoadLibraryA(path);
@@ -4205,7 +4210,8 @@ void grind_amount_host_cases(const char* path) {
   check(std::fgetc(file) == EOF, "private fixture has no trailing unbound body");
   std::fclose(file);
 }
-bool dispatch_scope_job(Fixture& f, bool grind, bool resolver, bool predebit = false) {
+bool dispatch_scope_job(Fixture& f, bool grind, bool resolver, bool predebit = false,
+                        unsigned quantity = 1) {
   // Job and scope values only. No injected positive reader or native
   // crafting call. Physical state comes from private RAM objects.
   if (!f.reset(0x3001, 1) || !f.native_phase())
@@ -4221,7 +4227,7 @@ bool dispatch_scope_job(Fixture& f, bool grind, bool resolver, bool predebit = f
     return false;
   ubc::CraftingRequest request;
   request.id = grind ? 0x9001u : 0xa001u;
-  request.quantity = predebit ? 2u : 1u;
+  request.quantity = predebit ? 2u : quantity;
   request.key = key(c);
   const auto& d = *cat::find(request.id);
   auto& value = request.material_snapshot;
@@ -4333,6 +4339,51 @@ void cool_predebit_entry_cases(Fixture& f) {
               !bc::diagnostics().readers && !bc::diagnostics().writer && !script_calls,
           "gewechselter registrierter oder fremder Callback fällt auch beim zweiten Aufruf nicht ins Original");
     }
+  }
+}
+void direct_cool_receipt_cases(Fixture& f) {
+  enum class Exit { resume, timeout, world, reject };
+  for (auto exit : {Exit::resume, Exit::timeout, Exit::world, Exit::reject}) {
+    check(dispatch_scope_job(f, false, false, false, 4), "direct cooling job");
+    const auto& r = handoff.request();
+    ubc::CraftingResultSuccess success;
+    check(result_guard.restored(true) &&
+              result_guard.destroy_after(
+                  {true, true, r.key, r.id, r.quantity, 1, frame + 1, 16612, 1}) &&
+              finish_test_result(result_guard) && result_guard.success(success) &&
+              !result_guard.cool_witness().valid && !result_guard.permits_next(),
+          "verified direct job waits for its own receipt");
+    const auto c = context();
+    pending_success = ubc::crafting_ui::success_notice(success);
+    cool_job = success_pending = test_notice = ui_created = true;
+    cool_receipt_acked = false;
+    ui_render_ok = exit != Exit::reject;
+    ui_owned = exit == Exit::resume || exit == Exit::reject;
+    lose_input_on_submit = exit == Exit::resume;
+    if (exit == Exit::world)
+      Game_LoadBegin_ChangeLevel();
+    else
+      observe_result_notice(c);
+    if (exit == Exit::resume || exit == Exit::timeout) {
+      check(receipt_suspended_at && success_pending && !ui.opened() && !cool_receipt_acked &&
+                !result_guard.permits_next(),
+            "lost input before or during submission suspends the direct receipt");
+      if (exit == Exit::resume) {
+        lose_input_on_submit = false;
+        ui_created = ui_owned = true;
+        observe_result_notice(c);
+      } else {
+        frame += receipt_resume_frames;
+        check_suspended_notice(c);
+      }
+    }
+    check(result_guard.permits_next() && !receipt_suspended_at &&
+              cool_receipt_acked == (exit == Exit::resume) &&
+              success_pending == (exit == Exit::resume) &&
+              !result_guard.acknowledge_quantity_receipt(success.receipt),
+          "only a resumed submission acknowledges the job, all paths allow the next order");
+    test_notice = false;
+    ui.close();
   }
 }
 void cool_receipt_ownership_cases(Fixture& f) {
@@ -4929,6 +4980,7 @@ int main(int argc, char** argv) {
   grind_station_context_cases(f);
   grind_owner_metadata_cases();
   cool_predebit_entry_cases(f);
+  direct_cool_receipt_cases(f);
   cool_receipt_ownership_cases(f);
   dispatch_scope_cases(f);
   choice_seh_cleanup_cases(f);
