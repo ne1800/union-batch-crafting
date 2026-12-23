@@ -479,7 +479,7 @@ void* __cdecl execute_original_amount(void* raw) {
   if (!recipe ||
       (!edition_active && recipe->station == cat::Station::saw && !saw_on_message_available()) ||
       !result_guard.begin(request, binding)) {
-    handoff.cancel(ubc::CraftingHandoffIssue::resources);
+    handoff.cancel(ubc::CraftingHandoffIssue::rejected_before_effect);
     SetLastError(incoming_error);
     return nullptr;
   }
@@ -749,7 +749,7 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
   const auto* recipe = cat::find(request.id);
 #if defined(UBC_PLAYER_RELEASE) || defined(UBC_GENERIC_DIAGNOSTIC)
   if (ubc::script_addresses::active && !verify_player_group(request.id)) {
-    handoff.cancel(ubc::CraftingHandoffIssue::resources);
+    handoff.cancel(ubc::CraftingHandoffIssue::rejected_before_effect);
     event("script_contract_rejected", static_cast<int>(request.id));
     SetLastError(incoming_error);
     return nullptr;
@@ -770,13 +770,13 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
   if (predebit)
     amount_diagnostic.cool_info_token = info_effect_lease.token;
   if (cool_context_mode && recipe && recipe->cool && !inspect) {
-    handoff.cancel(ubc::CraftingHandoffIssue::resources);
+    handoff.cancel(ubc::CraftingHandoffIssue::rejected_before_effect);
     amount_diagnostic.rejected = 8;
     SetLastError(incoming_error);
     return nullptr;
   }
   if (predebit && !cpre::runtime_ready) {
-    handoff.cancel(ubc::CraftingHandoffIssue::resources);
+    handoff.cancel(ubc::CraftingHandoffIssue::rejected_before_effect);
     amount_diagnostic.rejected = 8;
     SetLastError(incoming_error);
     return nullptr;
@@ -820,7 +820,7 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
       else if (!idle)
         grind_check->equal("call.guard_idle", true, false);
     }
-    handoff.cancel(ubc::CraftingHandoffIssue::resources);
+    handoff.cancel(ubc::CraftingHandoffIssue::rejected_before_effect);
     amount_diagnostic.rejected = 1;
     SetLastError(incoming_error);
     return nullptr;
@@ -847,7 +847,7 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
                                     std::uint64_t{start} + function->byte_length,
                                     ctx.layout.code_length);
     }
-    handoff.cancel(ubc::CraftingHandoffIssue::context);
+    handoff.cancel(ubc::CraftingHandoffIssue::rejected_before_effect);
     amount_diagnostic.rejected = 2;
     SetLastError(incoming_error);
     return nullptr;
@@ -861,19 +861,19 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
   grind_original_returned = grind_skill_log_pending = false;
   grind_skill_after_values = {};
   if (recipe->bow && !verify_bow_amount(scope, *recipe)) {
-    handoff.cancel(ubc::CraftingHandoffIssue::resources);
+    handoff.cancel(ubc::CraftingHandoffIssue::rejected_before_effect);
     amount_diagnostic.rejected = 5;
     SetLastError(incoming_error);
     return nullptr;
   }
   if (cool_job && !predebit && !verify_cool_amount(scope, *recipe)) {
-    handoff.cancel(ubc::CraftingHandoffIssue::resources);
+    handoff.cancel(ubc::CraftingHandoffIssue::rejected_before_effect);
     amount_diagnostic.rejected = 6;
     SetLastError(incoming_error);
     return nullptr;
   }
   if (grind_job && !verify_grind_amount(scope, *recipe)) {
-    handoff.cancel(ubc::CraftingHandoffIssue::resources);
+    handoff.cancel(ubc::CraftingHandoffIssue::rejected_before_effect);
     amount_diagnostic.rejected = 7;
     SetLastError(incoming_error);
     return nullptr;
@@ -953,7 +953,11 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
   if (ammo_job && !ammo::healthy())
     note_ammo_diagnostic(AmmoDiagnosticPhase::postcall_health);
   if (!outcome.entered) {
-    handoff.cancel(ubc::CraftingHandoffIssue::resources);
+    // Multi-stage writers may have paid before the original callback.
+    const bool simple = !extra_job && !spirit_job && !predebit && !dndr_recipe;
+    handoff.cancel(simple && scope.restore_verified
+                       ? ubc::CraftingHandoffIssue::rejected_before_effect
+                       : ubc::CraftingHandoffIssue::resources);
     if (!amount_diagnostic.rejected && !amount_diagnostic.predebit.event)
       amount_diagnostic.rejected = 10 + static_cast<int>(outcome.issue);
   }

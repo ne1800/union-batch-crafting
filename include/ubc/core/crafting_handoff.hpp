@@ -623,7 +623,8 @@ enum class CraftingHandoffIssue {
   caller,
   reentry,
   counter,
-  unverified_result
+  unverified_result,
+  rejected_before_effect
 };
 enum class CraftingHandoffDecision { ordinary, block, execute };
 struct CraftingHandoffOffer {
