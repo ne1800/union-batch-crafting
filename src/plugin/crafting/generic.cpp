@@ -247,7 +247,7 @@ bool unchanged(const Stock& a, const Stock& b) noexcept {
   const auto delta = gi::difference(a, b);
   return delta.valid && !delta.hands_changed && !delta.count;
 }
-// A mixed order compares every piece in the same units as a full visit.
+// Compare the pre-click stock of this order in the same units as a full visit.
 // Check the physical hands separately, then undo only the witnessed entry
 // debit/credit in a local copy. Permanent hand items already count in totals.
 bool visit_totals(Stock& stock) noexcept {
@@ -319,6 +319,9 @@ bool bind_visit(const Context& c, const Stock& world, bool reentry) noexcept {
   if (reentry && (v.inside.station.symbol != use || v.inside.station.amount != net ||
                   !same_reentry_hands(v.inside.hands, h)))
     return false;
+  // The outside sample proves the entry only. Several manual orders can
+  // share this reservation, even after an interrupted repeat.
+  v.outside.valid = false;
   v.inside = current;
   v.target = c;
   v.ended = v.callback_stock = false;
@@ -1356,8 +1359,10 @@ void generic_frame() noexcept {
           stop("station_return_changed");
           return;
         }
-        if (stage == Stage::first)
-          workspace->before = visit.outside;
+        if (stage == Stage::first && !visit_totals(workspace->before)) {
+          stop("unreadable");
+          return;
+        }
         visit.callback_stock = false;
       }
       if (stage == Stage::first) {
@@ -1631,8 +1636,6 @@ void generic_frame() noexcept {
           stop("incomplete_baseline");
           return;
         }
-        workspace->before =
-            workspace->visit.active() ? workspace->visit.outside : workspace->step_stock;
         if (!visit_totals(workspace->before)) {
           stop("unreadable");
           return;
