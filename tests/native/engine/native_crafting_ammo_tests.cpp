@@ -313,6 +313,37 @@ void positive() {
             "next job requires closed effect, result, real UI ack and retired native message");
       retired_print();
     }
+  std::uint64_t id = 3 * p::templates.size();
+  for (const bool destroyed : {false, true}) {
+    if (!arm(0, ++id) || !enter())
+      return;
+    capture_owned();
+    close();
+    foreign_print();
+    print_owned();
+    check(!n::discard_notice(job.id) && !n::permits_next(), "pending material result stays bound");
+    check(n::observe_result(result()) && n::take_notice().valid, "confirmed saw notice offered");
+    if (destroyed)
+      destroy_owned();
+    check(!n::discard_notice(job.id + 1) && n::discard_notice(job.id) &&
+              !n::status().tracker.notice_registered && n::status().tracker.notice_discarded,
+          "only this job can discard its unregistered notice");
+    check(n::permits_next() == destroyed, "discard never forgets a live message");
+    if (!destroyed)
+      destroy_owned();
+    check(n::permits_next() && n::healthy(), "discarded notice allows the next filtered order");
+    retired_print();
+  }
+  if (arm(0, ++id) && enter()) {
+    capture_owned();
+    close();
+    foreign_print();
+    print_owned();
+    destroy_owned();
+    check(n::observe_result(result()) && n::take_notice().valid &&
+              n::ack_notice(job.id, 123, true) && n::permits_next(),
+          "a subsequent order suppresses its own print and registers normally");
+  }
 }
 void diagnostic_cases() {
   if (!setup() || !arm() || !enter())

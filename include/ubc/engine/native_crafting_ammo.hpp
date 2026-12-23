@@ -81,6 +81,7 @@ bool close_effect(const presentation::Context&, const presentation::Scope&) noex
 // the current real bridge state AND the renewed native contract.
 bool observe_result(const presentation::Result&) noexcept;
 presentation::Notice take_notice() noexcept;
+bool discard_notice(std::uint64_t job) noexcept;
 // Only with receipt after genuine successful native text submit.
 bool ack_notice(std::uint64_t job, std::uint64_t ui_receipt, bool registered) noexcept;
 
