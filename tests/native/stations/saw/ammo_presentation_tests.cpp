@@ -117,6 +117,20 @@ void changed_payload(p::Payload& value, unsigned member) {
 }
 }
 int main() {
+  {
+    Fixture f;
+    f.begin();
+    check(f.close() && f.tracker.confirm_result(f.result) &&
+              f.tracker.discard_notice(f.context, f.job.id, true),
+          "world exit can discard before the queued print and notice offer");
+    check(f.tracker.display(f.display) == p::DisplayDecision::suppress_owned &&
+              !f.tracker.take_notice(f.context, true).valid &&
+              !f.tracker.discard_notice(f.context, f.job.id, true),
+          "the owned message stays bound without offering a discarded notice");
+    check(f.tracker.destroy(f.destruction) && f.tracker.status().stage == p::Stage::idle &&
+              !f.tracker.status().notice_registered && !f.arm(),
+          "destruction releases the job without a UI receipt or replay");
+  }
   for (const auto& profile : p::templates) {
     check(p::find(profile.callback) == &profile,
           "five exact native-success templates have stable identities");
