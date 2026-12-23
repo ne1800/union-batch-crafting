@@ -323,6 +323,57 @@ class SyntheticCode(unittest.TestCase):
             with self.subTest(target=target):
                 struct.pack_into("<I", c.bytes, nested + 1, target)
                 self.assertEqual(c.kind(0), expected)
+        struct.pack_into("<I", c.bytes, nested + 1, c.here())
+        c.op(10)
+        self.assertEqual(c.kind(0), "unreadable")
+        c.bytes[-1] = 245
+        c.bytes.extend(bytes(4))
+        self.assertEqual(c.kind(0), "unreadable")
+        c.bytes[-5] = 64
+        self.assertEqual(c.kind(0), "crafting")
+
+    def test_nested_call_boundaries(self) -> None:
+        c = Code()
+        earlier = c.function(PRINT)
+        helper = c.op(61, 0)
+        again = c.op(61, 0)
+        c.op(60)
+        later = c.function(CREATE)
+        entry = c.here()
+        for target in (earlier, helper, later):
+            c.op(61, target)
+        c.op(60)
+        for target in (earlier, helper, later, entry):
+            with self.subTest(target=target):
+                struct.pack_into("<I", c.bytes, helper + 1, target + 5)
+                self.assertEqual(c.kind(entry), "crafting")
+                struct.pack_into("<I", c.bytes, helper + 1, target + 2)
+                self.assertEqual(c.kind(entry), "unreadable")
+        deep = c.op(64, 0)
+        for a, b, expected in (
+            (deep, deep, "crafting"),
+            (deep, deep + 1, "unreadable"),
+            (deep + 1, deep, "unreadable"),
+        ):
+            with self.subTest(a=a, b=b):
+                struct.pack_into("<I", c.bytes, helper + 1, a)
+                struct.pack_into("<I", c.bytes, again + 1, b)
+                self.assertEqual(c.kind(entry), expected)
+
+    def test_nested_target_budget(self) -> None:
+        c = Code()
+        for _ in range(257):
+            c.op(60)
+        helper = c.here()
+        for target in range(256, 0, -1):
+            c.op(61, target)
+        last = c.op(61, 1)
+        c.op(60)
+        entry = c.op(61, helper)
+        c.op(60)
+        self.assertEqual(c.kind(entry), "other")
+        struct.pack_into("<I", c.bytes, last + 1, 0)
+        self.assertEqual(c.kind(entry), "unreadable")
 
     def test_depth(self) -> None:
         c = Code()

@@ -70,6 +70,7 @@ BLACKLIST_PREFIXES = (
 )
 FUNCTION_BYTES = 32768
 CALLEES = 16
+NESTED_TARGETS = 256
 
 
 class Unreadable(Exception):
@@ -87,20 +88,27 @@ def blacklisted_station(name: str) -> bool:
     return name.startswith(BLACKLIST_PREFIXES) or "HACKEN" in name
 
 
+def _instruction_size(code: bytes, position: int) -> int:
+    if not 0 <= position < len(code):
+        raise Unreadable(f"code offset {position}")
+    size = instruction_size(code[position])
+    if not size or position + size > min(len(code), 0xFFFFFFFF):
+        raise Unreadable(f"instruction at {position}")
+    return size
+
+
 def _scan(
     dat: DatFile, start: int, facts: set[str], check_quest_writes: bool
-) -> tuple[list[int], int]:
-    """Direct callees and exclusive end of one function, see detail::scan."""
+) -> tuple[list[int], int, set[int]]:
+    """Direct callees, exclusive end and instruction boundaries of one body."""
     code, used, furthest, callees = dat.code, 0, start, []
     starts, targets = set(), set()
     variable = None
     while used < FUNCTION_BYTES:
         position = start + used
-        if not 0 <= position < len(code):
-            raise Unreadable(f"code offset {position}")
+        size = _instruction_size(code, position)
         opcode = code[position]
-        size = instruction_size(opcode)
-        if size == 0 or size > FUNCTION_BYTES - used or position + size > len(code):
+        if size > FUNCTION_BYTES - used:
             raise Unreadable(f"instruction at {position}")
         starts.add(position)
         operand = struct.unpack_from("<I", code, position + 1)[0] if size > 1 else 0
@@ -128,7 +136,7 @@ def _scan(
         if opcode == OP_RET and position + size > furthest:
             if not targets <= starts:
                 raise Unreadable(f"jump into an operand in function at {start}")
-            return callees, position + size
+            return callees, position + size, starts
     raise Unreadable(f"function at {start} exceeds {FUNCTION_BYTES} bytes")
 
 
@@ -145,15 +153,30 @@ def classify(
     own: set[str] = set()
     called: set[str] = set()
     try:
-        callees, end = _scan(dat, start, own, check_quest_writes)
+        callees, end, starts = _scan(dat, start, own, check_quest_writes)
         if len(callees) > CALLEES:
             return verdict
         bodies = [(start, end)]
+        nested: set[int] = set()
         for callee in callees:
-            _, end = _scan(dat, callee, called, check_quest_writes)
+            targets, end, boundaries = _scan(dat, callee, called, check_quest_writes)
             if any(callee < hi and lo < end for lo, hi in bodies):
                 return verdict
             bodies.append((callee, end))
+            starts.update(boundaries)
+            nested.update(targets)
+            if len(nested) > NESTED_TARGETS:
+                return verdict
+        # A target can fall inside a body scanned later or overlap another
+        # nested target. Decode only the first instruction at this depth.
+        for target in nested:
+            size = _instruction_size(dat.code, target)
+            if target not in starts and any(lo <= target < hi for lo, hi in bodies):
+                return verdict
+            if any(
+                i in starts or i in nested for i in range(target + 1, target + size)
+            ):
+                return verdict
     except Unreadable:
         return verdict
     both = own | called
