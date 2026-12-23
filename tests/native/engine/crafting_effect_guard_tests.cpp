@@ -3457,6 +3457,20 @@ void anvil_actor_cases(Fixture& f) {
               "only fresh actual SELF binding permits one ordinary or ore effect at N1 and N2");
         check(!rebound ? handoff.cancelled() : !handoff.cancelled(),
               "missing inner SELF binding cancels without an original script effect");
+        if (!rebound) {
+          auto next = handoff.request();
+          check(!handoff.active() && original_station == next.key.station &&
+                    result_guard.permits_next() && !adapter_failed() && !success_pending,
+                "late anvil rejection returns to the original dialog without a lock warning");
+          next.key.generation = next.material_snapshot.generation = ++generation;
+          f.prepared.key = next.key;
+          f.prepared.materials = next.material_snapshot;
+          f.prepared.frame = ++frame;
+          check(handoff.begin(next, ubc::make_crafting_plan(f.prepared.page, next), f.prepared) &&
+                    result_guard.begin(next, {generation, frame, rows.generation, end_sequence,
+                                              next.key.world, next.key.hero, next.key.station}),
+                "another anvil order starts after a refused Info or Choice");
+        }
         check(
             (f.body == std::array<std::uint8_t, 6>{{64, 5, 0, 0, 0, 60}}) &&
                 !amount_patch.active() && !bc::diagnostics().writer && !ammo_admits,
