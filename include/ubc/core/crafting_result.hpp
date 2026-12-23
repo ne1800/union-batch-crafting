@@ -847,6 +847,12 @@ public:
         (has_inventory_balance() &&
          (issue == CraftingResultIssue::timeout || issue == CraftingResultIssue::context ||
           issue == CraftingResultIssue::restore));
+    return fail_or_cancel(issue, cancel_order);
+  }
+
+private:
+  CraftingResultState fail_or_cancel(CraftingResultIssue issue, bool cancel_order) noexcept {
+    suspended_for_load_ = false;
     deferred_ = {};
     if (issue == CraftingResultIssue::inventory_unpack ||
         (request_.key.kind == crafting_catalog::Station::saw &&
@@ -874,9 +880,22 @@ public:
     }
     return state_;
   }
+
+public:
   CraftingResultState state() const noexcept { return state_; }
   CraftingResultIssue issue() const noexcept { return issue_; }
   bool unpack_locked() const noexcept { return unpack_locked_; }
+  // Frames during a load cannot verify the previous inventory, even at reused addresses.
+  void suspend_for_load(bool loading) noexcept {
+    suspended_for_load_ = loading && state_ == CraftingResultState::waiting && restore_verified_ &&
+                          request_.key.kind != crafting_catalog::Station::saw &&
+                          !has_inventory_balance();
+  }
+  bool suspended_for_load() const noexcept { return suspended_for_load_; }
+  bool cancel_after_load() noexcept {
+    return suspended_for_load_ && state_ == CraftingResultState::waiting &&
+           fail_or_cancel(CraftingResultIssue::context, true) == CraftingResultState::cancelled;
+  }
   void inventory_loaded() noexcept {
     deferred_ = {};
     if (unpack_locked_ &&
@@ -1044,7 +1063,7 @@ private:
   StationRecipeResult<crafting_catalog::target_capacity> station_;
   crafting_result_detail::EndedGuard ended_;
   CraftingResultState state_ = CraftingResultState::idle;
-  bool unpack_locked_ = false, original_interrupted_ = false;
+  bool unpack_locked_ = false, original_interrupted_ = false, suspended_for_load_ = false;
   inventory_balance::DeferredRead deferred_{};
   unsigned unreadable_frames_ = 0;
   std::uint64_t last_unreadable_frame_ = 0;

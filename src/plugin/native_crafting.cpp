@@ -415,6 +415,8 @@ static void leave_world(InventoryLoad load = InventoryLoad::none) {
       return;
     }
     pending_load = load;
+    result_guard.suspend_for_load(load != InventoryLoad::none &&
+                                  handoff.state() == ubc::CraftingHandoffState::result_pending);
     if (load != InventoryLoad::none)
       event("inventory_load_begin", static_cast<int>(load));
     const bool retired = success_pending && retire_cool_notice(context(), "ui_receipt_world_exit");
@@ -441,6 +443,8 @@ static void finish_load(InventoryLoad load) {
   const auto error = GetLastError();
   if (own_thread() && pending_load == load) {
     pending_load = InventoryLoad::none;
+    if (result_guard.cancel_after_load())
+      handoff.cancel(ubc::CraftingHandoffIssue::unverified_result);
     inventory_loaded();
     event("inventory_load_finished", static_cast<int>(load));
   }
