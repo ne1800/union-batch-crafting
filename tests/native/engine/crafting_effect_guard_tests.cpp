@@ -373,6 +373,11 @@ bool close_effect(const ammo_presentation::Context&, const ammo_presentation::Sc
 bool observe_result(const ammo_presentation::Result&) noexcept;
 ammo_presentation::Notice take_notice() noexcept;
 bool ack_notice(std::uint64_t, std::uint64_t, bool) noexcept;
+std::uint64_t discarded_job = 0;
+bool discard_notice(std::uint64_t job) noexcept {
+  discarded_job = job;
+  return true;
+}
 }
 namespace windows_probe {
 // Only this private host can admit its synthetic process to the test DLL entry.
@@ -4384,6 +4389,36 @@ void cool_predebit_entry_cases(Fixture& f) {
     }
   }
 }
+void discarded_saw_notice_cases(Fixture& f) {
+  enum class Exit { focus, reject, world, acknowledged };
+  for (auto exit : {Exit::focus, Exit::reject, Exit::world, Exit::acknowledged}) {
+    check(f.reset(0x2004, 2) && f.native_phase(), "saw dialog before notice dismissal");
+    const auto c = context();
+    pending_success = {};
+    pending_success.key = key(c);
+    pending_success.receipt = 73;
+    ammo_job = success_pending = true;
+    ammo_notice_ready = exit != Exit::world;
+    ammo_notice_acked = exit == Exit::acknowledged;
+    ammo::discarded_job = 0;
+    if (exit == Exit::world)
+      Game_LoadBegin_ChangeLevel();
+    else if (exit == Exit::reject) {
+      ui_open_ok = false;
+      ui_open_rejection = "ui_text_view_mismatch";
+      open_success_notice(c);
+    } else {
+      test_notice = ui_created = true;
+      ui_owned = false;
+      observe_result_notice(c);
+      test_notice = false;
+    }
+    check(!success_pending && !adapter_failed() &&
+              ammo::discarded_job == (ammo_notice_acked ? 0u : pending_success.receipt),
+          "focus loss, refusal and world exit discard only the unacknowledged saw job");
+  }
+  ammo_notice_ready = ammo_notice_acked = false;
+}
 void direct_cool_receipt_cases(Fixture& f) {
   enum class Exit { resume, timeout, world, reject };
   for (auto exit : {Exit::resume, Exit::timeout, Exit::world, Exit::reject}) {
@@ -5024,6 +5059,7 @@ int main(int argc, char** argv) {
   grind_station_context_cases(f);
   grind_owner_metadata_cases();
   cool_predebit_entry_cases(f);
+  discarded_saw_notice_cases(f);
   direct_cool_receipt_cases(f);
   cool_receipt_ownership_cases(f);
   dispatch_scope_cases(f);

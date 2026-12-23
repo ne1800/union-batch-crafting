@@ -697,10 +697,17 @@ bool discard_cool_receipt() noexcept {
   return true;
 }
 
+void clear_success_notice() noexcept {
+  if (success_pending && ammo_job && !ammo_notice_acked &&
+      pending_success.key.kind == cat::Station::saw)
+    ammo::discard_notice(pending_success.receipt);
+  success_pending = false;
+}
+
 void reject_success_notice() noexcept {
   if (discard_cool_receipt())
     return;
-  success_pending = false;
+  clear_success_notice();
   if (pending_success.key.kind != cat::Station::saw)
     result_guard.fail(ubc::CraftingResultIssue::contract);
 }
@@ -805,7 +812,7 @@ void observe_result_notice(const Context& c) noexcept {
       result_guard.fail(ubc::CraftingResultIssue::contract);
     original_station = c.station;
     close_ui(c);
-    success_pending = false;
+    clear_success_notice();
   };
   const auto can_present = [&](const Context& current) {
     const bool owner =
@@ -835,7 +842,7 @@ void observe_result_notice(const Context& c) noexcept {
     else if (cool_job && !cool_receipt_acked)
       reject_success_notice();
     close_ui(c);
-    success_pending = false;
+    clear_success_notice();
   } else if (success && !ui.notice_dismissed()) {
     const bool rendered = ui.render_success();
     if (!can_present(context()))

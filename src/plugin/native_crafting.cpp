@@ -424,7 +424,7 @@ static void leave_world(InventoryLoad load = InventoryLoad::none) {
       session.original(ubc::SelectionIssue::context_changed);
       close_ui(context());
     }
-    success_pending = false;
+    clear_success_notice();
     if (add_hook_shared) {
       flush_shared_add_stats();
       shared_clear_anchor = {};

@@ -311,6 +311,7 @@ ubc::CraftingHandoffObservation enter_observation(const Context& c) noexcept;
 bool owns_handoff_input(const Context& c) noexcept;
 ubc::CraftingHandoffOffer resolve_offer(const Context& c, const ubc::CraftingStep* step) noexcept;
 void close_ui(const Context& c) noexcept;
+void clear_success_notice() noexcept;
 bool retire_cool_notice(const Context& c, const char* reason) noexcept;
 void borrow_view(const Context& c) noexcept;
 void record_materials(const ubc::CraftingState& value, const char* name) noexcept;
