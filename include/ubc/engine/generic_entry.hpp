@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <bitset>
 #include <cstddef>
@@ -120,6 +121,74 @@ struct Facts {
   bool creates_open = false;
 };
 
+using Instruction = std::array<std::uint8_t, 6>;
+
+template <class Read>
+std::uint32_t read_instruction(Read& read, std::uint32_t position, std::uint32_t remaining,
+                               Instruction& bytes) noexcept {
+  if (!read(position, bytes.data(), std::size_t{1}))
+    return 0;
+  const auto size = instruction_size(bytes[0]);
+  if (!size || size > remaining || position > UINT32_MAX - size)
+    return 0;
+  if (size > 1 && !read(position + 1, bytes.data() + 1, static_cast<std::size_t>(size - 1)))
+    return 0;
+  return size;
+}
+
+// Keep only the first instruction of each distinct nested target. A later
+// direct call can still reveal that an earlier target was inside an operand.
+struct NestedTargets {
+  struct Span {
+    std::uint32_t start, end;
+  };
+  std::array<Span, 256> spans{};
+  std::size_t count = 0;
+
+  template <class Read> bool add(Read& read, std::uint32_t offset) noexcept {
+    const auto end = spans.begin() + count;
+    const auto at = std::lower_bound(spans.begin(), end, offset,
+                                     [](Span s, std::uint32_t p) { return s.start < p; });
+    if (at != end && at->start == offset)
+      return true;
+    if (count == spans.size() || (at != spans.begin() && (at - 1)->end > offset))
+      return false;
+    Instruction bytes{};
+    const auto size = read_instruction(read, offset, UINT32_MAX, bytes);
+    if (!size || (at != end && offset + size > at->start))
+      return false;
+    std::move_backward(at, end, end + 1);
+    *at = {offset, offset + size};
+    ++count;
+    return true;
+  }
+
+  // Only for targets inside a known body, replay its instruction lengths
+  // up to the target. Sorted spans keep this to at most one pass per body.
+  template <class Read>
+  bool aligned(Read& read, std::uint32_t start, std::uint32_t end) const noexcept {
+    auto position = start;
+    for (std::size_t i = 0; i < count && spans[i].start < end; ++i) {
+      const auto span = spans[i];
+      if (span.end <= start)
+        continue;
+      while (position < span.start) {
+        std::uint8_t opcode{};
+        if (!read(position, &opcode, std::size_t{1}))
+          return false;
+        const auto size = instruction_size(opcode);
+        if (!size || size > span.start - position)
+          return false;
+        position += size;
+      }
+      if (position != span.start || span.end > end)
+        return false;
+      position = span.end;
+    }
+    return true;
+  }
+};
+
 // Reads one function from start to the first return behind every forward
 // jump, so an early return inside a condition does not end the scan. Each
 // direct script call goes to on_call. Fails on unreadable code, an opcode
@@ -149,13 +218,9 @@ bool scan(std::uint32_t start, std::uint32_t limit, Read& read, Role& role, Fact
     if (start > 0xffffffffu - used)
       return false;
     const std::uint32_t position = start + used;
-    std::array<std::uint8_t, 6> bytes{};
-    if (!read(position, bytes.data(), std::size_t{1}))
-      return false;
-    const auto size = instruction_size(bytes[0]);
-    if (size == 0 || size > limit - used || position > 0xffffffffu - size)
-      return false;
-    if (size > 1 && !read(position + 1, bytes.data() + 1, static_cast<std::size_t>(size - 1)))
+    Instruction bytes{};
+    const auto size = read_instruction(read, position, limit - used, bytes);
+    if (!size)
       return false;
     starts[used] = true;
     const auto operand = size > 1 ? u32(bytes.data() + 1) : 0u;
@@ -305,6 +370,7 @@ Verdict classify(std::uint32_t start, bool end_text, Read read, Role role, Limit
   std::size_t count = 0;
   detail::Facts own;
   std::array<detail::Facts, 64> summaries{};
+  detail::NestedTargets targets;
   const auto direct = [&](std::uint32_t target, detail::Facts& result) noexcept {
     std::size_t i = 0;
     while (i < count && callees[i] != target)
@@ -317,12 +383,8 @@ Verdict classify(std::uint32_t start, bool end_text, Read read, Role role, Limit
       if (!detail::scan(
               target, limits.function_bytes, read, role, summaries[i],
               [&](std::uint32_t offset, detail::Facts& nested) noexcept {
-                // Require a readable target without scanning another body.
-                std::uint8_t first{};
-                if (!read(offset, &first, std::size_t{1}))
-                  return false;
                 nested.returns_open = true;
-                return true;
+                return targets.add(read, offset);
               },
               on_write, check_symbol))
         return false;
@@ -330,12 +392,15 @@ Verdict classify(std::uint32_t start, bool end_text, Read read, Role role, Limit
     result = summaries[i];
     return true;
   };
-  if (!detail::scan(start, limits.function_bytes, read, role, own, direct, on_write, check_symbol))
+  if (!detail::scan(start, limits.function_bytes, read, role, own, direct, on_write,
+                    check_symbol) ||
+      !targets.aligned(read, start, own.end))
     return verdict;
   // Distinct function bodies must be disjoint. A CALL into the middle of
   // an operand can otherwise synthesize an item effect from literal bytes.
   for (std::size_t i = 0; i < count; ++i) {
-    if (callees[i] < own.end && start < summaries[i].end)
+    if ((callees[i] < own.end && start < summaries[i].end) ||
+        !targets.aligned(read, callees[i], summaries[i].end))
       return verdict;
     for (std::size_t j = 0; j < i; ++j)
       if (callees[i] < summaries[j].end && callees[j] < summaries[i].end)

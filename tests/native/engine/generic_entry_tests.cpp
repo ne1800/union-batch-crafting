@@ -200,6 +200,54 @@ void overlapping_calls() {
         "two direct helpers cannot interpret the same bytes differently");
 }
 
+void nested_call_targets() {
+  Code c;
+  const auto earlier = c.function({print});
+  const auto helper = c.here();
+  c.op(ge::op_call, 0);
+  const auto again = c.here();
+  c.op(ge::op_call, 0);
+  c.op(ge::op_return);
+  const auto later = c.function({create});
+  const auto entry = c.here();
+  for (auto target : {earlier, helper, later})
+    c.op(ge::op_call, target);
+  c.op(ge::op_return);
+  for (auto target : {earlier, helper, later, entry}) {
+    c.patch(helper, target + 5);
+    check(c.classify(entry).kind == ge::Kind::crafting, "nested target on a known boundary");
+    c.patch(helper, target + 2);
+    check(c.classify(entry).kind == ge::Kind::unreadable,
+          "an operand byte is not a nested target, regardless of scan order");
+  }
+  const auto deep = c.here();
+  c.op(64, 0);
+  c.patch(helper, deep);
+  c.patch(again, deep);
+  check(c.classify(entry).kind == ge::Kind::crafting, "repeated nested target");
+  c.patch(again, deep + 1);
+  check(c.classify(entry).kind == ge::Kind::unreadable, "overlapping nested instructions");
+  c.patch(helper, deep + 1);
+  c.patch(again, deep);
+  check(c.classify(entry).kind == ge::Kind::unreadable, "overlap in reverse order");
+
+  Code many;
+  for (unsigned i = 0; i <= 256; ++i)
+    many.op(ge::op_return);
+  const auto calls = many.here();
+  for (unsigned i = 256; i > 0; --i)
+    many.op(ge::op_call, i);
+  const auto last = many.here();
+  many.op(ge::op_call, 1);
+  many.op(ge::op_return);
+  const auto caller = many.here();
+  many.op(ge::op_call, calls);
+  many.op(ge::op_return);
+  check(many.classify(caller).kind == ge::Kind::other, "256 distinct nested targets and a repeat");
+  many.patch(last, 0);
+  check(many.classify(caller).kind == ge::Kind::unreadable, "nested target budget exhausted");
+}
+
 void conditional_exit() {
   Code c;
   const auto exit = c.function({stop});
@@ -327,6 +375,7 @@ int main() {
   early_return();
   jump_targets();
   overlapping_calls();
+  nested_call_targets();
   conditional_exit();
   limits();
   names();
