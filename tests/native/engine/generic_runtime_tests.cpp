@@ -393,7 +393,62 @@ bool returned(int value) {
       return true;
   return false;
 }
+void reserved_followup() {
+  enum class Case { timeout, interruption, mixed_refund, debit };
+  for (int net : {-1, 1}) {
+    for (auto path : {Case::timeout, Case::interruption, Case::mixed_refund, Case::debit}) {
+      const auto callback = reinterpret_cast<void*>(0x6004);
+      visit(5, net, true);
+      check(generic_event(callback, 28) == -1 && generic_effect(30), "manual reserved recipe");
+      tool(4 + net, 2);
+      generic_after_effect();
+      station_exit(4, 2);
+      check(ui.opened(), "the first visit consumed one ingredient");
+      choose(2);
+      tick();
+      tool(4 + net, 2, 0xa000);
+      station_enter();
+      check(rt::stage == rt::Stage::repeating && generic_effect(30), "reserved repeat accepted");
+      // Even a repeat that spent material before interruption must not
+      // contribute that debit to a later manual order in the same visit.
+      const int spent = path == Case::interruption ? 1 : 0;
+      tool(4 + net - spent, 2 + spent, 0xa000);
+      generic_after_effect();
+      tick();
+      check(rt::stage == rt::Stage::repeating, "a new row generation cannot prove an exit");
+      if (path == Case::timeout) {
+        host_ticks += 30001;
+        tick();
+      } else {
+        generic_event(callback, 106);
+      }
+      check(rt::stage == rt::Stage::idle && rt::workspace->visit.active() &&
+                reason(path == Case::timeout ? "timeout" : "interrupted"),
+            "the interrupted visit retains its reservation");
+
+      generic_host::mixed = path == Case::mixed_refund;
+      check(generic_event(callback, 28) == -1 && rt::stage == rt::Stage::first,
+            "a new manual order starts in the same visit");
+      rt::entry.verdict.removes = true;
+      check(generic_effect(30), "manual follow-up accepted");
+      const int material = 4 - spent - (path == Case::debit ? 1 : 0);
+      tool(material + net, 3 + spent, 0xa000);
+      generic_after_effect();
+      if (generic_host::mixed)
+        tick();
+      else
+        station_exit(material, 3 + spent);
+      if (path == Case::debit)
+        check(ui.opened() && rt::stage == rt::Stage::choosing,
+              "only the new order's own debit permits quantity selection");
+      else
+        check(!ui.opened() && reason("ambiguous_return") && rt::stage == rt::Stage::idle,
+              "a refund cannot reuse a debit from an earlier order");
+    }
+  }
+}
 void reserved_station() {
+  reserved_followup();
   visit(2, 1);
   check(rt::workspace->visit.active(), "station binds detached prop on entry");
   check(generic_event(reinterpret_cast<void*>(0x6004), 28) == -1 && generic_effect(30),
