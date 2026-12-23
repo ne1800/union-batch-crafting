@@ -164,12 +164,12 @@ bool scan(std::uint32_t start, std::uint32_t limit, Read& read, Role& role, Fact
     if (((bytes[0] >= 65 && bytes[0] <= 68) || bytes[0] == 80 || bytes[0] == 245) &&
         !check_symbol(operand, bytes[0] == 245, bytes[5]))
       return false;
-    // Assignments pop the destination last pushed by PUSH_VAR
+    // Assignments pop the destination last pushed by PUSH_VAR, PUSHINST
     // or PUSH_ARRAY_VAR. Merely reading a quest flag is harmless.
     if (pushed_variable &&
         (bytes[0] == 9 || (bytes[0] >= 19 && bytes[0] <= 22) || (bytes[0] >= 70 && bytes[0] <= 74)))
       on_write(variable);
-    pushed_variable = bytes[0] == 65 || bytes[0] == 245;
+    pushed_variable = bytes[0] == 65 || bytes[0] == 67 || bytes[0] == 245;
     variable = operand;
     for (std::size_t i = 0; i < count;) {
       if (pending[i].target != position) {
