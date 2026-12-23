@@ -294,8 +294,8 @@ void quantities() {
         "different quantity cannot lend current proof");
 }
 void results() {
-  for (const auto n : {1u, 2u, 3u, 7u}) {
-    const auto r = request(snapshot(8, 2), n);
+  for (const auto n : {1u, 2u, 3u, 4u, 7u}) {
+    const auto r = request(snapshot(n == 2 ? 3 : n == 4 ? 4 : 8, 2), n);
     Observation observed(r);
     ubc::CraftingResult guard;
     check(guard.begin(r, binding(r)) && guard.restored(true) && guard.end_after(ended(r)),
@@ -347,6 +347,16 @@ void results() {
       next_binding.start_frame = observed.value.frame + 1;
       check(!guard.begin(next, next_binding) && !guard.permits_next(),
             "unacknowledged result cannot be overwritten by next generation");
+      auto abandoned = guard;
+      check(!abandoned.retire_quantity_receipt(0) &&
+                !abandoned.retire_quantity_receipt(success.receipt + 1) &&
+                !abandoned.permits_next(),
+            "foreign receipts cannot release a direct cooling job");
+      check(abandoned.retire_quantity_receipt(success.receipt) && abandoned.permits_next() &&
+                !abandoned.acknowledge_quantity_receipt(success.receipt) &&
+                !abandoned.retire_quantity_receipt(success.receipt) &&
+                abandoned.begin(next, next_binding),
+            "discarding the verified direct receipt admits a new generation without credit");
       check(guard.acknowledge_quantity_receipt(success.receipt) && guard.permits_next(),
             "actual matching submitted receipt completes presentation duty");
       check(guard.success(success) && success.quantity_receipt_verified &&
