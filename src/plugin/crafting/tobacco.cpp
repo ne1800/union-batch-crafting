@@ -459,15 +459,8 @@ void* execute_tobacco_amount(bc::WriterScope& scope, const tobacco::Descriptor& 
     bool deferred = false;
     if (inventory_uncertain && unreadable && scope.restore_verified && !vm_exception) {
       if (child) {
-        auto expected = sample.balance;
-        if (payment_entered) {
-          const auto n = static_cast<std::int32_t>(request.quantity);
-          expected.targets[0].total -= n;
-          expected.targets[1].total -= n - 1;
-          expected.targets[3].total += n;
-        }
-        deferred = result_guard.defer_inventory(request.key, frame, d.targets.data(), expected,
-                                                ubc::inventory_balance::same_totals);
+        deferred = tobacco::defer_child_inventory(result_guard, request, frame, d, sample.balance,
+                                                  payment_entered);
         // Reject the incomplete callback without replaying output, payment or refund.
         tobacco_clean_rejection = deferred;
       } else {
