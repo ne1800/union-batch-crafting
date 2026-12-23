@@ -177,7 +177,7 @@ struct Ack {
   std::uint64_t job, receipt;
   bool registered;
 };
-enum class Operation { admit, enter, close, result, take, ack, capture, display, destroy };
+enum class Operation { admit, enter, close, result, take, ack, discard, capture, display, destroy };
 
 bool implementation(Operation op, void* raw) {
   if (!sync_tracker())
@@ -322,6 +322,11 @@ bool implementation(Operation op, void* raw) {
     auto& out = *static_cast<p::Notice*>(raw);
     out = tracker.take_notice(context, healthy_internal());
     return sync_tracker() && out.valid;
+  }
+  if (op == Operation::discard) {
+    const auto job = *static_cast<const std::uint64_t*>(raw);
+    const bool accepted = tracker.discard_notice(context, job, healthy_internal());
+    return sync_tracker() && accepted;
   }
   const auto& args = *static_cast<const Ack*>(raw);
   const bool accepted = tracker.acknowledge_notice(context, args.job, args.receipt, args.registered,
@@ -478,6 +483,7 @@ p::Notice take_notice() noexcept {
     out = {};
   return out;
 }
+bool discard_notice(std::uint64_t job) noexcept { return run(Operation::discard, &job); }
 bool ack_notice(std::uint64_t job, std::uint64_t receipt, bool registered) noexcept {
   Ack args{job, receipt, registered};
   return run(Operation::ack, &args);

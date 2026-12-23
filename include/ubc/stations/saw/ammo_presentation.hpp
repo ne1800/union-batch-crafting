@@ -174,7 +174,7 @@ struct Status {
   Stage stage = Stage::idle;
   Issue issue = Issue::none;
   bool blocked = false, effect_closed = false, result_confirmed = false;
-  bool notice_offered = false, notice_registered = false;
+  bool notice_offered = false, notice_registered = false, notice_discarded = false;
   std::uint32_t message = 0;
 };
 
@@ -274,7 +274,7 @@ public:
       return fail(Issue::lifetime);
     // On destructor ENTRY, before release: the old address must never suppress
     // a display again. Explicitly retire our messages that were not displayed.
-    // New jobs also require completion and an actual UI registration.
+    // New jobs also require completion and a registered or discarded notice.
     state_.message = 0;
     state_.stage = Stage::destroyed;
     complete_if_ready();
@@ -318,6 +318,7 @@ public:
       return result;
     }
     if (!state_.effect_closed || !state_.result_confirmed || state_.notice_offered ||
+        state_.notice_discarded ||
         (state_.stage != Stage::suppressed && state_.stage != Stage::destroyed))
       return result;
     state_.notice_offered = true;
@@ -338,10 +339,23 @@ public:
       return false;
     if (!bridge_healthy || !same(job_.context, context))
       return fail(Issue::context);
-    if (job != job_.id || !state_.notice_offered || state_.notice_registered || !registered ||
-        !ui_receipt)
+    if (job != job_.id || !state_.notice_offered || state_.notice_registered ||
+        state_.notice_discarded || !registered || !ui_receipt)
       return fail(Issue::ui);
     state_.notice_registered = true;
+    complete_if_ready();
+    return true;
+  }
+  // The UI can close before the queued message is displayed or destroyed.
+  bool discard_notice(const Context& context, std::uint64_t job, bool bridge_healthy) noexcept {
+    if (state_.blocked || state_.stage == Stage::idle)
+      return false;
+    if (!bridge_healthy || !same(job_.context, context))
+      return fail(Issue::context);
+    if (job != job_.id || !state_.effect_closed || !state_.result_confirmed ||
+        state_.notice_registered || state_.notice_discarded)
+      return false;
+    state_.notice_discarded = true;
     complete_if_ready();
     return true;
   }
@@ -373,7 +387,7 @@ private:
   }
   void complete_if_ready() noexcept {
     if (state_.stage == Stage::destroyed && state_.effect_closed && state_.result_confirmed &&
-        state_.notice_registered) {
+        (state_.notice_registered || state_.notice_discarded)) {
       state_.stage = Stage::idle;
       state_.message = 0;
     }
