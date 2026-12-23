@@ -402,6 +402,80 @@ Ram example(const t::Descriptor& recipe) {
   c[35] = 60;
   return ram;
 }
+void interrupted_payment_read(const t::Descriptor& d, unsigned n) {
+  const auto source = example(d);
+  auto ram = source;
+  auto owner = *d.profile.owner.information, child = *d.callback.function;
+  owner.body_sha256 = bow_item_test::hash(ram.bytes.data() + owner_at, 189);
+  child.body_sha256 = bow_item_test::hash(ram.bytes.data() + child_at, 36);
+  t::Transaction tx(d.profile);
+  t::Transaction::PaymentCode pay;
+  t::Checks checks;
+  Vm vm{d, {{6, 5, 1, 3}}};
+  REQUIRE(tx.owner_body.capture(ram.adapter(), owner_at, owner) &&
+          tx.child_body.capture(ram.adapter(), child_at, child) &&
+          tx.prepare_child(d, n, vm.stock, pay) && tx.install(true, checks) && tx.at_call(checks));
+  using Balance = ubc::inventory_balance::Snapshot;
+  const auto snapshot = [&] {
+    Balance out{};
+    out.valid = true;
+    out.target_count = vm.stock.size();
+    out.hands.left_slot_known = out.hands.right_slot_known = out.hands.interact_item_known = true;
+    out.hands.hands.right = {1, d.targets[1].symbol, 1, 900};
+    out.hands.interact_item = 900;
+    for (unsigned i = 0; i < out.target_count; ++i)
+      out.targets[i] = {d.targets[i].symbol, vm.stock[i], 0, vm.stock[i]};
+    return out;
+  };
+  const auto before = snapshot();
+  vm.run(ram);
+  unsigned reads = 0, adjustments = 0;
+  bool unreadable = false, payment_entered = false;
+  const auto read = [&](Balance& out) {
+    if (unreadable)
+      return false; // The callback cannot attempt a refund after losing the balance.
+    if (++reads == 2) {
+      REQUIRE(payment_entered);
+      unreadable = true;
+      return false;
+    }
+    out = snapshot();
+    return true;
+  };
+  const auto finish = [&](const t::Stock& paid, bool& entered) {
+    REQUIRE(tx.payment_program(pay, checks) && tx.at_call(checks));
+    payment_entered = entered = true;
+    vm.run(ram);
+    REQUIRE(vm.stock == paid);
+    Balance after{};
+    return read(after);
+  };
+  const auto adjust = [&](unsigned, unsigned, const t::Stock&) {
+    ++adjustments;
+    return false;
+  };
+  REQUIRE(t::settle(before, n, read, adjust, finish, checks) == t::Settlement::uncertain);
+  REQUIRE(reads == 2 && unreadable && payment_entered && !vm.ends && !vm.prints && !adjustments);
+  REQUIRE(tx.restore() && ram.bytes == source.bytes);
+
+  ubc::CraftingRequest request{};
+  request.id = d.id;
+  request.quantity = n;
+  request.key = {1, 2, 3, 4, 5, 6, ubc::crafting_catalog::Station::alchemy};
+  ubc::CraftingResult guard;
+  const bool deferred = t::defer_child_inventory(guard, request, 10, d, before, payment_entered);
+  if (!deferred)
+    guard.fail(ubc::CraftingResultIssue::inventory_unpack);
+  const auto later = snapshot();
+  REQUIRE(ubc::inventory_balance::same_hands(before.hands, later.hands));
+  guard.observe_deferred_inventory(11, later);
+  REQUIRE(guard.unpack_locked() && !guard.permits_next() && !deferred);
+  ubc::CraftingResult unpaid;
+  REQUIRE(t::defer_child_inventory(unpaid, request, 10, d, before, false));
+  unpaid.observe_deferred_inventory(11, before);
+  REQUIRE(unpaid.permits_next() && !unpaid.unpack_locked());
+}
+
 void refund_failures() {
   const t::Stock before{{3, 2, 1, 7}}, produced{{3, 2, 1, 10}};
   for (int fault = 0; fault < 10; ++fault) {
@@ -781,8 +855,10 @@ int main(int argc, char** argv) {
     for (const auto& d : *campaign) {
       orders(d);
       menu_and_payment(d);
-      for (unsigned n : {1u, 2u, 3u, 6u})
+      for (unsigned n : {1u, 2u, 3u, 6u}) {
         transaction(example(d), d, n);
+        interrupted_payment_read(d, n);
+      }
     }
   if (argc == 3 && std::string(argv[1]) == "--local-archive")
     archive(argv[2]);
