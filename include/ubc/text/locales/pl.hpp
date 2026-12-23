@@ -190,6 +190,7 @@ inline constexpr SourceRow<Label> messages[] = {
      U"Z pełną patelnią w ekwipunku możesz smażyć tylko po jednej sztuce."},
 #endif
     {Label::stop_after_piece, U"Koniec po tej sztuce."},
+    {Label::tobacco_cancelled, U"Anulowano wyrób tytoniu."},
 };
 
 inline constexpr SourceRow<std::uint32_t> items[] = {
