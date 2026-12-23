@@ -316,7 +316,11 @@ Verdict classify(std::uint32_t start, bool end_text, Read read, Role role, Limit
       // As in the original classification, only inspect direct callees.
       if (!detail::scan(
               target, limits.function_bytes, read, role, summaries[i],
-              [](std::uint32_t, detail::Facts& nested) noexcept {
+              [&](std::uint32_t offset, detail::Facts& nested) noexcept {
+                // Require a readable target without scanning another body.
+                std::uint8_t first{};
+                if (!read(offset, &first, std::size_t{1}))
+                  return false;
                 nested.returns_open = true;
                 return true;
               },

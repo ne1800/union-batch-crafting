@@ -117,8 +117,11 @@ def _scan(
             role = external_role(name)
             if role != "other":
                 facts.add(role)
-        elif opcode == OP_CALL and operand not in callees:
-            callees.append(operand)
+        elif opcode == OP_CALL:
+            if operand >= len(code):
+                raise Unreadable(f"call outside code at {position}")
+            if operand not in callees:
+                callees.append(operand)
         used += size
         if opcode == OP_RET and position + size > furthest:
             if not targets <= starts:
