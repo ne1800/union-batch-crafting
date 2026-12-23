@@ -260,6 +260,17 @@ void helper_call_targets() {
     image.put(helper + 1, target);
     check(kind() == ge::Kind::unreadable, "invalid call target in a direct helper");
   }
+  constexpr auto last = Image::code_length - 1;
+  image.put(helper + 1, last);
+  image.bytes[code + last] = 10;
+  check(kind() == ge::Kind::unreadable, "unknown opcode at nested target");
+  image.put(helper + 1, last - 4);
+  image.bytes[code + last - 4] = 245;
+  check(kind() == ge::Kind::unreadable, "nested array push lacks its index in the code");
+  image.bytes[code + last - 4] = 64;
+  check(kind() == ge::Kind::crafting, "only the first nested instruction must fit");
+  image.denied = code + last;
+  check(kind() == ge::Kind::unreadable, "unreadable byte in the nested operand");
 }
 void symbol_operands() {
   Image image;
