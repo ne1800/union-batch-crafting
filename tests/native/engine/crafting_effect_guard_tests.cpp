@@ -370,6 +370,7 @@ Status status() noexcept;
 bool healthy() noexcept;
 bool permits_next() noexcept;
 bool admit(const ammo_presentation::Job&, const ammo_presentation::Admission&) noexcept;
+bool cancel_admission(std::uint64_t) noexcept;
 bool enter_effect(const ammo_presentation::Context&, const ammo_presentation::Scope&) noexcept;
 bool close_effect(const ammo_presentation::Context&, const ammo_presentation::Scope&) noexcept;
 bool observe_result(const ammo_presentation::Result&) noexcept;
@@ -4005,9 +4006,8 @@ void rejection_cases(Fixture& f) {
               !bc::diagnostics().writes_disabled,
           "pre-effect rejection leaves native removal and writer lifetime balanced");
     if (bad == 7)
-      check(
-          ammo_admits == 1 && ammo_armed && !ammo_enters && !ammo_closes,
-          "successful admission followed by begin rejection cannot silently leave healthy-looking future ammo");
+      check(ammo_admits == 1 && ammo::permits_next() && !ammo_job && !ammo_enters && !ammo_closes,
+            "patch refusal releases the unused print filter for the next order");
   }
   for (const auto& recipe : cat::recipes)
     if (recipe.completion == cat::Completion::end_production) {
@@ -4083,12 +4083,12 @@ void rejected_saw_restore_cases(Fixture& f) {
     if (damage)
       check(f.body[1] == 3 && adapter_failed() && bc::diagnostics().writes_disabled &&
                 result_guard.issue() == ubc::CraftingResultIssue::restore &&
-                !result_guard.permits_next() && !original_station,
+                !result_guard.permits_next() && !original_station && ammo_armed,
             "a foreign operand prevents restore and takes precedence over the clean refusal");
     else
       check(f.body == original && !amount_patch.active() && !adapter_failed() &&
-                result_guard.permits_next() && !handoff.active() &&
-                original_station == address(f.station.data()),
+                result_guard.permits_next() && !handoff.active() && ammo_admits == 1 &&
+                ammo::permits_next() && !ammo_job && original_station == address(f.station.data()),
             "verified restore of the same rejection permits another order");
   }
 }
@@ -5331,6 +5331,13 @@ bool admit(const ammo_presentation::Job& value,
       selected->body[0] = 65;
   }
   return allowed;
+}
+bool cancel_admission(std::uint64_t job) noexcept {
+  using namespace crafting_guard_test;
+  if (!ammo_armed || job != admitted_job.id || ammo_enters || amount_patch.active())
+    return false;
+  ammo_armed = false;
+  return true;
 }
 bool enter_effect(const ammo_presentation::Context& c,
                   const ammo_presentation::Scope& scope) noexcept {

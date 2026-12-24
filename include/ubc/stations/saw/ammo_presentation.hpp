@@ -219,6 +219,13 @@ public:
     state_.stage = Stage::armed;
     return true;
   }
+  bool cancel_admission(std::uint64_t job) noexcept {
+    if (state_.blocked || state_.stage != Stage::armed || job != job_.id)
+      return false;
+    // Keep the job and scope counters so a cancelled ticket cannot be replayed.
+    state_.stage = Stage::idle;
+    return true;
+  }
   bool capture(const Capture& value) noexcept {
     if (state_.blocked || state_.stage == Stage::idle || !profile_)
       return false;
