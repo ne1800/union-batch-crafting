@@ -22,6 +22,7 @@ struct State {
   debit::Tracker& tracker;
   std::optional<bridge::Executor>& executor;
   ubc::AmountPatch& patch;
+  debit::DestroyJournal& journal;
 };
 State state();
 struct Originals {

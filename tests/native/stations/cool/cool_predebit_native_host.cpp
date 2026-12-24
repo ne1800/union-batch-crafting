@@ -163,7 +163,8 @@ State state() {
           info_lease_owner,
           cool_predebit_tracker,
           cool_predebit_executor,
-          amount_patch};
+          amount_patch,
+          cool_predebit_journal};
 }
 Entries entries() {
   return {observe_info, observe_resolve, reinterpret_cast<std::uint32_t>(&observe_destroy),

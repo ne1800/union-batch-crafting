@@ -109,6 +109,7 @@ enum class Mode {
   swapped_callback,
   late_visual,
   late_anictrl,
+  late_destroy,
   before_remove_visual,
   before_remove_anictrl,
   before_remove_focus,
@@ -343,6 +344,8 @@ struct Host {
       h.fixture.image.put(hero + 0xc8, 0);
     if (mode == Mode::late_anictrl)
       h.fixture.image.put(0x270004, 0);
+    if (mode == Mode::late_destroy)
+      h.native.journal.entered();
     if (mode == Mode::admission_stack)
       h.fixture.image.put(ubc::lhiver::game_parser + 0x2058, 2);
     if (mode == Mode::context_field || mode == Mode::context_read_only) {
@@ -356,6 +359,8 @@ struct Host {
     if (!h.fixture.image.memory().copy(address + 0x2c, &symbol, sizeof(symbol)))
       std::abort();
     h.script_value = mode == Mode::foreign_inner ? h.run() : CallSites::script(symbol);
+    if (mode == Mode::late_destroy)
+      h.native.journal.exited();
   }
   static int __thiscall destroy_original(void* npc, void* msg) {
     auto& h = *active;
@@ -1329,11 +1334,19 @@ void one(const PE& exe, const Dat& dat, const PE& zbug, const PE& core, const PE
   }
   if (mode >= Mode::foreign_info) {
     const unsigned admitted_writer =
-        mode == Mode::late_visual || mode == Mode::late_anictrl ? 1u : 0u;
+        mode == Mode::late_visual || mode == Mode::late_anictrl || mode == Mode::late_destroy ? 1u
+                                                                                              : 0u;
     if (admitted_writer)
       expect(h.handoff.issue() == ubc::CraftingHandoffIssue::rejected_before_effect &&
                  !h.handoff.active() && h.result.permits_next() && !batch::quarantined(20775),
-             "late loss of the cooling actor releases the unmodified order");
+             "late cooling refusal releases the unmodified order");
+    if (mode == Mode::late_destroy) {
+      const auto token = h.native.journal.open();
+      expect(token && h.native.journal.close(token) && !h.forward_stores &&
+                 u32(h.fixture.image.at(hot_object + 0x32c, 4)) == hot_before &&
+                 u32(h.fixture.image.at(cold_object + 0x32c, 4)) == cold_before,
+             "an overlapping destroy leaves both stocks untouched and the journal reusable");
+    }
     expect(
         normal && h.info_originals == (mode >= Mode::foreign_inner ? 1u : 0u) &&
             h.writer_calls == admitted_writer && !h.removes && !h.originals && h.operand() == 1 &&
