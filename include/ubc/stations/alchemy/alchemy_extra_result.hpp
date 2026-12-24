@@ -65,6 +65,18 @@ public:
   }
   const AlchemyExtraResultReceipt& receipt() const noexcept { return receipt_; }
 
+  bool cancel_after_load(std::uint64_t id) noexcept {
+    if (status().stage != AlchemyExtraResultStage::closing || !tracker_.cancel_after_load(id))
+      return false;
+    started_ = original_verified_ = false;
+    extra_proof_ = AlchemyExtraDebitProof::pending;
+    job_ = {};
+    extra_serial_ = 0;
+    receipt_ = {};
+    original_after_ = {};
+    original_serial_ = 0;
+    return true;
+  }
   bool begin(const AlchemyExtraSnapshot& snapshot, const alchemy_flask_debit::Job& job,
              const alchemy_flask_debit::Admission& admission,
              const alchemy_flask_debit::Observation& before) noexcept {
