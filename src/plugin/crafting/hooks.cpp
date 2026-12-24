@@ -194,6 +194,10 @@ static void finish_missing_effect(bool allowed) noexcept {
   using Issue = ubc::CraftingHandoffIssue;
   const auto& request = handoff.request();
   const auto* recipe = cat::find(request.id);
+  // An interrupted tobacco settlement already owns the failure until inventory reload.
+  if (recipe && recipe->tobacco && result_guard.unpack_locked() &&
+      result_guard.issue() == ubc::CraftingResultIssue::inventory_unpack)
+    return;
   const bool refused =
       allowed ? handoff.issue() == Issue::rejected_before_effect : handoff.issue() == Issue::offer;
   if (recipe && !recipe->tobacco && refused && handoff.cancelled() &&
