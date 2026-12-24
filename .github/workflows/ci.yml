@@ -78,8 +78,9 @@ jobs:
           EVENT_REF: ${{ github.ref }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
-          docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src -e CHECK -e EVENT -e EVENT_REF -e BASE -e HEAD_SHA \
+          docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src -e CHECK -e EVENT -e EVENT_REF -e BASE -e HEAD_SHA -e BASE_REF \
             -e CMAKE_BUILD_PARALLEL_LEVEL=2 \
             archlinux:base-20261108.0.623074@sha256:fcee73ea1b96e236248f53a213f71276cc9072d9025b58bce9915e32f19963ae \
             bash -euc '
@@ -93,8 +94,10 @@ jobs:
                   if [[ "$EVENT" == pull_request || ( "$EVENT" == push && "$EVENT_REF" == refs/heads/main ) ]]; then
                     bash tools/ci/check-commits.sh "$BASE" "$HEAD_SHA"
                   fi
-                  # A version pull request must ship the player DLL tested in game.
-                  if [[ "$EVENT" == pull_request ]] && ! git diff --quiet "$BASE" "$HEAD_SHA" -- VERSION; then
+                  # A version pull request into main must ship the player DLL tested in game.
+                  # develop takes main fixes by cherry-pick and builds a different DLL.
+                  if [[ "$EVENT" == pull_request && "${BASE_REF:-}" == main ]] &&
+                    ! git diff --quiet "$BASE" "$HEAD_SHA" -- VERSION; then
                     python3 -B tools/release/release.py check --evidence
                   fi
                   ;;
