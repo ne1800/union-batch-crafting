@@ -38,6 +38,15 @@ public:
   const SpiritResultReceipt& receipt() const noexcept { return receipt_; }
   spirit_debit::Tracker& tracker_for_bridge() noexcept { return tracker_; }
   void timeout() noexcept { tracker_.quarantine(spirit_debit::Issue::terminal); }
+  bool cancel_after_load(std::uint64_t id) noexcept {
+    if (status().stage != SpiritResultStage::closing || !tracker_.cancel_after_load(id))
+      return false;
+    acknowledged_ = false;
+    receipt_ = {};
+    original_after_ = {};
+    original_serial_ = 0;
+    return true;
+  }
   bool begin(const SpiritRecipeCapture& snapshot, const spirit_debit::Job& job,
              const spirit_debit::Admission& admission,
              const spirit_debit::Observation& before) noexcept {

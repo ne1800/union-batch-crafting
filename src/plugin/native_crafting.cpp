@@ -444,8 +444,13 @@ static void finish_load(InventoryLoad load) {
   const auto error = GetLastError();
   if (own_thread() && pending_load == load) {
     pending_load = InventoryLoad::none;
-    if (result_guard.cancel_after_load())
+    if (result_guard.cancel_after_load()) {
+      const auto id = handoff.request().key.generation;
+      if ((extra_job && (!extra_executor || !extra_executor->cancel_after_load(id))) ||
+          (spirit_job && (!spirit_executor || !spirit_executor->cancel_after_load(id))))
+        result_guard.fail(ubc::CraftingResultIssue::restore);
       handoff.cancel(ubc::CraftingHandoffIssue::unverified_result);
+    }
     inventory_loaded();
     event("inventory_load_finished", static_cast<int>(load));
   }
