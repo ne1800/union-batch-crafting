@@ -1084,6 +1084,12 @@ void check_rejection_log(Host& h) {
   const auto hot = u32(h.fixture.image.at(hot_object + 0x32c, 4)),
              cold = u32(h.fixture.image.at(cold_object + 0x32c, 4));
   const auto operand = u32(reinterpret_cast<const std::uint8_t*>(Host::body + 62));
+  if (mode == Mode::admission_stack || mode == Mode::admission_queue)
+    expect(h.handoff.issue() == ubc::CraftingHandoffIssue::rejected_before_effect &&
+               !h.handoff.active() && h.result.permits_next() && !batch::quarantined(20775),
+           "a failed cooling preflight releases the order before any debit");
+  if (seh || operand_failed)
+    expect(!h.result.permits_next(), "uncertain debit or failed operand restore stays locked");
   expect(
       normal == !seh && exception == (seh ? native_fault : 0u) && h.writer_calls == 1 &&
           h.scope.call.symbol == 20775 && h.removes == unsigned(control || seh) &&
