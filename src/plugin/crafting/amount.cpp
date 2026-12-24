@@ -134,7 +134,7 @@ bool __cdecl reject_unexpected_cool_info(const bc::Call& call) noexcept {
       handoff.request().quantity != cpre::quantity || ticket->offer.owner != cpre::owner ||
       ticket->offer.function != cpre::callback || call.symbol == ticket->offer.function)
     return false;
-  handoff.cancel(ubc::CraftingHandoffIssue::offer);
+  handoff.cancel(ubc::CraftingHandoffIssue::rejected_before_effect);
   return true;
 }
 bc::Decision __cdecl select_batch_call(const bc::Call& call) noexcept {
