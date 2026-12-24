@@ -822,8 +822,7 @@ cdestroy::Snapshot cool_destroy_snapshot(bool initial) noexcept {
 std::uint64_t __cdecl cool_remove_before(void*, const rcall::Invocation& input) {
   if (grind_job) {
     if (!own_thread() || cool_destroy_depth != 1 || !grind_destroy_call.destroy_entries ||
-        grind_destroy_call.destroy_exits ||
-        result_guard.state() != ubc::CraftingResultState::waiting)
+        grind_destroy_call.destroy_exits || !result_guard.accepts_observations())
       return 0;
     auto& o = grind_destroy_call;
     ++o.remove_entries;
@@ -850,7 +849,7 @@ std::uint64_t __cdecl cool_remove_before(void*, const rcall::Invocation& input) 
     return o.before_remove.stamp.serial;
   }
   if (!own_thread() || cool_destroy_depth != 1 || !cool_job || !cool_destroy_call.destroy_entries ||
-      cool_destroy_call.destroy_exits || result_guard.state() != ubc::CraftingResultState::waiting)
+      cool_destroy_call.destroy_exits || !result_guard.accepts_observations())
     return 0;
   auto& o = cool_destroy_call;
   ++o.remove_entries;
@@ -878,6 +877,8 @@ std::uint64_t __cdecl cool_remove_before(void*, const rcall::Invocation& input) 
 }
 void __cdecl cool_remove_after(void*, const rcall::Invocation& input, std::uint64_t ticket,
                                std::uint32_t returned) {
+  if (own_thread() && !result_guard.accepts_observations())
+    return;
   if (grind_job) {
     auto& o = grind_destroy_call;
     if (!own_thread() || cool_destroy_depth != 1 || !ticket ||
@@ -916,14 +917,14 @@ int __fastcall observe_destroy(void* npc, void*, void* message) {
   if (own)
     ++cool_destroy_depth;
   const auto& request = handoff.request();
-  const bool candidate = own && !cool_writer_scope && (cool_job || grind_job) &&
-                         result_guard.state() == ubc::CraftingResultState::waiting &&
+  const bool observing = own && result_guard.accepts_observations();
+  const bool candidate = observing && !cool_writer_scope && (cool_job || grind_job) &&
                          reinterpret_cast<std::uint32_t>(npc) == request.key.hero;
   auto& destroy = grind_job ? grind_destroy_call.destroy : cool_destroy_call.destroy;
   auto& entries =
       grind_job ? grind_destroy_call.destroy_entries : cool_destroy_call.destroy_entries;
   auto& reentry = grind_job ? grind_destroy_call.reentry_seen : cool_destroy_call.reentry_seen;
-  if (own && cool_destroy_depth > 1)
+  if (observing && cool_destroy_depth > 1)
     reentry = true;
   if (candidate) {
     ++entries;
@@ -970,7 +971,7 @@ int __fastcall observe_destroy(void* npc, void*, void* message) {
   __try {
     result = original_destroy(npc, message);
     error = GetLastError();
-    if (candidate) {
+    if (candidate && result_guard.accepts_observations()) {
       destroy.normal_return = true;
       destroy.return_value = result;
       cdestroy::Result proof;
@@ -1016,7 +1017,7 @@ int __fastcall observe_destroy(void* npc, void*, void* message) {
   } __finally {
     if (AbnormalTermination()) {
       error = GetLastError();
-      if (candidate) {
+      if (candidate && result_guard.accepts_observations()) {
         destroy.exception = true;
         result_guard.fail(ubc::CraftingResultIssue::destroy);
       }

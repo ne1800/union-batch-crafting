@@ -623,7 +623,7 @@ void __fastcall observe_end(void* mob, void*, void* npc, int flag) {
   if (own)
     ++station_depth;
   const auto& request = handoff.request();
-  const bool candidate = own && result_guard.state() == ubc::CraftingResultState::waiting &&
+  const bool candidate = own && result_guard.accepts_observations() &&
                          reinterpret_cast<std::uint32_t>(mob) == request.key.station &&
                          reinterpret_cast<std::uint32_t>(npc) == request.key.hero && flag == 0 &&
                          caller == ubc::station_end_contract::completed_return;
@@ -662,7 +662,7 @@ void __fastcall observe_end(void* mob, void*, void* npc, int flag) {
       ++end_sequence;
     else
       disabled = true;
-    if (candidate) {
+    if (candidate && result_guard.accepts_observations()) {
       call.original_returned = true;
       call.after = end_point(request.key, false);
       call.original_path_verified =
