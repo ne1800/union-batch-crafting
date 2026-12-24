@@ -2736,20 +2736,24 @@ void tobacco_payment_load_cases(Fixture& f) {
             !tobacco_owner.ticket && !success_pending && !script_calls,
         "matching load end releases payment without replay or receipt");
 }
-void pending_tobacco_hint(Fixture& f) {
+void pending_tobacco_hint(Fixture& f, bool try_screen = true) {
   using Screen = ubc::CraftingGuardUi;
-  check(f.reset(0x400bu, 2) && f.native_phase(), "private alchemy dialog for tobacco refusal");
-  handoff = {};
-  const auto& recipe = tobacco::recipes[0];
-  bc::WriterScope scope{};
-  scope.call.symbol = recipe.callback.function->symbol;
-  check(!execute_tobacco_amount(scope, recipe) && tobacco_clean_rejection &&
-            scope.restore_verified && !script_calls && result_guard.permits_next(),
-        "missing child ticket leaves stock untouched");
+  check(f.reset(tobacco::recipes[0].id, 2) && f.native_phase(), "private tobacco child dialog");
+  original_station = 0;
+  last_handoff_state = static_cast<int>(handoff.state());
+  callback_stock = &f.prepared;
+  original_choice = counted_choice;
+  observe_choice(f.manager(), f.choice.data());
+  callback_stock = nullptr;
+  check(tobacco_clean_rejection && !handoff.active() && !script_calls &&
+            result_guard.permits_next(),
+        "the child callback returns without entering the writer or spending stock");
   native_update = false;
   update_depth = 0;
-  Screen::screen_available = false;
   Screen::last_hint = nullptr;
+  if (!try_screen)
+    return;
+  Screen::screen_available = false;
   dispatch_crafting_frame(run_crafting_frame, GetLastError());
   check(tobacco_clean_rejection && Screen::last_hint && !ui.opened() &&
             result_guard.permits_next() && original_station == context().station,
@@ -2759,6 +2763,21 @@ void pending_tobacco_hint(Fixture& f) {
 }
 void tobacco_rejection_notice_cases(Fixture& f) {
   using Screen = ubc::CraftingGuardUi;
+  for (const bool tried_screen : {false, true}) {
+    pending_tobacco_hint(f, tried_screen);
+    const auto previous = context();
+    alignas(4) auto next_station = f.station;
+    put(f.hero.data(), s::npc_interact_mob, address(next_station.data()));
+    const auto c = context();
+    check(c.valid && c.kind == cat::Station::alchemy && c.station != previous.station &&
+              c.world == previous.world && c.hero == previous.hero,
+          "the hero changes alchemy benches without leaving the world");
+    dispatch_crafting_frame(run_crafting_frame, GetLastError());
+    check(!tobacco_clean_rejection && !Screen::last_hint && !tobacco_owner.ticket,
+          "neither the first hint nor its retry follows the hero to another bench");
+    check(!original_station && result_guard.permits_next(),
+          "the cancelled order cannot force the original dialog at another bench");
+  }
   for (const auto load : {InventoryLoad::save_game, InventoryLoad::new_game, InventoryLoad::none}) {
     pending_tobacco_hint(f);
     if (load == InventoryLoad::save_game) {
