@@ -4485,6 +4485,32 @@ void cool_predebit_entry_cases(Fixture& f) {
     }
   }
 }
+void failed_notice_borrow(const Context& c) noexcept {
+  check(ui.opened(), "the notice opened before the dialog hide fault");
+  original_station = c.station;
+  close_ui(c);
+}
+void failed_notice_borrow_cases(Fixture& f) {
+  for (const auto id : {0x2004u, 0x3001u}) {
+    check(f.reset(id, 2) && f.native_phase(), "notice with an open original dialog");
+    handoff = {};
+    auto c = context();
+    c.dialog.waiting = c.dialog.open = true;
+    pending_success = {};
+    pending_success.key = key(c);
+    pending_success.id = id;
+    pending_success.quantity = 2;
+    pending_success.receipt = 73;
+    ammo_job = c.kind == cat::Station::saw;
+    ammo_notice_acked = false;
+    ammo::discarded_job = 0;
+    success_pending = true;
+    check(!open_success_notice(c, failed_notice_borrow) && !ui.opened() && !success_pending &&
+              original_station == c.station && !adapter_failed() && result_guard.permits_next() &&
+              ammo::discarded_job == (ammo_job ? pending_success.receipt : 0u),
+          "failed dialog hide retires the opened notice and releases any saw filter");
+  }
+}
 void discarded_saw_notice_cases(Fixture& f) {
   enum class Exit { focus, reject, world, acknowledged };
   for (auto exit : {Exit::focus, Exit::reject, Exit::world, Exit::acknowledged}) {
@@ -4516,8 +4542,8 @@ void discarded_saw_notice_cases(Fixture& f) {
   ammo_notice_ready = ammo_notice_acked = false;
 }
 void direct_cool_receipt_cases(Fixture& f) {
-  enum class Exit { resume, timeout, world, reject };
-  for (auto exit : {Exit::resume, Exit::timeout, Exit::world, Exit::reject}) {
+  enum class Exit { resume, timeout, world, reject, borrow_fault };
+  for (auto exit : {Exit::resume, Exit::timeout, Exit::world, Exit::reject, Exit::borrow_fault}) {
     check(dispatch_scope_job(f, false, false, false, 4), "direct cooling job");
     const auto& r = handoff.request();
     ubc::CraftingResultSuccess success;
@@ -4534,7 +4560,13 @@ void direct_cool_receipt_cases(Fixture& f) {
     ui_render_ok = exit != Exit::reject;
     ui_owned = exit == Exit::resume || exit == Exit::reject;
     lose_input_on_submit = exit == Exit::resume;
-    if (exit == Exit::world)
+    if (exit == Exit::borrow_fault) {
+      auto dialog = c;
+      dialog.dialog.waiting = dialog.dialog.open = true;
+      ui_created = false;
+      check(!open_success_notice(dialog, failed_notice_borrow) && !ui.opened(),
+            "a closed cooling notice cannot report a successful open");
+    } else if (exit == Exit::world)
       Game_LoadBegin_ChangeLevel();
     else
       observe_result_notice(c);
@@ -5156,6 +5188,7 @@ int main(int argc, char** argv) {
   grind_station_context_cases(f);
   grind_owner_metadata_cases();
   cool_predebit_entry_cases(f);
+  failed_notice_borrow_cases(f);
   discarded_saw_notice_cases(f);
   direct_cool_receipt_cases(f);
   cool_receipt_ownership_cases(f);
