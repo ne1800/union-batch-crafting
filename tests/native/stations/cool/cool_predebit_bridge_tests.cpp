@@ -1352,6 +1352,16 @@ void one(const PE& exe, const Dat& dat, const PE& zbug, const PE& core, const PE
             h.writer_calls == admitted_writer && !h.removes && !h.originals && h.operand() == 1 &&
             !h.result.cool_witness().valid,
         "Objekt, Aufrufstelle, Callback und spätes HERO-/AniCtrl-Gate sperren genau an ihrer Grenze");
+    if (mode == Mode::swapped_callback) {
+      expect(h.handoff.issue() == ubc::CraftingHandoffIssue::rejected_before_effect &&
+                 !h.handoff.active() && h.result.permits_next() && !batch::quarantined(20775) &&
+                 !batch::quarantined(20778),
+             "a swapped callback is refused before the writer without locking either symbol");
+      h.fixture.image.put(actual_info + 0x2c, 20775);
+      expect(h.start_next_batch() && h.handoff.current_ticket()->offer.function == 20775 &&
+                 h.handoff.current_ticket()->id != h.ticket.id,
+             "the next cooling order gets a fresh ticket after the callback is restored");
+    }
     active = nullptr;
     return;
   }
