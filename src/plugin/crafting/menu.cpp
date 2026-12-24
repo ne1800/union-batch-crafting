@@ -749,12 +749,22 @@ void check_suspended_notice(const Context& c) noexcept {
     retire_cool_notice(c, "ui_receipt_resume_timeout");
 }
 
-bool open_success_notice(const Context& c) noexcept {
+bool open_success_notice(const Context& c,
+                         void (*borrow)(const Context&) noexcept = borrow_view) noexcept {
   if (ui.open_success(pending_success)) {
     if (!notice_view_valid(c))
       return false;
-    if (c.valid && c.dialog.waiting && c.dialog.open)
-      borrow_view(c);
+    if (c.valid && c.dialog.waiting && c.dialog.open) {
+      borrow(c);
+      // A hide fault closes the window after open_success consumed this receipt.
+      if (!ui.opened()) {
+        if (ubc::crafting_quantity_receipt_required(pending_success.id, pending_success.quantity))
+          reject_success_notice();
+        else
+          clear_success_notice();
+        return false;
+      }
+    }
     event("success_notice_opened", static_cast<int>(pending_success.id),
           static_cast<int>(pending_success.quantity), menu_open_fields);
     return true;
