@@ -15,7 +15,7 @@ struct ScreenNotice {
 } unpack_notice;
 bool unpack_notice_started = false;
 
-bool left_station(const Context& visit, const Context& c) noexcept {
+template <class Visit> bool left_station(const Visit& visit, const Context& c) noexcept {
   return visit.station && c.identity_known &&
          (visit.world != c.world || visit.hero != c.hero ||
           (c.station_known && visit.station != c.station));
@@ -942,7 +942,7 @@ static void run_crafting_frame() {
     // A deferred child uses the rejection flag to close its callback only.
     if (tobacco_clean_rejection &&
         (result_guard.deferred_inventory().match || adapter_failed() ||
-         (c.station_known && !c.station) || (c.valid && c.kind != cat::Station::alchemy)))
+         left_station(handoff.request().key, c) || (c.valid && c.kind != cat::Station::alchemy)))
       tobacco_clean_rejection = false;
     if (retry_inventory_balance(c))
       return;
@@ -961,10 +961,7 @@ static void run_crafting_frame() {
       remembered_recipe = UINT32_MAX;
     }
     if (tobacco_owner.ticket) {
-      const bool departed =
-          c.identity_known &&
-          (c.world != tobacco_owner.key.world || c.hero != tobacco_owner.key.hero ||
-           (c.station_known && c.station != tobacco_owner.key.station));
+      const bool departed = left_station(tobacco_owner.key, c);
       const bool ready =
           c.valid && c.dialog.waiting && c.dialog.open && !c.dialog.done && complete_collection(c);
       tobacco_owner.observe(departed, ready, rows.generation, c.dialog.mode, c.dialog.info);
@@ -1194,7 +1191,8 @@ static void run_crafting_frame() {
       }
     } else if (handoff.active()) {
       drive_handoff(c);
-      if (handoff.state() == ubc::CraftingHandoffState::cancelled)
+      if (handoff.state() == ubc::CraftingHandoffState::cancelled &&
+          !left_station(handoff.request().key, c))
         original_station = c.station;
     } else if (bow_at_station
                    ? bow_can_open
@@ -1371,7 +1369,8 @@ static void run_crafting_frame() {
       reject_text_view(c);
     const int handoff_state = static_cast<int>(handoff.state());
     if (handoff_state != last_handoff_state) {
-      if (handoff.state() == ubc::CraftingHandoffState::cancelled)
+      if (handoff.state() == ubc::CraftingHandoffState::cancelled &&
+          !left_station(handoff.request().key, c))
         original_station = c.station;
       last_handoff_state = handoff_state;
       event("handoff_state", handoff_state, static_cast<int>(handoff.issue()));
