@@ -10,12 +10,19 @@ class DestroyJournal {
 public:
   void entered() noexcept { advance(started_); }
   void exited() noexcept { advance(completed_); }
-  std::uint64_t open() noexcept {
+  std::uint64_t open(bool* overlap = nullptr) noexcept {
+    if (overlap)
+      *overlap = false;
     if (active_ || sequence_ == UINT64_MAX)
       return 0;
     base_ = started_.load();
-    if (base_ == UINT32_MAX || completed_.load() != base_ || started_.load() != base_)
+    if (base_ == UINT32_MAX)
       return 0;
+    if (completed_.load() != base_ || started_.load() != base_) {
+      if (overlap)
+        *overlap = true;
+      return 0;
+    }
     active_ = ++sequence_;
     return active_;
   }

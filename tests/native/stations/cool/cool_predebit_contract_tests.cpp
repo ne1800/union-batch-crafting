@@ -126,11 +126,13 @@ int main() {
   {
     p::DestroyJournal journal;
     std::uint32_t entered = 0, exited = 0;
+    bool overlap = false;
     journal.entered();
-    CHECK(!journal.open());
+    CHECK(!journal.open(&overlap) && overlap);
     journal.exited();
-    const auto first = journal.open();
-    CHECK(first && !journal.open() && journal.sample(first, entered, exited));
+    const auto first = journal.open(&overlap);
+    CHECK(first && !overlap);
+    CHECK(!journal.open(&overlap) && !overlap && journal.sample(first, entered, exited));
     journal.entered();
     journal.entered();
     journal.exited();
