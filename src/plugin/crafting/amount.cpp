@@ -928,9 +928,9 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
     auto owner = *formula.effect;
     owner.information = ctx.function;
     formula.effect = &owner;
-    result = run_dndr_amount(scope, writable, ctx, formula, outcome);
+    result = run_dndr_amount(scope, writable, ctx, formula, outcome, preflight_rejected);
   } else if (dndr_recipe) {
-    result = run_dndr_amount(scope, writable, ctx, *dndr_recipe, outcome);
+    result = run_dndr_amount(scope, writable, ctx, *dndr_recipe, outcome, preflight_rejected);
   } else if (cool_job)
     result = ubc::run_amount_call(
         amount_patch, writable,
