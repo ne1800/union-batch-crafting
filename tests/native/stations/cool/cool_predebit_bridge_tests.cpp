@@ -1330,6 +1330,10 @@ void one(const PE& exe, const Dat& dat, const PE& zbug, const PE& core, const PE
   if (mode >= Mode::foreign_info) {
     const unsigned admitted_writer =
         mode == Mode::late_visual || mode == Mode::late_anictrl ? 1u : 0u;
+    if (admitted_writer)
+      expect(h.handoff.issue() == ubc::CraftingHandoffIssue::rejected_before_effect &&
+                 !h.handoff.active() && h.result.permits_next() && !batch::quarantined(20775),
+             "late loss of the cooling actor releases the unmodified order");
     expect(
         normal && h.info_originals == (mode >= Mode::foreign_inner ? 1u : 0u) &&
             h.writer_calls == admitted_writer && !h.removes && !h.originals && h.operand() == 1 &&
