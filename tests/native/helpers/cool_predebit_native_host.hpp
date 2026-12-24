@@ -61,6 +61,7 @@ void retry_inventory();
 void damage_actor();
 bool wait_for_receipt(unsigned frames);
 bool open_receipt();
+bool discard_unsubmitted_receipt(bool reject_render);
 bool leave_open_receipt();
 void test_frame_cleanup(void (*check)(bool, const char*));
 bool result_frame();
