@@ -88,6 +88,20 @@ Mit dieser Spieler-DLL gelangen an der freistehenden Pfanne der deutschen L’Hi
 
 ### Released versions · Veröffentlichte Versionen
 
+The **0.1.4** player DLL from the local Workshop package passed 44 checks in 25 completed game sessions. We checked the full inventory and confirmed that both hands were free after each case.
+
+- In Marcello L’Hiver 2.0.4 DE, Esc closed the receipts for five bundles of bolts and four cooled blades. The next orders produced 60 bolts and two blades. Cancelling the tobacco quantity left the inventory unchanged. The next order made two batches of swampweed tobacco. The bow bench, forge, anvil, grindstone and healing potion also passed.
+- At the stove and alchemy table, we made two portions of fried meat and two bottles of Lou’s booze both before and after reloading. Esc did not open the load menu during either animation. The test host covered loading while a result was pending.
+- Night of the Raven DE produced two healing essences, two swords and two batches of honey tobacco. In L’Hiver Edition 1.3, the German, Russian and Polish versions each produced two mana essences and 100 arrows. The English version produced two mana essences and 50 arrows. Cancelling the Polish quantity selection with Esc used no materials.
+- In Legend of Ahssûn 1.2.0 DE, a manual order after an interrupted repeat at the same anvil consumed another piece of hot steel. We also made two Light scrolls and two pumpkin soups, then repeated the soup order after reloading. Die Rückkehr 1.15 (Saebler’s Edition 1.6 DE) produced 60 arrows and two mana essences. Dirty Swamp 3.0.18 DE produced two pieces of fried meat and two mana essences. In all three mods we also checked Esc and one original action with `GenericMode=0`.
+
+Die Spieler-DLL **0.1.4** aus dem lokalen Workshop-Paket bestand 44 Prüfungen in 25 vollständig abgeschlossenen Spielläufen. Nach jedem Fall stimmte das gesamte Inventar und beide Hände waren frei.
+
+- In Marcello L’Hiver 2.0.4 DE schloss Esc die Quittungen für fünf Bündel Bolzen und vier gekühlte Klingen. Die Folgeaufträge ergaben 60 Bolzen und zwei Klingen. Beim Abbruch der Mengenwahl für Tabak blieb das Inventar unverändert. Der nächste Auftrag ergab zwei Portionen Sumpftabak. Auch Bogenbank, Esse, Amboss, Schleifstein und Heiltrank bestanden die Prüfung.
+- Am Herd und am Alchemietisch entstanden vor und nach dem Neuladen jeweils zwei Stück gebratenes Fleisch und zwei Flaschen Lous Schnaps. Während beider Animationen öffnete Esc das Lademenü nicht. Das Laden bei noch ausstehender Ergebnisprüfung deckte der Prüfhost ab.
+- In „Die Nacht des Raben“ (DE) entstanden zwei Heilessenzen, zwei Schwerter und zwei Portionen Honigtabak. In der deutschen, russischen und polnischen L’Hiver Edition 1.3 entstanden jeweils zwei Manaessenzen und 100 Pfeile, in der englischen zwei Manaessenzen und 50 Pfeile. Esc brach die polnische Mengenwahl ohne Verbrauch ab.
+- In Legend of Ahssûn 1.2.0 DE verbrauchte ein neuer manueller Auftrag nach unterbrochener Wiederholung am selben Amboss ein weiteres Stück heißen Rohstahls. Dazu kamen zwei Lichtschriftrollen und jeweils zwei Kürbissuppen vor und nach dem Neuladen. In „Die Rückkehr“ 1.15 (Saebler’s Edition 1.6 DE) entstanden 60 Pfeile und zwei Manaessenzen, in Dirty Swamp 3.0.18 DE zwei Stück gebratenes Fleisch und zwei Manaessenzen. In allen drei Mods prüften wir auch Esc und je eine Originalaktion mit `GenericMode=0`.
+
 The **0.1.3** player DLL from the Workshop package passed 20 in-game checks. We compared the entire inventory after each check and confirmed that both hands were free.
 
 - The German profiles produced 60 bolts at night in Marcello L’Hiver 2.0.4 and two healing essences in Night of the Raven. In L’Hiver Edition 1.3, the Polish, Russian and German versions each produced two mana essences. The Polish version also produced 100 arrows and the English version 50. Cancelling the Polish quantity selection with Esc left the inventory unchanged.
@@ -376,6 +390,7 @@ Der längste Frame der neun gemessenen Menübesuche dauerte einschließlich Vorb
 
 | File / Datei | SHA-256 |
 | --- | --- |
+| Player DLL / Spieler-DLL (0.1.4) | `32dedb252bef56a736686eab574b2f4859054ae59ca1f4b90c7e6d4e41b2ee3a` |
 | Player DLL / Spieler-DLL (0.1.3) | `b48af236d6d8595cea0a7c13edf393531b4cdc3cf3b3b8ef7e6f0af93886b96c` |
 | Player DLL / Spieler-DLL (0.1.2) | `bdb52b1bd37880cd2b79e69356855940bcd8167e8880eb53580453cdca3adf1b` |
 | Player DLL / Spieler-DLL (0.1.1) | `14baa21e379ef2261df44469d3d10ed02802fc0d32bb07e566722df329397bc1` |
