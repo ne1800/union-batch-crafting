@@ -1593,7 +1593,11 @@ inline CraftingSnapshot merge(CraftingSnapshot first, const CraftingSnapshot& se
   // first base capture possesses exclusively the just-compared hand objects.
   if (base_objects_only)
     first.hands = second.hands;
-  for (std::size_t i = 0; i < first.recipes.size(); ++i)
+  static_assert(std::tuple_size<decltype(CraftingSnapshot::recipes)>::value ==
+                crafting_catalog::recipes.size() + crafting_catalog::actions.size());
+  // Only catalog recipe routes participate in partial-capture merges; the
+  // trailing original-action slots remain owned by the first snapshot.
+  for (std::size_t i = 0; i < crafting_catalog::recipes.size(); ++i)
     if (crafting_catalog::recipes[i].route == route)
       first.recipes[i] = second.recipes[i];
   if (!valid_crafting_snapshot(first) || !stocks_agree(first))
