@@ -4608,7 +4608,8 @@ bool dispatch_scope_job(Fixture& f, bool grind, bool resolver, bool predebit = f
   const auto plan = ubc::make_crafting_plan(page, request);
   if (!plan.valid())
     return false;
-  ubc::CraftingHandoffObservation initial;
+  auto& initial = f.prepared;
+  initial = {};
   initial.key = request.key;
   initial.view = c.dialog.view;
   initial.frame = frame;
@@ -5066,6 +5067,43 @@ int __thiscall counted_destroy(void*, void*) {
     RaiseException(synthetic_exception, 0, 0, nullptr);
   return 73;
 }
+unsigned end_forward_calls = 0;
+void __thiscall counted_end(void*, void*, int) { ++end_forward_calls; }
+void cooling_load_cases(Fixture& f) {
+  for (const bool new_game : {false, true}) {
+    check(dispatch_scope_job(f, false, false, false, 4), "direct cooling job before load");
+    f.prepared.outer_frame = f.prepared.quiescent = f.prepared.ready = false;
+    const auto callback = handoff.enter_callback(dispatched_ticket, f.prepared,
+                                                 dispatched_ticket.offer, {true, true, true, 1, 1});
+    check(result_guard.restored(true) && handoff.callback_return(callback) &&
+              handoff.state() == ubc::CraftingHandoffState::result_pending,
+          "the returned cooling effect awaits its destroy and station end");
+    cool_job = effect_executed = true;
+    native_update = false;
+    update_depth = 0;
+    (new_game ? Game_LoadBegin_NewGame : Game_LoadBegin_SaveGame)();
+    check(result_guard.suspended_for_load(), "load suspends the restored job");
+    original_end = counted_end;
+    original_destroy = counted_destroy;
+    end_forward_calls = destroy_forward_calls = 0;
+    diagnostic_probe = true;
+    log_file = reinterpret_cast<HANDLE>(1);
+    caller = ubc::station_end_contract::completed_return;
+    observe_end(f.station.data(), nullptr, f.hero.data(), 0);
+    check(end_forward_calls == 1 && !station_depth && !std::strstr(diagnostic_log, "normal_end_"),
+          "a reused station during load forwards without inspecting the old result");
+    caller = cabi::destroy_return;
+    check(observe_destroy(f.hero.data(), nullptr, nullptr) == 73 && destroy_forward_calls == 1 &&
+              !cool_destroy_depth && !cool_destroy_call.destroy_entries &&
+              result_guard.suspended_for_load(),
+          "a reused hero during load forwards Destroy without collecting old job evidence");
+    log_file = INVALID_HANDLE_VALUE;
+    diagnostic_probe = false;
+    (new_game ? Game_LoadEnd_NewGame : Game_LoadEnd_SaveGame)();
+    check(result_guard.permits_next() && !adapter_failed() && !handoff.active() && !success_pending,
+          "load end releases the interrupted cooling order without a receipt");
+  }
+}
 void destroy_forwarding_cases(Fixture& f) {
   for (const auto id : {0xa001u, 0x9001u})
     for (bool raised : {false, true}) {
@@ -5402,6 +5440,7 @@ int main(int argc, char** argv) {
   cool_receipt_ownership_cases(f);
   dispatch_scope_cases(f);
   choice_seh_cleanup_cases(f);
+  cooling_load_cases(f);
   destroy_forwarding_cases(f);
   saw_actor_cases(f);
   anvil_actor_cases(f);
