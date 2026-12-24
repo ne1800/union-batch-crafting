@@ -890,6 +890,9 @@ public:
                           !has_inventory_balance();
   }
   bool suspended_for_load() const noexcept { return suspended_for_load_; }
+  bool accepts_observations() const noexcept {
+    return state_ == CraftingResultState::waiting && !suspended_for_load_;
+  }
   bool cancel_after_load() noexcept {
     return suspended_for_load_ && state_ == CraftingResultState::waiting &&
            fail_or_cancel(CraftingResultIssue::context, true) == CraftingResultState::cancelled;
