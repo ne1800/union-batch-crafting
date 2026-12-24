@@ -4,6 +4,8 @@
 
 ## English
 
+- **0.1.4** Loading a save while UBC is still checking a result no longer turns the quantity menu off until you restart the game. Interrupted orders at the cooling tub and alchemy table, orders cancelled before payment at the tobacco table, and orders refused before anything was used, no longer lock the menu or ask you to quit without saving. The saw shows later notices again after you dismiss a batch notice. In generic mode, UBC no longer repeats an order if leaving and re-entering a station could refund materials, and it checks quest changes and helper calls more strictly.
+
 - **0.1.3** Generic mode now leaves entries in the original dialogue if the script contains invalid jump targets, function calls, symbol references or array indices.
 
 - **0.1.2** Fixed a case where one recipe could trigger extra effects during a batch. UBC stops repeating a dialogue option if its action changes. If the game stops processing events, the quantity menu releases the controls. You can still take as long as you like to choose a quantity. UBC stays off if it cannot read the game scripts. The updated guides cover Die Rückkehr and [81 recipes tested in Legend of Ahssûn](https://github.com/ne1800/union-batch-crafting/blob/main/docs/STATIONS.md#evidence).
@@ -109,6 +111,8 @@
 - **0.0.30–0.0.35** measured and bounded the grinding preview. Rough swords passed the in-game comparison at 1, 2, 5 and maximum 3 in 0.0.35.
 
 ## Deutsch
+
+- **0.1.4** Lädst du einen Spielstand, während UBC noch ein Ergebnis prüft, bleibt die Mengenwahl nicht mehr bis zum Neustart aus. Unterbrochene Aufträge am Kühlfass und am Alchemietisch, vor der Bezahlung abgebrochene Tabakaufträge sowie Aufträge, die abgelehnt werden, bevor etwas verbraucht wurde, sperren das Menü nicht mehr und fordern nicht mehr zum Beenden ohne Speichern auf. Die Säge zeigt nach einem verworfenen Serienhinweis wieder spätere Hinweise. Im generischen Modus wiederholt UBC keinen Auftrag mehr, wenn Verlassen und erneutes Betreten einer Station Material zurückgeben könnte, und prüft Queständerungen und Hilfsaufrufe strenger.
 
 - **0.1.3** Der generische Modus lässt Einträge jetzt im Originaldialog, wenn das Skript ungültige Sprungziele, Funktionsaufrufe, Symbolverweise oder Arrayindizes enthält.
 
