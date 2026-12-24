@@ -633,7 +633,8 @@ void* execute_cool_predebit(bc::WriterScope& scope, const ubc::AmountMemory& wri
     rejection.gate(cpre::reader::Phase::admission, cpre::Gate::writer_scope);
     return nullptr;
   }
-  if (!(cool_fence_token = cool_predebit_journal.open())) {
+  // Only an overlapping destroy can reject cleanly here, before any debit or patch.
+  if (!(cool_fence_token = cool_predebit_journal.open(&preflight_rejected))) {
     rejection.gate(cpre::reader::Phase::admission, cpre::Gate::journal);
     return nullptr;
   }
