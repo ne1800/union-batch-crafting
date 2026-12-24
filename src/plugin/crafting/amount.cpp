@@ -528,10 +528,11 @@ void* __cdecl execute_original_amount(void* raw) {
   return value;
 }
 void* execute_extra_amount(bc::WriterScope& scope, const ubc::AmountMemory& writable,
-                           const cat::Descriptor& recipe) {
+                           const cat::Descriptor& recipe, bool& preflight_rejected) {
   const auto incoming_error = GetLastError();
   const auto& request = handoff.request();
   if (!recipe.alchemy_extra || !extra_catalogue_reader || !extra_executor) {
+    preflight_rejected = true;
     SetLastError(incoming_error);
     return nullptr;
   }
@@ -539,6 +540,7 @@ void* execute_extra_amount(bc::WriterScope& scope, const ubc::AmountMemory& writ
   const auto actual_info = current_info_effect(c);
   if (!actual_info) {
     event("extra_info_rejected", 1);
+    preflight_rejected = true;
     SetLastError(incoming_error);
     return nullptr;
   }
@@ -550,6 +552,7 @@ void* execute_extra_amount(bc::WriterScope& scope, const ubc::AmountMemory& writ
       !xdebit::same(fresh.context, extra_context(c)) || !same_context(c, context())) {
     event("extra_snapshot_rejected", static_cast<int>(fresh.issue),
           static_cast<int>(request.quantity));
+    preflight_rejected = true;
     SetLastError(incoming_error);
     return nullptr;
   }
@@ -624,10 +627,11 @@ void* execute_extra_amount(bc::WriterScope& scope, const ubc::AmountMemory& writ
   return returned;
 }
 void* execute_spirit_amount(bc::WriterScope& scope, const ubc::AmountMemory& writable,
-                            const cat::Descriptor& recipe) {
+                            const cat::Descriptor& recipe, bool& preflight_rejected) {
   const auto incoming_error = GetLastError();
   const auto& request = handoff.request();
   if (!recipe.spirit || !spirit_catalogue_reader || !spirit_executor) {
+    preflight_rejected = true;
     SetLastError(incoming_error);
     return nullptr;
   }
@@ -635,6 +639,7 @@ void* execute_spirit_amount(bc::WriterScope& scope, const ubc::AmountMemory& wri
   const auto actual_info = current_info_effect(c);
   if (!actual_info) {
     event("spirit_info_rejected", 1);
+    preflight_rejected = true;
     SetLastError(incoming_error);
     return nullptr;
   }
@@ -651,6 +656,7 @@ void* execute_spirit_amount(bc::WriterScope& scope, const ubc::AmountMemory& wri
       !ubc::same_crafting_hands(projected.hands, handed_hands) || !same_context(c, context())) {
     event("spirit_snapshot_rejected", static_cast<int>(fresh.diagnostic.issue),
           static_cast<int>(request.quantity));
+    preflight_rejected = true;
     SetLastError(incoming_error);
     return nullptr;
   }
@@ -899,19 +905,20 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
   ubc::AmountOutcome outcome;
   SetLastError(incoming_error);
   void* result = nullptr;
+  bool preflight_rejected = false;
   alignas(16) unsigned char predebit_fx[512];
   if (extra_job) {
-    result = execute_extra_amount(scope, writable, *recipe);
+    result = execute_extra_amount(scope, writable, *recipe, preflight_rejected);
     outcome.entered = effect_executed;
     outcome.issue =
         extra_executor ? extra_executor->outcome().amount_issue : ubc::AmountIssue::contract;
   } else if (spirit_job) {
-    result = execute_spirit_amount(scope, writable, *recipe);
+    result = execute_spirit_amount(scope, writable, *recipe, preflight_rejected);
     outcome.entered = effect_executed;
     outcome.issue =
         spirit_executor ? spirit_executor->outcome().amount_issue : ubc::AmountIssue::contract;
   } else if (predebit) {
-    result = execute_cool_predebit(scope, writable);
+    result = execute_cool_predebit(scope, writable, preflight_rejected);
     _fxsave(predebit_fx);
     outcome.entered = result_guard.cool_witness().valid &&
                       result_guard.state() == ubc::CraftingResultState::waiting;
@@ -955,7 +962,7 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
   if (!outcome.entered) {
     // Multi-stage writers may have paid before the original callback.
     const bool simple = !extra_job && !spirit_job && !predebit && !dndr_recipe;
-    handoff.cancel(simple && scope.restore_verified
+    handoff.cancel((simple || preflight_rejected) && scope.restore_verified
                        ? ubc::CraftingHandoffIssue::rejected_before_effect
                        : ubc::CraftingHandoffIssue::resources);
     if (!amount_diagnostic.rejected && !amount_diagnostic.predebit.event)
