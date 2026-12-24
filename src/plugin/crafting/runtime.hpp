@@ -248,7 +248,8 @@ bool cool_engine_current() noexcept;
 void initialize_cool(const Context& c) noexcept;
 ubc::CoolRecipeCatalogueCapture capture_cool(const Context& c, bool boundary) noexcept;
 bool verify_cool_amount(const bc::WriterScope& scope, const cat::Descriptor& recipe) noexcept;
-void* execute_cool_predebit(bc::WriterScope& scope, const ubc::AmountMemory& writable);
+void* execute_cool_predebit(bc::WriterScope& scope, const ubc::AmountMemory& writable,
+                            bool& preflight_rejected);
 
 // Grinding
 ubc::GrindRecipeKey grind_key(const Context& c) noexcept;
