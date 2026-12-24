@@ -658,6 +658,8 @@ struct Fixture {
       return ubc::crafting_stove_page();
     if (descriptor->alchemy_extra)
       return ubc::crafting_page(xnav::target_page(descriptor->alchemy_extra->category));
+    if (descriptor->tobacco)
+      return ubc::crafting_page(nav::Page::tobacco_info);
     if (descriptor->spirit)
       return ubc::crafting_page(nav::Page::special_info);
     if (descriptor->route == cat::Route::base) {
@@ -863,6 +865,8 @@ struct Fixture {
                        (row.unit_cost > row.unit_minimum ? row.unit_cost : row.unit_minimum) *
                        material.maximum) -
                    hand.consumed;
+      if (row.fixed_minimum)
+        row.stored = static_cast<int>(row.fixed_minimum);
       row.consumed_reserve = hand.consumed;
       row.tool_reserve = hand.tool;
       row.generated_prop = hand.generated;
@@ -871,7 +875,7 @@ struct Fixture {
     if (descriptor->route == cat::Route::base) {
       hands.hands.left = {0, -1, -1, 0};
       hands.hands.right = {1, descriptor->base->hand.active_item_symbol, 1, address(&tokens[1])};
-    } else if (descriptor->alchemy_extra || descriptor->spirit) {
+    } else if (descriptor->alchemy_extra || descriptor->spirit || descriptor->tobacco) {
       hands.hands = {{0, -1, -1, 0}, {1, 16604, 1, address(&tokens[1])}};
       hands.left_slot_known = hands.right_slot_known = hands.interact_item_known = true;
       hands.left_tmp_level = hands.right_tmp_level = 0;
@@ -916,17 +920,13 @@ struct Fixture {
     prepared.context_known = prepared.page_known = prepared.complete = prepared.ready =
         prepared.outer_frame = prepared.quiescent = prepared.focused = true;
     prepared.page = plan.source;
-    prepared.mode = target->invocation;
-    prepared.choice_owner = choice_mode ? owner->instance : -1;
+    prepared.mode = plan.steps[0].invocation;
+    prepared.choice_owner = prepared.mode == basecat::Invocation::choice ? owner->instance : -1;
     prepared.count = 1;
     prepared.materials = material;
     prepared.hands = hands;
-    const ubc::CraftingHandoffOffer offer{true,
-                                          target->invocation,
-                                          target->owner_instance,
-                                          static_cast<std::int32_t>(target->function->symbol),
-                                          0,
-                                          1};
+    const ubc::CraftingHandoffOffer offer{
+        true, prepared.mode, target->owner_instance, plan.steps[0].function_symbol, 0, 1};
     if (!handoff.begin(request, plan, prepared))
       return false;
     const auto ticket = handoff.ticket(prepared, offer);
@@ -1003,7 +1003,8 @@ struct Fixture {
                 ? xnav::category_for(xnav::target_page(descriptor->alchemy_extra->category))
                 : nullptr;
         const bool active =
-            descriptor->spirit ? nav::flag_bindings[i].symbol == 20361
+            descriptor->tobacco  ? i == 3
+            : descriptor->spirit ? nav::flag_bindings[i].symbol == 20361
             : descriptor->alchemy_extra
                 ? category && category->on_start.symbol ==
                                   static_cast<std::int32_t>(nav::flag_bindings[i].symbol)
@@ -1061,19 +1062,40 @@ struct Fixture {
       put(node.data(), 4, address(neighbours[1].data()));
       put(view.data(), a::view_count, 3);
       put(view.data(), a::view_selected, 1);
+      if (descriptor->tobacco) {
+        const auto opened = handoff.enter_callback(
+            dispatched_ticket, prepared, dispatched_ticket.offer, {true, true, true, 1, 1});
+        if (!handoff.callback_return(opened))
+          return false;
+        prepared.page = handoff.step()->after;
+        prepared.frame = ++frame;
+        prepared.collection = ++rows.generation;
+        prepared.mode = basecat::Invocation::choice;
+        prepared.choice_owner = target->owner_instance;
+        tobacco_owner = {request.key,
+                         dispatched_ticket.id,
+                         1,
+                         rows.generation,
+                         address(info.data()),
+                         address(view.data()),
+                         static_cast<int>(target->function->symbol)};
+        InterlockedExchange(&tobacco_unpaid_page, 1);
+      }
       prepared.count = 3;
-      auto new_request = request;
-      handoff = {};
-      const auto plan =
-          ubc::make_crafting_plan(prepared.page, new_request.id, new_request.quantity);
       const ubc::CraftingHandoffOffer offer{true,
                                             basecat::Invocation::choice,
                                             target->owner_instance,
                                             static_cast<std::int32_t>(target->function->symbol),
                                             1,
-                                            1};
-      if (!handoff.begin(new_request, plan, prepared))
-        return false;
+                                            rows.generation};
+      if (!descriptor->tobacco) {
+        auto new_request = request;
+        handoff = {};
+        const auto plan =
+            ubc::make_crafting_plan(prepared.page, new_request.id, new_request.quantity);
+        if (!handoff.begin(new_request, plan, prepared))
+          return false;
+      }
       const auto ticket = handoff.ticket(prepared, offer);
       if (!ticket || !handoff.dispatch(*ticket, prepared, offer))
         return false;
@@ -2627,6 +2649,47 @@ void tobacco_guard_cases(Fixture& f) {
       tobacco_choice_call = 0;
     }
   tobacco_list.reset();
+}
+void __fastcall interrupted_payment_choice(void*, void*) {
+  ++choice_calls;
+  check(effect_authorized && post_remove_choice.active() && tobacco_choice_call &&
+            handoff.state() == ubc::CraftingHandoffState::executing,
+        "payment interrupted inside the authorized native child callback");
+  tobacco_writer_entered = tobacco_owner.spent = true;
+  if (!tobacco::defer_child_inventory(result_guard, handoff.request(), frame, tobacco::recipes[0],
+                                      {}, true))
+    inventory_unpack::interrupted();
+  handoff.cancel(ubc::CraftingHandoffIssue::resources);
+}
+void tobacco_payment_load_cases(Fixture& f) {
+  const bool ready = f.reset(tobacco::recipes[0].id, 2);
+  check(ready, "dispatch the tobacco owner with the additive in stock");
+  if (!ready)
+    return;
+  const bool child = f.native_phase();
+  check(child, "owner opens a fresh tobacco child collection");
+  if (!child)
+    return;
+  callback_stock = &f.prepared;
+  original_choice = interrupted_payment_choice;
+  observe_choice(f.manager(), f.choice.data());
+  original_choice = counted_choice;
+  callback_stock = nullptr;
+  native_update = false;
+  update_depth = 0;
+  check(choice_calls == 1 && tobacco_owner.spent && !effect_executed &&
+            result_guard.unpack_locked() && !tobacco_clean_rejection &&
+            result_guard.issue() == ubc::CraftingResultIssue::inventory_unpack,
+        "return from interrupted payment preserves the inventory lock");
+  Game_LoadBegin_ChangeLevel();
+  Game_LoadBegin_SaveGame();
+  Game_LoadEnd_NewGame();
+  check(adapter_failed() && result_guard.unpack_locked() && !result_guard.permits_next(),
+        "travel, load begin and mismatched load end cannot release payment");
+  Game_LoadEnd_SaveGame();
+  check(!adapter_failed() && !handoff.active() && result_guard.permits_next() &&
+            !tobacco_owner.ticket && !success_pending && !script_calls,
+        "matching load end releases payment without replay or receipt");
 }
 void tobacco_rejection_notice_cases(Fixture& f) {
   using Screen = ubc::CraftingGuardUi;
@@ -5052,6 +5115,7 @@ int main(int argc, char** argv) {
   install_gate_cases(f);
   original_three_cases(f);
   tobacco_guard_cases(f);
+  tobacco_payment_load_cases(f);
   tobacco_rejection_notice_cases(f);
   wrapper_cases(f);
   anvil_ore_boundary_cases(f);
