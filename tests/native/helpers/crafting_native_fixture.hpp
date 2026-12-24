@@ -31,5 +31,26 @@ auto fixture_observation(const Context& c, bool outer) noexcept {
 #include "../../../src/plugin/crafting/hooks.cpp"
 #ifdef UBC_LOAD_HOST_TEST
 #undef observation
+// Observe the calls made by the exported load callbacks. The dedicated writer
+// hosts exercise the real closing state and reuse of each executor.
+namespace ubc_native {
+struct LoadWriter {
+  std::uint64_t id = 0;
+  unsigned calls = 0;
+  bool accept = true;
+  bool cancel_after_load(std::uint64_t job) noexcept {
+    ++calls;
+    id = job;
+    return accept;
+  }
+};
+std::optional<LoadWriter> load_extra, load_spirit;
+}
+#define extra_executor load_extra
+#define spirit_executor load_spirit
 #endif
 #include "../../../src/plugin/native_crafting.cpp"
+#ifdef UBC_LOAD_HOST_TEST
+#undef spirit_executor
+#undef extra_executor
+#endif
