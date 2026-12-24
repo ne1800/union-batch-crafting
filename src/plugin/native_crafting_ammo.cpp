@@ -177,7 +177,19 @@ struct Ack {
   std::uint64_t job, receipt;
   bool registered;
 };
-enum class Operation { admit, enter, close, result, take, ack, discard, capture, display, destroy };
+enum class Operation {
+  admit,
+  cancel,
+  enter,
+  close,
+  result,
+  take,
+  ack,
+  discard,
+  capture,
+  display,
+  destroy
+};
 
 bool implementation(Operation op, void* raw) {
   if (!sync_tracker())
@@ -215,6 +227,11 @@ bool implementation(Operation op, void* raw) {
   }
   if (tracker.status().stage == p::Stage::idle)
     return false;
+  if (op == Operation::cancel) {
+    p::Scope scope{};
+    return !effect_entered && current_scope(scope) && idle_scope(scope) &&
+           tracker.cancel_admission(*static_cast<const std::uint64_t*>(raw));
+  }
   if (op == Operation::capture) {
     // Do not read ordinary messages without an active effect of our own.
     if (!effect_entered)
@@ -466,6 +483,7 @@ bool admit(const p::Job& job, const p::Admission& proof) noexcept {
   Admit args{&job, &proof};
   return run(Operation::admit, &args);
 }
+bool cancel_admission(std::uint64_t job) noexcept { return run(Operation::cancel, &job); }
 bool enter_effect(const p::Context& context, const p::Scope& scope) noexcept {
   Effect args{&context, &scope};
   return run(Operation::enter, &args);
