@@ -14,6 +14,7 @@
 #include "../../../src/plugin/crafting/amount.cpp"
 #include "../../../src/plugin/crafting/tobacco.cpp"
 #ifdef UBC_LOAD_HOST_TEST
+#include "../../../src/plugin/crafting/dndr_alchemy.cpp"
 namespace ubc_native {
 // Keep the real dialog, ticket and callback checks, substituting only the stock read.
 const ubc::CraftingHandoffObservation* callback_stock = nullptr;
