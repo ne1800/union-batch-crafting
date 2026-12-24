@@ -87,6 +87,7 @@ public:
   // call. The integrator must still bind the outer batch_call writer.
   ScopeEvidence scope_evidence() const noexcept;
   void disable() noexcept;
+  bool cancel_after_load(std::uint64_t id) noexcept;
   void timeout() noexcept;
   const Outcome& outcome() const noexcept { return outcome_; } // Owner thread only.
   SpiritResultStatus status() const noexcept {

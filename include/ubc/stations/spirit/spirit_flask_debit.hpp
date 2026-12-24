@@ -111,6 +111,14 @@ public:
   Tracker& operator=(const Tracker&) = delete;
   Status status() const noexcept { return status_; }
   const Job& job() const noexcept { return job_; }
+  bool cancel_after_load(std::uint64_t id) noexcept {
+    if (status_.blocked || status_.stage != Stage::debit_verified || job_.id != id)
+      return false;
+    // Keep the job, token and observation floors across inventory replacement.
+    status_ = {};
+    job_ = {};
+    return true;
+  }
   const std::array<std::int64_t, row_capacity>& expected() const noexcept { return expected_; }
   std::uint64_t serial() const noexcept { return last_serial_; }
   bool quarantine(Issue issue) noexcept {

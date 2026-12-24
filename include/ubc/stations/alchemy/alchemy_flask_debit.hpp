@@ -294,8 +294,8 @@ inline bool listed_flask(const FlaskStack& s, std::int64_t total,
          (s.flags & 0x00200000u) != 0 && (s.flags & 0x40000000u) == 0;
 }
 
-// A single writer window, no repetition/compensation. Except
-// arm() after a fully completed order there is no reset. Native
+// A single writer window, no repetition/compensation. Only a completed
+// order or a confirmed load after verified debit allows reuse. Native
 // adapters must truly set the admission booleans and hold the same
 // bridge permanently; this value core reads no process itself.
 class Tracker {
@@ -305,6 +305,14 @@ public:
   Tracker& operator=(const Tracker&) = delete;
   Status status() const noexcept { return status_; }
   const Job& job() const noexcept { return job_; }
+  bool cancel_after_load(std::uint64_t id) noexcept {
+    if (status_.blocked || status_.stage != Stage::debit_verified || job_.id != id)
+      return false;
+    // Keep the job, token and observation floors across inventory replacement.
+    status_ = {};
+    job_ = {};
+    return true;
+  }
   bool quarantine(Issue issue) noexcept {
     if (!status_.blocked) {
       status_.blocked = true;
