@@ -3236,6 +3236,73 @@ void* __cdecl extra_admission_writer(bc::WriterScope& scope) {
   SetLastError(error);
   return nullptr;
 }
+void* __cdecl formula_preflight_writer(bc::WriterScope& scope) {
+  // Use the host's exclusive Info lease and a four-target order. Reject the
+  // real formula windows at script identity, before any stock read or write.
+  struct Probe {
+    unsigned reads = 0, writes = 0;
+    bool valid = false;
+  } probe;
+  ubc::AmountMemory adapter{
+      memory, &probe,
+      [](void* raw, std::uint32_t, std::size_t) noexcept {
+        auto& p = *static_cast<Probe*>(raw);
+        ++p.reads;
+        return p.valid;
+      },
+      [](void*, std::uint32_t, std::size_t) noexcept { return true; },
+      [](void* raw, std::uint32_t, const void*, const void*, std::size_t) noexcept {
+        ++static_cast<Probe*>(raw)->writes;
+        return false;
+      }};
+  for (const auto* recipe : {&ubc::dndr::recipes.front(), &ubc::dndr::recipes.back(),
+                             &ubc::edition::recipes.front(), &ubc::edition::recipes.back()}) {
+    ubc::AmountOutcome outcome;
+    bool refused = false;
+    probe.reads = 0;
+    run_dndr_amount(scope, adapter, {}, *recipe, outcome, refused);
+    check(probe.reads == 1 && !probe.writes && !outcome.entered && scope.restore_verified &&
+              !script_calls,
+          "formula identity fails before installation, settlement or the original callback");
+    check(refused, "an untouched formula reports a preflight refusal");
+  }
+  // A failed first write is not a preflight refusal, even if the bytes still match.
+  auto recipe = ubc::dndr::recipes.back();
+  auto owner = *recipe.effect;
+  auto function = *owner.information;
+  std::array<std::uint8_t, ubc::dndr::body_capacity> code{};
+  ubc::Sha256 hash;
+  hash.update(code.data(), function.byte_length);
+  function.body_sha256 = hash.finish();
+  function.byte_offset = 0;
+  owner.information = &function;
+  recipe.effect = &owner;
+  NativeAmountContext binding{};
+  binding.layout.code = address(code.data());
+  probe.valid = true;
+  ubc::AmountOutcome outcome;
+  bool refused = false;
+  run_dndr_amount(scope, adapter, binding, recipe, outcome, refused);
+  check(probe.writes == 1 && !refused && !outcome.entered && scope.restore_verified &&
+            !script_calls,
+        "an attempted anvil patch cannot release the order as untouched");
+  return nullptr;
+}
+void formula_preflight_case(Fixture& f) {
+  check(f.reset(0x400cu, 2) && f.native_phase(), "four-target order for formula preflight");
+  selected = &f;
+  UbcBatchCallOriginal = reinterpret_cast<void*>(synthetic_script);
+  bc::Config config;
+  config.parser = reinterpret_cast<void*>(s::game_parser);
+  config.signature = batch_signature;
+  config.select = [](const bc::Call&) noexcept { return bc::Decision::writer; };
+  config.writer = formula_preflight_writer;
+  check(cat::configure_batch_symbols(config, dndr_active) && bc::configure(config),
+        "formula preflight uses the exclusive writer");
+  native_writer();
+  check(writer_routes == 1 && !script_calls && bc::idle_for_preview(),
+        "the formula probe releases the writer without an original effect");
+}
 void potion_preflight_cases(Fixture& f) {
   for (const auto id : {0x400bu, 0x7001u}) {
     check(f.reset(id, 2) && f.native_phase(), "potion Info before executor admission");
@@ -5343,6 +5410,7 @@ int main(int argc, char** argv) {
   rejected_offer_cases(f);
   rejected_saw_restore_cases(f);
   native_fault_cases(f);
+  formula_preflight_case(f);
   potion_preflight_cases(f);
   extra_admission_cases(f);
   spirit_admission_cases(f);
