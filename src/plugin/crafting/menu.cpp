@@ -1189,10 +1189,9 @@ static void run_crafting_frame() {
     } else if (tobacco_clean_rejection && c.valid && allow_notice && !adapter_failed() &&
                result_guard.permits_next()) {
       original_station = c.station;
-      if (ui.focused()) {
+      if (ui.focused() &&
+          !ubc::NativeCraftingUi::show_original_hint(ubc::ui_text::Label::tobacco_cancelled))
         tobacco_clean_rejection = false;
-        ubc::NativeCraftingUi::show_original_hint(ubc::ui_text::Label::tobacco_cancelled);
-      }
     } else if (!failure_notified && allow_notice && c.identity_known && c.world && c.hero &&
                integer(0x8d1e38, 8) == 0 && (adapter_failed())) {
       if (open_failure_notice(c)) {
