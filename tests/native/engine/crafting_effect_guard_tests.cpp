@@ -60,6 +60,8 @@ bool bind_choice_self = true;
 bool bind_anvil_self = true;
 unsigned script_exceptions = 0;
 std::uint32_t saw_target = 0;
+std::uint8_t* saw_operand = nullptr;
+bool damage_saw_operand = false;
 unsigned saw_messages = 0;
 bool dispatch_saw_message = false, change_saw_target_before_call = false;
 unsigned ammo_admits = 0, ammo_enters = 0, ammo_closes = 0;
@@ -399,8 +401,15 @@ bool crafting_guard_copy_memory(void* user, std::uint32_t value, void* out,
                : 0;
     return true;
   };
-  if (value == 0x83e264 && size == sizeof(saw_target))
+  if (value == 0x83e264 && size == sizeof(saw_target)) {
+    // Lose the message target only at the last check, inside the quantity patch.
+    if (saw_operand && *saw_operand == 2) {
+      saw_target = 0;
+      if (damage_saw_operand)
+        *saw_operand = 3;
+    }
     return copy_memory(user, reinterpret_cast<std::uint32_t>(&saw_target), out, size);
+  }
   if (!translate(selection_abi::game_pointer, 4, globals) &&
       !translate(station_abi::hero_pointer, 4, globals ? globals + 4 : nullptr))
     if (!translate(station_abi::information_manager, 0x58, manager_bytes))
@@ -3894,6 +3903,69 @@ void rejection_cases(Fixture& f) {
             "unproved native end path rejects the selected effect before any material mutation");
     }
 }
+void rejected_offer_cases(Fixture& f) {
+  for (const auto id : {0x400bu, 0x2001u}) {
+    check(f.reset(id, 2) && f.native_phase(), "dispatch a real Info or Choice ticket");
+    original_station = 0;
+    if (f.choice_mode) {
+      // The choice pointer still matches the ticket, but the selected row changed.
+      put(f.view.data(), a::view_selected, 0);
+      original_choice = counted_choice;
+      observe_choice(f.manager(), f.choice.data());
+    } else {
+      // A nested resolver prevents the newly bound Info lease from being used.
+      resolved_read_depth = 1;
+      original_info = counted_info;
+      observe_info(f.info.data(), nullptr);
+      resolved_read_depth = 0;
+    }
+    check(handoff.issue() == ubc::CraftingHandoffIssue::offer && handoff.cancelled() &&
+              !handoff.active() && !info_calls && !choice_calls && !writer_routes &&
+              !script_calls && !post_remove_choice.active() && !info_effect_lease.actual_info,
+          "an invalidated offer blocks the original and releases both callback leases");
+    check(original_station == address(f.station.data()) && result_guard.permits_next() &&
+              !adapter_failed() && !success_pending,
+          "late offer refusal returns control without a contract lock or receipt");
+  }
+}
+void rejected_saw_restore_cases(Fixture& f) {
+  for (bool damage : {false, true}) {
+    check(f.reset(0x2001u, 2) && f.native_phase(), "saw refusal after patch installation");
+    selected = &f;
+    removal_mode = 0;
+    original_station = 0;
+    render_proof(f);
+    UbcBatchCallOriginal = reinterpret_cast<void*>(synthetic_script);
+    bc::Config config;
+    config.parser = reinterpret_cast<void*>(s::game_parser);
+    config.signature = batch_signature;
+    config.select = select_batch_call;
+    config.writer = execute_amount;
+    check(cat::configure_batch_symbols(config, dndr_active) && bc::configure(config),
+          "saw rejection runs through the actual amount writer");
+    original_choice = original_choice_writer;
+    const auto original = f.body;
+    saw_operand = f.body.data() + 1;
+    damage_saw_operand = damage;
+    observe_choice(f.manager(), f.choice.data());
+    saw_operand = nullptr;
+    check(!saw_target && choice_calls == 1 && writer_routes == 1 && !script_calls &&
+              !effect_executed &&
+              handoff.issue() == ubc::CraftingHandoffIssue::rejected_before_effect &&
+              !success_pending && !bc::diagnostics().writer,
+          "both saw orders are explicitly refused before the original script");
+    if (damage)
+      check(f.body[1] == 3 && adapter_failed() && bc::diagnostics().writes_disabled &&
+                result_guard.issue() == ubc::CraftingResultIssue::restore &&
+                !result_guard.permits_next() && !original_station,
+            "a foreign operand prevents restore and takes precedence over the clean refusal");
+    else
+      check(f.body == original && !amount_patch.active() && !adapter_failed() &&
+                result_guard.permits_next() && !handoff.active() &&
+                original_station == address(f.station.data()),
+            "verified restore of the same rejection permits another order");
+  }
+}
 void native_fault_cases(Fixture& f) {
   for (unsigned fault = 0; fault < 2; ++fault) {
     check(f.reset(static_cast<cat::RecipeId>(scat::RecipeId::arrows), 2) && f.native_phase(),
@@ -5209,6 +5281,8 @@ int main(int argc, char** argv) {
   anvil_actor_cases(f);
   writer_cases(f);
   rejection_cases(f);
+  rejected_offer_cases(f);
+  rejected_saw_restore_cases(f);
   native_fault_cases(f);
   potion_preflight_cases(f);
   extra_admission_cases(f);
