@@ -416,6 +416,7 @@ static void leave_world(InventoryLoad load = InventoryLoad::none) {
       return;
     }
     pending_load = load;
+    tobacco_clean_rejection = false;
     result_guard.suspend_for_load(load != InventoryLoad::none &&
                                   handoff.state() == ubc::CraftingHandoffState::result_pending);
     if (load != InventoryLoad::none)

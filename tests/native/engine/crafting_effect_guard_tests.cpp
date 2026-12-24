@@ -2700,7 +2700,7 @@ void tobacco_payment_load_cases(Fixture& f) {
             !tobacco_owner.ticket && !success_pending && !script_calls,
         "matching load end releases payment without replay or receipt");
 }
-void tobacco_rejection_notice_cases(Fixture& f) {
+void pending_tobacco_hint(Fixture& f) {
   using Screen = ubc::CraftingGuardUi;
   check(f.reset(0x400bu, 2) && f.native_phase(), "private alchemy dialog for tobacco refusal");
   handoff = {};
@@ -2720,6 +2720,30 @@ void tobacco_rejection_notice_cases(Fixture& f) {
         "an unavailable screen leaves the tobacco hint pending without taking input");
   Screen::screen_available = true;
   Screen::last_hint = nullptr;
+}
+void tobacco_rejection_notice_cases(Fixture& f) {
+  using Screen = ubc::CraftingGuardUi;
+  for (const auto load : {InventoryLoad::save_game, InventoryLoad::new_game, InventoryLoad::none}) {
+    pending_tobacco_hint(f);
+    if (load == InventoryLoad::save_game) {
+      Game_LoadBegin_SaveGame();
+      Game_LoadEnd_SaveGame();
+    } else if (load == InventoryLoad::new_game) {
+      Game_LoadBegin_NewGame();
+      Game_LoadEnd_NewGame();
+    } else
+      Game_LoadBegin_ChangeLevel();
+    alignas(4) auto next_station = f.station;
+    put(f.game.data(), a::game_world, address(&f.tokens[3]));
+    put(f.hero.data(), s::npc_interact_mob, address(next_station.data()));
+    const auto c = context();
+    check(c.valid && c.kind == cat::Station::alchemy && c.station != original_station,
+          "the first frame after leaving the world is at another alchemy bench");
+    dispatch_crafting_frame(run_crafting_frame, GetLastError());
+    check(!tobacco_clean_rejection && !Screen::last_hint && !original_station,
+          "the old tobacco hint cannot claim the new bench for the original dialog");
+  }
+  pending_tobacco_hint(f);
   dispatch_crafting_frame(run_crafting_frame, GetLastError());
   check(!ui.opened() && !tobacco_clean_rejection && !adapter_failed() &&
             result_guard.permits_next() && original_station == context().station &&
