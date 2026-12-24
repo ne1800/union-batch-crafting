@@ -8,7 +8,9 @@
 #include <intrin.h>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <new>
+#include <utility>
 #include "ubc/core/crafting_handoff.hpp"
 #include "ubc/stations/saw/saw_actor_preview.hpp"
 #include "ubc/ui/native_crafting_ui.hpp"
@@ -616,31 +618,69 @@ void grind_display_pages() {
 class PrivatePages {
 public:
   static constexpr std::size_t size = 0x40000;
+  static constexpr bool overlaps_fixture(std::uint32_t base) {
+    return base < 0xac0000u && base > 0xaa0000u - size;
+  }
   bool open() {
-    for (auto& page : pages) {
-      page = VirtualAlloc(nullptr, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    // Keep overlapping blocks allocated until both pages are chosen. Otherwise
+    // VirtualAlloc may immediately return the same address again.
+    std::array<Block, 8> candidates{};
+    std::size_t ready = 0;
+    for (auto& candidate : candidates) {
+      candidate.reset(VirtualAlloc(nullptr, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+      auto* page = candidate.get();
+      if (!page) {
+        std::fprintf(stderr, "PrivatePages: VirtualAlloc failed (error %lu)\n", GetLastError());
+        return false;
+      }
       MEMORY_BASIC_INFORMATION region{};
-      if (!page || VirtualQuery(page, &region, sizeof(region)) != sizeof(region) ||
-          region.AllocationBase != page || region.Type != MEM_PRIVATE)
+      const auto bytes = VirtualQuery(page, &region, sizeof(region));
+      if (bytes != sizeof(region)) {
+        std::fprintf(stderr, "PrivatePages: VirtualQuery(%p) returned %zu bytes (error %lu)\n",
+                     page, static_cast<std::size_t>(bytes), GetLastError());
         return false;
-      if (address(page) < 0xac0000u && address(page) + size > 0xaa0000u)
+      }
+      if (region.AllocationBase != page) {
+        std::fprintf(stderr, "PrivatePages: %p has unexpected AllocationBase %p\n", page,
+                     region.AllocationBase);
         return false;
+      }
+      if (region.Type != MEM_PRIVATE) {
+        std::fprintf(stderr, "PrivatePages: %p has type 0x%lx instead of MEM_PRIVATE\n", page,
+                     region.Type);
+        return false;
+      }
+      if (overlaps_fixture(address(page)))
+        continue;
+      pages[ready++] = std::move(candidate);
+      if (ready == pages.size()) {
+        globals = static_cast<std::uint8_t*>(pages[0].get());
+        manager_bytes = static_cast<std::uint8_t*>(pages[1].get());
+        return true;
+      }
     }
-    globals = static_cast<std::uint8_t*>(pages[0]);
-    manager_bytes = static_cast<std::uint8_t*>(pages[1]);
-    return true;
+    std::fprintf(stderr,
+                 "PrivatePages: only %zu blocks clear of [0xaa0000, 0xac0000) in %zu attempts\n",
+                 ready, candidates.size());
+    return false;
   }
-  void* space() { return static_cast<std::uint8_t*>(pages[1]) + 0x1000; }
-  ~PrivatePages() {
-    for (auto* page : pages)
-      if (page)
-        VirtualFree(page, 0, MEM_RELEASE);
-    globals = manager_bytes = parser_bytes = nullptr;
-  }
+  void* space() { return static_cast<std::uint8_t*>(pages[1].get()) + 0x1000; }
+  ~PrivatePages() { globals = manager_bytes = parser_bytes = nullptr; }
 
 private:
-  std::array<void*, 2> pages{};
+  struct Release {
+    void operator()(void* page) const noexcept {
+      if (!VirtualFree(page, 0, MEM_RELEASE))
+        check(false, "release private test block");
+    }
+  };
+  using Block = std::unique_ptr<void, Release>;
+  std::array<Block, 2> pages{};
 };
+static_assert(!PrivatePages::overlaps_fixture(0xa60000u));
+static_assert(PrivatePages::overlaps_fixture(0xa90000u));
+static_assert(PrivatePages::overlaps_fixture(0xab0000u));
+static_assert(!PrivatePages::overlaps_fixture(0xac0000u));
 struct Fixture {
   alignas(4) std::array<std::uint8_t, 0x5c> info{};
   alignas(4) std::array<std::uint8_t, 0x5c> stale_info{};
