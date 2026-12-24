@@ -3158,6 +3158,39 @@ void* __cdecl extra_admission_writer(bc::WriterScope& scope) {
   SetLastError(error);
   return nullptr;
 }
+void potion_preflight_cases(Fixture& f) {
+  for (const auto id : {0x400bu, 0x7001u}) {
+    check(f.reset(id, 2) && f.native_phase(), "potion Info before executor admission");
+    if (f.descriptor->spirit) {
+      // The spirit path checks the real callback range before looking for its reader.
+      constexpr auto& function = *gcat::recipes[0].callback;
+      static std::array<std::uint8_t, function.byte_offset + function.byte_length> code{};
+      put(f.parser.data(), 0x48, address(code.data()));
+      put(f.parser.data(), 0x50, address(code.data() + code.size()));
+      put(f.parser.data(), 0x54, static_cast<std::uint32_t>(code.size()));
+    }
+    selected = &f;
+    UbcBatchCallOriginal = reinterpret_cast<void*>(synthetic_script);
+    bc::Config config;
+    config.parser = reinterpret_cast<void*>(s::game_parser);
+    config.signature = batch_signature;
+    config.select = select_batch_call;
+    config.writer = execute_amount;
+    check(cat::configure_batch_symbols(config, dndr_active) && bc::configure(config),
+          "potion callback uses the registered amount writer");
+    original_info = original_info_writer;
+    observe_info(f.info.data(), nullptr);
+    check(info_calls == 1 && writer_routes == 1 &&
+              (f.descriptor->spirit ? spirit_job : extra_job) && !script_calls &&
+              !effect_executed && !amount_patch.active() && !extra_writer_scope &&
+              !spirit_writer_scope,
+          "missing potion reader stops the selected writer before executor entry");
+    check(handoff.issue() == ubc::CraftingHandoffIssue::rejected_before_effect &&
+              !handoff.active() && original_station == address(f.station.data()) &&
+              result_guard.permits_next() && !adapter_failed() && !success_pending,
+          "potion preflight refusal returns to the original dialog without locking");
+  }
+}
 void extra_admission_cases(Fixture& f) {
   for (const auto& recipe : cat::recipes)
     if (recipe.alchemy_extra)
@@ -5134,6 +5167,7 @@ int main(int argc, char** argv) {
   writer_cases(f);
   rejection_cases(f);
   native_fault_cases(f);
+  potion_preflight_cases(f);
   extra_admission_cases(f);
   spirit_admission_cases(f);
   info_lease_lifetime_cases(f);

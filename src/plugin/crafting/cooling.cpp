@@ -622,7 +622,8 @@ void inspect_cool_transaction(const bc::WriterScope& scope,
   }
   e.flag("amount.private_restore", !patch.active() || patch.finish());
 }
-void* execute_cool_predebit(bc::WriterScope& scope, const ubc::AmountMemory& writable) {
+void* execute_cool_predebit(bc::WriterScope& scope, const ubc::AmountMemory& writable,
+                            bool& preflight_rejected) {
   DWORD error = GetLastError();
   void* result = nullptr;
   bool ran = false;
@@ -645,6 +646,7 @@ void* execute_cool_predebit(bc::WriterScope& scope, const ubc::AmountMemory& wri
     }
     const auto prepared = prepare_cool_predebit(scope);
     if (!prepared.valid()) {
+      preflight_rejected = true;
       amount_diagnostic.rejected = 8;
       __leave;
     }
