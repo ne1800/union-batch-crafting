@@ -2703,12 +2703,22 @@ void tobacco_rejection_notice_cases(Fixture& f) {
         "missing child ticket leaves stock untouched");
   native_update = false;
   update_depth = 0;
+  Screen::screen_available = false;
+  Screen::last_hint = nullptr;
+  dispatch_crafting_frame(run_crafting_frame, GetLastError());
+  check(tobacco_clean_rejection && Screen::last_hint && !ui.opened() &&
+            result_guard.permits_next() && original_station == context().station,
+        "an unavailable screen leaves the tobacco hint pending without taking input");
+  Screen::screen_available = true;
   Screen::last_hint = nullptr;
   dispatch_crafting_frame(run_crafting_frame, GetLastError());
   check(!ui.opened() && !tobacco_clean_rejection && !adapter_failed() &&
             result_guard.permits_next() && original_station == context().station &&
             Screen::last_hint && !std::strcmp(Screen::last_hint, "Tabakauftrag abgebrochen."),
         "unpaid child shows only a neutral hint and leaves the original dialog in control");
+  Screen::last_hint = nullptr;
+  dispatch_crafting_frame(run_crafting_frame, GetLastError());
+  check(!Screen::last_hint, "a delivered cancellation hint is not repeated");
   ui.close();
   inventory_unpack::interrupted();
   const auto before = Screen::unpack_prints;
