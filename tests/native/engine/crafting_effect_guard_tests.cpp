@@ -685,7 +685,8 @@ struct Fixture {
       return ubc::crafting_page(bnav::Page::upgrades);
     return {};
   }
-  bool reset(cat::RecipeId id, std::uint32_t quantity = 1, bool pending = true) {
+  bool reset(cat::RecipeId id, std::uint32_t quantity = 1, bool pending = true,
+             std::uint64_t job = 1) {
     inject_contracts = false;
     parser_bytes = nullptr;
     removed_node = removed_choice = 0;
@@ -746,7 +747,7 @@ struct Fixture {
     second_view = view;
     InterlockedExchange(&installed, 1);
     InterlockedExchange(&engine_thread, static_cast<LONG>(GetCurrentThreadId()));
-    generation = 1;
+    generation = job;
     frame = 100;
     frame_depth = update_depth = info_depth = choice_depth = station_depth = collection_depth = 0;
     native_update = disabled = private_enter = effect_authorized = effect_executed = recover_info =
@@ -854,7 +855,7 @@ struct Fixture {
                    descriptor->station};
     auto& material = request.material_snapshot;
     material = ubc::make_crafting_state(id);
-    material.generation = 1;
+    material.generation = generation;
     material.evaluated = material.knowledge_read_valid = material.known = material.contract = true;
     material.material_known = material.material_verified = material.hand_known =
         material.actor_known = material.actor_matches = true;
@@ -1880,25 +1881,59 @@ void pending_result_load_cases(Fixture& f) {
     return result_guard.begin(request, {key.generation, frame, rows.generation, end_sequence,
                                         key.world, key.hero, key.station});
   };
-  const auto pending_meat = [&] {
-    check(f.reset(static_cast<cat::RecipeId>(basecat::RecipeId::meat), 2) && f.native_phase(),
-          "two meat portions reach the stove callback");
+  const auto pending = [&](cat::RecipeId id, std::uint64_t job = 1) {
+    check(f.reset(id, 2, true, job) && f.native_phase(), "the order reaches its native callback");
     const auto callback = handoff.enter_callback(dispatched_ticket, f.prepared,
                                                  dispatched_ticket.offer, {true, true, true, 1, 1});
-    check(begin_result(handoff.request()) && result_guard.restored(true) &&
-              handoff.callback_return(callback) &&
-              handoff.state() == ubc::CraftingHandoffState::result_pending &&
-              result_guard.state() == State::waiting && !result_guard.has_inventory_balance(),
-          "the returned stove effect awaits verification without a balance");
+    const auto& request = handoff.request();
+    const bool ready = begin_result(request) &&
+                       result_guard.restored(true, {job, id, request.quantity, true, true}) &&
+                       handoff.callback_return(callback) &&
+                       handoff.state() == ubc::CraftingHandoffState::result_pending &&
+                       result_guard.state() == State::waiting &&
+                       !result_guard.has_inventory_balance();
+    check(ready, "the returned effect awaits verification without a balance");
     native_update = false;
     update_depth = 0;
     handoff_started = result_started = GetTickCount64();
+    return ready;
   };
+  const auto pending_meat = [&] { pending(static_cast<cat::RecipeId>(basecat::RecipeId::meat)); };
   const auto change_world = [&] {
     put(f.game.data(), a::game_world, address(&f.tokens[3]));
     put(globals, 4, address(f.other_hero.data()));
   };
   const auto next_frame = [] { dispatch_crafting_frame(run_crafting_frame, GetLastError()); };
+  for (const auto id : {0x400bu, 0x7001u})
+    for (const bool new_game : {false, true})
+      for (const bool accept : {true, false}) {
+        if (!pending(id, 37))
+          return;
+        const auto job = handoff.request().key.generation;
+        extra_job = f.descriptor->alchemy_extra != nullptr;
+        spirit_job = f.descriptor->spirit != nullptr;
+        load_extra.emplace();
+        load_spirit.emplace();
+        auto& selected_writer = extra_job ? *load_extra : *load_spirit;
+        const auto& other_writer = extra_job ? *load_spirit : *load_extra;
+        selected_writer.accept = accept;
+        (new_game ? Game_LoadBegin_NewGame : Game_LoadBegin_SaveGame)();
+        change_world();
+        (new_game ? Game_LoadEnd_SaveGame : Game_LoadEnd_NewGame)();
+        check(!load_extra->calls && !load_spirit->calls && result_guard.suspended_for_load(),
+              "only the matching load end may retire a potion writer");
+        const auto finish = new_game ? Game_LoadEnd_NewGame : Game_LoadEnd_SaveGame;
+        finish();
+        finish();
+        check(selected_writer.calls == 1 && selected_writer.id == job && !other_writer.calls,
+              "load end forwards the old job exactly once to the selected potion writer");
+        check(!handoff.active() && !success_pending && result_guard.permits_next() == accept &&
+                  (accept ? !adapter_failed()
+                          : adapter_failed() && result_guard.issue() == Issue::restore),
+              "a potion writer must confirm retirement before another order is allowed");
+      }
+  load_extra.reset();
+  load_spirit.reset();
   for (const bool new_game : {false, true}) {
     for (const bool reuse : {false, true}) {
       for (const bool during_load : {false, true}) {
