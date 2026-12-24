@@ -346,6 +346,29 @@ DWORD WINAPI foreign(void* raw) {
              ? 0u
              : 1u;
 }
+void loaded_order(const LocalFacts& facts, const std::array<std::string, 4>& strings, Mode mode) {
+  auto ptr = std::make_unique<Host>(cat::recipes[0], facts, strings, mode);
+  auto& h = *ptr;
+  host = &h;
+  const auto saved = h.fixture.image;
+  void* value = nullptr;
+  DWORD exception = 0;
+  SetLastError(incoming_error);
+  CHECK(invoke(h, value, exception) && !exception && h.executor->outcome().closing);
+  const auto id = h.request.job.id;
+  CHECK(!h.executor->cancel_after_load(id + 1) &&
+        h.executor->status().stage == ubc::SpiritResultStage::closing);
+  h.fixture.image = saved;
+  CHECK(h.executor->cancel_after_load(id) &&
+        h.executor->status().stage == ubc::SpiritResultStage::idle &&
+        !h.executor->receipt().verified);
+  ++h.request.job.id;
+  ++h.request.job.writer_token;
+  h.request.snapshot_serial = ++h.serial;
+  SetLastError(incoming_error);
+  CHECK(invoke(h, value, exception) && !exception && h.executor->outcome().closing &&
+        h.calls == 2 && h.debits == (mode == Mode::one ? 0u : 2u));
+}
 void one(const cat::Descriptor& recipe, const LocalFacts& facts,
          const std::array<std::string, 4>& strings, Mode mode) {
   auto instance = std::make_unique<Host>(recipe, facts, strings, mode);
@@ -440,6 +463,7 @@ void one(const cat::Descriptor& recipe, const LocalFacts& facts,
   } else {
     CHECK(h.executor->diagnostics().disabled && !h.scope.restore_verified &&
           !h.executor->receipt().verified);
+    CHECK(!h.executor->cancel_after_load(h.request.job.id));
     const auto calls = h.calls, debits = h.debits;
     CHECK(h.executor->run(h.scope, h.patch, h.writable, h.request) == nullptr);
     CHECK(h.calls == calls && h.debits == debits); // No retry or refund after an uncertain outcome.
@@ -544,6 +568,8 @@ int main(int argc, char** argv) {
     return 2;
   LocalFacts facts(argv[2], argv[3]);
   const auto strings = execution_test::read_prints(argv[3]);
+  for (const auto mode : {writer_test::Mode::one, writer_test::Mode::normal})
+    writer_test::loaded_order(facts, strings, mode);
   spirit_execution_test::structural();
   spirit_execution_test::parser_phases();
   spirit_execution_test::local(facts, strings);

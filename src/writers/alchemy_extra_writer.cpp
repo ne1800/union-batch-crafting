@@ -37,6 +37,18 @@ void Executor::disable() noexcept {
   InterlockedExchange(&disabled_, 1);
   debit_.disable();
 }
+bool Executor::cancel_after_load(std::uint64_t id) noexcept {
+  if (GetCurrentThreadId() != config_.owner_thread || unavailable() ||
+      InterlockedCompareExchange(&active_, 0, 0) || !outcome_.closing || outcome_.blocked ||
+      result_.receipt().job != id)
+    return false;
+  if (result_.status().stage == AlchemyExtraResultStage::complete)
+    return true;
+  if (!result_.cancel_after_load(id))
+    return false;
+  outcome_ = {};
+  return true;
+}
 bool Executor::boundary(Phase phase, Boundary& out) noexcept {
   if (unavailable() || GetCurrentThreadId() != config_.owner_thread || !recipe_)
     return false;
