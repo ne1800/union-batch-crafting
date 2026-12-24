@@ -871,6 +871,72 @@ int main() {
     check(!ubc::valid_crafting_snapshot(ubc::project_capture(base, extra)),
           "known contradictory common stocks reject the collection merge");
   }
+  {
+    check(ubc::CraftingSnapshot{}.recipes.size() == c::recipes.size() + c::actions.size(),
+          "snapshot storage appends the five original actions after the catalog recipes");
+    for (std::size_t i = 0; i < c::actions.size(); ++i)
+      check(ubc::CraftingSnapshot{}.recipes[c::recipe_count + i].id == c::actions[i].id,
+            "trailing snapshot slots match the five original actions in order");
+    const auto ready_action = [](std::size_t action_index, std::uint32_t maximum) {
+      auto row = ubc::make_crafting_state(c::actions[action_index].id);
+      row.generation = 1;
+      row.evaluated = row.knowledge_read_valid = row.known = row.contract = true;
+      row.actor_known = row.actor_matches = row.hand_known = row.material_known =
+          row.material_verified = true;
+      row.materials[0].stored = static_cast<std::int32_t>(maximum);
+      row.maximum = maximum;
+      return row;
+    };
+    // Alchemy merge: keep the populated Eye of Innos action slot from the first snapshot.
+    auto base = base_capture(Kind::alchemy);
+    auto extra = extra_capture();
+    for (auto& recipe : base.snapshot.recipes)
+      for (auto& row : recipe.materials)
+        for (const auto& snapshot : extra.recipes)
+          for (std::size_t j = 0; j < snapshot.material.count; ++j)
+            if (snapshot.rows[j].symbol == row.symbol && snapshot.rows[j].stored >= 0)
+              row.stored = static_cast<std::int32_t>(snapshot.rows[j].stored);
+    auto first_alchemy = ubc::project_capture(base);
+    auto second_alchemy = ubc::project_capture(extra);
+    const auto eye_slot = ready_action(0, 1);
+    first_alchemy.recipes[c::recipe_count] = eye_slot;
+    check(ubc::valid_crafting_snapshot(first_alchemy) &&
+              ubc::valid_crafting_snapshot(second_alchemy),
+          "alchemy snapshots with a populated Eye of Innos slot validate before merge");
+    const auto merged_alchemy =
+        ubc::crafting_detail::merge(first_alchemy, second_alchemy, c::Route::alchemy_extra, true);
+    check(
+        ubc::valid_crafting_snapshot(merged_alchemy) &&
+            ubc::same_crafting_state(merged_alchemy.recipes[c::recipe_count], eye_slot) &&
+            state(merged_alchemy, 0x4001).known,
+        "alchemy merge updates the extra route without reading past the catalog or altering the action slot");
+    const auto merged_alchemy_original =
+        ubc::crafting_detail::merge(merged_alchemy, second_alchemy, c::Route::original, false);
+    check(ubc::valid_crafting_snapshot(merged_alchemy_original) &&
+              ubc::same_crafting_state(merged_alchemy_original.recipes[c::recipe_count], eye_slot),
+          "merge ignores trailing action slots even when asked for the original route");
+
+    // Grind merge: keep all four populated sharpening action slots from the first snapshot.
+    ubc::CraftingSnapshot first_grind;
+    first_grind.key = key(Kind::grind);
+    first_grind.hands = hands(Kind::grind);
+    auto second_grind = first_grind;
+    for (std::size_t i = 1; i < c::actions.size(); ++i)
+      first_grind.recipes[c::recipe_count + i] = ready_action(i, static_cast<std::uint32_t>(i + 1));
+    check(ubc::valid_crafting_snapshot(first_grind) && ubc::valid_crafting_snapshot(second_grind),
+          "grind snapshots with all four sharpening action slots validate before merge");
+    for (const auto route : {c::Route::base, c::Route::alchemy_extra, c::Route::ore,
+                             c::Route::spirit, c::Route::grind, c::Route::original}) {
+      const auto merged = ubc::crafting_detail::merge(first_grind, second_grind, route, false);
+      bool actions_unchanged = ubc::valid_crafting_snapshot(merged);
+      for (std::size_t i = 0; i < c::actions.size(); ++i)
+        actions_unchanged =
+            actions_unchanged && ubc::same_crafting_state(merged.recipes[c::recipe_count + i],
+                                                          first_grind.recipes[c::recipe_count + i]);
+      check(actions_unchanged,
+            "merge leaves all five trailing action slots of the first snapshot unchanged");
+    }
+  }
   std::printf("crafting_catalog_tests: %u checks, %u failures\n", checks, failures);
   return failures ? EXIT_FAILURE : EXIT_SUCCESS;
 }
