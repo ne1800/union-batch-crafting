@@ -327,7 +327,7 @@ void capture_dndr(Capture& captured, const Context& c, bool boundary) noexcept {
 namespace mix = ubc::edition::mixture;
 static void* run_mixture(bc::WriterScope& scope, const ubc::AmountMemory& adapter,
                          const NativeAmountContext& binding, const d::Recipe& recipe,
-                         ubc::AmountOutcome& outcome) {
+                         ubc::AmountOutcome& outcome, bool& preflight_rejected) {
   const auto error = GetLastError();
   DWORD saved = error;
   const auto& request = handoff.request();
@@ -407,6 +407,9 @@ static void* run_mixture(bc::WriterScope& scope, const ubc::AmountMemory& adapte
           unsettled = !outcome.entered;
         }
       }
+    } else {
+      // Payment only prepares local bytes. Settlement may debit before completion.
+      preflight_rejected = bc::writer_undisturbed(scope);
     }
     if (!outcome.entered)
       outcome.issue = ubc::AmountIssue::contract;
@@ -422,12 +425,12 @@ static void* run_mixture(bc::WriterScope& scope, const ubc::AmountMemory& adapte
 
 void* run_dndr_amount(bc::WriterScope& scope, const ubc::AmountMemory& writable,
                       const NativeAmountContext& context, const ubc::dndr::Recipe& recipe,
-                      ubc::AmountOutcome& outcome) {
+                      ubc::AmountOutcome& outcome, bool& preflight_rejected) {
   const auto n = handoff.request().quantity;
   const auto& f = recipe.callback();
   const auto address = ubc::script_addresses::address(context.layout.code, f.byte_offset);
   if (recipe.choice && n > 1)
-    return run_mixture(scope, writable, context, recipe, outcome);
+    return run_mixture(scope, writable, context, recipe, outcome, preflight_rejected);
   const bool needs_reserve = n > 1 && recipe.at_anvil() && recipe.costs.count == 1;
   const auto& spare = d::anvil::spare;
   NativeAmountContext reserve_context{context.layout, &spare, false};
@@ -453,8 +456,12 @@ void* run_dndr_amount(bc::WriterScope& scope, const ubc::AmountMemory& writable,
       result = execute_original_amount(&scope);
       saved = GetLastError();
       outcome.entered = effect_executed;
-    } else
+    } else {
+      // A failed replacement can already have changed either script window.
+      preflight_rejected =
+          !body.attempted && !reserve_body.attempted && bc::writer_undisturbed(scope);
       outcome.issue = ubc::AmountIssue::contract;
+    }
   } __finally {
     if (AbnormalTermination())
       saved = GetLastError();
