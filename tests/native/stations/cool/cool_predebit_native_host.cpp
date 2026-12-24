@@ -85,6 +85,8 @@ public:
   unsigned cleanup_calls = 0;
   std::uint32_t world_at_cleanup = 0;
   bool lose_focus_on_render = false;
+  bool reject_render = false;
+  unsigned render_attempts = 0;
   void retry_context_cleanup() noexcept {
     ++cleanup_calls;
     world_at_cleanup = ubc_native::observed_world;
@@ -95,6 +97,9 @@ public:
     submitted = 0;
   }
   bool render_success() noexcept {
+    ++render_attempts;
+    if (reject_render)
+      return false;
     crafting_ui::Frame output;
     submitted = crafting_ui::submit_success(
         output, success(), 1280, 720, ubc::ui_text::de::table, [](const auto& frame) {
@@ -302,6 +307,21 @@ void retry_inventory() {
 }
 void damage_actor() { --selection_host::state.health; }
 bool open_receipt() { return success_pending && ui.open_success(pending_success); }
+bool discard_unsubmitted_receipt(bool reject_render) {
+  const auto& engine = selection_host::state;
+  if (!open_receipt() || !ui.success_notice() || cool_receipt_acked || engine.paused != 1)
+    return false;
+  ui.reject_render = reject_render;
+  if (!reject_render)
+    ui.dismiss_notice();
+  for (unsigned i = 0; i < 2 && ui.opened(); ++i) {
+    ++frame;
+    observe_result_notice(context());
+  }
+  return ui.render_attempts == unsigned(reject_render) && !success_pending && !cool_receipt_acked &&
+         !receipt_suspended_at && !ui.opened() && !ui.success_notice() && !engine.paused &&
+         engine.pauses == 1 && engine.unpauses == 1;
+}
 bool leave_open_receipt() {
   const auto& engine = selection_host::state;
   if (!open_receipt() || !ui.opened() || !ui.success_notice() || cool_receipt_acked ||

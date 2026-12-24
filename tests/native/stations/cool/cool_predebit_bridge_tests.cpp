@@ -28,6 +28,8 @@ constexpr DWORD native_fault = 0xe042bb01, reader_fault = 0xe042bb02, restore_fa
 enum class Mode {
   normal,
   leave_world,
+  dismiss_before_render,
+  reject_render,
   null_return,
   item_noop,
   wrong_info,
@@ -996,6 +998,16 @@ void finish_result(Host& h) {
              success.quantity_receipt_required && !h.result.permits_next(),
          "exakte Menge 2 bleibt bis zur eigenen Textquittung gesperrt");
   const auto notice = ubc::crafting_ui::success_notice(success);
+  if (mode == Mode::dismiss_before_render || mode == Mode::reject_render) {
+    expect(cool_host::discard_unsubmitted_receipt(mode == Mode::reject_render) &&
+               h.result.state() == State::idle && h.result.permits_next() &&
+               !h.result.acknowledge_quantity_receipt(success.receipt),
+           "closing an unsubmitted two-blade receipt retires it without acknowledgment");
+    expect(h.start_next_batch() && h.handoff.current_ticket()->offer.function == 20775 &&
+               h.removes == 1 && h.originals == 1,
+           "a fresh order starts without replaying the debit or the original");
+    return;
+  }
   if (mode == Mode::leave_world) {
     expect(cool_host::leave_open_receipt() && h.result.state() == State::idle &&
                h.result.permits_next() && !h.result.acknowledge_quantity_receipt(success.receipt) &&
