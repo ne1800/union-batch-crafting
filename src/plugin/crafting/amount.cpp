@@ -957,6 +957,9 @@ void* __cdecl execute_amount(bc::WriterScope& scope) {
     amount_diagnostic.entered = effect_executed;
     amount_diagnostic.restored = scope.restore_verified;
   }
+  if (ammo_job && !effect_executed && scope.restore_verified && !amount_patch.active() &&
+      ammo::cancel_admission(request.key.generation))
+    ammo_job = false;
   if (ammo_job && !ammo::healthy())
     note_ammo_diagnostic(AmmoDiagnosticPhase::postcall_health);
   if (!outcome.entered) {

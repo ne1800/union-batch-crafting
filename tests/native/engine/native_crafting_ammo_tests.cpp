@@ -314,11 +314,21 @@ void positive() {
       retired_print();
     }
   std::uint64_t id = 3 * p::templates.size();
+  if (!arm(0, ++id))
+    return;
+  check(!n::cancel_admission(id + 1) && !n::permits_next() && n::cancel_admission(id) &&
+            n::permits_next() && !n::cancel_admission(id) &&
+            !n::admit(job, {false, false, true, true, true}),
+        "only the reserved job can cancel once and its ticket cannot be replayed");
   for (const bool destroyed : {false, true}) {
     if (!arm(0, ++id) || !enter())
       return;
+    check(!n::cancel_admission(id) && !n::permits_next(),
+          "an entered effect retains its filter even before capture");
     capture_owned();
     close();
+    check(!n::cancel_admission(id) && !n::permits_next(),
+          "a captured message cannot be released as an unused admission");
     foreign_print();
     print_owned();
     check(!n::discard_notice(job.id) && !n::permits_next(), "pending material result stays bound");

@@ -71,6 +71,8 @@ bool install(std::uint32_t owner_thread) noexcept;
 // come from the immediately confirmed recipe/material/UI adapter.
 // Admission occurs BEFORE the patch with known inactive scope.
 bool admit(const presentation::Job&, const presentation::Admission&) noexcept;
+// Only after a verified rollback before entering the original effect.
+bool cancel_admission(std::uint64_t job) noexcept;
 // After successful patch check, before exactly one original effect.
 // The scope stays active until close_effect. patched_body_verified
 // attests the just-used own patch transaction, not an old job copy.
