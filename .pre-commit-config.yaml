@@ -15,7 +15,7 @@ repos:
       - id: check-added-large-files
         args: [--enforce-all]
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    rev: v0.17.7
     hooks:
       - id: ruff-format
         types_or: [python, pyi]
@@ -61,7 +61,7 @@ repos:
       - id: jactionlint
         name: Lint GitHub Actions workflows
         language: system
-        entry: mise x jactionlint@2.7.0 -- jactionlint
+        entry: mise x jactionlint@2.7.1 -- jactionlint
         files: ^\.github/workflows/[^/]+\.ya?ml$
       - id: zizmor
         name: Audit GitHub Actions workflows
@@ -81,7 +81,7 @@ repos:
       - id: renovate-config
         name: Validate Renovate configuration
         language: system
-        entry: mise x -- npm exec --yes --ignore-scripts --package=renovate@45.4.0 -- renovate-config-validator --strict --no-global
+        entry: mise x -- npm exec --yes --ignore-scripts --package=renovate@45.30.4 -- renovate-config-validator --strict --no-global
         files: ^renovate\.json$
       - id: bilingual-docs
         name: Check bilingual documentation
